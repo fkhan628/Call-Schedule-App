@@ -10498,7 +10498,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const formula = nodesS.find((x) => x.tag === "div" && textH(x).startsWith("Formula:"));
     const EXPLAINER = "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them; a Saturday shown as swap coverage stays the service surgeon's. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over.";
     const FORMULA = "Formula: Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.";
-    const taps = nodesS.filter((x) => x.tag === "button" || x.tag === "a" || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k)));
+    // (review 2026-12-04: a form's submit input slipped past a button / link / handler check)
+    const taps = nodesS.filter((x) => /^(button|a|form|input|select|textarea)$/.test(x.tag) || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k)));
     // (review 2026-12-04: "nothing to tap" overstated it — the "Last 12 months" summary opens its box; the check pins that it
     // is the one such part)
     const summaries = nodesS.filter((x) => x.tag === "summary"), boxes = nodesS.filter((x) => x.tag === "details");
@@ -10518,6 +10519,39 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     check("DH12 control — the same render with the by-date credits in weekBillingUnits' place shows main's wrong October and November (REH 15 = 13 + 2, RPC 7; KJH 17, DJA 2): the render check sees the numbers it guards",
       !!mC && !!mC["2026-10"] && mC["2026-10"].rows[4] === "s5 15 13 2 – –" && mC["2026-10"].rows[2] === "s3 7 – 2 5 –" && !!mC["2026-11"] && mC["2026-11"].rows[3] === "s4 17 13 1 3 –" && mC["2026-11"].rows[0] === "s1 2 1 1 – –",
       mC ? JH([mC["2026-10"] && mC["2026-10"].rows, mC["2026-11"] && mC["2026-11"].rows]).slice(0, 600) : JH(control).slice(0, 300));
+
+    // (review 2026-12-04: what else a reader could be shown wrongly and still pass — a row hidden by its style, a second line
+    // under a month's name, a second paragraph, the title, the dark theme, the explainer's JSX holding a comment users would
+    // read as text, the roles that see every row)
+    const hiddenS = nodesS.filter((x) => x.props.hidden || x.props["aria-hidden"] || (x.props.style && (x.props.style.display === "none" || x.props.style.visibility === "hidden")));
+    const sectionsS = nodesS.filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || "")));
+    const MONTHNAME = (mk) => `${vm.runInContext("MO", sandbox)[Number(mk.slice(5)) - 1]} ${mk.slice(0, 4)}`;
+    const shapeBad = sectionsS.filter((sec) => !(sec.kids.length === 2 && sec.kids[0].tag === "div" && textH(sec.kids[0]) === MONTHNAME(sec.props.key)
+      && sec.kids[1].tag === "div" && sec.kids[1].kids.length === 1 && sec.kids[1].kids[0].tag === "table")).map((sec) => sec.props.key);
+    const titleS = nodesS.filter((x) => x.tag === "div" && textH(x).startsWith("💰 Billing Summary")).sort((a, b) => textH(a).length - textH(b).length)[0]; // the innermost
+    check("DH12 what is drawn is all shown and nothing more: no node hidden (no hidden attribute, aria-hidden, display:none or visibility:hidden); each month is its name alone (\"November 2026\") over its one table; one paragraph (the explainer); the title reads \"💰 Billing Summary — Monthly, 1st Call Only\"",
+      nodesS.length > 100 && hiddenS.length === 0 && sectionsS.length === 15 && shapeBad.length === 0 && nodesS.filter((x) => x.tag === "p").length === 1
+        && !!titleS && textH(titleS) === "💰 Billing Summary — Monthly, 1st Call Only",
+      JH({ hidden: hiddenS.map((x) => x.tag + JH(x.props.style || {})).slice(0, 3), shapeBad, ps: nodesS.filter((x) => x.tag === "p").length, title: titleS && textH(titleS) }).slice(0, 500));
+    const mDark = monthsOf(draw({ dk: true }));
+    check("DH12 dark mode draws the same months, rows and cells as light", !!mDark && !!mS && JH(mDark) === JH(mS), mDark ? "" : "no dark render");
+    // The JSX text users read is the source's own: a // or /* */ written inside the explainer or the formula note is text there,
+    // which the h() pass above drops with the comments — so the two elements' source is pinned as written, whitespace aside
+    const srcOf = (open, close) => { const a = nsrcH.indexOf(open); const b = a < 0 ? -1 : nsrcH.indexOf(close, a); return a < 0 || b < 0 || nsrcH.indexOf(open, a + 1) !== -1 ? null : nsrcH.slice(a, b + close.length).replace(/\s+/g, " "); };
+    const P_OPEN = '<p style={{fontSize:11,color:"#7a8a98",margin:"0 0 14px",lineHeight:1.5}}>';
+    const F_OPEN = '<div style={{fontSize:11,color:"#7a8a98",lineHeight:1.5,marginTop:6}}>';
+    check("DH12 the explainer's and the formula note's source is exactly the text the card shows (no comment, element or expression inside either)",
+      srcOf(P_OPEN, "</p>") === `${P_OPEN} ${EXPLAINER} </p>` && srcOf(F_OPEN, "</div>") === `${F_OPEN} <strong style={{color:"#2c5a80"}}>Formula:</strong> ${FORMULA.replace(/^Formula: /, "")} </div>`,
+      JH([srcOf(P_OPEN, "</p>"), srcOf(F_OPEN, "</div>")]).slice(0, 700));
+    // who sees every row: the scheduler and an admin; anyone else — a member, a profile with no role, a profile not loaded yet —
+    // their own row only, or none
+    const roleRows = (o) => { const m = monthsOf(draw(o)); return m ? Object.keys(m).map((mk) => mk + ":" + m[mk].rows.map((r) => r.split(" ")[0]).join("+")).join(" ") : "no render"; };
+    const allIds = ORDER.map((mk) => mk + ":s1+s2+s3+s4+s5+s6+s7").join(" ");
+    const adminRows = roleRows({ isScheduler: false, userProfile: { person_id: "admin", role: "admin" } });
+    const noRole = roleRows({ isScheduler: false, userProfile: { person_id: "s3" } }), noProfile = roleRows({ isScheduler: false, userProfile: null });
+    check("DH12 rows by role: an admin who is not the scheduler sees every surgeon's row in every month; a profile with no role sees its own row only; a profile not loaded yet sees no row and no month",
+      adminRows === allIds && noRole === roleRows({ isScheduler: false, userProfile: { person_id: "s3", role: "member" } }) && noRole.split(" ").length === 14 && noRole.split(" ").every((x) => /:s3$/.test(x)) && noProfile === "",
+      JH({ adminRows: adminRows.slice(0, 120), noRole: noRole.slice(0, 120), noProfile }).slice(0, 500));
   }
 }
 
