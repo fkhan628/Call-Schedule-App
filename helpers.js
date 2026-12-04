@@ -94,7 +94,11 @@ function appUpcoming(appShifts, appId, todayStr) {
     .map(ds => { const dow = parse(ds).getDay(); return { ds, weekend: dow === 0 || dow === 6 }; });
 }
 
-// Billing credits for one week (Stats → Billing, owner rule 2026-10-01). Each
+// The by-DATE credits for one week (owner rule 2026-10-01). Stats → Billing
+// counted with these until 2026-12-04; it now counts by shift, weekBillingUnits
+// below, and these numbers must not come back there. They stay, unchanged, as
+// the DSG lines of the personal totals card (callTotalsFor) and of its Silvis
+// port (the PARITY CONTRACT below), and for an old cached index.html. Each
 // credit is { ds, sid, kind, n }: kind "dc" for a service day (each of the 7
 // days Mon–Sun, a single-day override winning its date), "nights" for a Mon–Thu
 // night, "wknd" for Fri, Sat and Sun, all n = 1; and "hol" with n = 2 (the day
@@ -119,6 +123,75 @@ function weekBillingCredits(mondayStr, wk) {
   if (wk.nights?.wknd) [4, 5, 6].forEach(i => add(days[i], wk.nights.wknd, "wknd"));
   Object.entries(covered).forEach(([ds, sid]) => credits.push({ ds, sid, kind: "hol", n: 2 }));
   return credits;
+}
+
+// Billing units for one week (Stats → Billing, owner rule 2026-12-04). One unit
+// is 12 hours of call, and a shift's units all count on the date the shift
+// STARTS, so in that date's month:
+//   service   Mon–Fri 7a–5p, 1 unit a day; the service Saturday, Sat 7a–Sun 7a,
+//             2 units
+//   nights    Mon–Thu 5p–7a, 1 unit each
+//   weekend   its Friday night, Fri 5p–Sat 7a, 1 unit; its Sunday, Sun 7a–Mon
+//             7a, 2 units
+//   holiday   a covered date is a 24h, 7a–7a: 2 units to its coverer, in place
+//             of the shifts that start that date (Mon–Thu the service day and
+//             that night, Fri the service day and the weekend's Friday night,
+//             Sat the service Saturday, Sun the weekend's Sunday)
+//   override  a dayCallOverrides date holds the service shift that starts that
+//             date: 1 unit Mon–Fri, both units on a Saturday
+//   handoff   a Sunday the week hands off is split by hours, 12 h to the unit,
+//             rounded so the two parts still make 2: the weekend surgeon's
+//             7a → the hour, then "to" (at 5p: 10 h → 1 and 14 h → 1; before 1p
+//             both units are "to"'s; a 1p handoff, 6 h and 18 h, is the one tie
+//             and counts 1 + 1)
+// weekBillingCredits (above) gave every calendar date a day unit to the service
+// surgeon and a night unit to the night or weekend surgeon, Saturday and Sunday
+// included — the service surgeon Sunday's day, the weekend surgeon Saturday's
+// night. A whole week came to the same 14, so each month's total was right, but
+// a Saturday / Sunday pair either side of a month's end, a holiday on a
+// Saturday, a Saturday override and a Sunday handoff were billed to the wrong
+// surgeon (October and November 2026).
+// Who holds each shift is the calendar's own rule (weekHolders), so the card
+// bills what the calendar shows — with Billing's exceptions, as they were: a
+// backup week bills nothing, a holiday in it included; a "swap" coverage entry
+// is not a holiday (the imported swap Saturdays keep their regular billing);
+// an entry that names no coverer, or is dated outside its week, changes
+// nothing. What the rule has no shift for stays with the regular holder: an
+// override on a Sunday (the weekend surgeon's day) or outside the week, and a
+// handoff the calendar does not show (not this week's Sunday, not a whole hour
+// 8a–11p, a "from" who no longer holds the weekend, or a coverage entry of any
+// kind on that Sunday).
+// Each unit is { ds, sid, kind, n }: ds the date the shift starts; kind "dc"
+// (service), "nights", "wknd" or "hol"; n its units. A fully staffed week is
+// 14 — service 7, nights 4, weekend 3 — whatever its holidays, overrides and
+// handoff. Pure: no clock, no state.
+function weekBillingUnits(mondayStr, wk) {
+  if (!wk || wk.isBackup) return [];
+  const mon = parse(mondayStr);
+  const hc = wk.holidayCoverage || {};
+  const billed = {}; // the holidays Billing counts, by date
+  [0, 1, 2, 3, 4, 5, 6].forEach(i => {
+    const ds = fmt(addD(mon, i)), cov = hc[ds];
+    if (cov && cov.surgeonId && cov.type !== "swap") billed[ds] = cov;
+  });
+  const units = [];
+  const add = (ds, sid, kind, n) => { if (sid && n > 0) units.push({ ds, sid, kind, n }); };
+  weekHolders(mondayStr, Object.assign({}, wk, { holidayCoverage: billed })).days.forEach(day => {
+    if (day.cover) { add(day.ds, day.cover.sid, "hol", 2); return; }
+    add(day.ds, day.svc, "dc", 1);
+    add(day.ds, day.sat, "dc", 2);
+    add(day.ds, day.night, "nights", 1);
+    add(day.ds, day.wkndFri, "wknd", 1);
+    // The weekend's Sunday: 2 — or, handed off as the calendar shows it (a whole hour 8a–11p, to someone, and no
+    // coverage entry of any kind on the date), split: the weekend surgeon's share is (hour − 7) of the 24 hours,
+    // to the nearest unit, a half up; "to" has the rest. Anything else is not split.
+    const h = day.wkndSun && !hc[day.ds] ? day.handoff : null;
+    const ho = h && h.to && h.hour >= 8 && h.hour <= 23 ? h : null;
+    const first = ho ? Math.floor((ho.hour - 7 + 6) / 12) : 2;
+    add(day.ds, day.wkndSun, "wknd", first);
+    if (ho) add(day.ds, ho.to, "wknd", 2 - first);
+  });
+  return units;
 }
 
 // The order Stats → Billing lists its months in (UX audit 2026-10-19). Oldest
@@ -309,8 +382,9 @@ function effectiveHolidayCoverage(h) {
 // { "2026-11-08": { to: "s1", at: "12:00" } }: the weekend surgeon keeps Sun
 // 7a → 12p and "to" holds 12p → Mon 7a. It is shown wherever a person reads who
 // is on call — the calendar, the day sheet, On Call Today and "On call now",
-// Mine, the calendar files. Counts, billing, Schedule Warnings, trades and the
-// generator keep the weekend surgeon. Only the Sunday of the week's own dates,
+// Mine, the calendar files. Counts, Schedule Warnings, trades and the generator
+// keep the weekend surgeon; Stats → Billing splits the Sunday's 2 units by the
+// hours each holds (weekBillingUnits, 2026-12-04). Only the Sunday of the week's own dates,
 // with no holiday coverage on it. A record may name its "from": once that is no
 // longer the weekend surgeon (a trade, a re-publish), the handoff is ignored
 // rather than handing someone else's Sunday on. Returns { to, from, at, hour }
@@ -338,7 +412,7 @@ function hourLabel(hour) { const h = ((Number(hour) % 24) + 24) % 24; return `${
 // A date with ANY holidayCoverage entry (any type, swaps and backup weeks
 // included) drops every regular slot, and the entry's surgeon holds it 7a–7a.
 // Billing's exclusions (swaps, backup weeks) are billing-only and live in
-// weekBillingCredits. covers lists every entry, including one dated outside
+// weekBillingUnits (and the by-date weekBillingCredits). covers lists every entry, including one dated outside
 // the week, because the calendar draws those too. Service slots exist only
 // when the week has a dayCall, as on the calendar. A Sunday the week hands off
 // (handoffOn) also carries handoff: { from, to, at, hour } — from is the

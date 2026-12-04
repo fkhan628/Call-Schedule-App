@@ -122,11 +122,19 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
 
 - Three DIFFERENT weighting schemes exist on purpose: generator fairness tiebreak
   (SW×6 / wknd×2 / night×1), historical burden (dc*7 + nights + wknd*3), billing
-  (Stats → Billing, `weekBillingCredits` in helpers.js, #64): one day per call
-  day (SW=7 / night=1 / wknd=3, each day in its own month), plus a covered
-  holiday = 2 days to the coverer with that date's regular credits dropped;
+  (Stats → Billing, `weekBillingUnits` in helpers.js, owner rule 2026-12-04):
+  12-hour units BY SHIFT, each shift whole in the month of the date it starts —
+  service Mon–Fri 1 a day + the service Saturday 2 (SW=7), night=1, weekend =
+  its Friday night 1 + its Sunday 2 (wknd=3); a covered holiday = 2 to the
+  coverer in place of the shifts that start that date; a Saturday override
+  moves both Saturday units; a Sunday handoff splits the Sunday by hours;
   "swap" coverage entries and backup weeks are excluded. They are not meant
-  to match.
+  to match. (`weekBillingCredits`, the by-DATE rule Billing used from #64
+  until then — a day and a night per calendar date, Sat and Sun included — is
+  kept, unchanged, only for the personal totals card, `callTotalsFor`, and its
+  Silvis port. Never route Stats → Billing back through it: it bills a
+  month-end weekend, a Saturday holiday, a Saturday override and a Sunday
+  handoff to the wrong surgeon.)
 - Failures across the app are mostly console-only (~28 empty catch blocks) —
   systemic fix planned: REMAINING-WORK N2.
 

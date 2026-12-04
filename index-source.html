@@ -12998,13 +12998,26 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // identity (NOT the Mine selector, which is mutable and could leak).
             const billVisible = canSeeAllBilling ? surgeons : surgeons.filter(s => s.id === ownBillId);
             // Compute monthly billing breakdown. 1st-call only (backup weeks excluded).
-            // Attribution (the credits come from weekBillingCredits in helpers.js):
-            //   Service Week (dayCall) → each of the 7 days (M-Sun) attributed to its own month
-            //   Week Nights (Mon-Thu)  → each night's own month
-            //   Weekend (Fri+Sat+Sun)  → each of the 3 days attributed to its own month
-            //   Holiday 24h            → 2 days to the covering surgeon on the holiday's date;
-            //                            that date's regular credits drop
-            // Every counter is in BILLING DAYS, so the total is dc + nights + wknd + hol.
+            // Counted BY SHIFT since 2026-12-04 (owner rule; the units come from weekBillingUnits in helpers.js):
+            // one unit is 12 hours of call, and a shift's units all land in the month of the date it STARTS.
+            //   Service Week (dayCall) → Mon–Fri 1 a day; the service Saturday (Sat 7a–Sun 7a) 2
+            //   Week Nights (Mon-Thu)  → 1 each
+            //   Weekend                → its Friday night 1; its Sunday (Sun 7a–Mon 7a) 2
+            //   Holiday 24h            → 2 to the covering surgeon, in place of the shifts that start that date
+            //   a single service day covered (dayCallOverrides) and a Sunday handed off → whoever worked them
+            // (Until then every calendar date gave the service surgeon a day and the night or weekend surgeon a
+            // night, Sat and Sun included: a Sat/Sun pair either side of a month's end, a Saturday holiday, a
+            // Saturday override and a Sunday handoff were billed to the wrong surgeon — Oct and Nov 2026.)
+            // Every counter is in those units, so the total is dc + nights + wknd + hol.
+            // An old cached helpers.js has no weekBillingUnits, only weekBillingCredits — the by-date numbers this
+            // card must not show again: then the card says so and shows no numbers. (No reload button of its own:
+            // Settings' Refresh Now is the guarded way to a fresh copy.)
+            if (typeof weekBillingUnits !== "function") return (
+              <div role="status" style={css.card}>
+                <div style={css.cardT}>💰 Billing Summary</div>
+                <p style={{fontSize:13,color:dk?"#a8b8c8":"#3a4a58",margin:0,lineHeight:1.5}}>Billing can't be counted with the copy of the app this device is holding — it is out of date. Open Settings, tap Refresh Now under Refresh App, then come back to this tab.</p>
+              </div>
+            );
             const monthly = {}; // { "2026-05": { s1: { dc: n, nights: n, wknd: n, hol: n }, ... } }
             const allMonths = new Set();
             Object.entries(schedule).forEach(([mStr, wk]) => {
@@ -13016,9 +13029,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 if (!monthly[moKey]) monthly[moKey] = {};
                 surgeons.forEach(s => { if (!monthly[moKey][s.id]) monthly[moKey][s.id] = { dc:0, nights:0, wknd:0, hol:0 }; });
               }
-              // Backup weeks are 2nd-call and not billed: the helper returns no credits for them.
-              // Each credit lands in its own date's calendar month.
-              weekBillingCredits(mStr, wk).forEach(c => {
+              // Backup weeks are 2nd-call and not billed: the helper returns no units for them.
+              // Each unit lands in the calendar month of the date its shift starts.
+              weekBillingUnits(mStr, wk).forEach(c => {
                 const d = parse(c.ds);
                 const moKey = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
                 if (monthly[moKey]?.[c.sid]) monthly[moKey][c.sid][c.kind] += c.n;
@@ -13113,7 +13126,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <div style={{fontSize:12,fontWeight:600,color:dk?"#a8b8c8":"#3a4a58",margin:"-4px 0 10px",lineHeight:1.4}}>{billView.caption}</div>
               )}
               <p style={{fontSize:11,color:"#7a8a98",margin:"0 0 14px",lineHeight:1.5}}>
-                Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Each call day is counted in the month it actually falls in (a service week or weekend spanning a month boundary is split across both months). A covered holiday bills 2 days (the day and the night) to the surgeon who covers it, and that date's regular credits don't count.
+                Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered, or a Sunday handed off part-way, counts for whoever worked it.
               </p>
               {billView.open.map(billMonth)}
               {billView.box.length > 0 && (
@@ -13131,7 +13144,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </details>
               )}
               <div style={{fontSize:11,color:"#7a8a98",lineHeight:1.5,marginTop:6}}>
-                <strong style={{color:"#2c5a80"}}>Formula:</strong> Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each day counted in the month it falls in. Billed monthly.
+                <strong style={{color:"#2c5a80"}}>Formula:</strong> Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.
               </div>
             </div>
             );
