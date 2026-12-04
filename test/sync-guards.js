@@ -10056,6 +10056,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     ["00:00", ho({ from: "s5", to: "s6", at: "00:00" })], ["\"5p\"", ho({ from: "s5", to: "s6", at: "5p" })], ["no time", ho({ from: "s5", to: "s6" })],
     ["a \"from\" who does not hold the weekend", ho({ from: "s2", to: "s6", at: "17:00" })], ["to the weekend surgeon themself", ho({ from: "s5", to: "s5", at: "17:00" })], ["nobody to hand to", ho({ from: "s5", at: "17:00" })],
     ["a record that is not an object", ho("s6")], ["null", ho(null)],
+    // (review 2026-12-04: handoffOn taking a one-digit hour, or a "to" that is not a string, passed every check)
+    ["a one-digit hour (8:00)", ho({ from: "s5", to: "s6", at: "8:00" })], ["a \"to\" that is not a string (the number 6)", ho({ from: "s5", to: 6, at: "17:00" })],
     ["on the Saturday (the service surgeon's 24h)", full({ handoffs: { [day(5)]: { from: "s2", to: "s6", at: "17:00" } } })],
     ["on a weekday", full({ handoffs: { [day(2)]: { from: "s2", to: "s6", at: "12:00" } } })],
     ["on next week's Sunday", full({ handoffs: { [day(13)]: { from: "s5", to: "s6", at: "17:00" } } })],
@@ -10063,7 +10065,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   ];
   const shownBad = notShown.filter(([, u]) => !same(u)).map(([w, u]) => `${w}: ${on(u, SUN)}`);
   check(`DH6 a handoff the calendar does not show is not split — the regular holder keeps the units: ${notShown.map(([w]) => w).join("; ")}`,
-    notShown.length === 15 && shownBad.length === 0, shownBad.join(" | "));
+    notShown.length === 17 && shownBad.length === 0, shownBad.join(" | "));
   const hoHol = ho({ from: "s5", to: "s6", at: "17:00" }, { holidayCoverage: cov({ [SUN]: "s3" }) });
   const hoSwap = ho({ from: "s5", to: "s6", at: "17:00" }, { holidayCoverage: cov({ [SUN]: "s3" }, "swap") });
   const hoNoSid = ho({ from: "s5", to: "s6", at: "17:00" }, { holidayCoverage: { [SUN]: { name: "Unassigned 24h", role: "holiday_24h", type: "minor" } } });
@@ -10071,6 +10073,13 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   check("DH6 a Sunday with a coverage entry is never split (the calendar shows the entry, not the handoff): a holiday takes the Sunday, Holiday 2; a \"swap\" entry or one naming nobody leaves it the weekend surgeon's, both units; and with no weekend surgeon there is no Sunday shift to hand off (11 units: service 7, nights 4)",
     on(hoHol, SUN) === `${md(6)} s3 hol2` && total(hoHol) === 14 && same(hoSwap) && same(hoNoSid) && on(hoNoWk, SUN) === "" && by(hoNoWk, "kind") === "dc 7, nights 4",
     `${on(hoHol, SUN)} || ${on(hoSwap, SUN)} || ${on(hoNoSid, SUN)} || ${sig(hoNoWk)}`);
+  // (review 2026-12-04: "an entry on the date" read as "a key on the date" passed) — a null entry is no entry: the calendar
+  // (weekHolders) shows the handoff beside it, and Billing splits the Sunday as shown
+  const nullWk = { ...clone(FULL), handoffs: { [SUN]: { from: "s5", to: "s6", at: "17:00" } }, holidayCoverage: { [SUN]: null } };
+  const hoNullCov = units(M, nullWk), calNull = H.wbu ? vm.runInContext("weekHolders", sandbox)(M, clone(nullWk)).days[6] : null;
+  check("DH6 a null coverage entry on the Sunday is no entry: the calendar shows the 5p handoff beside it (no cover), and Billing splits the Sunday as shown — REH 1, FAK 1",
+    !!calNull && !calNull.cover && !!calNull.handoff && calNull.handoff.to === "s6" && on(hoNullCov, SUN) === want([`${md(6)} s5 wknd1`, `${md(6)} s6 wknd1`]) && total(hoNullCov) === 14,
+    `${JSON.stringify(calNull)} || ${on(hoNullCov, SUN)}`);
   // Billing checks the handoff it is handed, whatever handoffOn / weekHolders come to answer one day: in a sandbox of
   // its own, handoffOn stubbed to answer hours it never gives today, or nobody to hand to — the Sunday is still 2
   {
@@ -10287,6 +10296,18 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   // DH11 — under America/Chicago, Asia/Tokyo and UTC: the live months and single cases, from the files on disk
   {
     const { execFileSync } = require("child_process");
+    // (review 2026-12-04: a date written through toISOString() — a day early east of Greenwich — passed, the live weeks
+    // having no Sunday holiday and no entry outside its week) the full week of 12/21 on five Mondays — the DST Sundays
+    // 3/8 and 11/1/2026, the year's end, a leap day, a month's end mid-week — with a holiday on each day in turn, entries
+    // dated just outside the week, overrides on Wed, Sat and Sun, and 9a and 1p handoffs
+    const SYN = [];
+    ["2026-03-02", "2026-10-26", "2026-12-28", "2028-02-28", "2027-03-29"].forEach((m) => {
+      const d = (i) => H.fmt(H.addD(H.parse(m), i));
+      for (let i = 0; i < 7; i++) SYN.push([m, { ...clone(FULL), holidayCoverage: cov({ [d(i)]: "s6" }) }]);
+      SYN.push([m, { ...clone(FULL), holidayCoverage: cov({ [d(-1)]: "s6", [d(7)]: "s3" }) }]);
+      SYN.push([m, { ...clone(FULL), dayCallOverrides: { [d(2)]: "s3", [d(5)]: "s6", [d(6)]: "s1" } }]);
+      ["09:00", "13:00"].forEach((at) => SYN.push([m, { ...clone(FULL), handoffs: { [d(6)]: { from: "s5", to: "s6", at } } }]));
+    });
     const code = [
       'const vm = require("vm"), fs = require("fs"), path = require("path");',
       'const sb = { console, window: {}, document: undefined, navigator: { userAgent: "node-test" }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, fetch: () => { throw new Error("no fetch"); }, setTimeout, clearTimeout };',
@@ -10303,19 +10324,22 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       'const wbu = vm.runInContext("weekBillingUnits", sb);',
       'const on = (mon, ds) => wbu(mon, live[mon]).filter((c) => c.ds === ds).map((c) => c.sid + " " + c.kind + c.n).sort().join(", ");',
       'const all = Object.keys(live).sort().map((mon) => wbu(mon, live[mon]).map((c) => c.ds + c.sid + c.kind + c.n).sort().join(",")).join(";");',
+      `const SYN = ${JSON.stringify(SYN)};`,
+      'const syn = SYN.map(([mon, wk]) => wbu(mon, wk).map((c) => c.ds + c.sid + c.kind + c.n).sort().join(",")).join(";");',
       'process.stdout.write(JSON.stringify({ off: new Date(2026, 9, 24).getTimezoneOffset(), naive: new Date("2026-11-01").getDate(), oct: line("2026-10"), nov: line("2026-11"), dec: line("2026-12"), jan: line("2027-01"), months: Object.keys(m).sort().join(","),',
-      '  singles: [on("2026-10-26", "2026-11-01"), on("2026-11-02", "2026-11-07"), on("2026-11-02", "2026-11-08"), on("2026-11-23", "2026-11-29"), on("2026-12-28", "2027-01-03")].join(" | "), all }));',
+      '  singles: [on("2026-10-26", "2026-11-01"), on("2026-11-02", "2026-11-07"), on("2026-11-02", "2026-11-08"), on("2026-11-23", "2026-11-29"), on("2026-12-28", "2027-01-03")].join(" | "), all, syn }));',
     ].join("\n");
     const inZone = (TZ) => { try { return JSON.parse(execFileSync(process.execPath, ["-e", code], { env: Object.assign({}, process.env, { TZ }), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })); } catch (ex) { return { err: String(ex).slice(0, 300) }; } };
     const chi = inZone("America/Chicago"), tok = inZone("Asia/Tokyo"), utc = inZone("UTC");
     const strip = (l) => l.replace(/ = \d+$/, "");
     const allHere = Object.keys(live).sort().map((mon) => (units(mon, live[mon]) || []).map((c) => c.ds + c.sid + c.kind + c.n).sort().join(",")).join(";");
     const SINGLES = "s3 wknd2 | s1 dc2 | s1 wknd1, s4 wknd1 | s3 wknd2 | s1 wknd2";
-    const zoneOk = (z) => !!z && !z.err && z.oct === strip(OCT) && z.nov === strip(NOV) && z.dec === strip(DEC) && z.jan === "DJA 13 · MCC 11 · RPC 9 · KJH 1 · REH 7 · FAK 2 · ARW 5" && z.months === MONTHS15.join(",") && z.singles === SINGLES && z.all === allHere;
+    const synHere = SYN.map(([mon, wk]) => (units(mon, wk) || []).map((c) => c.ds + c.sid + c.kind + c.n).sort().join(",")).join(";");
+    const zoneOk = (z) => !!z && !z.err && z.oct === strip(OCT) && z.nov === strip(NOV) && z.dec === strip(DEC) && z.jan === "DJA 13 · MCC 11 · RPC 9 · KJH 1 · REH 7 · FAK 2 · ARW 5" && z.months === MONTHS15.join(",") && z.singles === SINGLES && z.all === allHere && z.syn === synHere;
     check("DH11 the children really run in America/Chicago (offset 300; the naive new Date('2026-11-01') is Oct 31 there — the month-end trap is visible), Asia/Tokyo (−540) and UTC (0)",
       !!chi && chi.off === 300 && chi.naive === 31 && !!tok && tok.off === -540 && !!utc && utc.off === 0, JSON.stringify({ chi: chi && { off: chi.off, naive: chi.naive, err: chi.err }, tok: tok && { off: tok.off, err: tok.err }, utc: utc && { off: utc.off, err: utc.err } }));
-    check("DH11 in all three zones: October, November, December 2026 and January 2027 by surgeon, the 15 months listed, the single cases (Sun 11/1 RPC 2; Sat 11/7 DJA 2; Sun 11/8 KJH 1 + DJA 1; Sun 11/29 RPC 2; Sun 1/3/2027 DJA 2) and every unit of all 60 live weeks are the same as here",
-      zoneOk(chi) && zoneOk(tok) && zoneOk(utc), JSON.stringify({ chi: chi && (chi.err || [chi.oct, chi.nov, chi.singles]), tok: tok && (tok.err || [tok.oct, tok.nov, tok.singles]), utc: utc && (utc.err || [utc.oct, utc.nov, utc.singles]) }).slice(0, 600));
+    check(`DH11 in all three zones: October, November, December 2026 and January 2027 by surgeon, the 15 months listed, the single cases (Sun 11/1 RPC 2; Sat 11/7 DJA 2; Sun 11/8 KJH 1 + DJA 1; Sun 11/29 RPC 2; Sun 1/3/2027 DJA 2), every unit of all 60 live weeks, and every unit of ${SYN.length} built weeks (a holiday on each day, entries just outside the week, overrides, handoffs, on DST, year-end, leap-day and month-end weeks) are the same as here`,
+      SYN.length === 55 && synHere.split(";").every((w) => w.length > 0) && zoneOk(chi) && zoneOk(tok) && zoneOk(utc), JSON.stringify({ chi: chi && (chi.err || [chi.oct, chi.nov, chi.singles]), tok: tok && (tok.err || [tok.oct, tok.nov, tok.singles]), utc: utc && (utc.err || [utc.oct, utc.nov, utc.singles]) }).slice(0, 600));
   }
 
   // DH12 — the card itself, rendered (review 2026-12-04: a cell reading the wrong kind, an explainer sentence changed or
