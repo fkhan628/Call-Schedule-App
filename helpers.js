@@ -149,8 +149,8 @@ function weekBillingCredits(mondayStr, wk) {
 // included — the service surgeon Sunday's day, the weekend surgeon Saturday's
 // night. A whole week came to the same 14, so each month's total was right, but
 // a Saturday / Sunday pair either side of a month's end, a holiday on a
-// Saturday, a Saturday override and a Sunday handoff were billed to the wrong
-// surgeon (October and November 2026).
+// Saturday, a Saturday override and a Sunday handoff were credited to the
+// wrong surgeon (October and November 2026 on Stats → Billing).
 // Who holds each shift is the calendar's own rule (weekHolders), so the card
 // bills what the calendar shows — with Billing's exceptions, as they were: a
 // backup week bills nothing, a holiday in it included; a "swap" coverage entry

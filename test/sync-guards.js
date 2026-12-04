@@ -9878,7 +9878,7 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
 //     surgeon's "Saturday night", and the Sunday after stayed shared
 //   - a Saturday override (Sat 11/7): it moved 1 of the Saturday's 2 units
 //   - a Sunday handoff (Sun 11/8 at 5p): ignored
-// October and November 2026 were billed wrong by surgeon. The owner's rule (2026-12-04), helpers.js
+// So the card showed October and November 2026 wrong by surgeon. The owner's rule (2026-12-04), helpers.js
 // weekBillingUnits — 1 unit = 12 hours of call, a shift's units all in the month of the date it starts:
 //   service Mon–Fri 7a–5p 1 a day, the service Saturday (Sat 7a–Sun 7a) 2; week nights 1 each; the weekend
 //   its Friday night 1 and its Sunday (Sun 7a–Mon 7a) 2; a holiday 24h 2, in place of the shifts that start
@@ -9899,9 +9899,12 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
 //        that moves, listed; no month's total moves
 //   DH9  an independent count (written from the rule; no weekHolders) agrees on the live weeks and on
 //        random weeks; a fully staffed week is always 14; the input is never changed
-//   DH10 source: the card calls weekBillingUnits (the app's page never the by-date credits), says so
-//        instead of showing numbers on an old cached helpers.js, and its text states the rule
+//   DH10 source: the card calls weekBillingUnits (the app's page never names the by-date credits outside
+//        comments), says so instead of showing numbers on an old cached helpers.js, and its text states the rule
 //   DH11 the same answers under TZ=America/Chicago, Asia/Tokyo and UTC
+//   DH12 the card itself, rendered (its real JSX through a tiny JSX → h() pass): every cell of October,
+//        November and December 2026 under its header, the months and their order, the explainer and the
+//        formula note word for word, a member's view, an old cached helpers.js, nothing to tap
 // Fixtures: test/fixtures/billing-live-weeks-2026-12-04.json (the 60 live weeks as read 2026-12-04;
 // anon-readable by design) and billing-block-main-02cbbbf.txt (main's month block, byte for byte: "before").
 console.log("\nDH. Stats → Billing counts by shift, each in the month it starts");
@@ -9945,6 +9948,13 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   check("DH2 a Fierce-backup week that is not a backup week counts in full: the live week of 10/12/2026 is 14 (REH 7, ARW 2, FAK 1, RPC 1, MCC 3), unit for unit as without the mark",
     F1012.isFierceBackup === true && F1012.isBackup === false && total(uF) === 14 && by(uF, "sid") === "s2 3, s3 1, s5 7, s6 1, s7 2" && sig(uF) === sig(units("2026-10-12", { ...clone(F1012), isFierceBackup: false })),
     sig(uF));
+  // (review 2026-12-04: a mark that is true but not the boolean was unpinned — `=== true` in place of the truth test survived)
+  const markOn = [1, "true", "yes", {}].map((v) => total(units("2026-10-19", { ...clone(W1019), isBackup: v })));
+  const markOff = [0, "", null, undefined, false].map((v) => total(units("2026-10-19", { ...clone(W1019), isBackup: v })));
+  const liveMarks = [...new Set(Object.values(live).map((w) => JSON.stringify(w.isBackup)))].sort();
+  check("DH2 the Backup mark is read as the by-date credits read it, by its truth: 1, \"true\", \"yes\" and {} bill nothing; 0, \"\", null, false and a missing mark bill the week in full (14); the 60 live weeks hold only true and false",
+    markOn.every((t) => t === 0) && markOff.every((t) => t === 14) && JSON.stringify(liveMarks) === JSON.stringify(["false", "true"]),
+    JSON.stringify({ markOn, markOff, liveMarks }));
 
   // DH3 — the live single cases
   const W1026 = live["2026-10-26"], W1102 = live["2026-11-02"], W1123 = live["2026-11-23"], W1228 = live["2026-12-28"];
@@ -10265,6 +10275,14 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       && count("A service day someone else covered, or a Sunday handed off part-way, counts for whoever worked it.") === 1
       && count("Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.") === 1
       && count("Each call day is counted in the month it actually falls in") === 0 && count("Each day counted in the month it falls in.") === 0 && count("A covered holiday bills 2 days (the day and the night)") === 0);
+  // (review 2026-12-04: a line before the guard that aliased the by-date credits — `var weekBillingUnits = weekBillingCredits`,
+  // or a const shadowing it — and an unguarded reload beside the guard both passed the call-count pins above)
+  const codeLinesDH = src.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l));
+  const credLinesDH = codeLinesDH.filter((l) => /\bweekBillingCredits\b/.test(l)).map((l) => l.trim());
+  const unitLinesDH = codeLinesDH.filter((l) => /\bweekBillingUnits\b/.test(l)).map((l) => l.trim());
+  check("DH10 outside comments the page never names the by-date credits, and names weekBillingUnits on exactly two lines — the card's guard and its one call: nothing aliases, shadows or re-assigns it",
+    credLinesDH.length === 0 && JSON.stringify(unitLinesDH) === JSON.stringify(['if (typeof weekBillingUnits !== "function") return (', "weekBillingUnits(mStr, wk).forEach(c => {"]),
+    JSON.stringify({ credLinesDH, unitLinesDH }).slice(0, 400));
 
   // DH11 — under America/Chicago, Asia/Tokyo and UTC: the live months and single cases, from the files on disk
   {
@@ -10298,6 +10316,153 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       !!chi && chi.off === 300 && chi.naive === 31 && !!tok && tok.off === -540 && !!utc && utc.off === 0, JSON.stringify({ chi: chi && { off: chi.off, naive: chi.naive, err: chi.err }, tok: tok && { off: tok.off, err: tok.err }, utc: utc && { off: utc.off, err: utc.err } }));
     check("DH11 in all three zones: October, November, December 2026 and January 2027 by surgeon, the 15 months listed, the single cases (Sun 11/1 RPC 2; Sat 11/7 DJA 2; Sun 11/8 KJH 1 + DJA 1; Sun 11/29 RPC 2; Sun 1/3/2027 DJA 2) and every unit of all 60 live weeks are the same as here",
       zoneOk(chi) && zoneOk(tok) && zoneOk(utc), JSON.stringify({ chi: chi && (chi.err || [chi.oct, chi.nov, chi.singles]), tok: tok && (tok.err || [tok.oct, tok.nov, tok.singles]), utc: utc && (utc.err || [utc.oct, utc.nov, utc.singles]) }).slice(0, 600));
+  }
+
+  // DH12 — the card itself, rendered (review 2026-12-04: a cell reading the wrong kind, an explainer sentence changed or
+  // added, and a reload button in the card all passed the source pins). The REAL Billing card — its whole render IIFE,
+  // out of index-source.html — compiled by a tiny JSX → h() pass (section DB's jsxDB, as is) and run on the 60 live weeks
+  // with the clock at Fri 12/4/2026: what every cell of every row shows under which header, the months and their order,
+  // the explainer and the formula note word for word; a member's view; an old cached helpers.js; and nothing to tap.
+  {
+    const JH = JSON.stringify;
+    const nsrcH = src.replace(/\r\n/g, "\n");
+    const OPEN = '{statsTabShown==="billing" && Object.keys(schedule).length > 0 && (()=>{';
+    const iA = nsrcH.indexOf(OPEN), iNext = iA < 0 ? -1 : nsrcH.indexOf("{/* Monthly and Billing with no weeks to count", iA);
+    const iEnd = iNext < 0 ? -1 : nsrcH.lastIndexOf("})()}", iNext);
+    const cardIife = iA < 0 || iEnd < iA || nsrcH.indexOf(OPEN, iA + 1) !== -1 ? null : nsrcH.slice(iA + OPEN.length - "(()=>{".length, iEnd + "})()".length);
+    // JSX → h() calls: section DB's jsxDB (CJ's compiler, fragments <>…</> as tag "#frag", plus JSX right after `return`), as is
+    const jsxH = (code) => {
+      const q = (x) => JSON.stringify(x);
+      const skipStr = (k) => { const ch = code[k]; for (let m = k + 1; m < code.length; m++) { if (code[m] === "\\") { m++; continue; } if (code[m] === ch) return m; } return code.length; };
+      const close = (j) => {
+        let depth = 0;
+        for (let k = j; k < code.length; k++) {
+          const ch = code[k];
+          if (ch === '"' || ch === "'") { k = skipStr(k); continue; }
+          if (ch === "`") { for (k = k + 1; k < code.length && code[k] !== "`"; k++) { if (code[k] === "\\") k++; else if (code[k] === "$" && code[k + 1] === "{") k = close(k + 1); } continue; }
+          if (ch === "{") depth++; else if (ch === "}" && --depth === 0) return k;
+        }
+        throw new Error("unbalanced { at " + j);
+      };
+      const opens = (k) => code[k] === "<" && (/[A-Za-z]/.test(code[k + 1] || "") || code[k + 1] === ">");
+      const el = (k) => {
+        let j = k + 1, tag = "#frag";
+        if (code[j] !== ">") { tag = /^[A-Za-z][\w.]*/.exec(code.slice(j))[0]; j += tag.length; }
+        const props = [], kids = [];
+        for (;;) {
+          while (/\s/.test(code[j])) j++;
+          if (code[j] === "/" && code[j + 1] === ">") return [`h(${q(tag)}, {${props.join(", ")}})`, j + 2];
+          if (code[j] === ">") { j++; break; }
+          const nm = (/^[\w-]+/.exec(code.slice(j)) || [""])[0];
+          if (!nm) throw new Error("attribute at " + j + ": " + code.slice(j, j + 30));
+          j += nm.length;
+          if (code[j] !== "=") { props.push(`${q(nm)}: true`); continue; }
+          j++;
+          if (code[j] === '"') { const e = skipStr(j); props.push(`${q(nm)}: ${code.slice(j, e + 1)}`); j = e + 1; }
+          else if (code[j] === "{") { const e = close(j); props.push(`${q(nm)}: (${jsxH(code.slice(j + 1, e))})`); j = e + 1; }
+          else throw new Error("attribute value at " + j);
+        }
+        let text = "";
+        const flush = () => {
+          if (!text) return;
+          const lines = text.split("\n");
+          const t = lines.length === 1 ? text : lines.map((l, i) => (i > 0 ? l.replace(/^\s+/, "") : l)).map((l, i, a) => (i < a.length - 1 ? l.replace(/\s+$/, "") : l)).filter((l) => l.length).join(" ");
+          if (t.length && !(lines.length > 1 && !t.trim())) kids.push(q(t));
+          text = "";
+        };
+        for (;;) {
+          if (j >= code.length) throw new Error("unclosed <" + tag + ">");
+          if (code.startsWith("</", j)) { flush(); j = code.indexOf(">", j) + 1; break; }
+          if (opens(j)) { flush(); const [js, e] = el(j); kids.push(js); j = e; continue; }
+          if (code[j] === "{") { flush(); const e = close(j); const inner = code.slice(j + 1, e); if (inner.replace(/\/\*[\s\S]*?\*\//g, "").trim()) kids.push(`(${jsxH(inner)})`); j = e + 1; continue; }
+          text += code[j]; j++;
+        }
+        return [`h(${q(tag)}, {${props.join(", ")}}${kids.length ? ", " + kids.join(", ") : ""})`, j];
+      };
+      let out = "";
+      for (let i = 0; i < code.length;) {
+        const ch = code[i];
+        if (ch === '"' || ch === "'") { const e = skipStr(i); out += code.slice(i, e + 1); i = e + 1; continue; }
+        if (ch === "`") { const e0 = i; let k = i + 1; for (; k < code.length && code[k] !== "`"; k++) { if (code[k] === "\\") k++; else if (code[k] === "$" && code[k + 1] === "{") k = close(k + 1); } out += code.slice(e0, k + 1); i = k + 1; continue; }
+        if (opens(i) && (/^\s*$/.test(out) || /[(?:,&|>{[=]$/.test(out.replace(/\s+$/, "")) || /\breturn$/.test(out.replace(/\s+$/, "")))) { const [js, e] = el(i); out += js; i = e; continue; }
+        out += ch; i++;
+      }
+      return out;
+    };
+    // comments out first: whole-line // comments, then every /* */ block (an apostrophe in one reads as a string, and a
+    // comment between "(" and a tag hides the tag from the pass)
+    const stripH = (s) => s.replace(/^\s*\/\/[^\n]*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+    const hH = (tag, props, ...kids) => ({ tag, props: props || {}, kids: kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false && k !== true && k !== "") });
+    const allH = (n, out = []) => { if (n && typeof n === "object") { out.push(n); n.kids.forEach((k) => allH(k, out)); } return out; };
+    const textH = (n) => (n == null ? "" : typeof n !== "object" ? String(n) : n.kids.map(textH).join(""));
+    let drawCard = null, compileErr = "";
+    try {
+      drawCard = cardIife ? vm.runInContext(`(function (env) { const { h, schedule, surgeons, isScheduler, userProfile, css, dk, thS2, tdS, Date, weekBillingUnits, publishedThrough, billingMonthGroups, billingMonthOrder } = env;\nreturn ${jsxH(stripH(cardIife))};\n})`, sandbox, { filename: "dh12-billing-card.js" }) : null;
+    } catch (ex) { compileErr = String(ex).slice(0, 300); }
+    const G = vm.runInContext("({ pt: publishedThrough, bmg: billingMonthGroups, bmo: billingMonthOrder, RealDate: Date })", sandbox);
+    function PinnedH() { return new G.RealDate(2026, 11, 4); } // the device clock: Fri 12/4/2026
+    const STY = { textAlign: "left", padding: "4px 8px" };
+    const draw = (o) => {
+      if (!drawCard) return { err: compileErr || "the card's render IIFE was not found exactly once" };
+      try {
+        return drawCard(Object.assign({ h: hH, schedule: clone(live), surgeons: SURG, isScheduler: true, userProfile: { person_id: "s6", role: "scheduler" }, css: { card: { padding: 16 }, cardT: { fontWeight: 700 } },
+          dk: false, thS2: STY, tdS: STY, Date: PinnedH, weekBillingUnits: H.wbu, publishedThrough: G.pt, billingMonthGroups: G.bmg, billingMonthOrder: G.bmo }, o || {}));
+      } catch (ex) { return { err: String(ex).slice(0, 300) }; }
+    };
+    // each month section (keyed by its month): its label, its headers, and each row as "<the row's badge id> <cell> <cell> …"
+    const monthsOf = (tree) => {
+      if (!tree || tree.err) return null;
+      const out = {};
+      allH(tree).filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || ""))).forEach((sec) => {
+        const table = allH(sec).find((x) => x.tag === "table");
+        const rows = table ? allH(table).filter((x) => x.tag === "tr" && x.props.key !== undefined) : [];
+        out[sec.props.key] = {
+          label: textH(sec.kids[0]),
+          heads: table ? allH(table).filter((x) => x.tag === "th").map(textH) : [],
+          rows: rows.map((r) => { const tds = r.kids.filter((k) => k && k.tag === "td"); const b = tds.length ? allH(tds[0]).find((x) => x.tag === "Badge") : null; return [b ? b.props.id : "?"].concat(tds.slice(1).map(textH)).join(" "); }),
+        };
+      });
+      return out;
+    };
+    const sched = draw(), member = draw({ isScheduler: false, userProfile: { person_id: "s3", role: "member" } }), old = draw({ weekBillingUnits: undefined });
+    const control = draw({ weekBillingUnits: H.wbc }); // the by-date credits in its place: the render must show main's numbers then
+    const mS = monthsOf(sched), mM = monthsOf(member), mC = monthsOf(control);
+    const HEADS = ["Surgeon", "Total Days", "Svc Days", "Nights", "Wknd Days", "Holiday"];
+    const ROWS = {
+      "2026-10": ["s1 2 – 2 – –", "s2 6 – 3 3 –", "s3 6 – 2 4 –", "s4 4 – 1 3 –", "s5 16 14 2 – –", "s6 10 7 3 – –", "s7 10 7 3 – –"],
+      "2026-11": ["s1 4 2 1 1 –", "s2 9 3 2 – 4", "s3 9 – 3 4 2", "s4 15 12 1 2 –", "s5 3 1 2 – –", "s6 1 – 1 – –", "s7 5 – 2 3 –"],
+      "2026-12": ["s1 10 7 3 – –", "s2 8 – 2 6 –", "s3 2 – 2 – –", "s4 10 7 3 – –", "s5 16 9 2 3 2", "s6 13 6 3 2 2", "s7 3 – 3 – –"],
+    };
+    const LABELS = { "2026-10": "October 2026", "2026-11": "November 2026", "2026-12": "December 2026" };
+    const ORDER = ["2026-12", "2027-01", "2027-02", "2026-11", "2026-10", "2026-09", "2026-08", "2026-07", "2026-06", "2026-05", "2026-04", "2026-03", "2026-02", "2026-01", "2025-12"];
+    const badS = mS ? Object.keys(ROWS).filter((mk) => !mS[mk] || JH(mS[mk].rows) !== JH(ROWS[mk]) || JH(mS[mk].heads) !== JH(HEADS) || mS[mk].label !== LABELS[mk]) : ["no render"];
+    check("DH12 the REAL card, rendered (the scheduler's view, the clock at 12/4/2026, the 60 live weeks): October, November and December 2026 show, row by row under Surgeon / Total Days / Svc Days / Nights / Wknd Days / Holiday, exactly the owner's numbers — e.g. November KJH 15 = 12 + 1 + 2, MCC 9 = 3 + 2 + Holiday 4, RPC 9 = 3 + 4 + Holiday 2, DJA 4 = 2 + 1 + 1",
+      !!mS && badS.length === 0, mS ? badS.map((mk) => `${mk}: ${JH(mS[mk] || null)}`).join(" | ").slice(0, 900) : JH(sched).slice(0, 300));
+    check("DH12 every month with a unit is drawn once, in the card's order — this month on, open (Dec 2026 – Feb 2027), then the 12 months before, newest first (Nov 2026 back to Dec 2025) — each with the same six headers; and every row's Total is the sum of its four cells",
+      !!mS && JH(Object.keys(mS)) === JH(ORDER) && Object.values(mS).every((m) => JH(m.heads) === JH(HEADS) && m.rows.length === 7
+        && m.rows.every((r) => { const c = r.split(" ").slice(1).map((x) => (x === "–" ? 0 : Number(x))); return c.length === 5 && c[0] === c[1] + c[2] + c[3] + c[4]; })),
+      mS ? JH(Object.keys(mS)) : JH(sched).slice(0, 300));
+    const nodesS = sched && !sched.err ? allH(sched) : [];
+    const para = nodesS.find((x) => x.tag === "p" && textH(x).startsWith("Breakdown by calendar month."));
+    const formula = nodesS.find((x) => x.tag === "div" && textH(x).startsWith("Formula:"));
+    const EXPLAINER = "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered, or a Sunday handed off part-way, counts for whoever worked it.";
+    const FORMULA = "Formula: Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.";
+    const taps = nodesS.filter((x) => x.tag === "button" || x.tag === "a" || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k)));
+    check("DH12 the card says, word for word, the explainer (backup weeks excluded; 12-hour units; each shift in the month it starts; the units of each shift; the holiday; covered days and handed-off Sundays) and the formula note — nothing added, nothing changed — and holds nothing to tap: no button, link or handler",
+      !!para && textH(para) === EXPLAINER && !!formula && textH(formula) === FORMULA && nodesS.length > 100 && taps.length === 0,
+      JH({ para: para ? textH(para) : null, formula: formula ? textH(formula) : null, taps: taps.map((x) => x.tag + ":" + Object.keys(x.props).join(",")), err: sched && sched.err }).slice(0, 700));
+    check("DH12 a member (RPC) sees their own row only, the same numbers as on the scheduler's card: Oct 6, Nov 9, Dec 2 — 14 months (none in Dec 2025)",
+      !!mM && Object.keys(mM).length === 14 && !mM["2025-12"] && Object.values(mM).every((m) => m.rows.length === 1 && m.rows[0].startsWith("s3 "))
+        && mM["2026-10"].rows[0] === ROWS["2026-10"][2] && mM["2026-11"].rows[0] === ROWS["2026-11"][2] && mM["2026-12"].rows[0] === ROWS["2026-12"][2],
+      mM ? JH(Object.keys(mM).map((mk) => mk + " " + mM[mk].rows.join("/"))).slice(0, 600) : JH(member).slice(0, 300));
+    const oldNodes = old && !old.err ? allH(old) : [];
+    check("DH12 an old cached helpers.js (no weekBillingUnits), rendered: the card is the status line alone — \"Billing can't be counted with the copy of the app this device is holding … Open Settings, tap Refresh Now under Refresh App …\" — no table, no number, nothing to tap, never a throw",
+      !!old && !old.err && old.tag === "div" && old.props.role === "status" && textH(old) === "💰 Billing SummaryBilling can't be counted with the copy of the app this device is holding — it is out of date. Open Settings, tap Refresh Now under Refresh App, then come back to this tab."
+        && !oldNodes.some((x) => /^(table|tr|td|th|button|a)$/.test(x.tag) || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k))) && !/\d/.test(textH(old)),
+      JH(old && (old.err || textH(old))).slice(0, 400));
+    check("DH12 control — the same render with the by-date credits in weekBillingUnits' place shows main's wrong October and November (REH 15 = 13 + 2, RPC 7; KJH 17, DJA 2): the render check sees the numbers it guards",
+      !!mC && !!mC["2026-10"] && mC["2026-10"].rows[4] === "s5 15 13 2 – –" && mC["2026-10"].rows[2] === "s3 7 – 2 5 –" && !!mC["2026-11"] && mC["2026-11"].rows[3] === "s4 17 13 1 3 –" && mC["2026-11"].rows[0] === "s1 2 1 1 – –",
+      mC ? JH([mC["2026-10"] && mC["2026-10"].rows, mC["2026-11"] && mC["2026-11"].rows]).slice(0, 600) : JH(control).slice(0, 300));
   }
 }
 
