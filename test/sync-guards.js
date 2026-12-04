@@ -9835,7 +9835,7 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
     && count("const billMonths = sortedMonths.filter(hasAny);") === 1 && count("billingMonthGroups(billMonths, billToday,") === 1 && count("billingMonthOrder(billMonths, billToday)") === 1
     && count("{billView.open.map(billMonth)}") === 1 && count("{billView.box.map(billMonth)}") === 1
     && count("Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days.") === 1
-    // (2026-12-04, changed ON PURPOSE — section DH: the explainer states the by-shift rule; DH10 pins the whole text)
+    // (2026-12-04, changed ON PURPOSE — section DH: the explainer states the by-shift rule; DH10 and DH12 pin the text)
     && count("A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day.") === 1);
 
   // V9 — V1, V3 and V7 again under TZ=America/Chicago (a UTC run cannot see a new Date("YYYY-MM-DD") slip)
@@ -9871,8 +9871,9 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
 // ─── DH. Stats → Billing counts by SHIFT, each in the month it starts (owner rule 2026-12-04) ───
 // Billing gave every calendar date a day unit to the service surgeon and a night unit to the night or
 // weekend surgeon, Saturday and Sunday included (weekBillingCredits — section V): the service surgeon was
-// credited Sunday's day and the weekend surgeon Saturday's night. A whole week came to the same 14, so every
-// month's total was right; by surgeon it was wrong wherever the two halves of a weekend part:
+// credited Sunday's day and the weekend surgeon Saturday's night. Every date of a fully staffed week carried 2
+// units under both rules, so every month's total was right; by surgeon it was wrong wherever the two halves
+// of a weekend part:
 //   - a Saturday / Sunday pair either side of a month's end (Sat 10/31 | Sun 11/1/2026)
 //   - a holiday on a Saturday (Thanksgiving's Sat 11/28; New Year's Sat 1/2/2027): it took the weekend
 //     surgeon's "Saturday night", and the Sunday after stayed shared
@@ -9893,7 +9894,7 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
 //   DH4  a holiday takes exactly the shifts that start its date, on each day of the week; the live holiday weeks
 //   DH5  overrides: a weekday 1, a Saturday both; a Sunday or out-of-week one, or one with no dayCall, nothing
 //   DH6  the handoff at every hour 8a–11p; a handoff the calendar does not show is not split
-//   DH7  what changes nothing: "swap" entries, an entry with no coverer or dated outside its week
+//   DH7  what is not a holiday: "swap" entries, an entry with no coverer or dated outside its week
 //   DH8  the months, through the REAL card block on the 60 live weeks: Oct / Nov / Dec 2026 exact; before
 //        (main's block, frozen) = the wrong table; May–Sep and Dec the same before and after; every cell
 //        that moves, listed; no month's total moves
@@ -9904,7 +9905,8 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
 //   DH11 the same answers under TZ=America/Chicago, Asia/Tokyo and UTC
 //   DH12 the card itself, rendered (its real JSX through a tiny JSX → h() pass): every cell of October,
 //        November and December 2026 under its header, the months and their order, the explainer and the
-//        formula note word for word, a member's view, an old cached helpers.js, nothing to tap
+//        formula note word for word, a member's view, an old cached helpers.js, no button, link or handler
+//        (the one tappable part is the "Last 12 months" summary, which only opens its box)
 // Fixtures: test/fixtures/billing-live-weeks-2026-12-04.json (the 60 live weeks as read 2026-12-04;
 // anon-readable by design) and billing-block-main-02cbbbf.txt (main's month block, byte for byte: "before").
 console.log("\nDH. Stats → Billing counts by shift, each in the month it starts");
@@ -9934,9 +9936,12 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       "10-19 s1 nights1", "10-20 s6 nights1", "10-21 s2 nights1", "10-22 s5 nights1", "10-23 s4 wknd1", "10-25 s4 wknd2"])
       && total(u1019) === 14 && by(u1019, "kind") === "dc 7, nights 4, wknd 3" && by(u1019, "sid") === "s1 1, s2 1, s4 3, s5 1, s6 1, s7 7",
     sig(u1019));
-  check("DH1 …the by-date credits of that week came to the same 14 and the same total per surgeon (why no month's total ever moved) — with Saturday and Sunday each shared: a day to ARW, a night to KJH",
-    total(d1019) === 14 && by(d1019, "sid") === by(u1019, "sid") && on(d1019, "2026-10-24") === want(["10-24 s7 dc1", "10-24 s4 wknd1"]) && on(d1019, "2026-10-25") === want(["10-25 s7 dc1", "10-25 s4 wknd1"]),
-    sig(d1019));
+  // (review 2026-12-04: the week's total alone does not keep a month's total — every DATE holding 2 under both rules does)
+  const perDate = (us) => [0, 1, 2, 3, 4, 5, 6].map((i) => total((us || []).filter((c) => c.ds === H.fmt(H.addD(H.parse("2026-10-19"), i))))).join(",");
+  check("DH1 …the by-date credits of that week came to the same 14 and the same total per surgeon, and every date held 2 units under both rules (why no month's total ever moved) — with Saturday and Sunday each shared: a day to ARW, a night to KJH",
+    total(d1019) === 14 && by(d1019, "sid") === by(u1019, "sid") && perDate(d1019) === "2,2,2,2,2,2,2" && perDate(u1019) === "2,2,2,2,2,2,2"
+      && on(d1019, "2026-10-24") === want(["10-24 s7 dc1", "10-24 s4 wknd1"]) && on(d1019, "2026-10-25") === want(["10-25 s7 dc1", "10-25 s4 wknd1"]),
+    `${sig(d1019)} | per date: by date ${perDate(d1019)}, by shift ${perDate(u1019)}`);
 
   // DH2 — backup weeks and Fierce-backup weeks
   const B1109 = live["2026-11-09"], B0525 = live["2026-05-25"], F1012 = live["2026-10-12"];
@@ -10080,6 +10085,18 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   check("DH6 a null coverage entry on the Sunday is no entry: the calendar shows the 5p handoff beside it (no cover), and Billing splits the Sunday as shown — REH 1, FAK 1",
     !!calNull && !calNull.cover && !!calNull.handoff && calNull.handoff.to === "s6" && on(hoNullCov, SUN) === want([`${md(6)} s5 wknd1`, `${md(6)} s6 wknd1`]) && total(hoNullCov) === 14,
     `${JSON.stringify(calNull)} || ${on(hoNullCov, SUN)}`);
+  // (review 2026-12-04: a time JSON can hold but text cannot read — {"toString": "x"} — made handoffOn throw through Billing
+  // on a Sunday whose only entry names nobody, where main's Billing never read handoffs at all)
+  const badAt = JSON.parse('{"toString":"x"}');
+  const badAtRuns = [
+    ["no entry on the Sunday", {}],
+    ["an entry naming nobody on the Sunday", { holidayCoverage: { [SUN]: { name: "Unassigned 24h", role: "holiday_24h", type: "minor" } } }],
+    ["a swap entry on the Sunday", { holidayCoverage: cov({ [SUN]: "s3" }, "swap") }],
+    ["a holiday on the Sunday", { holidayCoverage: cov({ [SUN]: "s3" }) }],
+  ].map(([w, extra]) => { const wk = Object.assign(clone(FULL), extra, { handoffs: { [SUN]: { from: "s5", to: "s6", at: badAt } } }); try { return [w, on(clone(H.wbu(M, wk)), SUN)]; } catch (ex) { return [w, "THREW " + String(ex).slice(0, 80)]; } });
+  check("DH6 a handoff whose time is not text — even an object JSON can hold that text cannot read, {\"toString\": \"x\"} — is not split and never throws, whatever the Sunday holds: no entry, an entry naming nobody or a swap entry leave the weekend surgeon both units; a holiday takes the date",
+    JSON.stringify(badAtRuns) === JSON.stringify([["no entry on the Sunday", `${md(6)} s5 wknd2`], ["an entry naming nobody on the Sunday", `${md(6)} s5 wknd2`], ["a swap entry on the Sunday", `${md(6)} s5 wknd2`], ["a holiday on the Sunday", `${md(6)} s3 hol2`]]),
+    JSON.stringify(badAtRuns).slice(0, 500));
   // Billing checks the handoff it is handed, whatever handoffOn / weekHolders come to answer one day: in a sandbox of
   // its own, handoffOn stubbed to answer hours it never gives today, or nobody to hand to — the Sunday is still 2
   {
@@ -10107,7 +10124,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   const oddTypes = ["Holiday", "Swap", "religious", "major", "minor", "holiday", ""];
   const oddBad = oddTypes.filter((t) => on(full({ holidayCoverage: cov({ [day(5)]: "s6" }, t) }), day(5)) !== `${md(5)} s6 hol2`);
   const noType = full({ holidayCoverage: { [day(5)]: { surgeonId: "s6", name: "Odd" } } });
-  check(`DH7 only the exact type "swap" is left out — a missing type and ${JSON.stringify(oddTypes)} all count as a holiday; an entry that names no coverer, is null, or is dated outside its week (the Monday after, the Sunday before) changes nothing; holidayCoverage null is no coverage`,
+  check(`DH7 only the exact type "swap" is left out — a missing type and ${JSON.stringify(oddTypes)} all count as a holiday; an entry that names no coverer, is null, or is dated outside its week (the Monday after, the Sunday before) is not a holiday — the week counts as without it (on a handed-off Sunday an entry still stops the split: DH6); holidayCoverage null is no coverage`,
     oddBad.length === 0 && on(noType, day(5)) === `${md(5)} s6 hol2` && same(full({ holidayCoverage: cov({ [day(5)]: "s6" }, "swap") }))
       && same(full({ holidayCoverage: { [day(5)]: { name: "Unassigned 24h", role: "holiday_24h", type: "minor" } } })) && same(full({ holidayCoverage: { [day(5)]: null } }))
       && same(full({ holidayCoverage: cov({ [day(7)]: "s6" }) })) && same(full({ holidayCoverage: cov({ [day(-1)]: "s6" }) })) && same(full({ holidayCoverage: null })),
@@ -10278,10 +10295,14 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       && !/reload|onClick|weekBillingCredits|<table/i.test(guardJsx) && count("🔄 Refresh App") === 1 && /<div style=\{css\.cardT\}>🔄 Refresh App<\/div>[^]{0,1200}?window\.__dsgHardReset\(\);[^]{0,300}?Refresh Now\s*<\/button>/.test(src)
       && count("confirmReloadWithPending(") === 3,
     `guard ×${count(GUARD)} at ${iGuard} (card ${iCard}, block ${iNums}); without the helper the block: ${noHelper.slice(0, 80)}; guard text: ${guardJsx.slice(0, 200)}`);
-  check("DH10 the card's text states the rule: the explainer (12-hour units; a shift counts in the month it starts; the Saturday and the Sunday 2 each; a holiday 2 in place of that day's shifts; covered days and handed-off Sundays to whoever worked them) and the formula note — the by-date wording is gone",
+  // (review 2026-12-04, changed ON PURPOSE: "counts for whoever worked it" was not so for the swap Saturdays, which stay the
+  // service surgeon's, nor for a Sunday handed off before 1p, which gives the surgeon handing off 0 — the text now says both)
+  check("DH10 the card's text states the rule: the explainer (12-hour units; a shift counts in the month it starts; the Saturday and the Sunday 2 each; a holiday 2 in place of that day's shifts; a covered service day to whoever covered it, a swap Saturday to the service surgeon; a handed-off Sunday split by hours — 1 each from 1p on, both to the surgeon taking over before) and the formula note — the by-date wording is gone",
     count("Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2.") === 1
       && count("A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day.") === 1
-      && count("A service day someone else covered, or a Sunday handed off part-way, counts for whoever worked it.") === 1
+      && count("A service day someone else covered counts for them; a Saturday shown as swap coverage stays the service surgeon's.") === 1
+      && count("A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over.") === 1
+      && count("counts for whoever worked it") === 0
       && count("Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.") === 1
       && count("Each call day is counted in the month it actually falls in") === 0 && count("Each day counted in the month it falls in.") === 0 && count("A covered holiday bills 2 days (the day and the night)") === 0);
   // (review 2026-12-04: a line before the guard that aliased the by-date credits — `var weekBillingUnits = weekBillingCredits`,
@@ -10345,8 +10366,9 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   // DH12 — the card itself, rendered (review 2026-12-04: a cell reading the wrong kind, an explainer sentence changed or
   // added, and a reload button in the card all passed the source pins). The REAL Billing card — its whole render IIFE,
   // out of index-source.html — compiled by a tiny JSX → h() pass (section DB's jsxDB, as is) and run on the 60 live weeks
-  // with the clock at Fri 12/4/2026: what every cell of every row shows under which header, the months and their order,
-  // the explainer and the formula note word for word; a member's view; an old cached helpers.js; and nothing to tap.
+  // with the clock at Fri 12/4/2026: every cell of October–December 2026 under its header; every month drawn once, in
+  // order, with its headers and its rows' totals; the explainer and the formula note word for word; a member's view; an
+  // old cached helpers.js; and no button, link or handler (the "Last 12 months" summary only opens its box).
   {
     const JH = JSON.stringify;
     const nsrcH = src.replace(/\r\n/g, "\n");
@@ -10439,7 +10461,10 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       const out = {};
       allH(tree).filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || ""))).forEach((sec) => {
         const table = allH(sec).find((x) => x.tag === "table");
-        const rows = table ? allH(table).filter((x) => x.tag === "tr" && x.props.key !== undefined) : [];
+        // every row of the body, keyed or not (review 2026-12-04: a keyless extra row — a group total shown to a member
+        // too — was invisible when only keyed rows were read)
+        const tbody = table ? allH(table).find((x) => x.tag === "tbody") : null;
+        const rows = tbody ? allH(tbody).filter((x) => x.tag === "tr") : [];
         out[sec.props.key] = {
           label: textH(sec.kids[0]),
           heads: table ? allH(table).filter((x) => x.tag === "th").map(textH) : [],
@@ -10448,6 +10473,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       });
       return out;
     };
+    // the month sections in the order they are drawn, repeats kept (monthsOf keys them, so a repeat would hide there)
+    const orderOf = (tree) => (!tree || tree.err ? null : allH(tree).filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || ""))).map((n) => n.props.key));
     const sched = draw(), member = draw({ isScheduler: false, userProfile: { person_id: "s3", role: "member" } }), old = draw({ weekBillingUnits: undefined });
     const control = draw({ weekBillingUnits: H.wbc }); // the by-date credits in its place: the render must show main's numbers then
     const mS = monthsOf(sched), mM = monthsOf(member), mC = monthsOf(control);
@@ -10463,18 +10490,22 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     check("DH12 the REAL card, rendered (the scheduler's view, the clock at 12/4/2026, the 60 live weeks): October, November and December 2026 show, row by row under Surgeon / Total Days / Svc Days / Nights / Wknd Days / Holiday, exactly the owner's numbers — e.g. November KJH 15 = 12 + 1 + 2, MCC 9 = 3 + 2 + Holiday 4, RPC 9 = 3 + 4 + Holiday 2, DJA 4 = 2 + 1 + 1",
       !!mS && badS.length === 0, mS ? badS.map((mk) => `${mk}: ${JH(mS[mk] || null)}`).join(" | ").slice(0, 900) : JH(sched).slice(0, 300));
     check("DH12 every month with a unit is drawn once, in the card's order — this month on, open (Dec 2026 – Feb 2027), then the 12 months before, newest first (Nov 2026 back to Dec 2025) — each with the same six headers; and every row's Total is the sum of its four cells",
-      !!mS && JH(Object.keys(mS)) === JH(ORDER) && Object.values(mS).every((m) => JH(m.heads) === JH(HEADS) && m.rows.length === 7
+      !!mS && JH(orderOf(sched)) === JH(ORDER) && JH(Object.keys(mS)) === JH(ORDER) && Object.values(mS).every((m) => JH(m.heads) === JH(HEADS) && m.rows.length === 7
         && m.rows.every((r) => { const c = r.split(" ").slice(1).map((x) => (x === "–" ? 0 : Number(x))); return c.length === 5 && c[0] === c[1] + c[2] + c[3] + c[4]; })),
-      mS ? JH(Object.keys(mS)) : JH(sched).slice(0, 300));
+      mS ? JH(orderOf(sched)) : JH(sched).slice(0, 300));
     const nodesS = sched && !sched.err ? allH(sched) : [];
     const para = nodesS.find((x) => x.tag === "p" && textH(x).startsWith("Breakdown by calendar month."));
     const formula = nodesS.find((x) => x.tag === "div" && textH(x).startsWith("Formula:"));
-    const EXPLAINER = "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered, or a Sunday handed off part-way, counts for whoever worked it.";
+    const EXPLAINER = "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them; a Saturday shown as swap coverage stays the service surgeon's. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over.";
     const FORMULA = "Formula: Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.";
     const taps = nodesS.filter((x) => x.tag === "button" || x.tag === "a" || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k)));
-    check("DH12 the card says, word for word, the explainer (backup weeks excluded; 12-hour units; each shift in the month it starts; the units of each shift; the holiday; covered days and handed-off Sundays) and the formula note — nothing added, nothing changed — and holds nothing to tap: no button, link or handler",
-      !!para && textH(para) === EXPLAINER && !!formula && textH(formula) === FORMULA && nodesS.length > 100 && taps.length === 0,
-      JH({ para: para ? textH(para) : null, formula: formula ? textH(formula) : null, taps: taps.map((x) => x.tag + ":" + Object.keys(x.props).join(",")), err: sched && sched.err }).slice(0, 700));
+    // (review 2026-12-04: "nothing to tap" overstated it — the "Last 12 months" summary opens its box; the check pins that it
+    // is the one such part)
+    const summaries = nodesS.filter((x) => x.tag === "summary"), boxes = nodesS.filter((x) => x.tag === "details");
+    check("DH12 the card says, word for word, the explainer (backup weeks excluded; 12-hour units; each shift in the month it starts; the units of each shift; the holiday; a covered service day, a swap Saturday; a handed-off Sunday) and the formula note — nothing added, nothing changed — and holds no button, link or handler: its one tappable part is the \"Last 12 months (12)\" summary, which only opens its box",
+      !!para && textH(para) === EXPLAINER && !!formula && textH(formula) === FORMULA && nodesS.length > 100 && taps.length === 0
+        && boxes.length === 1 && summaries.length === 1 && textH(summaries[0]).replace(/\s+/g, " ").trim() === "Last 12 months (12)",
+      JH({ para: para ? textH(para) : null, formula: formula ? textH(formula) : null, taps: taps.map((x) => x.tag + ":" + Object.keys(x.props).join(",")), boxes: boxes.length, summaries: summaries.map(textH), err: sched && sched.err }).slice(0, 700));
     check("DH12 a member (RPC) sees their own row only, the same numbers as on the scheduler's card: Oct 6, Nov 9, Dec 2 — 14 months (none in Dec 2025)",
       !!mM && Object.keys(mM).length === 14 && !mM["2025-12"] && Object.values(mM).every((m) => m.rows.length === 1 && m.rows[0].startsWith("s3 "))
         && mM["2026-10"].rows[0] === ROWS["2026-10"][2] && mM["2026-11"].rows[0] === ROWS["2026-11"][2] && mM["2026-12"].rows[0] === ROWS["2026-12"][2],
@@ -11225,7 +11256,8 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
 // counter behind FAK's totals card here AND the Silvis app's copy of the card (Silvis Prompt 31 copies
 // weekBillingCredits + callTotalPeriods + callTotalsFor verbatim and NIGHT_KEYS' value into a new module,
 // reusing its own identical fmt/parse/addD — see the PARITY CONTRACT in helpers.js — then runs the
-// fixture below). DSG lines are Stats → Billing's own weekBillingCredits credits — no second definition;
+// fixture below). DSG lines are weekBillingCredits' by-date credits — the rule Stats → Billing used until 2026-12-04
+// (Billing counts by shift now: section DH) — no second definition;
 // a backup week is counted by the SAME function as backup roles (dcB/nightsB/wkndB/holB). Silvis:
 // primary_code / backup_code = code, one 07:00–07:00 day = 1. Weighted total: every backup role 0.5.
 // A day on or before `today` is worked, after it scheduled. Everything is keyed by the roster CODE.

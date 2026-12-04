@@ -147,16 +147,18 @@ function weekBillingCredits(mondayStr, wk) {
 // weekBillingCredits (above) gave every calendar date a day unit to the service
 // surgeon and a night unit to the night or weekend surgeon, Saturday and Sunday
 // included — the service surgeon Sunday's day, the weekend surgeon Saturday's
-// night. A whole week came to the same 14, so each month's total was right, but
-// a Saturday / Sunday pair either side of a month's end, a holiday on a
-// Saturday, a Saturday override and a Sunday handoff were credited to the
-// wrong surgeon (October and November 2026 on Stats → Billing).
+// night. Every date of a fully staffed week carried 2 units under both rules,
+// so each month's total was right, but a Saturday / Sunday pair either side of
+// a month's end, a holiday on a Saturday, a Saturday override and a Sunday
+// handoff were credited to the wrong surgeon (October and November 2026 on
+// Stats → Billing).
 // Who holds each shift is the calendar's own rule (weekHolders), so the card
 // bills what the calendar shows — with Billing's exceptions, as they were: a
 // backup week bills nothing, a holiday in it included; a "swap" coverage entry
 // is not a holiday (the imported swap Saturdays keep their regular billing);
-// an entry that names no coverer, or is dated outside its week, changes
-// nothing. What the rule has no shift for stays with the regular holder: an
+// nor is an entry that names no coverer, or is dated outside its week (though
+// any entry on a handed-off Sunday still stops the split, as on the calendar:
+// it shows the entry, not the handoff). What the rule has no shift for stays with the regular holder: an
 // override on a Sunday (the weekend surgeon's day) or outside the week, and a
 // handoff the calendar does not show (not this week's Sunday, not a whole hour
 // 8a–11p, a "from" who no longer holds the weekend, or a coverage entry of any
@@ -174,9 +176,17 @@ function weekBillingUnits(mondayStr, wk) {
     const ds = fmt(addD(mon, i)), cov = hc[ds];
     if (cov && cov.surgeonId && cov.type !== "swap") billed[ds] = cov;
   });
+  // The handoffs Billing reads: a record whose time is text, on a date with no coverage entry of any kind (the
+  // calendar shows the entry there, not the handoff). handoffOn refuses any other time — or, for an object it cannot
+  // read as text, throws: the card must not.
+  const hos = {};
+  if (wk.handoffs && typeof wk.handoffs === "object") Object.keys(wk.handoffs).forEach(ds => {
+    const h = wk.handoffs[ds];
+    if (h && typeof h === "object" && typeof h.at === "string" && !hc[ds]) hos[ds] = h;
+  });
   const units = [];
   const add = (ds, sid, kind, n) => { if (sid && n > 0) units.push({ ds, sid, kind, n }); };
-  weekHolders(mondayStr, Object.assign({}, wk, { holidayCoverage: billed })).days.forEach(day => {
+  weekHolders(mondayStr, Object.assign({}, wk, { holidayCoverage: billed, handoffs: hos })).days.forEach(day => {
     if (day.cover) { add(day.ds, day.cover.sid, "hol", 2); return; }
     add(day.ds, day.svc, "dc", 1);
     add(day.ds, day.sat, "dc", 2);

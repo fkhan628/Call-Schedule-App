@@ -13004,10 +13004,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             //   Week Nights (Mon-Thu)  → 1 each
             //   Weekend                → its Friday night 1; its Sunday (Sun 7a–Mon 7a) 2
             //   Holiday 24h            → 2 to the covering surgeon, in place of the shifts that start that date
-            //   a single service day covered (dayCallOverrides) and a Sunday handed off → whoever worked them
+            //   a single service day covered (dayCallOverrides) → whoever covered it; a "swap" coverage entry
+            //                            stays the service surgeon's; a Sunday handed off → split by hours (helpers.js)
             // (Until then every calendar date gave the service surgeon a day and the night or weekend surgeon a
             // night, Sat and Sun included: a Sat/Sun pair either side of a month's end, a Saturday holiday, a
-            // Saturday override and a Sunday handoff were billed to the wrong surgeon — Oct and Nov 2026.)
+            // Saturday override and a Sunday handoff were credited to the wrong surgeon on this card.)
             // Every counter is in those units, so the total is dc + nights + wknd + hol.
             // An old cached helpers.js has no weekBillingUnits, only weekBillingCredits — the by-date numbers this
             // card must not show again: then the card says so and shows no numbers. (No reload button of its own:
@@ -13126,7 +13127,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <div style={{fontSize:12,fontWeight:600,color:dk?"#a8b8c8":"#3a4a58",margin:"-4px 0 10px",lineHeight:1.4}}>{billView.caption}</div>
               )}
               <p style={{fontSize:11,color:"#7a8a98",margin:"0 0 14px",lineHeight:1.5}}>
-                Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered, or a Sunday handed off part-way, counts for whoever worked it.
+                Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them; a Saturday shown as swap coverage stays the service surgeon's. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over.
               </p>
               {billView.open.map(billMonth)}
               {billView.box.length > 0 && (

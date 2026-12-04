@@ -132,7 +132,7 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   to match. (`weekBillingCredits`, the by-DATE rule Billing used from #64
   until then — a day and a night per calendar date, Sat and Sun included — is
   kept, unchanged, only for the personal totals card, `callTotalsFor`, and its
-  Silvis port. Never route Stats → Billing back through it: it bills a
+  Silvis port. Never route Stats → Billing back through it: it credits a
   month-end weekend, a Saturday holiday, a Saturday override and a Sunday
   handoff to the wrong surgeon.)
 - Failures across the app are mostly console-only (~28 empty catch blocks) —
