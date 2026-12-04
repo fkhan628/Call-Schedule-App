@@ -10086,17 +10086,37 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     !!calNull && !calNull.cover && !!calNull.handoff && calNull.handoff.to === "s6" && on(hoNullCov, SUN) === want([`${md(6)} s5 wknd1`, `${md(6)} s6 wknd1`]) && total(hoNullCov) === 14,
     `${JSON.stringify(calNull)} || ${on(hoNullCov, SUN)}`);
   // (review 2026-12-04: a time JSON can hold but text cannot read — {"toString": "x"} — made handoffOn throw through Billing
-  // on a Sunday whose only entry names nobody, where main's Billing never read handoffs at all)
+  // on a Sunday whose only entry names nobody or is a swap: Billing handed weekHolders the week with those entries taken
+  // out, so it read a handoff the calendar never reads. It now hands over no handoff on a date with any entry.) Billing
+  // reads a handoff exactly as the calendar does, malformed records included:
   const badAt = JSON.parse('{"toString":"x"}');
-  const badAtRuns = [
-    ["no entry on the Sunday", {}],
-    ["an entry naming nobody on the Sunday", { holidayCoverage: { [SUN]: { name: "Unassigned 24h", role: "holiday_24h", type: "minor" } } }],
-    ["a swap entry on the Sunday", { holidayCoverage: cov({ [SUN]: "s3" }, "swap") }],
-    ["a holiday on the Sunday", { holidayCoverage: cov({ [SUN]: "s3" }) }],
-  ].map(([w, extra]) => { const wk = Object.assign(clone(FULL), extra, { handoffs: { [SUN]: { from: "s5", to: "s6", at: badAt } } }); try { return [w, on(clone(H.wbu(M, wk)), SUN)]; } catch (ex) { return [w, "THREW " + String(ex).slice(0, 80)]; } });
-  check("DH6 a handoff whose time is not text — even an object JSON can hold that text cannot read, {\"toString\": \"x\"} — is not split and never throws, whatever the Sunday holds: no entry, an entry naming nobody or a swap entry leave the weekend surgeon both units; a holiday takes the date",
-    JSON.stringify(badAtRuns) === JSON.stringify([["no entry on the Sunday", `${md(6)} s5 wknd2`], ["an entry naming nobody on the Sunday", `${md(6)} s5 wknd2`], ["a swap entry on the Sunday", `${md(6)} s5 wknd2`], ["a holiday on the Sunday", `${md(6)} s3 hol2`]]),
-    JSON.stringify(badAtRuns).slice(0, 500));
+  const calWH = vm.runInContext("weekHolders", sandbox);
+  const parityOf = (extra, at) => {
+    const wk = Object.assign(clone(FULL), extra, { handoffs: { [SUN]: { from: "s5", to: "s6", at } } });
+    let b, c;
+    try { b = on(clone(H.wbu(M, wk)), SUN); } catch (ex) { b = "THREW"; }
+    try { const d = calWH(M, wk).days[6]; c = d.cover ? `cover ${d.cover.sid}` : d.handoff ? `handoff ${d.handoff.to}@${d.handoff.hour}` : `weekend ${d.wkndSun}`; } catch (ex) { c = "THREW"; }
+    return `${b} || ${c}`;
+  };
+  const nobodySun = { holidayCoverage: { [SUN]: { name: "Unassigned 24h", role: "holiday_24h", type: "minor" } } };
+  const parityRuns = [
+    ["an unreadable time, nothing else on the Sunday", parityOf({}, badAt), "THREW || THREW"],
+    ["an unreadable time beside an entry naming nobody", parityOf(nobodySun, badAt), `${md(6)} s5 wknd2 || cover null`],
+    ["an unreadable time beside a swap entry", parityOf({ holidayCoverage: cov({ [SUN]: "s3" }, "swap") }, badAt), `${md(6)} s5 wknd2 || cover s3`],
+    ["an unreadable time beside a holiday", parityOf({ holidayCoverage: cov({ [SUN]: "s3" }) }, badAt), `${md(6)} s3 hol2 || cover s3`],
+    ["a 5p time stored as a list, [\"17:00\"]", parityOf({}, ["17:00"]), `${md(6)} s5 wknd1 | ${md(6)} s6 wknd1 || handoff s6@17`],
+  ];
+  const parityBad = parityRuns.filter(([, got, wantP]) => got !== wantP);
+  check("DH6 Billing reads a handoff exactly as the calendar does, malformed records included: beside any entry on the Sunday (one naming nobody, a swap, a holiday) neither reads it — a time text cannot read ({\"toString\": \"x\"}, which JSON can hold) throws in neither; with nothing else on the Sunday both throw (the calendar's own failure, which Billing shares, not one of its own); a 5p time stored as a list, which the calendar shows as a 5p handoff, Billing splits 1 + 1",
+    parityBad.length === 0, parityBad.map(([w, got, wantP]) => `${w}: got ${got}, want ${wantP}`).join(" | ").slice(0, 700));
+  // (review 2026-12-04: Object.assign copied a stored "__proto__" key through its setter, so Billing's copy of the week inherited
+  // shifts the calendar does not show) a "__proto__" key in a week's JSON is a plain key, for Billing as for the calendar
+  const protoOnly = JSON.parse('{"__proto__":{"dayCall":"s2","nights":{"wknd":"s3"}}}');
+  const protoFull = JSON.parse('{"dayCall":"s2","isBackup":false,"nights":{"mon":"s1","tue":"s3","wed":"s4","thu":"s7","wknd":"s5"},"__proto__":{"handoffs":{"' + SUN + '":{"to":"s1","at":"08:00"}},"dayCallOverrides":{"' + day(5) + '":"s6"},"holidayCoverage":{"' + day(2) + '":{"surgeonId":"s6","type":"major"}}}}');
+  const calProto = calWH(M, protoOnly).days.some((d) => d.svc || d.sat || d.night || d.wkndFri || d.wkndSun);
+  check("DH6 a \"__proto__\" key stored in a week's JSON is a plain key: a week holding only one bills nothing (the calendar shows nothing), and one beside a full week adds no handoff, override or holiday — the week bills as without it",
+    Object.getOwnPropertyNames(protoOnly).includes("__proto__") && !calProto && sig(units(M, protoOnly)) === "" && same(units(M, protoFull)),
+    `${sig(units(M, protoOnly))} || ${on(units(M, protoFull), SUN)} / ${on(units(M, protoFull), day(5))} / ${on(units(M, protoFull), day(2))}`);
   // Billing checks the handoff it is handed, whatever handoffOn / weekHolders come to answer one day: in a sandbox of
   // its own, handoffOn stubbed to answer hours it never gives today, or nobody to hand to — the Sunday is still 2
   {
@@ -10499,7 +10519,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const EXPLAINER = "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them; a Saturday shown as swap coverage stays the service surgeon's. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over.";
     const FORMULA = "Formula: Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.";
     // (review 2026-12-04: a form's submit input slipped past a button / link / handler check)
-    const taps = nodesS.filter((x) => /^(button|a|form|input|select|textarea)$/.test(x.tag) || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k)));
+    const taps = nodesS.filter((x) => /^(button|a|form|input|select|textarea|label|area)$/.test(x.tag) || x.props.role === "button" || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k)));
     // (review 2026-12-04: "nothing to tap" overstated it — the "Last 12 months" summary opens its box; the check pins that it
     // is the one such part)
     const summaries = nodesS.filter((x) => x.tag === "summary"), boxes = nodesS.filter((x) => x.tag === "details");
@@ -10523,7 +10543,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     // (review 2026-12-04: what else a reader could be shown wrongly and still pass — a row hidden by its style, a second line
     // under a month's name, a second paragraph, the title, the dark theme, the explainer's JSX holding a comment users would
     // read as text, the roles that see every row)
-    const hiddenS = nodesS.filter((x) => x.props.hidden || x.props["aria-hidden"] || (x.props.style && (x.props.style.display === "none" || x.props.style.visibility === "hidden")));
+    const hiddenS = nodesS.filter((x) => x.props.hidden || x.props["aria-hidden"] || (x.props.style && (x.props.style.display === "none" || x.props.style.visibility === "hidden" || x.props.style.opacity === 0)));
     const sectionsS = nodesS.filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || "")));
     const MONTHNAME = (mk) => `${vm.runInContext("MO", sandbox)[Number(mk.slice(5)) - 1]} ${mk.slice(0, 4)}`;
     const shapeBad = sectionsS.filter((sec) => !(sec.kids.length === 2 && sec.kids[0].tag === "div" && textH(sec.kids[0]) === MONTHNAME(sec.props.key)

@@ -176,17 +176,14 @@ function weekBillingUnits(mondayStr, wk) {
     const ds = fmt(addD(mon, i)), cov = hc[ds];
     if (cov && cov.surgeonId && cov.type !== "swap") billed[ds] = cov;
   });
-  // The handoffs Billing reads: a record whose time is text, on a date with no coverage entry of any kind (the
-  // calendar shows the entry there, not the handoff). handoffOn refuses any other time — or, for an object it cannot
-  // read as text, throws: the card must not.
-  const hos = {};
-  if (wk.handoffs && typeof wk.handoffs === "object") Object.keys(wk.handoffs).forEach(ds => {
-    const h = wk.handoffs[ds];
-    if (h && typeof h === "object" && typeof h.at === "string" && !hc[ds]) hos[ds] = h;
-  });
+  // The calendar reads no handoff on a date with a coverage entry of any kind (it shows the entry there), so neither
+  // does Billing: weekHolders gets only the others — a holiday dropped as a "swap" or for naming nobody would otherwise
+  // let it read that record. Copied as data (Object.fromEntries and a spread, never a "__proto__" setter): a stored
+  // "__proto__" key stays a plain key, as the calendar reads it.
+  const hos = wk.handoffs && typeof wk.handoffs === "object" ? Object.fromEntries(Object.entries(wk.handoffs).filter(([ds]) => !hc[ds])) : wk.handoffs;
   const units = [];
   const add = (ds, sid, kind, n) => { if (sid && n > 0) units.push({ ds, sid, kind, n }); };
-  weekHolders(mondayStr, Object.assign({}, wk, { holidayCoverage: billed, handoffs: hos })).days.forEach(day => {
+  weekHolders(mondayStr, { ...wk, holidayCoverage: billed, handoffs: hos }).days.forEach(day => {
     if (day.cover) { add(day.ds, day.cover.sid, "hol", 2); return; }
     add(day.ds, day.svc, "dc", 1);
     add(day.ds, day.sat, "dc", 2);
