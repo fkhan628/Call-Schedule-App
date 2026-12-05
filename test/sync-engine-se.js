@@ -5032,7 +5032,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     // (2026-11-02, on purpose: + generateAndPublishDone — sess() gives it its no-op; sync-guards DC runs the real one)
     notify: sess(fnX("sessionEpochRef, doGenerate, addNotification, sendEmailNotif, MO, startMonth, endMoIdx, startYear, mondays, periodLabel, periodText, justPublished, notifiedRef, setJustPublished, generateAndPublishDone", decl("doGenerateAndNotify", "\n  };\n") && wrap("(() => { const notifyPublished = ", after("  const notifyPublished = ", "\n  };\n"), "\n  };\n  return " + decl("doGenerateAndNotify", "\n  };\n") + "; })()"))), // (mondays, periodLabel: the e-mail's period since sync-guards BD — UX audit 2026-10-19; periodText, the component's one guarded line for it, since the review fixes; 2026-10-20: + notifyPublished, the one sender it and Accept & Publish's banner share — sync-guards CD)
     setupSig: fnX("", after("  const setupSig = ", ";\n")),
-    gen: fnX("searchRef, showToast, schedEditable, schedSyncRef, buildPrefs", decl("doGenerate", "\n  };\n")), // (only its first statements are reached here: the gates, then buildPrefs)
+    gen: fnX("searchRef, showToast, schedEditable, schedSyncRef, buildPrefs, USE_TIME_OFF, timeOffLoadSeqRef", decl("doGenerate", "\n  };\n")), // (only its first statements are reached here: the gates, then buildPrefs) (2026-12-05, ON PURPOSE: + USE_TIME_OFF and timeOffLoadSeqRef — Generate waits for time off, sync-guards SR3; handed in as loaded)
     // (21/n) the trade's decline, and the notice paths (addNotification, sendPushNotif, sendEmailNotif) — review r4 branch-2 / fixes-3
     decline: sess(fnX("fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, setTradeRequests, tradeDeclineMsg, logAudit, addNotification, sendEmailNotif, sessionEpochRef, userProfile, surgeons, mySurgeon",
       wrap("async (req) => {", after("  const declineTradeRequest = useCallback(async (req) => {", "\n  }, [addNotification, sendEmailNotif, userProfile, surgeons, mySurgeon]);"), "\n  }"))), // (its deps list what logAudit reads — sync-guards BA; it reads who declined from them too — BA5)
@@ -5650,7 +5650,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
         publishingRef: { current: false }, setPublishing: noopX, setSaveStatus: (s) => rec.status.push(s), snapshots: { capture },
         genCommitRef: { current: async () => { rec.published++; return { ok: true }; } }, previewEpochRef: { current: -1 }, schedEditable: A.schedEditable, schedSyncRef: A.schedSyncRef })(RES, false, "SIG0", [], A.eng.epochNow()),
       // Generate / Generate & Publish at the click (doGenerate) — up to its first step past the gates (buildPrefs, which stops it here)
-      gen: (preview) => G.gen({ searchRef: { current: null }, showToast: A.showToast, schedEditable: A.schedEditable, schedSyncRef: A.schedSyncRef, buildPrefs: () => { rec.prefs++; throw new Error("STOP"); } })(preview).catch(e => "stopped:" + (e && e.message)),
+      gen: (preview) => G.gen({ searchRef: { current: null }, showToast: A.showToast, schedEditable: A.schedEditable, schedSyncRef: A.schedSyncRef, buildPrefs: () => { rec.prefs++; throw new Error("STOP"); },
+        USE_TIME_OFF: true, timeOffLoadSeqRef: { current: { read: 1, del: 0, shown: 1 } } })(preview).catch(e => "stopped:" + (e && e.message)), // (time off loaded: these runs are about the job gates)
     };
   };
 
