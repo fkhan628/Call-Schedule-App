@@ -38,18 +38,16 @@
       button { min-height: 36px; }
     }
   </style>
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- React 18.3.1, pinned with Subresource Integrity (security review 2026-12-05, C8 part 1): "@18" floated,
+       so a new upstream file would have run on this origin, with both apps' sign-ins. 18.3.1 is what "@18"
+       served that day, byte for byte (checked against the npm tarballs). A new version means a new pin AND
+       new hashes (openssl dgst -sha384 -binary FILE | openssl base64 -A), checked on a local serve first:
+       a wrong hash stops React loading, for everyone.
+       The unused supabase-js module that stood below (floating, from jsDelivr; nothing called it: Realtime
+       never started, see setupRealtime) was removed the same day. Reviving Realtime means adding a pinned SDK. -->
+  <script crossorigin="anonymous" src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z"></script>
+  <script crossorigin="anonymous" src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-  <script type="module">
-    // Load the Supabase JS SDK as an ES module. Exposes createClient under
-    // window._supabaseSDK so our non-module scripts below can use it,
-    // without polluting the global scope with a `supabase` identifier
-    // that would collide with our const supabase REST wrapper.
-    import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-    window._supabaseSDK = { createClient };
-    window.dispatchEvent(new CustomEvent("supabase-sdk-ready"));
-  </script>
   <script>
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
