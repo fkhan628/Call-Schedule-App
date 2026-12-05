@@ -10089,7 +10089,11 @@ console.log("\nAN. bell notification panel");
 // banner chip and the share message lead with it.
 //   AO1 executed: the real calData + todayCall memo bodies and hasCallToday, sliced
 //       verbatim, on a Thanksgiving week (+ a plain-day control, a Fri/Sat pair, a swap, an unassigned date)
-//   AO2 executed: the real buildTonightMsg on those days
+//   AO2 executed: the real buildTonightMsg on those days, with the clock pinned to each day (2026-12-04:
+//       buildTonightMsg reads `new Date()` for its header and its Saturday / weekend / APP hours, and AO ran it on the
+//       suite's real clock — so the Wed 11/25 control failed whenever the suite ran on a Saturday, and CI, which runs it
+//       in UTC on every push to main that touches the app or its tests, stopped before deploying. The clock is now the
+//       day's own, as in DA and DG)
 //   AO3 source pins: the banner's holiday chip (colors, label, fallback) sits before the Service Week chip
 console.log("\nAO. On Call Today banner on a covered holiday");
 {
@@ -10108,8 +10112,10 @@ console.log("\nAO. On Call Today banner on a covered holiday");
       // (changed ON PURPOSE 2026-11-02, review of the quick wins: before 7a Central buildTonightMsg leads with the card's
       // "On call now" lines — callNowLine, appUntil7a — so they are in the env, none here: the text is the day's alone at
       // any hour the suite runs; section DG runs that block)
+      // (2026-12-04: `Date` is the env's — a clock pinned to the day run — so nothing here reads the suite's real clock)
       run = vm.runInContext("(function (env) {\n"
         + "  const { schedule, appShifts, todayStr, sMap, aMap, silvisDays, silvisFakId, silvisActive, isPublicMode, callNowLine, appUntil7a } = env;\n"
+        + "  const Date = env.Date;\n"
         + "  const holidayEmoji = (function () { " + src.slice(e0, e1 + 4) + "\n return holidayEmoji; })();\n"
         + "  const calData = (() => {" + src.slice(c0 + CD.length, c1) + "\n  })();\n"
         + "  const todayEntries = calData[todayStr] || [];\n"
@@ -10129,7 +10135,17 @@ console.log("\nAO. On Call Today banner on a covered holiday");
       "2027-03-19": { surgeonId: "s2", role: "holiday_24h", hours: "7a–7a", name: "Fri 24h", type: "major", holiday: "Test Friday" },
       "2027-03-20": { surgeonId: null, role: "holiday_24h", hours: "7a–7a", name: "Sat 24h", type: "major", holiday: "Test Friday" } } },
   };
-  const day = (ds) => { try { return run ? run({ schedule: SCHED, appShifts: { "2026-11-26": "a1" }, todayStr: ds, sMap: SM, aMap: { a1: { name: "APP1" } } }) : null; } catch (ex) { return { error: String(ex) }; } };
+  // the clock: local noon of the day run (DA's way), in the sandbox's own realm; `new Date()` and Date.now() read it.
+  // (Under TZ=UTC, as in CI, that noon is 6 a.m. Central — inside buildTonightMsg's before-7a window, which stays shut
+  // because AO passes no callNowLine or appUntil7a; section DG runs that block.)
+  const clockAO = { ms: 0 };
+  const DateAO = vm.runInContext("(function (clock) { return class extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.ms); } static now() { return clock.ms; } }; })", sandbox)(clockAO);
+  // (2026-12-04: an APP on Sat 3/20/2027 too, so a weekend APP line is in a message: its hours are a Saturday's, 7a–7a)
+  const day = (ds) => {
+    const [y, m, d] = ds.split("-").map(Number);
+    clockAO.ms = new Date(y, m - 1, d, 12).getTime();
+    try { return run ? run({ schedule: SCHED, appShifts: { "2026-11-26": "a1", "2027-03-20": "a1" }, todayStr: ds, sMap: SM, aMap: { a1: { name: "APP1" } }, Date: DateAO }) : null; } catch (ex) { return { error: String(ex) }; }
+  };
   const tg = day("2026-11-26"), wed = day("2026-11-25"), fri = day("2027-03-19"), sat = day("2027-03-20"), swp = day("2026-12-05");
   const J = (o) => JSON.stringify(o);
   const tc = (r) => (r && r.todayCall) || {};
@@ -10155,7 +10171,16 @@ console.log("\nAO. On Call Today banner on a covered holiday");
     !lines(wed).some((l) => l.includes("24h (7a–7a)")) && lines(wed)[2] === "☀️ Service Week (7a–5p): DJA" && lines(wed)[3] === "🌙 Night (5p–7a): KJH", J(lines(wed)));
   check("AO2 an unassigned holiday reads \"Unassigned\" (and is not \"No call assignments\")",
     lines(sat)[2] === "📅 Test Friday 24h (7a–7a): Unassigned" && !String(sat && sat.msg).includes("No call assignments found for today."), J(lines(sat)));
-  check("AO2 exactly one holiday line in buildTonightMsg", count("if (todayCall.holiday) msg +=") === 1, `×${count("if (todayCall.holiday) msg +=")}`);
+  // (2026-12-04: and in the messages themselves — one holiday line on each covered day, whatever guard writes it)
+  const holLines = (r) => lines(r).filter((l) => / 24h \(7a–7a\): /.test(l)).length;
+  check("AO2 exactly one holiday line in buildTonightMsg, and in each covered day's message (Thanksgiving, Sat 3/20)",
+    count("if (todayCall.holiday) msg +=") === 1 && holLines(tg) === 1 && holLines(sat) === 1, `×${count("if (todayCall.holiday) msg +=")} source, ${holLines(tg)} / ${holLines(sat)} in the messages`);
+  // (2026-12-04) the messages are built on their own day's clock, never the suite's: each header names its day, and the
+  // hours that follow the day of the week follow it — a weekday's APP 5p–7a, a Saturday's 7a–7a
+  check("AO2 each message is built on its own day's clock, not the real one: the headers read \"Wednesday 11/25\", \"Thursday 11/26\" and \"Saturday 3/20\"; the APP's hours follow the day — Thanksgiving's a weekday's, \"👩‍⚕️ APP (5p–7a): APP1\", Saturday 3/20's \"👩‍⚕️ APP (7a–7a): APP1\"",
+    lines(wed)[0] === "🏥 DSG Call — Wednesday 11/25" && lines(tg)[0] === "🏥 DSG Call — Thursday 11/26" && lines(sat)[0] === "🏥 DSG Call — Saturday 3/20"
+    && lines(tg).includes("👩‍⚕️ APP (5p–7a): APP1") && lines(sat).includes("👩‍⚕️ APP (7a–7a): APP1"),
+    J([lines(wed)[0], lines(tg)[0], lines(sat)[0], lines(tg).concat(lines(sat)).filter((l) => l.startsWith("👩‍⚕️"))]));
   const B0 = src.indexOf("{/* ─── On Call Today Banner ─── */}"), B1 = B0 < 0 ? -1 : src.indexOf("{(todayCall.fierce || todayCall.fierceBkp) && (", B0);
   const ban = B0 > 0 && B1 > B0 ? src.slice(B0, B1) : "";
   const hi = ban.indexOf("{todayCall.holiday && ("), di = ban.indexOf("{todayCall.dayCall && (");
