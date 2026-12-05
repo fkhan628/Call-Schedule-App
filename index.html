@@ -54,7 +54,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.11.02d";
+    var APP_VERSION = "2026.12.04a";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -1449,7 +1449,6 @@ function CallSchedule() {
     }
   };
   const loadClientVersions = async () => {
-    var _profiles;
     setClientVersionsErr("");
     let rows;
     try {
@@ -1476,7 +1475,7 @@ function CallSchedule() {
       console.warn("client_versions profiles cross-reference failed", e);
     }
     setCvProfiles(profiles);
-    if ((_profiles = profiles) !== null && _profiles !== void 0 && _profiles.length) setAllProfiles(profiles);
+    if (profiles !== null && profiles !== void 0 && profiles.length) setAllProfiles(profiles);
     setClientVersions(rows);
   };
   const versionCmp = (a, b) => {
