@@ -16968,7 +16968,8 @@ function CallTotalsCard({ totals, silvisNote, css, dk }) {
   const silvisOut = !!silvisNote && (silvisNote.kind === "failed" || silvisNote.kind === "empty");
   const SILVIS_KEYS = { silvisP: 1, silvisB: 1, total: 1, weighted: 1 };
   const show = (k, v) => (silvisOut && SILVIS_KEYS[k] ? "?" : cell(v));
-  // Every number is a count of DAYS (Stats → Billing's units), so the labels say days.
+  // The DSG numbers are Stats → Billing's 12-hour units, by shift (helpers.js weekBillingUnits, since 2026-12-04; Billing's
+  // own columns say days too), so the labels say days; a Silvis day is 1.
   const ROWS = [
     { k: "dc", label: "DSG day-call days" }, { k: "nights", label: "DSG weeknights" }, { k: "wknd", label: "DSG weekend days" },
     { k: "hol", label: "DSG holiday days" },
@@ -17041,7 +17042,7 @@ function CallTotalsCard({ totals, silvisNote, css, dk }) {
         </div>
       )}
       <div style={{ fontSize: 10, color: C.faint, marginTop: 8, lineHeight: 1.5 }}>
-        Data: {dsgLine} · {silLine}. Worked = through today; scheduled = after today. DSG days are counted the way Stats → Billing counts them (a covered holiday = 2 days); backup-week roles are listed apart. Every number is a count of role-days, so one date can count more than once (a service day and a night, or a DSG day and a Silvis day). Weighted: every backup role (DSG backup-week days, Silvis backup days) counts ½.{silvisOut ? " ? = Silvis data missing — the totals would undercount." : ""}
+        Data: {dsgLine} · {silLine}. Worked = through today; scheduled = after today. DSG days are counted the way Stats → Billing counts them: 12-hour units, each shift in the month it starts (the service Saturday and the weekend's Sunday 2 each, a day covered for a holiday or a swap 2); backup-week roles are listed apart. A Silvis day is 1, so one date can count more than once (a service day and a night, or DSG and Silvis call). Weighted: every backup role (DSG backup-week days, Silvis backup days) counts ½.{silvisOut ? " ? = Silvis data missing — the totals would undercount." : ""}
       </div>
     </div>
   );

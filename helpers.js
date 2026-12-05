@@ -96,9 +96,10 @@ function appUpcoming(appShifts, appId, todayStr) {
 
 // The by-DATE credits for one week (owner rule 2026-10-01). Stats → Billing
 // counted with these until 2026-12-04; it now counts by shift, weekBillingUnits
-// below, and these numbers must not come back there. They stay, unchanged, as
-// the DSG lines of the personal totals card (callTotalsFor) and of its Silvis
-// port (the PARITY CONTRACT below), and for an old cached index.html. Each
+// below, and these numbers must not come back there. The personal totals card
+// (callTotalsFor) counts by shift too since then. These stay, unchanged, only
+// for an old cached index.html, whose Billing block still calls them (and the
+// Silvis app's port of the card holds a copy until it is re-ported). Each
 // credit is { ds, sid, kind, n }: kind "dc" for a service day (each of the 7
 // days Mon–Sun, a single-day override winning its date), "nights" for a Mon–Thu
 // night, "wknd" for Fri, Sat and Sun, all n = 1; and "hol" with n = 2 (the day
@@ -451,12 +452,14 @@ function billingMonthGroups(months, todayStr, nextStartStr) {
    Pure: no clock (`today` is passed in), no state, nothing read but the arguments.
    Keyed by the roster CODE.
    PARITY CONTRACT for the Silvis port (Silvis Prompt 31):
-   - copy weekBillingCredits, callTotalPeriods and callTotalsFor VERBATIM, plus this
-     app's NIGHT_KEYS value (["mon","tue","wed","thu"], config.js), into a NEW
-     classic-script module loaded after Silvis's helpers.js, with its own Node export
-     guard. Reuse Silvis's own fmt / parse / addD (byte-identical to the ones at the top
-     of this file) - declaring them a second time is a SyntaxError. Not in Silvis
-     helpers.js or config.js: Silvis's data-layer test bans these names there.
+   - copy weekBillingUnits, weekBillingDetail, weekHolders, handoffOn, callTotalPeriods
+     and callTotalsFor VERBATIM, plus this app's NIGHT_KEYS value (["mon","tue","wed","thu"],
+     config.js), into a NEW classic-script module loaded after Silvis's helpers.js, with
+     its own Node export guard. Reuse Silvis's own fmt / parse / addD (byte-identical to the
+     ones at the top of this file) - declaring them a second time is a SyntaxError. Not in
+     Silvis helpers.js or config.js: Silvis's data-layer test bans these names there.
+     (Until 2026-12-04 the card counted DSG by date and the port copied weekBillingCredits
+     in place of the first four; a port of that age counts by date until it is re-ported.)
    - `today` is the DEVICE date, fmt(new Date()), in BOTH apps (decision 2026-10-11) -
      not Silvis's todayCentral(), or the cards disagree on the month and on worked vs
      scheduled whenever the device is not on Central time.
@@ -496,8 +499,10 @@ function callTotalPeriods(today) {
 //   code       the roster CODE counted (silvisRule.code — FAK)
 //   today      'YYYY-MM-DD'; a day on or before it is worked, after it scheduled
 // worked / scheduled: { dc, nights, wknd, hol, dcB, nightsB, wkndB, holB, silvisP, silvisB, dsg, dsgB, total, weighted }
-//   DSG = Stats → Billing's own credits (weekBillingCredits; no second definition). A backup
-//   week is counted by the SAME function as if it were 1st call and lands in the ...B kinds.
+//   DSG = Stats → Billing's own units (weekBillingUnits: 12 hours to the unit, each shift in the
+//   month of the date it starts — the owner's rule of 2026-12-04, which this card follows since
+//   then; no second definition). A backup week is counted by the SAME function as if it were 1st
+//   call and lands in the ...B kinds.
 //   Silvis: one 07:00–07:00 day = 1, primary (silvisP) or backup (silvisB).
 //   dsg = dc+nights+wknd+hol   dsgB = dcB+nightsB+wkndB+holB   total = dsg+dsgB+silvisP+silvisB
 //   weighted = dsg + silvisP + ½ (dsgB + silvisB) — every backup role counts half (Faraz 10/9)
@@ -512,7 +517,7 @@ function callTotalsFor(input) {
   const who = (inp.roster || []).find(s => s && String(s.name || "").toUpperCase() === want);
   if (!who || !who.id) return { ok: false, error: `no roster entry for code ${want}` };
   const isDay = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && fmt(parse(s)) === s;
-  const items = []; // every dated credit of this person: { ds, kind, n }
+  const items = []; // every dated unit of this person: { ds, kind, n }
   let dsgFrom = null, dsgTo = null, silvisFrom = null, silvisTo = null;
   Object.keys(inp.weeks || {}).sort().forEach(mStr => {
     const wk = inp.weeks[mStr];
@@ -520,7 +525,8 @@ function callTotalsFor(input) {
     if (!dsgFrom) dsgFrom = mStr;
     dsgTo = fmt(addD(parse(mStr), 6));
     const backup = !!wk.isBackup;
-    weekBillingCredits(mStr, backup ? Object.assign({}, wk, { isBackup: false }) : wk).forEach(c => {
+    // (a spread, not Object.assign: a "__proto__" key stored in the week stays a plain key, as Billing and the calendar read it)
+    weekBillingUnits(mStr, backup ? { ...wk, isBackup: false } : wk).forEach(c => {
       if (c.sid === who.id) items.push({ ds: c.ds, kind: backup ? c.kind + "B" : c.kind, n: c.n });
     });
   });
