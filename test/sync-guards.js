@@ -9897,8 +9897,9 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
 // every handoff and how it split, whatever is stored but not counted, and any week that is not 14 (helpers.js
 // weekBillingNotes). Acceptance: every month of 2026 exactly as the owner's table, Jan 1–3, 2027 DJA 4 and
 // REH 2, and every week of 2026 14 (0 in a backup week).
-// weekBillingCredits itself is unchanged: the personal totals card (section Y) and its Silvis port still
-// count with it until their own PR.
+// weekBillingCredits itself is unchanged, kept for an old cached index.html; the personal totals card counts
+// with weekBillingUnits too since its own PR (section Y), and the Silvis app's port of it counts by date until
+// it is re-ported.
 //   DH1  one ordinary whole week = 14 (service 7, nights 4, weekend 3), unit for unit
 //   DH2  a backup week = 0, a holiday in it included; a Fierce-backup week counts in full
 //   DH3  the live single cases: Sun 11/1 → RPC 2; Sat 11/7 → DJA 2; Sun 11/8 → KJH 1 + DJA 1; Sun 11/29 → RPC 2
@@ -9942,7 +9943,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   const on = (us, ds) => sig((us || []).filter((c) => c.ds === ds));
   const total = (us) => (us || []).reduce((a, c) => a + c.n, 0);
   const by = (us, key) => { const o = {}; (us || []).forEach((c) => { o[c[key]] = (o[c[key]] || 0) + c.n; }); return Object.keys(o).sort().map((k) => `${k} ${o[k]}`).join(", "); };
-  check("DH0 weekBillingUnits, weekBillingNotes and the rule they share, weekBillingDetail, are defined in helpers.js, and weekBillingCredits stays defined (the totals card counts with it; an old cached index.html still calls it); the fixture holds the 60 live weeks, Mon 12/29/2025 … Mon 2/15/2027",
+  check("DH0 weekBillingUnits, weekBillingNotes and the rule they share, weekBillingDetail, are defined in helpers.js, and weekBillingCredits stays defined (an old cached index.html still calls it); the fixture holds the 60 live weeks, Mon 12/29/2025 … Mon 2/15/2027",
     !!H.wbu && !!H.wbc && !!H.wbn && !!H.wbd && Object.keys(live).length === 60 && Object.keys(live).sort()[0] === "2025-12-29" && Object.keys(live).sort()[59] === "2027-02-15");
 
   // DH1 — one ordinary whole week: the live week of 10/19/2026 (service ARW; nights DJA, FAK, MCC, REH; weekend KJH)
@@ -10367,12 +10368,15 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   // DH10 — source
   const hsrc = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8");
   const NOTES_CALL = "weekBillingNotes(mStr, schedule[mStr], { nameOf: billNameOf, ids: billIds }).forEach(n => {";
-  check("DH10 helpers.js defines weekBillingUnits(mondayStr, wk), weekBillingDetail(mondayStr, wk) and weekBillingNotes(mondayStr, wk, opts) once each and still defines weekBillingCredits(mondayStr, wk) once; the app's page calls weekBillingUnits once — in the Billing card's month block — and weekBillingNotes once, and the by-date credits nowhere (callTotalsFor, in helpers.js, is their one caller)",
+  // (changed ON PURPOSE, the totals card's PR — owner 2026-12-04, "same rule as Billing": callTotalsFor counts with
+  // weekBillingUnits too, so nothing in helpers.js calls the by-date credits any more; they stay defined for an old cached
+  // index.html)
+  check("DH10 helpers.js defines weekBillingUnits(mondayStr, wk), weekBillingDetail(mondayStr, wk) and weekBillingNotes(mondayStr, wk, opts) once each and still defines weekBillingCredits(mondayStr, wk) once; the app's page calls weekBillingUnits once — in the Billing card's month block — and weekBillingNotes once, and the by-date credits nowhere; nothing in helpers.js calls them (the totals card counts with weekBillingUnits: section Y)",
     (hsrc.match(/^function weekBillingUnits\(mondayStr, wk\) \{/gm) || []).length === 1 && (hsrc.match(/^function weekBillingCredits\(mondayStr, wk\) \{/gm) || []).length === 1
       && (hsrc.match(/^function weekBillingDetail\(mondayStr, wk\) \{/gm) || []).length === 1 && (hsrc.match(/^function weekBillingNotes\(mondayStr, wk, opts\) \{/gm) || []).length === 1
       && count("weekBillingUnits(mStr, wk).forEach(c => {") === 1 && count("weekBillingUnits(") === 1 && count(NOTES_CALL) === 1 && count("weekBillingNotes(") === 1
-      && count("weekBillingCredits(") === 0 && (hsrc.match(/weekBillingCredits\(mStr, /g) || []).length === 1,
-    `page: units ${count("weekBillingUnits(")}, notes ${count("weekBillingNotes(")}, credits ${count("weekBillingCredits(")}; helpers credits calls ${(hsrc.match(/weekBillingCredits\(mStr, /g) || []).length}`);
+      && count("weekBillingCredits(") === 0 && hsrc.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && /\bweekBillingCredits\(/.test(l)).length === 1,
+    `page: units ${count("weekBillingUnits(")}, notes ${count("weekBillingNotes(")}, credits ${count("weekBillingCredits(")}; helpers lines naming weekBillingCredits( outside comments: ${hsrc.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && /\bweekBillingCredits\(/.test(l)).length} (its definition alone)`);
   const GUARD = 'if (typeof weekBillingUnits !== "function" || typeof weekBillingNotes !== "function") return (';
   const iCard = src.indexOf('{statsTabShown==="billing" && Object.keys(schedule).length > 0 && (()=>{'), iGuard = src.indexOf(GUARD), iNums = src.indexOf("const monthly = {};");
   const noHelper = (() => { const run = runner(cardBlock, "schedule, surgeons, weekBillingUnits"); try { run(clone(live), SURG, undefined); return "ran"; } catch (ex) { return String(ex); } })();
@@ -11874,11 +11878,12 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
 
 // ─── Y. DSG + Silvis personal totals card: the ONE counting function (Faraz 10/9; decisions 2026-10-11) ───
 // callTotalsFor({ weeks, roster, silvisRows, code, today }) in helpers.js — pure, no clock — is the only
-// counter behind FAK's totals card here AND the Silvis app's copy of the card (Silvis Prompt 31 copies
-// weekBillingCredits + callTotalPeriods + callTotalsFor verbatim and NIGHT_KEYS' value into a new module,
-// reusing its own identical fmt/parse/addD — see the PARITY CONTRACT in helpers.js — then runs the
-// fixture below). DSG lines are weekBillingCredits' by-date credits — the rule Stats → Billing used until 2026-12-04
-// (Billing counts by shift now: section DH) — no second definition;
+// counter behind FAK's totals card here AND the Silvis app's copy of the card (Silvis Prompt 31 copies the
+// counter verbatim and NIGHT_KEYS' value into a new module, reusing its own identical fmt/parse/addD — see the
+// PARITY CONTRACT in helpers.js — then runs the fixture below). DSG lines are Stats → Billing's own units,
+// weekBillingUnits — 12 hours to the unit, each shift in the month it starts (the owner's rule of 2026-12-04,
+// section DH; the card followed Billing in its own PR, the owner's "same rule as Billing"; until then it counted
+// by date, weekBillingCredits) — no second definition;
 // a backup week is counted by the SAME function as backup roles (dcB/nightsB/wkndB/holB). Silvis:
 // primary_code / backup_code = code, one 07:00–07:00 day = 1. Weighted total: every backup role 0.5.
 // A day on or before `today` is worked, after it scheduled. Everything is keyed by the roster CODE.
@@ -11886,22 +11891,24 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
 //      file the Silvis session copies; its numbers are hand-tallied, see its _hand_tally_FAK)
 //   Y2 invariants on every period and month (sums, weights, months add up to the year and to YTD)
 //   Y3 no second definition: on the 19 live weeks, every surgeon's DSG month (worked + scheduled,
-//      dc/nights/wknd/hol) equals the by-date credits summed by month as the Stats → Billing block sums
-//      (2026-12-04, section DH: Billing itself counts by shift now and the card has not followed — that
-//      is its own PR; Y3b pins the 12 cells where the two differ on these weeks)
-//   Y4 a backup week = weekBillingCredits of the same week counted as 1st call (the live 5/25 Memorial
+//      dc/nights/wknd/hol) equals what the Stats → Billing block itself sums, cell for cell; Y3b, the
+//      control: the by-date credits in the counter's place differ in exactly the 12 cells by-shift moves
+//   Y4 a backup week = weekBillingUnits of the same week counted as 1st call (the live 5/25 Memorial
 //      Day backup week: DJA holB 2, RPC dcB 6), which Billing itself skips
 //   Y5 the periods (rolling-12, YTD, month, leap day, year turn); a bad date → null
 //   Y6 fail loud: unknown/empty code and impossible dates refuse; codes compare case-insensitively;
 //      empty data is ok with null ranges; malformed rows and non-date week keys are ignored
 //   Y7 source: each function defined once; pure (no clock, React, DOM, storage, fetch); the DSG rules
-//      are only weekBillingCredits' (no overrides / holidays / nights logic of its own)
+//      are only weekBillingUnits' (no overrides / holidays / nights logic of its own)
 //   Y8 Y1 again under TZ=America/Chicago and TZ=Asia/Tokyo (offsets proven)
+//   Y10 (owner, 2026-12-04: "every Silvis number must be identical before and after") the by-shift card
+//      and the by-date one it replaced give the same Silvis numbers — every period and month, worked and
+//      scheduled, every code — on the fixture and on the 60 live weeks; only DSG numbers move
 {
   const FIX = path.join(ROOT, "test", "fixtures");
   const fx = JSON.parse(fs.readFileSync(path.join(FIX, "call-totals-card-synthetic-2026-10-14.json"), "utf8"));
   const live = JSON.parse(fs.readFileSync(path.join(FIX, "billing-live-weeks-2026-10-01.json"), "utf8"));
-  const Y = vm.runInContext('({ ctf: typeof callTotalsFor === "function" ? callTotalsFor : null, ctp: typeof callTotalPeriods === "function" ? callTotalPeriods : null, wbc: weekBillingCredits })', sandbox);
+  const Y = vm.runInContext('({ ctf: typeof callTotalsFor === "function" ? callTotalsFor : null, ctp: typeof callTotalPeriods === "function" ? callTotalPeriods : null, wbc: weekBillingCredits, wbu: weekBillingUnits })', sandbox);
   const sortKeys = (x) => (x && typeof x === "object" && !Array.isArray(x)) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x;
   const canon = (v) => JSON.stringify(v, (k, x) => sortKeys(x));
   const firstDiff = (a, b, p = "$") => {
@@ -11952,48 +11959,44 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
     y2.length === 0, y2.join(" | "));
 
   // Y3 — no second definition: the live weeks through the real Stats → Billing block
-  // (2026-12-04, changed ON PURPOSE — section DH, owner rule: Stats → Billing counts by SHIFT now (weekBillingUnits). The card
-  // was not changed with it — "change Billing units only"; whether the card, and the Silvis port that holds the same by-date
-  // copy, follow is the owner's call. So the card's DSG lines are still weekBillingCredits' and nothing else: Y3 proves that
-  // against the card block's own month sums with its helper call put back to the by-date credits, and Y3b pins, cell for
-  // cell, where the card and today's Billing card now differ on these weeks — only the two month-end weekends and the two
-  // swap Saturdays.)
+  // (changed ON PURPOSE — the owner, 2026-12-04: "Totals card: yes, same rule as Billing, but in a separate PR after #112".
+  // The card's DSG lines are Billing's by-shift units and nothing else: Y3 proves that against the Billing block's own month
+  // sums, cell for cell; Y3b is the control — the same block with the by-date credits put back, the rule the card counted
+  // with until then, differs from the card in exactly the cells the by-shift rule moves on these weeks: the two month-end
+  // weekends and the two swap Saturdays.)
   const billSliceNow = (() => { const a = src.indexOf("const monthly = {};"); const b = a < 0 ? -1 : src.indexOf("const sortedMonths = [...allMonths].sort();", a); return a < 0 || b < 0 ? null : src.slice(a, b); })();
   const billSlice = billSliceNow && billSliceNow.split("weekBillingUnits(mStr, wk)").length === 2 && !billSliceNow.includes("weekBillingCredits(") ? billSliceNow.replace("weekBillingUnits(mStr, wk)", "weekBillingCredits(mStr, wk)") : null;
   const billingNow = billSliceNow ? copy(vm.runInContext(`(function (schedule, surgeons) { ${billSliceNow}\n return monthly; })`, sandbox)(copy(live), SURG)) : null;
-  const billing = billSlice ? copy(vm.runInContext(`(function (schedule, surgeons) { ${billSlice}\n return monthly; })`, sandbox)(copy(live), SURG)) : null;
+  const billingByDate = billSlice ? copy(vm.runInContext(`(function (schedule, surgeons) { ${billSlice}\n return monthly; })`, sandbox)(copy(live), SURG)) : null;
   let y3n = 0, y3bad = [], y3inv = [];
   const y3 = {};
   SURG.forEach((s) => {
     const o = ct({ weeks: live, roster: SURG, silvisRows: [], code: s.name, today: "2026-10-14" });
     y3[s.name] = o;
     y3inv.push(...invariantErrors(o, s.name));
-    if (!o || !o.ok || !billing) return;
+    if (!o || !o.ok || !billingNow) return;
     o.months.forEach((m) => {
-      const b = (billing[m.month] && billing[m.month][s.id]) || { dc: 0, nights: 0, wknd: 0, hol: 0 };
+      const b = (billingNow[m.month] && billingNow[m.month][s.id]) || { dc: 0, nights: 0, wknd: 0, hol: 0 };
       ["dc", "nights", "wknd", "hol"].forEach((k) => { y3n++; if (m.worked[k] + m.scheduled[k] !== (b[k] || 0)) y3bad.push(`${s.name} ${m.month} ${k}: card ${m.worked[k] + m.scheduled[k]} billing ${b[k] || 0}`); });
     });
   });
   const sepOf = (code) => { const m = y3[code] && y3[code].months && y3[code].months[8]; return m ? ["dc", "nights", "wknd", "hol"].map((k) => m.worked[k] + m.scheduled[k]).join("/") : "?"; };
-  check(`Y3 no second definition: on the 19 live weeks every surgeon's DSG month (dc/nights/wknd/hol, worked + scheduled) equals the by-date credits summed by month as the Stats → Billing block sums (${y3n} cells; September FAK 6/4/3/0, RPC 6/1/0/2)`,
-    !!billing && y3n === 7 * 12 * 4 && y3bad.length === 0 && sepOf("FAK") === "6/4/3/0" && sepOf("RPC") === "6/1/0/2",
-    !billing ? "billing block not found" : (y3bad.slice(0, 4).join(" | ") || `cells ${y3n}; Sep FAK ${sepOf("FAK")} RPC ${sepOf("RPC")}`));
-  const y3now = [];
+  check(`Y3 no second definition: on the 19 live weeks every surgeon's DSG month (dc/nights/wknd/hol, worked + scheduled) equals what the Stats → Billing block itself sums by shift (${y3n} cells; September FAK 6/4/3/0, RPC 6/1/0/2)`,
+    !!billingNow && y3n === 7 * 12 * 4 && y3bad.length === 0 && sepOf("FAK") === "6/4/3/0" && sepOf("RPC") === "6/1/0/2",
+    !billingNow ? "billing block not found" : (y3bad.slice(0, 4).join(" | ") || `cells ${y3n}; Sep FAK ${sepOf("FAK")} RPC ${sepOf("RPC")}`));
+  const y3was = [];
   SURG.forEach((s) => {
     const o = y3[s.name];
-    if (!o || !o.ok || !billingNow) return;
+    if (!o || !o.ok || !billingByDate) return;
     o.months.forEach((m) => {
-      const b = (billingNow[m.month] && billingNow[m.month][s.id]) || { dc: 0, nights: 0, wknd: 0, hol: 0 };
-      ["dc", "nights", "wknd", "hol"].forEach((k) => { if (m.worked[k] + m.scheduled[k] !== (b[k] || 0)) y3now.push(`${s.name} ${m.month} ${k} ${m.worked[k] + m.scheduled[k]}→${b[k] || 0}`); });
+      const b = (billingByDate[m.month] && billingByDate[m.month][s.id]) || { dc: 0, nights: 0, wknd: 0, hol: 0 };
+      ["dc", "nights", "wknd", "hol"].forEach((k) => { if (m.worked[k] + m.scheduled[k] !== (b[k] || 0)) y3was.push(`${s.name} ${m.month} ${k} ${b[k] || 0}→${m.worked[k] + m.scheduled[k]}`); });
     });
   });
-  // (2026-12-04, changed ON PURPOSE — section DH, the owner's decision on the PR: Billing counts a "swap" coverage entry like
-  // any other, so the swap Saturdays 1/24 → ARW and 2/14 → FAK add 4 cells: the service surgeon's Saturday (KJH, REH) moves
-  // to the coverer's Holiday)
   const Y3B = ["MCC 2026-02 dc 6→7", "MCC 2026-03 dc 1→0", "RPC 2026-01 wknd 5→4", "RPC 2026-02 wknd 1→2", "KJH 2026-01 dc 11→9", "KJH 2026-02 wknd 2→1", "KJH 2026-03 wknd 1→2", "REH 2026-02 dc 7→5",
     "FAK 2026-01 dc 6→7", "FAK 2026-02 dc 1→0", "FAK 2026-02 hol 0→2", "ARW 2026-01 hol 0→2"];
-  check("Y3b the card (by date) and today's Billing card (by shift) differ on these weeks in exactly 12 cells: the two month-end weekends — Sat 1/31 | Sun 2/1 (service FAK, weekend RPC) and Sat 2/28 | Sun 3/1 (service MCC, weekend KJH): each service surgeon's Sunday \"day\" and each weekend surgeon's Saturday \"night\" — and the swap Saturdays 1/24 (KJH's service, ARW's coverage) and 2/14 (REH's, FAK's), card → Billing",
-    !!billingNow && JSON.stringify(y3now) === JSON.stringify(Y3B), y3now.join(" | ") || "billing block not found");
+  check("Y3b control: the Billing block with the by-date credits put back (how the card counted until the owner's 2026-12-04 decision) differs from the card on these weeks in exactly the 12 cells the by-shift rule moves — the two month-end weekends, Sat 1/31 | Sun 2/1 (service FAK, weekend RPC) and Sat 2/28 | Sun 3/1 (service MCC, weekend KJH), and the swap Saturdays 1/24 (KJH's service, ARW's coverage) and 2/14 (REH's, FAK's), by date → card",
+    !!billingByDate && JSON.stringify(y3was) === JSON.stringify(Y3B), y3was.join(" | ") || "billing block not found");
   check("Y3 invariants hold on all seven live outputs", y3inv.length === 0, y3inv.slice(0, 4).join(" | "));
 
   // Y4 — backup weeks: the same function, counted as backup roles
@@ -12005,7 +12008,7 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
   SURG.forEach((s) => {
     const o = ct({ weeks: { "2026-05-25": w525 }, roster: SURG, silvisRows: [], code: s.name, today: "2026-10-14" });
     y4[s.name] = o;
-    const may = o && o.months && o.months[4], w = byKind(copy(Y.wbc("2026-05-25", asFirst(w525))), s.id);
+    const may = o && o.months && o.months[4], w = byKind(copy(Y.wbu("2026-05-25", asFirst(w525))), s.id);
     if (!may) { y4bad.push(`${s.name}: no output`); return; }
     ["dc", "nights", "wknd", "hol"].forEach((k) => {
       if (may.worked[k + "B"] + may.scheduled[k + "B"] !== (w[k] || 0)) y4bad.push(`${s.name} ${k}B ${may.worked[k + "B"]} vs ${w[k] || 0}`);
@@ -12013,8 +12016,8 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
     });
   });
   const dja = y4.DJA && y4.DJA.months && y4.DJA.months[4], rpc = y4.RPC && y4.RPC.months && y4.RPC.months[4];
-  check("Y4 a backup week counts as backup roles, exactly weekBillingCredits of the same week as 1st call: the live 5/25 week (Memorial Day, a real backup week Billing skips) gives DJA holB 2 and RPC dcB 6, and no 1st-call credit to anyone",
-    !!w525 && w525.isBackup === true && Y.wbc("2026-05-25", w525).length === 0 && y4bad.length === 0
+  check("Y4 a backup week counts as backup roles, exactly weekBillingUnits of the same week as 1st call: the live 5/25 week (Memorial Day, a real backup week Billing skips) gives DJA holB 2 and RPC dcB 6 (Tue–Fri 1 a day, the service Saturday 2), and no 1st-call unit to anyone",
+    !!w525 && w525.isBackup === true && Y.wbu("2026-05-25", w525).length === 0 && y4bad.length === 0
       && !!dja && dja.worked.holB === 2 && dja.worked.dc === 0 && !!rpc && rpc.worked.dcB === 6,
     y4bad.slice(0, 4).join(" | ") || JSON.stringify({ dja: dja && dja.worked, rpc: rpc && rpc.worked }).slice(0, 300));
 
@@ -12067,8 +12070,8 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
   // A week row's slots are read as <row>.nights.<slot> / .nights?.<slot> / .nights[...] and <row>.dayCall;
   // the function's own bucket sums (o.nights) are not slot reads.
   const SECOND_DEF = /dayCallOverrides|holidayCoverage|NIGHT_KEYS|\.nights\??\.|\.nights\??\[|\.dayCall\b/;
-  check("Y7 no second definition in the source: callTotalsFor delegates every DSG rule to weekBillingCredits (it never reads dayCallOverrides, holidayCoverage, the nights slots or NIGHT_KEYS itself)",
-    !!bCT && bCT.includes("weekBillingCredits(") && !SECOND_DEF.test(bCT),
+  check("Y7 no second definition in the source: callTotalsFor delegates every DSG rule to weekBillingUnits — Billing's own — and never to the by-date credits (it never reads dayCallOverrides, holidayCoverage, the nights slots or NIGHT_KEYS itself)",
+    !!bCT && (bCT.match(/weekBillingUnits\(/g) || []).length === 1 && !bCT.includes("weekBillingCredits") && !SECOND_DEF.test(bCT),
     bCT ? (bCT.match(SECOND_DEF) || ["delegation missing"])[0] : "function not found");
 
   // Y8 — Y1 under America/Chicago and Asia/Tokyo
@@ -12132,6 +12135,49 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
       && cardSrc.includes("const SILVIS_KEYS = { silvisP: 1, silvisB: 1, total: 1, weighted: 1 };")
       && (cardSrc.match(/\{show\(r\.k, /g) || []).length === 3 && cardSrc.includes("{show(k, v(k))}") && !/\{cell\(/.test(cardSrc),
     cardSrc ? `show(r.k ×${(cardSrc.match(/\{show\(r\.k, /g) || []).length}; raw cell( in JSX: ${/\{cell\(/.test(cardSrc)}` : "component not found");
+
+  // Y10 — the owner, 2026-12-04, for this PR: "every Silvis number must be identical before and after; if one changes, stop and
+  // show me". Before = the by-date card this replaced: callTotalsFor as written with the by-date credits put back in its one
+  // counting call. Every Silvis number — silvisP and silvisB, every period and month, worked and scheduled — and the data
+  // ranges, for every code at four todays, on the fixture and on the 60 live weeks (with the fixture's Silvis rows, FAK's
+  // given to the code counted); only DSG numbers may move.
+  const ctSrcY = vm.runInContext('typeof callTotalsFor === "function" ? String(callTotalsFor) : ""', sandbox);
+  let ctByDate = null;
+  try { ctByDate = ctSrcY.split("weekBillingUnits(").length === 2 ? vm.runInContext(`(${ctSrcY.replace("weekBillingUnits(", "weekBillingCredits(")})`, sandbox) : null; } catch (ex) { ctByDate = null; }
+  const live60 = JSON.parse(fs.readFileSync(path.join(FIX, "billing-live-weeks-2026-12-04.json"), "utf8"));
+  const SILVIS_K = ["silvisP", "silvisB"], DSG_K = ["dc", "nights", "wknd", "hol", "dcB", "nightsB", "wkndB", "holB"];
+  const facesOf = (o) => (o && o.ok ? [...["month", "ytd", "year", "rolling12"].map((p) => [p, o.periods[p]]), ...o.months.map((m) => [m.month, m])] : []);
+  const TODAYS = ["2026-10-14", "2026-12-04", "2027-01-02", "2026-02-28"];
+  const y10 = { runs: 0, silvisBad: [], silvisSeen: 0, dsgMoved: 0 };
+  [["fixture", fx.input.weeks], ["60 live weeks", live60]].forEach(([label, weeks]) => SURG.forEach((s) => TODAYS.forEach((today) => {
+    const rows = fx.input.silvisRows.map((r) => ({ ...r, primary_code: r.primary_code === "FAK" ? s.name : r.primary_code, backup_code: r.backup_code === "FAK" ? s.name : r.backup_code }));
+    const inp = { weeks, roster: SURG, silvisRows: rows, code: s.name, today };
+    const a = ct(inp);
+    let b; try { b = ctByDate ? copy(ctByDate(copy(inp))) : null; } catch (ex) { b = null; }
+    y10.runs++;
+    if (!a || !a.ok || !b || !b.ok) { y10.silvisBad.push(`${label} ${s.name} ${today}: no output`); return; }
+    const fa = facesOf(a), fb = facesOf(b);
+    fa.forEach(([k, pa], i) => ["worked", "scheduled"].forEach((side) => {
+      SILVIS_K.forEach((key) => { y10.silvisSeen += pa[side][key]; if (pa[side][key] !== fb[i][1][side][key]) y10.silvisBad.push(`${label} ${s.name} ${today} ${k} ${side} ${key}: ${fb[i][1][side][key]} → ${pa[side][key]}`); });
+      DSG_K.forEach((key) => { if (pa[side][key] !== fb[i][1][side][key]) y10.dsgMoved++; });
+    }));
+    if (canon(a.range) !== canon(b.range)) y10.silvisBad.push(`${label} ${s.name} ${today}: range ${canon(b.range)} → ${canon(a.range)}`);
+  })));
+  check(`Y10 every Silvis number is identical before and after (the owner's condition for this PR): the card by shift against the by-date card it replaced — silvisP and silvisB in every period and month, worked and scheduled, and the data ranges, for every code at ${TODAYS.length} todays, on the fixture and on the 60 live weeks (${y10.runs} cards; ${y10.dsgMoved} DSG numbers move, no Silvis number does)`,
+    !!ctByDate && y10.runs === 2 * 7 * TODAYS.length && y10.silvisBad.length === 0 && y10.silvisSeen > 0 && y10.dsgMoved > 0,
+    y10.silvisBad.slice(0, 4).join(" | ") || (ctByDate ? JSON.stringify(y10) : "the by-date control could not be built"));
+  // …and on the fixture, every number that moves, pinned: the 2/14 swap Saturday — FAK hol 2 in February, worked, and the
+  // year, YTD and rolling-12 sums that carry it; nothing else (the fixture's month-end weeks split the same way by shift)
+  const fxDiff = [];
+  const walkY = (x, y, p) => { if (canon(x) === canon(y)) return; if (x && y && typeof x === "object" && typeof y === "object") { [...new Set([...Object.keys(x), ...Object.keys(y)])].sort().forEach((k) => walkY(x[k], y[k], `${p}.${k}`)); return; } fxDiff.push(`${p} ${JSON.stringify(x)}→${JSON.stringify(y)}`); };
+  let fxByDate = null; try { fxByDate = ctByDate ? copy(ctByDate(copy(fx.input))) : null; } catch (ex) { fxByDate = null; }
+  if (fxByDate) walkY(fxByDate, fx.expected, "$");
+  const FX_MOVED = ["$.months.1.worked.dsg 1→3", "$.months.1.worked.hol 0→2", "$.months.1.worked.total 1→3", "$.months.1.worked.weighted 1→3",
+    "$.periods.rolling12.worked.dsg 22→24", "$.periods.rolling12.worked.hol 0→2", "$.periods.rolling12.worked.total 31→33", "$.periods.rolling12.worked.weighted 27.5→29.5",
+    "$.periods.year.worked.dsg 19→21", "$.periods.year.worked.hol 0→2", "$.periods.year.worked.total 28→30", "$.periods.year.worked.weighted 24.5→26.5",
+    "$.periods.ytd.worked.dsg 19→21", "$.periods.ytd.worked.hol 0→2", "$.periods.ytd.worked.total 28→30", "$.periods.ytd.worked.weighted 24.5→26.5"];
+  check("Y10 on the fixture, the by-date card and this one differ in exactly 16 fields, all the 2/14 swap Saturday's (FAK hol 2 in February, and the year, YTD and rolling-12 that carry it) — no Silvis field",
+    !!fxByDate && JSON.stringify(fxDiff) === JSON.stringify(FX_MOVED), fxDiff.join(" | ").slice(0, 600) || "the by-date control could not be built");
 }
 
 // ─── AQ. The calendar says why a month is blank (UX audit, 2026-10-18) ───

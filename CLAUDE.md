@@ -134,10 +134,13 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   member sees only the notes naming them, and a note names another surgeon's
   units only where the calendar shows that surgeon — an entry naming nobody
   tells each holder alone).
-  They are not meant to match. (`weekBillingCredits`, the by-DATE rule Billing used from #64
-  until then — a day and a night per calendar date, Sat and Sun included — is
-  kept, unchanged, only for the personal totals card, `callTotalsFor`, and its
-  Silvis port. Never route Stats → Billing back through it: it credits a
+  They are not meant to match. The personal totals card (`callTotalsFor`)
+  counts its DSG lines with `weekBillingUnits` too (owner, 2026-12-04: "same
+  rule as Billing"). (`weekBillingCredits`, the by-DATE rule both used before —
+  a day and a night per calendar date, Sat and Sun included — is kept,
+  unchanged, only for an old cached index.html, whose Billing block calls it;
+  the Silvis app's port of the card holds a by-date copy until it is
+  re-ported. Never route Billing or the card back through it: it credits a
   month-end weekend, a Saturday holiday, a Saturday override and a Sunday
   handoff to the wrong surgeon.)
 - Failures across the app are mostly console-only (~28 empty catch blocks) —
