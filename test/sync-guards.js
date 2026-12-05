@@ -12098,6 +12098,18 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
   check("Y7 no second definition in the source: callTotalsFor delegates every DSG rule to weekBillingUnits — Billing's own — and never to the by-date credits (it never reads dayCallOverrides, holidayCoverage, the nights slots or NIGHT_KEYS itself)",
     !!bCT && (bCT.match(/weekBillingUnits\(/g) || []).length === 1 && !bCT.includes("weekBillingCredits") && !SECOND_DEF.test(bCT),
     bCT ? (bCT.match(SECOND_DEF) || ["delegation missing"])[0] : "function not found");
+  // (2026-12-05) the Silvis app ports these VERBATIM into a module that must be ASCII (its test/call-totals.test.js T2 —
+  // an em dash in weekBillingDetail's comments blocked the re-port): each function the PARITY CONTRACT names, from its
+  // `function` line to its closing `}`, and NIGHT_KEYS' line in config.js are ASCII; the contract names exactly those six
+  const PORTED_Y = ["weekBillingUnits", "weekBillingDetail", "weekHolders", "handoffOn", "callTotalPeriods", "callTotalsFor"];
+  const fnBodyY = (name) => { const ls = hsrcY.replace(/\r\n/g, "\n").split("\n"); const a = ls.findIndex((l) => l.startsWith(`function ${name}(`)); if (a < 0) return null; let b = a; while (b < ls.length && ls[b] !== "}") b++; return b < ls.length ? ls.slice(a, b + 1).join("\n") : null; };
+  const contractY = (hsrcY.match(/PARITY CONTRACT for the Silvis port[\s\S]*?\*\//) || [""])[0];
+  const namedY = ((contractY.match(/copy ([\s\S]*?) VERBATIM/) || ["", ""])[1]).replace(/\s+/g, " ");
+  const nkLineY = (fs.readFileSync(path.join(ROOT, "config.js"), "utf8").match(/^const NIGHT_KEYS = .*$/m) || [""])[0];
+  const notAsciiY = PORTED_Y.filter((n) => { const b = fnBodyY(n); return !b || /[^\x00-\x7F]/.test(b); });
+  check("Y11 the functions the PARITY CONTRACT asks the Silvis app to port verbatim — weekBillingUnits, weekBillingDetail, weekHolders, handoffOn, callTotalPeriods and callTotalsFor — and NIGHT_KEYS' line in config.js are ASCII (the Silvis module must be), and the contract names exactly those six",
+    notAsciiY.length === 0 && !!nkLineY && !/[^\x00-\x7F]/.test(nkLineY) && JSON.stringify((namedY.match(/\b[a-z]+[A-Z]\w*\b/g) || [])) === JSON.stringify(PORTED_Y),
+    `not ASCII or not found: ${JSON.stringify(notAsciiY)}; the contract names: ${namedY}; NIGHT_KEYS: ${nkLineY}`);
 
   // Y8 — Y1 under America/Chicago and Asia/Tokyo
   {

@@ -186,7 +186,7 @@ function weekBillingDetail(mondayStr, wk) {
   const units = [], facts = [];
   if (!wk) return { units, facts };
   // (a backup week under a key that is not a string bills nothing, as weekBillingUnits always gave it; any other such key
-  // fails as it always did — the card's keys are strings)
+  // fails as it always did - the card's keys are strings)
   if (wk.isBackup && typeof mondayStr !== "string") return { units, facts };
   const mon = parse(mondayStr);
   const dates = [0, 1, 2, 3, 4, 5, 6].map(i => fmt(addD(mon, i)));
@@ -200,13 +200,13 @@ function weekBillingDetail(mondayStr, wk) {
   // A week stored under a day that is not a Monday counts as a week that starts on that day (weekHolders reads it so);
   // a key that is not a date counts from the day the Date reading of it gives, if any (2026-13-40: Tue 2/9/2027)
   if (dates[0] !== mondayStr || mon.getDay() !== 1) facts.push({ kind: "notMonday", ds: String(mondayStr), start: dates[0], end: dates[6] });
-  // What a week stores for a date outside it — a coverage entry (the calendar draws it on its date), an override, a
-  // handoff — no week counts, backup week or not
+  // What a week stores for a date outside it - a coverage entry (the calendar draws it on its date), an override, a
+  // handoff - no week counts, backup week or not
   entries(hc).forEach(([ds, cov]) => { if (cov && !dates.includes(ds)) facts.push({ kind: "coverOutside", ds, sid: cov.surgeonId || null, label: cov.name || "", ...inWeek }); });
   entries(ovr).forEach(([ds, sid]) => { if (sid && !dates.includes(ds)) facts.push({ kind: "overrideOutside", ds, sid, ...inWeek }); });
   entries(wk.handoffs).forEach(([ds, h]) => { if (h && !dates.includes(ds)) facts.push({ kind: "handoffUnused", ds, why: "outside", ...handoffRec(h), holders: [], ...inWeek }); });
   if (wk.isBackup) {
-    // A backup week bills nothing — a holiday or swap in it included. What it stores is listed all the same (owner,
+    // A backup week bills nothing - a holiday or swap in it included. What it stores is listed all the same (owner,
     // 2026-12-04: nothing silent): its coverage entries, every handoff, an override on its Sunday
     dates.forEach(ds => {
       const cov = hc[ds];
@@ -220,7 +220,7 @@ function weekBillingDetail(mondayStr, wk) {
   const billed = {}; // the coverage Billing counts, by date: an entry inside the week that names a coverer, of any type
   dates.forEach(ds => { const cov = hc[ds]; if (cov && cov.surgeonId) billed[ds] = cov; });
   // The calendar reads no handoff on a date with a coverage entry of any kind (it shows the entry there), so neither
-  // does Billing: weekHolders gets only the others — an entry dropped for naming nobody would otherwise let it read
+  // does Billing: weekHolders gets only the others - an entry dropped for naming nobody would otherwise let it read
   // that record. Copied as data (Object.fromEntries and a spread, never a "__proto__" setter): a stored "__proto__"
   // key stays a plain key, as the calendar reads it.
   const hos = wk.handoffs && typeof wk.handoffs === "object" ? Object.fromEntries(Object.entries(wk.handoffs).filter(([ds]) => !hc[ds])) : wk.handoffs;
@@ -234,8 +234,8 @@ function weekBillingDetail(mondayStr, wk) {
     if (!wk.dayCall && day.i <= 5) add(day.ds, ovr[day.ds], "dc", day.i === 5 ? 2 : 1);
     add(day.ds, day.night, "nights", 1);
     add(day.ds, day.wkndFri, "wknd", 1);
-    // The weekend's Sunday: 2 — or, handed off as the calendar shows it (a whole hour 8a–11p, to someone, and no
-    // coverage entry of any kind on the date), split: the weekend surgeon's share is (hour − 7) of the 24 hours,
+    // The weekend's Sunday: 2 - or, handed off as the calendar shows it (a whole hour 8a-11p, to someone, and no
+    // coverage entry of any kind on the date), split: the weekend surgeon's share is (hour - 7) of the 24 hours,
     // to the nearest unit, a half up; "to" has the rest. Anything else is not split.
     const h = day.wkndSun && !hc[day.ds] ? day.handoff : null;
     const ho = h && h.to && h.hour >= 8 && h.hour <= 23 ? h : null;
@@ -249,10 +249,10 @@ function weekBillingDetail(mondayStr, wk) {
   // A coverage entry naming nobody is not counted: the date's own shifts are
   dates.forEach(ds => { const cov = hc[ds]; if (cov && !cov.surgeonId) facts.push({ kind: "coverNobody", ds, label: cov.name || "", holders: holdersOn(ds) }); });
   // A date whose coverage entry names no surgeon: the calendar shows the entry there ("?" in the month grid, "Unassigned" on
-  // the day sheet), not who holds the date's shifts — so its holders are named to each of them alone (coverNobody), and a
+  // the day sheet), not who holds the date's shifts - so its holders are named to each of them alone (coverNobody), and a
   // note about that date shown to anyone else leaves them out (unnamed)
   const unnamed = (ds) => !!hc[ds] && !hc[ds].surgeonId;
-  // Every other handoff the week stores for one of its dates is not split — and why: the first reason that holds
+  // Every other handoff the week stores for one of its dates is not split - and why: the first reason that holds
   const wknd = (wk.nights || {}).wknd || null;
   entries(wk.handoffs).forEach(([ds, h]) => {
     if (!h || !dates.includes(ds) || (split && split.ds === ds)) return;
