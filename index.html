@@ -54,7 +54,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.04a";
+    var APP_VERSION = "2026.12.04b";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -17208,6 +17208,19 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const canSeeAllBilling = isScheduler || (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin";
     const ownBillId = userProfile === null || userProfile === void 0 ? void 0 : userProfile.person_id;
     const billVisible = canSeeAllBilling ? surgeons : surgeons.filter(s => s.id === ownBillId);
+    if (typeof weekBillingUnits !== "function" || typeof weekBillingNotes !== "function") return React.createElement("div", {
+      role: "status",
+      style: css.card
+    }, React.createElement("div", {
+      style: css.cardT
+    }, "💰 Billing Summary"), React.createElement("p", {
+      style: {
+        fontSize: 13,
+        color: dk ? "#a8b8c8" : "#3a4a58",
+        margin: 0,
+        lineHeight: 1.5
+      }
+    }, "Billing can't be counted with the copy of the app this device is holding — it is out of date. Open Settings, tap Refresh Now under Refresh App, then come back to this tab."));
     const monthly = {};
     const allMonths = new Set();
     Object.entries(schedule).forEach(([mStr, wk]) => {
@@ -17226,7 +17239,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           };
         });
       }
-      weekBillingCredits(mStr, wk).forEach(c => {
+      weekBillingUnits(mStr, wk).forEach(c => {
         var _monthly$moKey;
         const d = parse(c.ds);
         const moKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -17234,6 +17247,22 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       });
     });
     const sortedMonths = [...allMonths].sort();
+    const billNameOf = id => (surgeons.find(s => s.id === id) || {}).name || String(id);
+    const billIds = surgeons.map(s => s.id);
+    const billNotes = {};
+    Object.keys(schedule).sort().forEach(mStr => {
+      weekBillingNotes(mStr, schedule[mStr], {
+        nameOf: billNameOf,
+        ids: billIds
+      }).forEach(n => {
+        if (!canSeeAllBilling && !n.sids.includes(ownBillId)) return;
+        const mks = n.months.filter(mk => allMonths.has(mk));
+        (mks.length ? mks : [""]).forEach(mk => {
+          (billNotes[mk] = billNotes[mk] || []).push(n);
+        });
+      });
+    });
+    Object.values(billNotes).forEach(list => list.sort((a, b) => a.ds < b.ds ? -1 : a.ds > b.ds ? 1 : 0));
     const moLabel = mk => {
       const [y, mo] = mk.split("-");
       return `${MO[parseInt(mo) - 1]} ${y}`;
@@ -17243,7 +17272,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       const monthData = monthly[mk] || {};
       return billVisible.some(s => {
         return billingDays(monthData[s.id] || {}) > 0;
-      });
+      }) || (billNotes[mk] || []).length > 0;
     };
     const billToday = fmt(new Date());
     const billMonths = sortedMonths.filter(hasAny);
@@ -17353,8 +17382,27 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }, r.wknd || "–"), React.createElement("td", {
           style: billTd
         }, r.hol || "–"));
-      })))));
+      })))), (billNotes[mk] || []).length > 0 && billNoteList(billNotes[mk]));
     };
+    const billNoteList = list => React.createElement("div", {
+      style: {
+        fontSize: 11,
+        lineHeight: 1.5,
+        color: dk ? "#a8b8c8" : "#3a4a58",
+        marginTop: 6
+      }
+    }, React.createElement("div", {
+      style: {
+        fontWeight: 700
+      }
+    }, "Notes"), React.createElement("ul", {
+      style: {
+        margin: "2px 0 0",
+        paddingLeft: 16
+      }
+    }, list.map((n, i) => React.createElement("li", {
+      key: i
+    }, n.text))));
     return React.createElement("div", {
       style: css.card
     }, React.createElement("div", {
@@ -17380,7 +17428,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         margin: "0 0 14px",
         lineHeight: 1.5
       }
-    }, "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Each call day is counted in the month it actually falls in (a service week or weekend spanning a month boundary is split across both months). A covered holiday bills 2 days (the day and the night) to the surgeon who covers it, and that date's regular credits don't count."), billView.open.map(billMonth), billView.box.length > 0 && React.createElement("details", {
+    }, "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A day covered for a holiday or a swap is 24 hours: 2, under Holiday, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over. Notes under a month list every handoff, anything stored that is not counted, and any week that does not come to 14; the scheduler and admins see every note, everyone else the notes that name them."), (billNotes[""] || []).length > 0 && billNoteList(billNotes[""]), billView.open.map(billMonth), billView.box.length > 0 && React.createElement("details", {
       open: billView.open.length === 0,
       style: {
         background: dk ? "#12161e" : "#f4f6f8",
@@ -17414,7 +17462,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         color: "#2c5a80"
       }
-    }, "Formula:"), " Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each day counted in the month it falls in. Billed monthly."));
+    }, "Formula:"), " Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly."));
   })(), (statsTabShown === "monthly" || statsTabShown === "billing") && Object.keys(schedule).length === 0 && React.createElement("div", {
     role: "status",
     style: css.card
