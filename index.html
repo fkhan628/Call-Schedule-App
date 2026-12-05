@@ -54,7 +54,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.04b";
+    var APP_VERSION = "2026.12.04c";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -24977,7 +24977,7 @@ function CallTotalsCard({
       marginTop: 8,
       lineHeight: 1.5
     }
-  }, "Data: ", dsgLine, " · ", silLine, ". Worked = through today; scheduled = after today. DSG days are counted the way Stats → Billing counts them (a covered holiday = 2 days); backup-week roles are listed apart. Every number is a count of role-days, so one date can count more than once (a service day and a night, or a DSG day and a Silvis day). Weighted: every backup role (DSG backup-week days, Silvis backup days) counts ½.", silvisOut ? " ? = Silvis data missing — the totals would undercount." : ""));
+  }, "Data: ", dsgLine, " · ", silLine, ". Worked = through today; scheduled = after today. DSG days are counted the way Stats → Billing counts them: 12-hour units, each shift in the month it starts (the service Saturday and the weekend's Sunday 2 each, a day covered for a holiday or a swap 2); backup-week roles are listed apart. A Silvis day is 1, so one date can count more than once (a service day and a night, or DSG and Silvis call). Weighted: every backup role (DSG backup-week days, Silvis backup days) counts ½.", silvisOut ? " ? = Silvis data missing — the totals would undercount." : ""));
 }
 function Collapsible({
   title,
