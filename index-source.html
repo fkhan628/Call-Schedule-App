@@ -13043,8 +13043,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // The notes under each month (owner, 2026-12-04: the choices made where the rule says nothing stay, "but
             // nothing silent"): every Sunday handoff and how it split, whatever is stored but not counted, and any week
             // that does not come to 14 — helpers.js weekBillingNotes, in the roster's codes. Who sees a note follows the
-            // rows: the scheduler and an admin every note; anyone else only the notes that name them. A note dated in no
-            // month the weeks cover (a week key that is not a date; an entry dated far from its week) shows above the months.
+            // rows: the scheduler and an admin every note; anyone else only the notes that name them. A record dated outside its
+            // week is listed under its week's months as well as its own date's; a note in no month the weeks cover (a week
+            // key that is not a date) shows above the months.
             const billNameOf = (id) => (surgeons.find(s => s.id === id) || {}).name || String(id);
             const billIds = surgeons.map(s => s.id);
             const billNotes = {}; // { "2026-11": [note, …], "": [the notes in no month] }
@@ -13154,7 +13155,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <div style={{fontSize:12,fontWeight:600,color:dk?"#a8b8c8":"#3a4a58",margin:"-4px 0 10px",lineHeight:1.4}}>{billView.caption}</div>
               )}
               <p style={{fontSize:11,color:"#7a8a98",margin:"0 0 14px",lineHeight:1.5}}>
-                Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A day covered for a holiday or a swap is 24 hours: 2, under Holiday, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over. Notes under a month list every handoff, anything stored that is not counted, and any week that does not come to 14.
+                Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A day covered for a holiday or a swap is 24 hours: 2, under Holiday, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over. Notes under a month list every handoff, anything stored that is not counted, and any week that does not come to 14; the scheduler and admins see every note, everyone else the notes that name them.
               </p>
               {(billNotes[""] || []).length > 0 && billNoteList(billNotes[""])}
               {billView.open.map(billMonth)}

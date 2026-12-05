@@ -184,27 +184,38 @@ function weekBillingUnits(mondayStr, wk) {
 function weekBillingDetail(mondayStr, wk) {
   const units = [], facts = [];
   if (!wk) return { units, facts };
+  // (a backup week under a key that is not a string bills nothing, as weekBillingUnits always gave it; any other such key
+  // fails as it always did — the card's keys are strings)
+  if (wk.isBackup && typeof mondayStr !== "string") return { units, facts };
   const mon = parse(mondayStr);
   const dates = [0, 1, 2, 3, 4, 5, 6].map(i => fmt(addD(mon, i)));
   const entries = (o) => (o && typeof o === "object" ? Object.entries(o) : []);
   const hc = wk.holidayCoverage || {};
+  const ovr = wk.dayCallOverrides || {};
+  const inWeek = { week: dates[0], weekEnd: dates[6] }; // a record dated outside the week is listed with the week's months too
+  const handoffRec = (h) => { const r = typeof h === "object" ? h : {}; return { to: typeof r.to === "string" && r.to ? r.to : null, from: typeof r.from === "string" && r.from ? r.from : null, at: typeof r.at === "string" ? r.at : null }; };
   // A week stored under a day that is not a Monday counts as a week that starts on that day (weekHolders reads it so);
   // a key that is not a date counts from the day the Date reading of it gives, if any (2026-13-40: Tue 2/9/2027)
   if (dates[0] !== mondayStr || mon.getDay() !== 1) facts.push({ kind: "notMonday", ds: String(mondayStr), start: dates[0], end: dates[6] });
-  // A coverage entry dated outside its week: the calendar draws it on its date, and no week counts it
-  entries(hc).forEach(([ds, cov]) => { if (cov && !dates.includes(ds)) facts.push({ kind: "coverOutside", ds, sid: cov.surgeonId || null, label: cov.name || "", week: dates[0] }); });
+  // What a week stores for a date outside it — a coverage entry (the calendar draws it on its date), an override, a
+  // handoff — no week counts, backup week or not
+  entries(hc).forEach(([ds, cov]) => { if (cov && !dates.includes(ds)) facts.push({ kind: "coverOutside", ds, sid: cov.surgeonId || null, label: cov.name || "", ...inWeek }); });
+  entries(ovr).forEach(([ds, sid]) => { if (sid && !dates.includes(ds)) facts.push({ kind: "overrideOutside", ds, sid, ...inWeek }); });
+  entries(wk.handoffs).forEach(([ds, h]) => { if (h && !dates.includes(ds)) facts.push({ kind: "handoffUnused", ds, why: "outside", ...handoffRec(h), holders: [], ...inWeek }); });
   if (wk.isBackup) {
-    // A backup week bills nothing — a holiday or swap in it included
-    dates.forEach(ds => { const cov = hc[ds]; if (cov && cov.surgeonId) facts.push({ kind: "backupCover", ds, sid: cov.surgeonId, label: cov.name || "" }); });
+    // A backup week bills nothing — a holiday or swap in it included. What it stores is listed all the same (owner,
+    // 2026-12-04: nothing silent): its coverage entries, every handoff, an override on its Sunday
+    dates.forEach(ds => {
+      const cov = hc[ds];
+      if (cov && cov.surgeonId) facts.push({ kind: "backupCover", ds, sid: cov.surgeonId, label: cov.name || "" });
+      else if (cov) facts.push({ kind: "coverNobody", ds, label: cov.name || "", holders: [], backup: true });
+    });
+    entries(wk.handoffs).forEach(([ds, h]) => { if (h && dates.includes(ds)) facts.push({ kind: "handoffUnused", ds, why: "backup", ...handoffRec(h), holders: [] }); });
+    entries(ovr).forEach(([ds, sid]) => { if (sid && ds === dates[6]) facts.push({ kind: "overrideSunday", ds, sid, holders: [], backup: true }); });
     return { units, facts };
   }
-  const ovr = wk.dayCallOverrides || {};
   const billed = {}; // the coverage Billing counts, by date: an entry inside the week that names a coverer, of any type
-  dates.forEach(ds => {
-    const cov = hc[ds];
-    if (cov && cov.surgeonId) billed[ds] = cov;
-    else if (cov) facts.push({ kind: "coverNobody", ds, label: cov.name || "" });
-  });
+  dates.forEach(ds => { const cov = hc[ds]; if (cov && cov.surgeonId) billed[ds] = cov; });
   // The calendar reads no handoff on a date with a coverage entry of any kind (it shows the entry there), so neither
   // does Billing: weekHolders gets only the others — an entry dropped for naming nobody would otherwise let it read
   // that record. Copied as data (Object.fromEntries and a spread, never a "__proto__" setter): a stored "__proto__"
@@ -230,21 +241,25 @@ function weekBillingDetail(mondayStr, wk) {
     if (ho) { add(day.ds, ho.to, "wknd", 2 - first); split = { kind: "handoff", ds: day.ds, from: day.wkndSun, to: ho.to, hour: ho.hour, units: [first, 2 - first] }; }
   });
   if (split) facts.push(split);
-  // Every other stored handoff is not split — and why: the first reason that holds
+  // Who a date's units go to, with how many: [{ sid, n }] in the order they are counted (the notes name them)
+  const holdersOn = (ds) => { const by = new Map(); units.filter(u => u.ds === ds).forEach(u => by.set(u.sid, (by.get(u.sid) || 0) + u.n)); return [...by].map(([sid, n]) => ({ sid, n })); };
+  // A coverage entry naming nobody is not counted: the date's own shifts are
+  dates.forEach(ds => { const cov = hc[ds]; if (cov && !cov.surgeonId) facts.push({ kind: "coverNobody", ds, label: cov.name || "", holders: holdersOn(ds) }); });
+  // Every other handoff the week stores for one of its dates is not split — and why: the first reason that holds
   const wknd = (wk.nights || {}).wknd || null;
   entries(wk.handoffs).forEach(([ds, h]) => {
-    if (!h || (split && split.ds === ds)) return;
-    const r = typeof h === "object" ? h : {};
-    const to = typeof r.to === "string" && r.to ? r.to : null, from = typeof r.from === "string" && r.from ? r.from : null;
-    const why = !dates.includes(ds) ? "outside" : ds !== dates[6] ? "notSunday" : hc[ds] ? "covered" : !wknd ? "noWeekend"
-      : !to ? "noOne" : to === wknd ? "toSelf" : from && from !== wknd ? "fromOther" : "time";
-    facts.push({ kind: "handoffUnused", ds, why, to, from, at: typeof r.at === "string" ? r.at : null, holder: wknd, week: dates[0] });
+    if (!h || !dates.includes(ds) || (split && split.ds === ds)) return;
+    const r = handoffRec(h);
+    const why = ds !== dates[6] ? "notSunday" : hc[ds] ? "covered" : !wknd ? "noWeekend"
+      : !r.to ? "noOne" : r.to === wknd ? "toSelf" : r.from && r.from !== wknd ? "fromOther" : "time";
+    facts.push({ kind: "handoffUnused", ds, why, ...r, holder: wknd, holders: ds === dates[6] ? holdersOn(ds) : [] });
   });
-  // An override the rule has no shift for: on the Sunday, or dated outside the week
+  // An override inside the week that is not counted: on the Sunday (the rule has no service shift there), or on a date a
+  // coverage entry takes (the coverage replaces the shifts that start that date)
   entries(ovr).forEach(([ds, sid]) => {
-    if (!sid) return;
-    if (!dates.includes(ds)) facts.push({ kind: "overrideOutside", ds, sid, week: dates[0] });
-    else if (ds === dates[6]) facts.push({ kind: "overrideSunday", ds, sid, holders: [...new Set(units.filter(u => u.ds === ds).map(u => u.sid))] });
+    if (!sid || !dates.includes(ds)) return;
+    if (ds === dates[6]) facts.push({ kind: "overrideSunday", ds, sid, holders: holdersOn(ds) });
+    else if (billed[ds]) facts.push({ kind: "overrideCovered", ds, sid, holders: holdersOn(ds) });
   });
   if (!wk.dayCall) facts.push({ kind: "noService", ds: dates[0], end: dates[6], counted: units.filter(u => u.kind === "dc").map(u => ({ ds: u.ds, sid: u.sid, n: u.n })) });
   const total = units.reduce((a, u) => a + u.n, 0);
@@ -255,12 +270,16 @@ function weekBillingDetail(mondayStr, wk) {
 // What Stats → Billing lists under each month (owner, 2026-12-04: the choices
 // made where the rule says nothing stay, "but nothing silent"): every Sunday
 // handoff and how it split; whatever is stored but not counted — an override on
-// a Sunday or outside its week, a handoff the calendar does not show, a
-// coverage entry that names no surgeon or is dated outside its week, a holiday
-// or swap in a backup week; a week with no service surgeon, with the overrides
-// it counted; a week stored under a day that is not a Monday; units for an id
-// not on the roster; and any week whose units do not come to 14 (a backup
-// week's to 0, which it always does: it bills nothing).
+// a Sunday, on a date a coverage entry takes, or outside its week; a handoff
+// the calendar does not show, and why; a coverage entry that names no surgeon
+// or is dated outside its week; in a backup week (which counts 0), its coverage
+// entries, its handoffs and an override on its Sunday; a week with no service
+// surgeon, and each override it counts (a note of its own, for that surgeon);
+// a week stored under a day that is not a Monday; units for an id not on the roster; and any week whose units do not
+// come to 14 (a backup week's to 0, which it always does: it bills nothing).
+// Where a record is not counted the note says who the day counts for instead,
+// and names them (sids). A record dated outside its week shows its year and is
+// listed under the week's months as well as its own date's.
 // opts = { nameOf, ids }: nameOf(id) gives the roster code shown (the id
 // without it); ids, the roster's ids (units for any other id are listed; with
 // no list, none are). Each note is { kind, ds, months, sids, text }: ds the date
@@ -271,44 +290,68 @@ function weekBillingDetail(mondayStr, wk) {
 // 10 h), DJA 1 (5p–Mon 7a, 14 h)." Sorted by date. Pure: no clock, no state.
 function weekBillingNotes(mondayStr, wk, opts) {
   const o = opts || {};
-  const name = (id) => String(typeof o.nameOf === "function" ? o.nameOf(id) : id);
+  // Text from a stored value never throws here: JSON can hold an object String() cannot read ({"toString": 1}) where an
+  // id or a name belongs, and one such week would take the whole Billing card down — it reads "?" instead
+  const str = (v) => { try { return String(v); } catch (e) { return "?"; } };
+  const name = (id) => { try { return str(typeof o.nameOf === "function" ? o.nameOf(id) : id); } catch (e) { return "?"; } };
   const { units, facts } = weekBillingDetail(mondayStr, wk);
   const isDay = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && fmt(parse(s)) === s;
-  const day = (s) => { if (!isDay(s)) return JSON.stringify(String(s)); const d = parse(s); return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}`; };
-  const entry = (f) => (f.label ? `the "${f.label}" coverage` : "a coverage entry");
+  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  // "Sun 11/8"; with the year ("Thu 1/1/2026") for a record dated outside its week, where the year can be the slip
+  const day = (s, withYear) => { if (!isDay(s)) return JSON.stringify(String(s)); const d = parse(s); return `${WD[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}${withYear ? `/${d.getFullYear()}` : ""}`; };
+  // The weekend's Sunday, as the notes name it — a week stored under a key that is not a Monday (listed) ends on another day
+  const sunday = (s) => (isDay(s) && parse(s).getDay() === 0 ? "the Sunday" : "the week's last day");
+  const after = (s) => (isDay(s) ? WD[(parse(s).getDay() + 1) % 7] : "Mon");
+  const entry = (f) => (!f.label ? "a coverage entry" : /coverage$/i.test(str(f.label).trim()) ? `the "${str(f.label)}" entry` : `the "${str(f.label)}" coverage`);
   const time = (at) => { const m = /^(\d{2}):00$/.exec(at); return m && Number(m[1]) >= 8 && Number(m[1]) <= 23 ? hourLabel(Number(m[1])) : JSON.stringify(at); };
+  const counts = (hs) => hs.map(h => `${name(h.sid)} ${h.n}`).join(" and ");
+  const ids = (hs) => (hs || []).map(h => h.sid);
+  const BACKUP = "in a backup week: backup weeks count 0.";
   const notes = [];
-  const put = (f, sids, text) => notes.push({ kind: f.kind, ds: String(f.ds), months: [...new Set([f.start || f.ds, f.end || f.ds].filter(isDay).map(s => s.slice(0, 7)))], sids: [...new Set(sids.filter(Boolean))], text });
+  // months: the date's month; a week note's (its Monday to its Sunday); and, for a record dated outside its week, the
+  // week's too — the note stays with the numbers it concerns, and goes when they do
+  const put = (f, sids, text) => notes.push({ kind: f.kind, ds: String(f.ds), months: [...new Set([f.start || f.ds, f.end || f.ds, f.week, f.weekEnd].filter(isDay).map(s => s.slice(0, 7)))], sids: [...new Set(sids.filter(Boolean))], text });
   const WHY = {
-    outside: (f) => `is stored in the week of ${day(f.week)}, outside it: not counted.`,
-    notSunday: () => "is not on the weekend's Sunday: not counted.",
-    covered: () => "is not counted: the Sunday has a coverage entry.",
-    noWeekend: () => "is not counted: the week has no weekend surgeon.",
-    noOne: () => "is not counted: it names no one to take over.",
-    toSelf: (f) => `is not counted: ${name(f.to)} already holds the weekend.`,
-    fromOther: (f) => `is not counted: ${name(f.from)} does not hold that weekend (${name(f.holder)} does).`,
-    time: () => "is not counted: its time is not a whole hour from 8a to 11p.",
+    outside: (f) => `is stored in the week of ${day(f.week)}, outside it: not counted`,
+    backup: () => `is ${BACKUP.slice(0, -1)}`,
+    notSunday: () => "is not on the weekend's Sunday: not counted",
+    covered: () => "is not counted: the Sunday has a coverage entry",
+    noWeekend: () => "is not counted: the week has no weekend surgeon",
+    noOne: () => "is not counted: it names no one to take over",
+    toSelf: (f) => `is not counted: ${name(f.to)} already holds the weekend`,
+    fromOther: (f) => `is not counted: ${name(f.from)} does not hold that weekend (${name(f.holder)} does)`,
+    time: () => "is not counted: its time is not a whole hour from 8a to 11p",
   };
+  // who a not-split Sunday counts for (from its units), after the reason
+  const sundayFor = (f) => (["outside", "backup", "notSunday"].includes(f.why) ? "" : f.holders.length ? `; ${sunday(f.ds)} counts for ${counts(f.holders)}` : `; no one holds ${sunday(f.ds)}`);
   facts.forEach(f => {
-    const d = day(f.ds);
-    if (f.kind === "handoff") put(f, [f.from, f.to], `${d} — the Sunday handed off at ${hourLabel(f.hour)}: ${name(f.from)} ${f.units[0]} (7a–${hourLabel(f.hour)}, ${f.hour - 7} h), ${name(f.to)} ${f.units[1]} (${hourLabel(f.hour)}–Mon 7a, ${31 - f.hour} h).`);
-    else if (f.kind === "handoffUnused") put(f, [f.from, f.to, f.why === "fromOther" ? f.holder : null], `${d} — a handoff${f.from ? ` from ${name(f.from)}` : ""}${f.to ? ` to ${name(f.to)}` : ""}${f.at !== null ? ` at ${time(f.at)}` : ""} ${WHY[f.why](f)}`);
-    else if (f.kind === "overrideSunday") put(f, [f.sid, ...f.holders], `${d} — a service-day override names ${name(f.sid)} on a Sunday: not counted (the service week has no Sunday shift)${f.holders.length ? `; the Sunday counts for ${f.holders.map(name).join(" and ")}` : ""}.`);
-    else if (f.kind === "overrideOutside") put(f, [f.sid], `${d} — a service-day override for ${name(f.sid)} is stored in the week of ${day(f.week)}, outside it: not counted.`);
-    else if (f.kind === "coverNobody") put(f, [], `${d} — ${entry(f)} names no surgeon: not counted; that day's shifts count as scheduled.`);
-    else if (f.kind === "coverOutside") put(f, [f.sid], `${d} — ${entry(f)}${f.sid ? ` (${name(f.sid)})` : ""} is stored in the week of ${day(f.week)}, outside it: not counted.`);
-    else if (f.kind === "backupCover") put(f, [f.sid], `${d} — ${entry(f)} (${name(f.sid)}) is in a backup week: backup weeks count 0.`);
-    else if (f.kind === "noService") put(f, f.counted.map(c => c.sid), `Week of ${d} — no service surgeon: ${f.counted.length ? `service counts only where an override names someone: ${f.counted.map(c => `${day(c.ds)} ${name(c.sid)} ${c.n}`).join(", ")}` : "no service day counts"}.`);
+    const d = day(f.ds), dOut = day(f.ds, true);
+    if (f.kind === "handoff") put(f, [f.from, f.to], `${d} — ${sunday(f.ds)} handed off at ${hourLabel(f.hour)}: ${name(f.from)} ${f.units[0]} (7a–${hourLabel(f.hour)}, ${f.hour - 7} h), ${name(f.to)} ${f.units[1]} (${hourLabel(f.hour)}–${after(f.ds)} 7a, ${31 - f.hour} h).`);
+    else if (f.kind === "handoffUnused") put(f, [f.from, f.to, f.why === "fromOther" ? f.holder : null, ...ids(f.holders)], `${f.why === "outside" ? dOut : d} — a handoff${f.from ? ` from ${name(f.from)}` : ""}${f.to ? ` to ${name(f.to)}` : ""}${f.at !== null ? ` at ${time(f.at)}` : ""} ${WHY[f.why](f)}${sundayFor(f)}.`);
+    else if (f.kind === "overrideSunday") put(f, [f.sid, ...ids(f.holders)], f.backup ? `${d} — a service-day override names ${name(f.sid)} on a Sunday, ${BACKUP}`
+      : `${d} — a service-day override names ${name(f.sid)} on a Sunday: not counted (the service week has no Sunday shift); ${f.holders.length ? `${sunday(f.ds)} counts for ${counts(f.holders)}` : `no one holds ${sunday(f.ds)}`}.`);
+    else if (f.kind === "overrideCovered") put(f, [f.sid, ...ids(f.holders)], `${d} — a service-day override for ${name(f.sid)} is not counted: a coverage entry takes the day, which counts for ${counts(f.holders)}.`);
+    else if (f.kind === "overrideOutside") put(f, [f.sid], `${dOut} — a service-day override for ${name(f.sid)} is stored in the week of ${day(f.week)}, outside it: not counted.`);
+    else if (f.kind === "coverNobody") put(f, ids(f.holders), f.backup ? `${d} — ${entry(f)} names no surgeon, ${BACKUP}`
+      : `${d} — ${entry(f)} names no surgeon: not counted; ${f.holders.length ? `the day counts for ${counts(f.holders)}` : "no one holds that day"}.`);
+    else if (f.kind === "coverOutside") put(f, [f.sid], `${dOut} — ${entry(f)}${f.sid ? ` (${name(f.sid)})` : ""} is stored in the week of ${day(f.week)}, outside it: not counted.`);
+    else if (f.kind === "backupCover") put(f, [f.sid], `${d} — ${entry(f)} (${name(f.sid)}) is ${BACKUP}`);
+    else if (f.kind === "noService") {
+      // the week's line is the scheduler's (it names nobody); each override that counts is its own note, seen by the
+      // surgeon it names — the calendar shows no service in such a week, so no one else learns their units from it
+      put(f, [], `Week of ${d} — no service surgeon: ${f.counted.length ? "service counts only on the days an override names someone" : "no service day counts"}.`);
+      f.counted.forEach(c => put({ kind: "overrideNoService", ds: c.ds }, [c.sid], `${day(c.ds)} — a service-day override for ${name(c.sid)} counts in a week with no service surgeon: ${name(c.sid)} ${c.n}.`));
+    }
     else if (f.kind === "notFourteen") put(f, [], `Week of ${d} — ${f.total} unit${f.total === 1 ? "" : "s"}, not 14.`);
     else if (f.kind === "notMonday") put(f, [], isDay(f.ds) ? `Week of ${d} — stored under a day that is not a Monday: counted as a week that starts that day.`
       : isDay(f.start) ? `A week stored under ${d}, which is not a date, is counted as the week of ${day(f.start)}.` : `A week stored under ${d}, which is not a date: its units are in no month.`);
   });
   if (Array.isArray(o.ids)) {
     const off = new Map(); // date + id → units, for an id not on the roster
-    units.forEach(u => { if (!o.ids.includes(u.sid)) { const k = `${u.ds} ${u.sid}`; if (!off.has(k)) off.set(k, { kind: "notOnRoster", ds: u.ds, sid: u.sid, n: 0 }); off.get(k).n += u.n; } });
+    units.forEach(u => { if (!o.ids.includes(u.sid)) { const k = `${u.ds} ${str(u.sid)}`; if (!off.has(k)) off.set(k, { kind: "notOnRoster", ds: u.ds, sid: u.sid, n: 0 }); off.get(k).n += u.n; } });
     off.forEach(f => put(f, [], `${day(f.ds)} — ${name(f.sid)} holds ${f.n} unit${f.n === 1 ? "" : "s"} but is not on the roster: in no row.`));
   }
-  const ORDER = ["notMonday", "noService", "notFourteen", "backupCover", "coverOutside", "coverNobody", "overrideOutside", "overrideSunday", "handoff", "handoffUnused", "notOnRoster"];
+  const ORDER = ["notMonday", "noService", "notFourteen", "backupCover", "coverOutside", "coverNobody", "overrideOutside", "overrideNoService", "overrideCovered", "overrideSunday", "handoff", "handoffUnused", "notOnRoster"];
   return notes.sort((a, b) => (a.ds < b.ds ? -1 : a.ds > b.ds ? 1 : ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)));
 }
 
