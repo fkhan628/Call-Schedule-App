@@ -54,36 +54,76 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05a";
+    var APP_VERSION = "2026.12.05b";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
 
+      // nukeAndReload - the update reset. The first load after each deploy runs it, and so do the
+      // Refresh buttons (window.__dsgHardReset, below). Cross-app fix (security review 2026-12-05):
+      // caches.keys() and getRegistrations() cover the whole ORIGIN (https://fkhan628.github.io), the
+      // Silvis app included, and this reset used to delete every cache there and unregister every worker
+      // but an active OneSignal one - Silvis's push worker (/Silvis-Call-Schedule/sw.js) among them, so
+      // each Davenport deploy cut that browser's Silvis phone notifications until Silvis re-armed them.
+      // It now touches only Davenport's own:
+      //  - a worker is unregistered only when its scope lies INSIDE this app's folder (dsgResetBase) and
+      //    none of its scripts (active, waiting or installing) is OneSignal's - unregistering that kills
+      //    push subscriptions. OneSignal's worker at the origin root is a parent of the folder, not inside
+      //    it, so it is never touched; nor is any other folder (/Silvis-Call-Schedule/, or one that only
+      //    shares the letters - the base ends in "/").
+      //  - a cache is deleted only when its name starts with "dsg-" (Davenport's prefix; Silvis's is
+      //    "silvis-"). Davenport creates no cache today, so nothing is deleted until it does.
+      // The reload is unchanged (the unique _v param, the plain-reload fallback); a synchronous throw now
+      // takes that fallback too, and a clear that never settles reloads (with _v) after 3 s.
+      // Model: the Silvis app's own reset (silvisResetBase, keepRegistration, resetUnregisters).
+      function dsgResetBase() {
+        // This page's own folder, from location (GitHub Pages: .../Call-Schedule-App/), always ending
+        // in "/". A last path segment without a dot is read as a folder that lost its trailing slash;
+        // this only ever narrows the base, never widens it to the origin root. "index" is the
+        // exception: Pages also serves index.html at the extensionless .../index, a file in the folder.
+        var here = new URL(window.location.href);
+        var last = here.pathname.split("/").pop();
+        if (last && last.indexOf(".") < 0 && last !== "index") here.pathname += "/";
+        return new URL("./", here.href).href;
+      }
+      function resetUnregisters(r, base) {
+        var scope = String((r && r.scope) || "");
+        if (scope.indexOf(base) !== 0) return false; // outside this app's folder: another app's worker
+        var scripts = [r.active, r.waiting, r.installing];
+        for (var i = 0; i < scripts.length; i++) {
+          if (scripts[i] && /OneSignalSDK/i.test(String(scripts[i].scriptURL || ""))) return false;
+        }
+        return true;
+      }
+
       function nukeAndReload() {
-        var promises = [];
-        if (window.caches) {
-          promises.push(caches.keys().then(function(names) {
-            return Promise.all(names.map(function(n) { return caches.delete(n); }));
-          }));
-        }
-        if (navigator.serviceWorker) {
-          promises.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
-            // Preserve OneSignal's service worker — unregistering it kills
-            // existing push subscriptions. Only clear app-cache-related SWs.
-            return Promise.all(regs.map(function(r) {
-              var url = r.active && r.active.scriptURL || "";
-              if (/OneSignalSDK/i.test(url)) return null;
-              return r.unregister();
+        // Both legs start inside a .then, so a synchronous throw (caches or navigator.serviceWorker
+        // refused in this context) is a rejection that takes the plain-reload fallback.
+        var cleared = Promise.resolve().then(function() {
+          var promises = [];
+          if (window.caches) {
+            promises.push(caches.keys().then(function(names) {
+              return Promise.all(names.filter(function(n) { return String(n).indexOf("dsg-") === 0; }).map(function(n) { return caches.delete(n); }));
             }));
-          }));
-        }
-        Promise.all(promises).then(function() {
+          }
+          if (navigator.serviceWorker) {
+            promises.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
+              var base = dsgResetBase();
+              return Promise.all(regs.filter(function(r) { return resetUnregisters(r, base); }).map(function(r) { return r.unregister(); }));
+            }));
+          }
+          return Promise.all(promises).then(function() { return true; });
+        });
+        // A clear that never settles (a hung storage backend) must not leave the page un-reloaded.
+        var waited = new Promise(function(resolve) { setTimeout(function() { resolve(false); }, 3000); });
+        Promise.race([cleared, waited]).then(function(done) {
+          if (!done) console.warn("nukeAndReload: cache/service-worker clear did not finish in 3 s - reloading anyway");
           var url = new URL(window.location.href);
           // Unique per reload: reusing the bare APP_VERSION could hit the very
           // cache entry that served THIS (stale) build within max-age.
           url.searchParams.set("_v", APP_VERSION + "-" + Date.now());
           window.location.replace(url.toString());
-        }).catch(function() { window.location.reload(true); });
+        }).catch(function(e) { console.warn("nukeAndReload: cache/service-worker clear failed - plain reload:", e); window.location.reload(true); });
       }
 
       if (mismatch) {
@@ -1506,6 +1546,7 @@ function CallSchedule() {
     const vac = {},
       nc = {};
     (rows || []).forEach(r => {
+      if (r.person_id in Object.prototype) return;
       const tgt = r.kind === "nocall" ? nc : vac;
       (tgt[r.person_id] = tgt[r.person_id] || []).push([r.start_date, r.end_date, r.id]);
     });
@@ -5373,6 +5414,10 @@ function CallSchedule() {
       return "busy";
     }
     if (!schedEditable(preview ? null : "job")) return "refused";
+    if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0) {
+      showToast("Time off hasn't loaded yet, so Generate would plan as if nobody were on vacation or no-call. Try again in a minute (it is re-read every minute).", "error");
+      return "refused";
+    }
     const genEpoch = schedSyncRef.current.epochNow();
     const prefs = buildPrefs();
     const availability = buildGenAvailability();
