@@ -130,7 +130,10 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   override holds the service shift that starts its date (both Saturday units),
   in a week with no service surgeon too; a Sunday handoff splits the Sunday by
   hours; backup weeks are excluded; what the rule leaves out, every handoff and
-  any week that is not 14 are listed under their month (`weekBillingNotes`).
+  any week that is not 14 are listed under their month (`weekBillingNotes`; a
+  member sees only the notes naming them, and a note names another surgeon's
+  units only where the calendar shows that surgeon — an entry naming nobody
+  tells each holder alone).
   They are not meant to match. (`weekBillingCredits`, the by-DATE rule Billing used from #64
   until then — a day and a night per calendar date, Sat and Sun included — is
   kept, unchanged, only for the personal totals card, `callTotalsFor`, and its

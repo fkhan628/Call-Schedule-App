@@ -10731,7 +10731,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       "2026-11-30": one({ dayCall: null, dayCallOverrides: { "2026-12-02": "s6", "2026-12-05": "s4" } }),
       "2026-12-07": one({ isBackup: true, handoffs: { "2026-12-13": { from: "s5", to: "s3", at: "17:00" } }, holidayCoverage: { "2026-12-07": { surgeonId: "s6", type: "major", name: "Holiday" } } }),
       "2026-12-14": one({ dayCallOverrides: { "2026-12-20": "s6" }, holidayCoverage: { "2026-12-23": { surgeonId: "s7", type: "minor", name: "Holiday" } } }),
-      "2026-12-21": one({ nights: { ...FULL.nights, wed: null }, handoffs: { "2026-12-27": { from: "s5", to: "s1", at: "17:00" } } }),
+      // (final pass: an entry naming nobody on Thu 12/24 — MCC's service day and ARW's night each a note of their own)
+      "2026-12-21": one({ nights: { ...FULL.nights, wed: null }, handoffs: { "2026-12-27": { from: "s5", to: "s1", at: "17:00" } }, holidayCoverage: { "2026-12-24": { name: "Unassigned 24h", type: "minor" } } }),
     };
     const nameOfH = (id) => (SURG.find((s) => s.id === id) || {}).name || String(id);
     const expectedFor = (seesAll, own) => {
@@ -10748,8 +10749,46 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       ["member ARW", { isScheduler: false, userProfile: { person_id: "s7", role: "member" } }, false, "s7"], ["member MCC", { isScheduler: false, userProfile: { person_id: "s2", role: "member" } }, false, "s2"]];
     const viewBad = VIEWS.filter(([, o, all, own]) => JH(drawnFor(o)) !== JH(expectedFor(all, own))).map(([who, o, all, own]) => `${who}: drawn ${JH(drawnFor(o))} want ${JH(expectedFor(all, own))}`);
     const schedNotes = expectedFor(true, null);
-    check(`DH12 every note a viewer may see is drawn exactly once under each month it belongs to — by role (the scheduler, an admin, members FAK, RPC, ARW, MCC) — on a schedule holding two notes on one date, a week across two months, a backup week's handoff and holiday, and a record for the next week's date (${Object.values(schedNotes).reduce((a, l) => a + l.length, 0)} notes drawn for the scheduler)`,
-      viewBad.length === 0 && Object.values(schedNotes).reduce((a, l) => a + l.length, 0) >= 10, viewBad.join(" || ").slice(0, 1200));
+    // ARW and MCC each see their own note on Thu 12/24, never the other's
+    const thuOf = (o) => { const d = drawnFor(o); return d && d["2026-12"] ? d["2026-12"].filter((t) => t.startsWith("Thu 12/24")) : null; };
+    const thuMCC = thuOf({ isScheduler: false, userProfile: { person_id: "s2", role: "member" } }), thuARW = thuOf({ isScheduler: false, userProfile: { person_id: "s7", role: "member" } });
+    check(`DH12 every note a viewer may see is drawn exactly once under each month it belongs to — by role (the scheduler, an admin, members FAK, RPC, ARW, MCC) — on a schedule holding two notes on one date, a week across two months, a backup week's handoff and holiday, a record for the next week's date and an entry naming nobody, whose two holders (MCC, ARW) each see their own note only (${Object.values(schedNotes).reduce((a, l) => a + l.length, 0)} notes drawn for the scheduler)`,
+      viewBad.length === 0 && Object.values(schedNotes).reduce((a, l) => a + l.length, 0) >= 10
+        && JH(thuMCC) === JH(['Thu 12/24 — the "Unassigned 24h" coverage names no surgeon: not counted; MCC\'s 1 unit that starts that day still counts.'])
+        && JH(thuARW) === JH(['Thu 12/24 — the "Unassigned 24h" coverage names no surgeon: not counted; ARW\'s 1 unit that starts that day still counts.']),
+      (viewBad.join(" || ") + " " + JH([thuMCC, thuARW])).slice(0, 1200));
+    // (final pass, 2026-12-04: card defects planted by the review that passed every check above)
+    {
+      // a member with notes sees only the months where they have a unit or a note (DJA: none in Dec 2025)
+      const djaM = monthsOf(draw({ isScheduler: false, userProfile: { person_id: "s1", role: "member" } }));
+      const djaWant = mS ? Object.keys(mS).filter((mk) => { const row = mS[mk].rows.find((r) => r.startsWith("s1 ")); return (row && row.split(" ")[1] !== "–") || ["2026-05", "2026-11"].includes(mk); }).sort() : [];
+      check("DH12 a member with notes (DJA, the live weeks) is shown only the months where they have a unit or a note — 14, not Dec 2025",
+        !!djaM && JH(Object.keys(djaM).sort()) === JH(djaWant) && djaWant.length === 14 && !djaM["2025-12"], JH({ drawn: djaM && Object.keys(djaM).sort(), want: djaWant }));
+      // with no month open (the clock in June 2027), a note in no month still shows above the months
+      function Jun2027() { return new G.RealDate(2027, 5, 15); }
+      const late = draw({ Date: Jun2027, schedule: Object.assign(clone(live), { "not-a-date": clone(FULL) }) });
+      check("DH12 with no month open (the clock at 6/15/2027), the note in no month still shows above the months",
+        JH(topLisOf(late)) === JH(['A week stored under "not-a-date", which is not a date: its units are in no month.']), JH({ top: topLisOf(late), err: late && late.err }));
+      // a week under a key that is not a date, holding an entry dated in a month no week covers: its note shows above the months
+      const farTop = topLisOf(draw({ schedule: Object.assign(clone(live), { "not-a-date": one({ holidayCoverage: { "2031-01-06": { surgeonId: "s6", type: "major", name: "Holiday" } } }) }) }));
+      check("DH12 a record dated in a month no week covers, stored in a week under a key that is not a date, shows above the months (not lost), named with that key",
+        JH(farTop) === JH(['Mon 1/6/2031 — the "Holiday" coverage (FAK) is stored in a week under "not-a-date", which is not a date: not counted.', 'A week stored under "not-a-date", which is not a date: its units are in no month.']), JH(farTop));
+      // two notes on one date keep the helper's order on the card (the override before the handoff's own note)
+      const tie = monthsOf(draw({ schedule: { [M]: one({ dayCallOverrides: { [SUN]: "s6" }, handoffs: { [SUN]: { to: "s1", at: "17:00" } } }) } }));
+      check("DH12 two notes on one date are drawn in the helper's order (the Sunday override before the handoff's own note)",
+        !!tie && !!tie["2026-12"] && JH(tie["2026-12"].notes) === JH(["Sun 12/27 — a service-day override names FAK on a Sunday: not counted (the service week has no Sunday shift); the Sunday counts for REH 1 and DJA 1.", "Sun 12/27 — the Sunday handed off at 5p: REH 1 (7a–5p, 10 h), DJA 1 (5p–Mon 7a, 14 h)."]),
+        JH(tie && tie["2026-12"]));
+      // a viewer whose id is not a roster row sees the notes that name them, the id as stored
+      const offM = monthsOf(draw({ schedule: { [M]: one({ handoffs: { [SUN]: { from: "s5", to: "s9", at: "17:00" } } }) }, isScheduler: false, userProfile: { person_id: "s9", role: "member" } }));
+      check("DH12 a viewer whose id is not a roster row (s9) sees the note that names them, the id as stored",
+        !!offM && JH(Object.keys(offM)) === JH(["2026-12"]) && JH(offM["2026-12"].notes) === JH(["Sun 12/27 — the Sunday handed off at 5p: REH 1 (7a–5p, 10 h), s9 1 (5p–Mon 7a, 14 h)."]), JH(offM));
+      // weeks whose keys were inserted out of date order: two notes on one date from two weeks keep week order
+      const outOfOrder = monthsOf(draw({ schedule: { [M]: one({ holidayCoverage: { [day(2)]: { name: "Unassigned 24h", type: "minor" } } }), "2026-12-14": one({ holidayCoverage: { [day(2)]: { surgeonId: "s6", type: "major", name: "Holiday" } } }) } }));
+      check("DH12 weeks inserted out of date order: two notes on one date from two weeks are drawn in week order (the earlier week's first), each holder's note after it",
+        !!outOfOrder && !!outOfOrder["2026-12"] && JH(outOfOrder["2026-12"].notes) === JH(['Wed 12/23/2026 — the "Holiday" coverage (FAK) is stored in the week of Mon 12/14, outside it: not counted.',
+          'Wed 12/23 — the "Unassigned 24h" coverage names no surgeon: not counted; MCC\'s 1 unit that starts that day still counts.', 'Wed 12/23 — the "Unassigned 24h" coverage names no surgeon: not counted; KJH\'s 1 unit that starts that day still counts.']),
+        JH(outOfOrder && outOfOrder["2026-12"] && outOfOrder["2026-12"].notes));
+    }
   }
 
   // DH13 — the notes (owner, 2026-12-04: the choices made where the rule says nothing stay, "but nothing silent"). Each kind
@@ -10779,15 +10818,22 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const unused = [
       ["outside its week (its year shown; under its own month and the week's)", notes(M, fw({ handoffs: { [day(13)]: { from: "s5", to: "s6", at: "17:00" } } })), "Sun 1/3/2027 — a handoff from REH to FAK at 5p is stored in the week of Mon 12/21, outside it: not counted. @2027-01,2026-12 #s5,s6"],
       ["on a weekday", notes(M, fw({ handoffs: { [day(2)]: { to: "s1", at: "09:00" } } })), "Wed 12/23 — a handoff to DJA at 9a is not on the weekend's Sunday: not counted. @2026-12 #s1"],
-      ["the Sunday has a coverage entry", notes(M, fw({ handoffs: { [SUN]: { from: "s5", to: "s6", at: "17:00" } }, holidayCoverage: { [SUN]: { name: "Unassigned 24h", type: "minor" } } })).filter((n) => n.kind === "handoffUnused"), "Sun 12/27 — a handoff from REH to FAK at 5p is not counted: the Sunday has a coverage entry; the Sunday counts for REH 2. @2026-12 #s5,s6"],
+      ["the Sunday has a holiday", notes(M, fw({ handoffs: { [SUN]: { from: "s5", to: "s6", at: "17:00" } }, holidayCoverage: cov({ [SUN]: "s3" }) })), "Sun 12/27 — a handoff from REH to FAK at 5p is not counted: the Sunday has a coverage entry; the Sunday counts for RPC 2. @2026-12 #s5,s6,s3"],
+      // (final pass, 2026-12-04: the calendar shows an entry naming nobody, not who holds that Sunday — so this note, which
+      // the handoff's two surgeons see, no longer names the holder; the holder's own note tells them)
+      ["the Sunday has an entry naming nobody", notes(M, fw({ handoffs: { [SUN]: { from: "s5", to: "s6", at: "17:00" } }, holidayCoverage: { [SUN]: { name: "Unassigned 24h", type: "minor" } } })).filter((n) => n.kind === "handoffUnused"), "Sun 12/27 — a handoff from REH to FAK at 5p is not counted: the Sunday has a coverage entry that names no surgeon. @2026-12 #s5,s6"],
       ["no weekend surgeon", notes(M, fw({ nights: { ...FULL.nights, wknd: null }, handoffs: { [SUN]: { to: "s6", at: "17:00" } } })).filter((n) => n.kind === "handoffUnused"), "Sun 12/27 — a handoff to FAK at 5p is not counted: the week has no weekend surgeon; no one holds the Sunday. @2026-12 #s6"],
       ["no one to take over", notes(M, fw({ handoffs: { [SUN]: { from: "s5", at: "17:00" } } })), "Sun 12/27 — a handoff from REH at 5p is not counted: it names no one to take over; the Sunday counts for REH 2. @2026-12 #s5"],
       ["to the weekend surgeon", notes(M, fw({ handoffs: { [SUN]: { to: "s5", at: "17:00" } } })), "Sun 12/27 — a handoff to REH at 5p is not counted: REH already holds the weekend; the Sunday counts for REH 2. @2026-12 #s5"],
       ["from someone else", notes(M, fw({ handoffs: { [SUN]: { from: "s4", to: "s1", at: "17:00" } } })), "Sun 12/27 — a handoff from KJH to DJA at 5p is not counted: KJH does not hold that weekend (REH does); the Sunday counts for REH 2. @2026-12 #s4,s1,s5"],
-      ["a half hour", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "17:30" } } })), 'Sun 12/27 — a handoff to FAK at "17:30" is not counted: its time is not a whole hour from 8a to 11p; the Sunday counts for REH 2. @2026-12 #s6,s5'],
-      ["7a, quoted as stored", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "07:00" } } })), 'Sun 12/27 — a handoff to FAK at "07:00" is not counted: its time is not a whole hour from 8a to 11p; the Sunday counts for REH 2. @2026-12 #s6,s5'],
-      ["24:00, quoted as stored", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "24:00" } } })), 'Sun 12/27 — a handoff to FAK at "24:00" is not counted: its time is not a whole hour from 8a to 11p; the Sunday counts for REH 2. @2026-12 #s6,s5'],
-      ["no time stored", notes(M, fw({ handoffs: { [SUN]: { to: "s6" } } })), "Sun 12/27 — a handoff to FAK is not counted: its time is not a whole hour from 8a to 11p; the Sunday counts for REH 2. @2026-12 #s6,s5"],
+      // (final pass, 2026-12-04: "not a whole hour from 8a to 11p" was untrue for "9:00", "17:00:00" or "5p" — whole hours in
+      // the range the calendar does not read; the note now says how the time must be written)
+      ["a half hour", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "17:30" } } })), 'Sun 12/27 — a handoff to FAK at "17:30" is not counted: its time is not written as a whole hour from 08:00 to 23:00; the Sunday counts for REH 2. @2026-12 #s6,s5'],
+      ["7a, quoted as stored", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "07:00" } } })), 'Sun 12/27 — a handoff to FAK at "07:00" is not counted: its time is not written as a whole hour from 08:00 to 23:00; the Sunday counts for REH 2. @2026-12 #s6,s5'],
+      ["24:00, quoted as stored", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "24:00" } } })), 'Sun 12/27 — a handoff to FAK at "24:00" is not counted: its time is not written as a whole hour from 08:00 to 23:00; the Sunday counts for REH 2. @2026-12 #s6,s5'],
+      ["9a written \"9:00\"", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "9:00" } } })), 'Sun 12/27 — a handoff to FAK at "9:00" is not counted: its time is not written as a whole hour from 08:00 to 23:00; the Sunday counts for REH 2. @2026-12 #s6,s5'],
+      ["5p written \"5p\"", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "5p" } } })), 'Sun 12/27 — a handoff to FAK at "5p" is not counted: its time is not written as a whole hour from 08:00 to 23:00; the Sunday counts for REH 2. @2026-12 #s6,s5'],
+      ["no time stored", notes(M, fw({ handoffs: { [SUN]: { to: "s6" } } })), "Sun 12/27 — a handoff to FAK is not counted: it has no time written as a whole hour from 08:00 to 23:00; the Sunday counts for REH 2. @2026-12 #s6,s5"],
       ["a record that is not an object", notes(M, fw({ handoffs: { [SUN]: "s6" } })), "Sun 12/27 — a handoff is not counted: it names no one to take over; the Sunday counts for REH 2. @2026-12 #s5"],
       // (round 3: the reasons in order — a weekday handoff on a covered weekday is "not on the weekend's Sunday", never "the
       // Sunday has a coverage entry")
@@ -10798,9 +10844,9 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       unusedBad.length === 0 && JH(shown(notes(M, fw({ handoffs: { [SUN]: null } })))) === "[]", unusedBad.join(" | ").slice(0, 900));
     // (round 3: a time JSON can hold but text cannot read made the notes throw where the units did not — the card would fail)
     const badAtN = JSON.parse('{"toString":"x"}');
-    const atBeside = [[{ name: "Unassigned 24h", type: "minor" }, "REH 2", "s5,s6"], [cov({ [SUN]: "s3" }, "swap")[SUN], "RPC 2", "s5,s6,s3"], [cov({ [SUN]: "s3" })[SUN], "RPC 2", "s5,s6,s3"]];
-    const atBad = atBeside.filter(([c, who, ids]) => { const ns = notes(M, fw({ handoffs: { [SUN]: { from: "s5", to: "s6", at: badAtN } }, holidayCoverage: { [SUN]: c } })); return JH(shown((ns || []).filter((n) => n.kind === "handoffUnused"))) !== JH([`Sun 12/27 — a handoff from REH to FAK is not counted: the Sunday has a coverage entry; the Sunday counts for ${who}. @2026-12 #${ids}`]); });
-    check("DH13 a handoff time JSON can hold but text cannot read ({\"toString\": \"x\"}) beside an entry on the Sunday — one naming nobody, a swap, a holiday — never makes the notes throw (the units do not): the time is left out, and the Sunday's holder named",
+    const atBeside = [[{ name: "Unassigned 24h", type: "minor" }, " that names no surgeon", "s5,s6"], [cov({ [SUN]: "s3" }, "swap")[SUN], "; the Sunday counts for RPC 2", "s5,s6,s3"], [cov({ [SUN]: "s3" })[SUN], "; the Sunday counts for RPC 2", "s5,s6,s3"]];
+    const atBad = atBeside.filter(([c, tail, ids]) => { const ns = notes(M, fw({ handoffs: { [SUN]: { from: "s5", to: "s6", at: badAtN } }, holidayCoverage: { [SUN]: c } })); return JH(shown((ns || []).filter((n) => n.kind === "handoffUnused"))) !== JH([`Sun 12/27 — a handoff from REH to FAK is not counted: the Sunday has a coverage entry${tail}. @2026-12 #${ids}`]); });
+    check("DH13 a handoff time JSON can hold but text cannot read ({\"toString\": \"x\"}) beside an entry on the Sunday — one naming nobody, a swap, a holiday — never makes the notes throw (the units do not): the time is left out, and the Sunday's holder named (not beside the entry naming nobody)",
       atBad.length === 0, atBad.map(([c]) => JH(c)).join(" | "));
     // overrides the rule has no shift for; coverage that is not counted; a holiday in a backup week
     const ovrSun = shown(notes(M, fw({ dayCallOverrides: { [SUN]: "s6" } })));
@@ -10826,14 +10872,29 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       JH([ovrCov, ovrCovSat, ovrCovNoSvc]).slice(0, 900));
     // (review 2026-12-04, round 3: an entry naming nobody was listed with no surgeon, and "that day's shifts count as
     // scheduled" was untrue on a handed-off Sunday — the note now says who the day counts for, and names them)
+    // (final pass, 2026-12-04: the calendar shows such an entry — "Unassigned" — not who holds the date's shifts, and one note
+    // naming every holder showed each of them the others' units, an override's in a week with no service surgeon included.
+    // Each holder now has a note of their own, naming only them; a date no one holds, one line for the scheduler)
     const covNobody = shown(notes(M, fw({ holidayCoverage: { [day(2)]: { name: "Unassigned 24h", type: "minor" }, [day(3)]: { type: "minor" } } })));
     const covNobodySun = shown(notes(M, fw({ handoffs: { [SUN]: { from: "s5", to: "s1", at: "17:00" } }, holidayCoverage: { [SUN]: { name: "Saturday swap coverage", type: "swap" } } })));
     const covOut = shown(notes(M, fw({ holidayCoverage: { ...cov({ [day(-1)]: "s6" }), [day(11)]: { name: "Spare" } } })));
-    check("DH13 coverage that is not counted: an entry naming no surgeon (with its name, or without one) says who the day counts for and names them — on a handed-off Sunday the weekend surgeon's 2, beside the handoff's own note; a name ending in \"coverage\" reads \"entry\" — and one dated outside its week (with its coverer, or none), with its year, under its own month and the week's",
-      JH(covNobody) === JH(['Wed 12/23 — the "Unassigned 24h" coverage names no surgeon: not counted; the day counts for MCC 1 and KJH 1. @2026-12 #s2,s4', "Thu 12/24 — a coverage entry names no surgeon: not counted; the day counts for MCC 1 and ARW 1. @2026-12 #s2,s7"])
-        && JH(covNobodySun) === JH(['Sun 12/27 — the "Saturday swap coverage" entry names no surgeon: not counted; the day counts for REH 2. @2026-12 #s5', "Sun 12/27 — a handoff from REH to DJA at 5p is not counted: the Sunday has a coverage entry; the Sunday counts for REH 2. @2026-12 #s5,s1"])
+    check("DH13 coverage that is not counted: an entry naming no surgeon (with its name, or without one) tells each surgeon holding that day their own units, in a note naming only them — on a handed-off Sunday the weekend surgeon's 2, and the handoff's own note names no holder; a name ending in \"coverage\" reads \"entry\" — and one dated outside its week (with its coverer, or none), with its year, under its own month and the week's",
+      JH(covNobody) === JH(['Wed 12/23 — the "Unassigned 24h" coverage names no surgeon: not counted; MCC\'s 1 unit that starts that day still counts. @2026-12 #s2', 'Wed 12/23 — the "Unassigned 24h" coverage names no surgeon: not counted; KJH\'s 1 unit that starts that day still counts. @2026-12 #s4',
+        "Thu 12/24 — a coverage entry names no surgeon: not counted; MCC's 1 unit that starts that day still counts. @2026-12 #s2", "Thu 12/24 — a coverage entry names no surgeon: not counted; ARW's 1 unit that starts that day still counts. @2026-12 #s7"])
+        && JH(covNobodySun) === JH(['Sun 12/27 — the "Saturday swap coverage" entry names no surgeon: not counted; REH\'s 2 units that start that day still count. @2026-12 #s5', "Sun 12/27 — a handoff from REH to DJA at 5p is not counted: the Sunday has a coverage entry that names no surgeon. @2026-12 #s5,s1"])
         && JH(covOut) === JH(['Sun 12/20/2026 — the "Holiday" coverage (FAK) is stored in the week of Mon 12/21, outside it: not counted. @2026-12 #s6', 'Fri 1/1/2027 — the "Spare" coverage is stored in the week of Mon 12/21, outside it: not counted. @2027-01,2026-12 #']),
       JH([covNobody, covNobodySun, covOut]).slice(0, 900));
+    // the same on the other notes about such a date, and with an override in a week with no service surgeon
+    const nbOvrSun = shown(notes(M, fw({ dayCallOverrides: { [SUN]: "s6" }, holidayCoverage: { [SUN]: { name: "Unassigned 24h", type: "minor" } } })));
+    const nbNoSvc = shown(notes(M, fw({ dayCall: null, dayCallOverrides: { [day(2)]: "s6" }, holidayCoverage: { [day(2)]: { name: "Unassigned 24h", type: "minor" } } })));
+    const nbNoOne = shown(notes(M, fw({ dayCall: null, holidayCoverage: { [day(5)]: { name: "Unassigned 24h", type: "minor" } } }))).filter((t) => t.startsWith("Sat"));
+    check("DH13 privacy on a date whose entry names nobody: an override on that Sunday names no holder (FAK sees nothing of REH's units); in a week with no service surgeon, the override's surgeon and the night's are each told only their own unit (FAK's override, KJH's night); a date no one holds is one line, for the scheduler",
+      JH(nbOvrSun) === JH(['Sun 12/27 — the "Unassigned 24h" coverage names no surgeon: not counted; REH\'s 2 units that start that day still count. @2026-12 #s5', "Sun 12/27 — a service-day override names FAK on a Sunday: not counted (the service week has no Sunday shift); the Sunday has a coverage entry that names no surgeon. @2026-12 #s6"])
+        && JH(nbNoSvc) === JH(["Week of Mon 12/21 — no service surgeon: service counts only on the days an override names someone. @2026-12 #", "Week of Mon 12/21 — 8 units, not 14. @2026-12 #",
+          'Wed 12/23 — the "Unassigned 24h" coverage names no surgeon: not counted; FAK\'s 1 unit that starts that day still counts. @2026-12 #s6', 'Wed 12/23 — the "Unassigned 24h" coverage names no surgeon: not counted; KJH\'s 1 unit that starts that day still counts. @2026-12 #s4',
+          "Wed 12/23 — a service-day override for FAK counts in a week with no service surgeon: FAK 1. @2026-12 #s6"])
+        && JH(nbNoOne) === JH(['Sat 12/26 — the "Unassigned 24h" coverage names no surgeon: not counted; no one holds that day. @2026-12 #']),
+      JH([nbOvrSun, nbNoSvc, nbNoOne]).slice(0, 1200));
     // (review 2026-12-04, round 3: a backup week listed nothing but its named coverage — a handoff the calendar draws, an
     // override on its Sunday, an entry naming nobody, and even an override or handoff it stores for the next, billed week were
     // silent) — it bills 0, and lists all of them
@@ -10893,17 +10954,77 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     // {"toString": 1} — and the notes threw on it where the units did not, which would take the whole card down) the
     // notes read "?" for it; and a backup week stored under a key that is not a string bills nothing, as it always did
     const poison = () => JSON.parse('{"toString":1}');
+    // (each a note — the entry naming nobody two since the final pass: one for each of that day's holders, MCC and KJH)
     const POISONED = [
-      ["an override on the Sunday", fw({ dayCallOverrides: { [SUN]: poison() } })],
-      ["an override dated outside the week", fw({ dayCallOverrides: { [day(15)]: poison() } })],
-      ["the name of an entry naming nobody", fw({ holidayCoverage: { [day(2)]: { name: poison(), type: "minor" } } })],
-      ["the name of an entry dated outside the week", fw({ holidayCoverage: { [day(9)]: { surgeonId: "s6", name: poison() } } })],
-      ["the name of a holiday in a backup week", fw({ isBackup: true, holidayCoverage: { [day(0)]: { surgeonId: "s1", name: poison() } } })],
+      ["an override on the Sunday", fw({ dayCallOverrides: { [SUN]: poison() } }), 1],
+      ["an override dated outside the week", fw({ dayCallOverrides: { [day(15)]: poison() } }), 1],
+      ["the name of an entry naming nobody", fw({ holidayCoverage: { [day(2)]: { name: poison(), type: "minor" } } }), 2],
+      ["the name of an entry dated outside the week", fw({ holidayCoverage: { [day(9)]: { surgeonId: "s6", name: poison() } } }), 1],
+      ["the name of a holiday in a backup week", fw({ isBackup: true, holidayCoverage: { [day(0)]: { surgeonId: "s1", name: poison() } } }), 1],
     ];
-    const poisonBad = POISONED.filter(([, wk]) => { let u, n; try { u = H.wbu(M, wk); } catch (ex) { u = null; } try { n = H.wbn(M, wk, OPTS); } catch (ex) { n = null; } return !u || !n || n.length !== 1 || !/\?/.test(n[0].text); }).map(([w]) => w);
+    const poisonBad = POISONED.filter(([, wk, count]) => { let u, n; try { u = H.wbu(M, wk); } catch (ex) { u = null; } try { n = H.wbn(M, wk, OPTS); } catch (ex) { n = null; } return !u || !n || n.length !== count || !n.every((x) => /\?/.test(x.text)); }).map(([w]) => w);
     let keyBkp; try { keyBkp = JH([H.wbu(undefined, { isBackup: true }), H.wbu(20260105, { isBackup: true }), H.wbn(null, { isBackup: true, handoffs: { "2026-01-11": { to: "s1", at: "17:00" } } }, OPTS)]); } catch (ex) { keyBkp = "THREW " + String(ex).slice(0, 120); }
     check(`DH13 a value JSON can hold but String() cannot read ({"toString": 1}) — ${POISONED.map(([w]) => w).join("; ")} — never makes the notes throw where the units do not: each is listed, the value read as "?"; a backup week stored under a key that is not a string bills nothing and lists nothing, never a throw`,
       poisonBad.length === 0 && keyBkp === "[[],[],[]]", `${poisonBad.join(" | ")} || ${keyBkp}`);
+    // (final pass, 2026-12-04: planted defects that passed every check above, and wording the fresh review found untrue for a
+    // week stored under a key that is not a Monday or not a date)
+    {
+      // a null handoff record outside the week, or in a backup week: no handoff — no note, and the units do not throw
+      const nullOut = fw({ handoffs: { [day(13)]: null } }), nullBkp = fw({ isBackup: true, handoffs: { [SUN]: null } });
+      check("DH13 a null handoff record dated outside the week, or in a backup week, is no handoff: no note, and the units do not throw (14; 0)",
+        JH(shown(notes(M, nullOut))) === "[]" && total(units(M, nullOut)) === 14 && JH(shown(notes(M, nullBkp))) === "[]" && JH(units(M, nullBkp)) === "[]",
+        JH([shown(notes(M, nullOut)), units(M, nullOut), shown(notes(M, nullBkp)), units(M, nullBkp)]).slice(0, 500));
+      // one surgeon holding two shifts that start on a date whose entry names nobody (8 live dates hold one surgeon twice):
+      // one note, the units added up
+      const twoOnFri = shown(notes(M, fw({ nights: { ...FULL.nights, wknd: "s2" }, holidayCoverage: { [day(4)]: { name: "Unassigned 24h", type: "minor" } } })));
+      check("DH13 an entry naming nobody on a Friday whose service day and weekend night are one surgeon's: one note for them, the units added up — \"MCC's 2 units that start that day still count\"",
+        JH(twoOnFri) === JH(['Fri 12/25 — the "Unassigned 24h" coverage names no surgeon: not counted; MCC\'s 2 units that start that day still count. @2026-12 #s2']), JH(twoOnFri));
+      // a name ending in "Coverage" (any case), or with a trailing space, reads "entry"
+      const covAs = (label) => shown(notes(M, fw({ holidayCoverage: { [day(2)]: { name: label, type: "swap" } } })));
+      const entryOf = (label) => [`Wed 12/23 — the "${label}" entry names no surgeon: not counted; MCC's 1 unit that starts that day still counts. @2026-12 #s2`, `Wed 12/23 — the "${label}" entry names no surgeon: not counted; KJH's 1 unit that starts that day still counts. @2026-12 #s4`];
+      check("DH13 a name ending in \"Coverage\" (a capital C) or in \"coverage \" (a trailing space) reads \"entry\"",
+        JH(covAs("Swap Coverage")) === JH(entryOf("Swap Coverage")) && JH(covAs("Saturday swap coverage ")) === JH(entryOf("Saturday swap coverage ")), JH([covAs("Swap Coverage"), covAs("Saturday swap coverage ")]));
+      // a unit holder String() cannot read, not on the roster: the notes do not throw where the units do not
+      const poisonHolder = fw({ nights: { ...FULL.nights, thu: poison() } });
+      let phU, phN; try { phU = H.wbu(M, poisonHolder).length; } catch (ex) { phU = "THREW"; } try { phN = H.wbn(M, poisonHolder, OPTS).map((n) => n.text); } catch (ex) { phN = "THREW " + String(ex).slice(0, 80); }
+      check("DH13 a night holder String() cannot read ({\"toString\": 1}): the units count it and the notes list it as \"?\" (not on the roster), never a throw",
+        phU === 12 && JH(phN) === JH(["Thu 12/24 — ? holds 1 unit but is not on the roster: in no row."]), JH({ phU, phN }));
+      // a week stored under a key that is not a Monday (Tue 12/22): its last day is Mon 12/28 — the handoff, the reasons and
+      // an override there say "the week's last day", its weekend ends Tue 7a; a real Sunday that is not its last day is named
+      const TUE = "2026-12-22", tueNote = "Week of Tue 12/22 — stored under a day that is not a Monday: counted as a week that starts that day. @2026-12 #";
+      const tueCases = [
+        ["a handoff on its last day", fw({ handoffs: { "2026-12-28": { from: "s5", to: "s6", at: "17:00" } } }), [tueNote, "Mon 12/28 — the week's last day handed off at 5p: REH 1 (7a–5p, 10 h), FAK 1 (5p–Tue 7a, 14 h). @2026-12 #s5,s6"]],
+        ["one to the weekend surgeon", fw({ handoffs: { "2026-12-28": { to: "s5", at: "17:00" } } }), [tueNote, "Mon 12/28 — a handoff to REH at 5p is not counted: REH already holds the weekend; the week's last day counts for REH 2. @2026-12 #s5"]],
+        ["one beside a holiday", fw({ handoffs: { "2026-12-28": { from: "s5", to: "s6", at: "17:00" } }, holidayCoverage: cov({ "2026-12-28": "s3" }) }), [tueNote, "Mon 12/28 — a handoff from REH to FAK at 5p is not counted: the week's last day has a coverage entry; the week's last day counts for RPC 2. @2026-12 #s5,s6,s3"]],
+        ["one on Sun 12/27, not its last day", fw({ handoffs: { [SUN]: { to: "s6", at: "17:00" } } }), [tueNote, "Sun 12/27 — a handoff to FAK at 5p is not on the week's last day, Mon 12/28: not counted. @2026-12 #s6"]],
+        ["an override on its last day", fw({ dayCallOverrides: { "2026-12-28": "s6" } }), [tueNote, "Mon 12/28 — a service-day override names FAK on the week's last day: not counted (the service week has no shift that day); the week's last day counts for REH 2. @2026-12 #s6,s5"]],
+        ["one in a backup week", fw({ isBackup: true, dayCallOverrides: { "2026-12-28": "s6" } }), [tueNote, "Mon 12/28 — a service-day override names FAK on the week's last day, in a backup week: backup weeks count 0. @2026-12 #s6"]],
+      ];
+      const tueBad = tueCases.filter(([, wk, want]) => JH(shown(notes(TUE, wk))) !== JH(want)).map(([what, wk]) => `${what}: ${JH(shown(notes(TUE, wk)))}`);
+      check(`DH13 a week stored under a Tuesday (12/22) ends on Mon 12/28, and its notes say so — ${tueCases.map(([w]) => w).join("; ")}: "the week's last day", to Tue 7a; a Sunday that is not its last day named as one`,
+        tueBad.length === 0, tueBad.join(" | ").slice(0, 900));
+      // a week stored under a key that is not a date: a record it holds for a real date is listed with that key, not a week
+      // of "NaN-NaN-NaN"
+      const ndNotes = shown(notes("not-a-date", fw({ holidayCoverage: cov({ [day(2)]: "s6" }), dayCallOverrides: { [day(3)]: "s3" }, handoffs: { [SUN]: { to: "s6", at: "17:00" } } })));
+      check("DH13 a week stored under a key that is not a date (\"not-a-date\"): the records it holds for real dates are listed under their own months, each named with the key — \"is stored in a week under \\\"not-a-date\\\", which is not a date: not counted\" — and the week itself in no month",
+        JH(ndNotes) === JH(['Wed 12/23/2026 — the "Holiday" coverage (FAK) is stored in a week under "not-a-date", which is not a date: not counted. @2026-12 #s6', 'Thu 12/24/2026 — a service-day override for RPC is stored in a week under "not-a-date", which is not a date: not counted. @2026-12 #s3',
+          'Sun 12/27/2026 — a handoff to FAK at 5p is stored in a week under "not-a-date", which is not a date: not counted. @2026-12 #s6', 'A week stored under "not-a-date", which is not a date: its units are in no month. @ #']) && !/NaN/.test(JH(ndNotes)),
+        JH(ndNotes).slice(0, 900));
+      // on one weekday: the override a coverage entry takes comes before a handoff stored for that day (the helper's order)
+      const sameWed = shown(notes(M, fw({ dayCallOverrides: { [day(2)]: "s6" }, holidayCoverage: cov({ [day(2)]: "s3" }), handoffs: { [day(2)]: { to: "s1", at: "09:00" } } })));
+      check("DH13 on one weekday the override a coverage entry takes is listed before a handoff stored for that day",
+        JH(sameWed) === JH(["Wed 12/23 — a service-day override for FAK is not counted: a coverage entry takes the day, which counts for RPC 2. @2026-12 #s6,s3", "Wed 12/23 — a handoff to DJA at 9a is not on the weekend's Sunday: not counted. @2026-12 #s1"]), JH(sameWed));
+      // a handoff whose "to" or "from" is not text: read as the calendar reads it (no one to take over; no "from")
+      const toNum = shown(notes(M, fw({ handoffs: { [SUN]: { from: "s5", to: 5, at: "17:00" } } })));
+      const fromNum = shown(notes(M, fw({ handoffs: { [SUN]: { from: 7, to: "s6", at: "17:30" } } })));
+      check("DH13 a handoff whose \"to\" is a number names no one to take over; one whose \"from\" is a number is read with no \"from\" (its time the reason)",
+        JH(toNum) === JH(["Sun 12/27 — a handoff from REH at 5p is not counted: it names no one to take over; the Sunday counts for REH 2. @2026-12 #s5"])
+          && JH(fromNum) === JH(['Sun 12/27 — a handoff to FAK at "17:30" is not counted: its time is not written as a whole hour from 08:00 to 23:00; the Sunday counts for REH 2. @2026-12 #s6,s5']), JH([toNum, fromNum]));
+      // an override stored under the key "__proto__" (JSON can hold it): one note, the outside one
+      const protoOvr = shown(notes(M, fw({ dayCallOverrides: JSON.parse('{"__proto__":"s6"}') })));
+      check("DH13 an override stored under the key \"__proto__\" is listed once, as stored outside the week",
+        JH(protoOvr) === JH(['"__proto__" — a service-day override for FAK is stored in the week of Mon 12/21, outside it: not counted. @2026-12 #s6']), JH(protoOvr));
+    }
     // on the 3,000 random weeks of DH9: never a throw where the units do not throw; one note for every stored handoff that is
     // not null; a handoff note exactly when the units split the Sunday; flagged exactly when not 14 (never a backup week);
     // "no service surgeon" exactly when the week has none; the coverage and override notes exactly for the entries left out;
@@ -10928,8 +11049,12 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       if (of("handoff").length !== (splitSun ? 1 : 0)) nBad.push(`${m}: a handoff note ${of("handoff").length ? "without" : "missing for"} a split Sunday`);
       if (of("notFourteen").length !== (!wk.isBackup && tot !== 14 ? 1 : 0) || (of("notFourteen")[0] && !of("notFourteen")[0].text.includes(`— ${tot} unit${tot === 1 ? "," : "s,"}`))) nBad.push(`${m}: flagged wrong (${tot} units)`);
       if (of("noService").length !== (!wk.isBackup && !wk.dayCall ? 1 : 0)) nBad.push(`${m}: "no service surgeon" wrong`);
+      const holdersOf = (ds) => [...new Set(us.filter((c) => c.ds === ds).map((c) => c.sid))];
+      const unitsOn = (ds, sid) => total(us.filter((c) => c.ds === ds && c.sid === sid)); // one holder's units on a date, added up
       const outside = Object.entries(hc).filter(([ds, c]) => c && !dates.includes(ds)).length;
-      const nobody = dates.filter((ds) => hc[ds] && !hc[ds].surgeonId).length;
+      // (final pass: an entry naming nobody is a note per holder of its date — one line when no one holds it, or in a backup week)
+      const nobodyDates = dates.filter((ds) => hc[ds] && !hc[ds].surgeonId);
+      const nobody = wk.isBackup ? nobodyDates.length : nobodyDates.reduce((a, ds) => a + Math.max(1, holdersOf(ds).length), 0);
       const inBackup = wk.isBackup ? dates.filter((ds) => hc[ds] && hc[ds].surgeonId).length : 0;
       if (of("coverOutside").length !== outside || of("coverNobody").length !== nobody || of("backupCover").length !== inBackup) nBad.push(`${m}: coverage notes ${of("coverOutside").length}/${of("coverNobody").length}/${of("backupCover").length}, want ${outside}/${nobody}/${inBackup}`);
       const ovSun = Object.entries(ov).filter(([ds, sid]) => sid && ds === dates[6]).length, ovOut = Object.entries(ov).filter(([ds, sid]) => sid && !dates.includes(ds)).length;
@@ -10939,12 +11064,29 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       // a week with no service surgeon: one note per override that counts, naming only its surgeon; the week's line names nobody
       const svcUnits = !wk.isBackup && !wk.dayCall ? us.filter((c) => c.kind === "dc") : [];
       if (of("overrideNoService").length !== svcUnits.length || of("overrideNoService").some((n) => n.sids.length !== 1 || !svcUnits.some((c) => c.ds === n.ds && c.sid === n.sids[0])) || of("noService").some((n) => n.sids.length)) nBad.push(`${m}: no-service override notes wrong`);
-      // a note saying who a date counts for (an entry naming nobody, an override not counted, a handoff not split on the
-      // Sunday) names exactly that date's holders, in its text and its ids
-      const holdersOf = (ds) => [...new Set(us.filter((c) => c.ds === ds).map((c) => c.sid))];
-      ns.filter((n) => (n.kind === "coverNobody" && !wk.isBackup) || n.kind === "overrideCovered" || (n.kind === "overrideSunday" && !wk.isBackup) || (n.kind === "handoffUnused" && n.ds === dates[6] && !wk.isBackup)).forEach((n) => {
+      // a note saying who a date counts for (an override not counted, a handoff not split on the Sunday) names exactly that
+      // date's holders, in its text and its ids — except on a date whose entry names nobody (the calendar shows the entry
+      // there, not them): there it names none of them but its own surgeons (the handoff's, the override's)
+      const unnamedDay = (ds) => !!hc[ds] && !hc[ds].surgeonId;
+      ns.filter((n) => n.kind === "overrideCovered" || (n.kind === "overrideSunday" && !wk.isBackup) || (n.kind === "handoffUnused" && n.ds === dates[6] && !wk.isBackup)).forEach((n) => {
         const hs2 = holdersOf(n.ds);
-        if (hs2.some((sid) => !n.sids.includes(sid)) || (hs2.length ? !/counts for /.test(n.text) : !/no one holds/.test(n.text))) nBad.push(`${m}: "${n.text}" does not name the date's holders ${JH(hs2)}`);
+        if (unnamedDay(n.ds)) {
+          const rec = n.kind === "handoffUnused" && hs[n.ds] && typeof hs[n.ds] === "object" ? hs[n.ds] : {};
+          const own = n.kind === "handoffUnused" ? [rec.from, rec.to].filter((x) => typeof x === "string" && x) : [ov[n.ds]];
+          if (/counts for |no one holds/.test(n.text) || n.sids.some((sid) => !own.includes(sid))) nBad.push(`${m}: "${n.text}" names a holder of a date whose entry names nobody ${JH(n.sids)}`);
+          return;
+        }
+        // (final pass: the units too — "KJH 2" for one surgeon holding two shifts that start that date, never "KJH 1")
+        const want = hs2.map((sid) => `${OPTS.nameOf(sid)} ${unitsOn(n.ds, sid)}`).join(" and ");
+        if (hs2.some((sid) => !n.sids.includes(sid)) || (hs2.length ? !n.text.includes(`counts for ${want}`) : !/no one holds/.test(n.text))) nBad.push(`${m}: "${n.text}" does not name the date's holders and units, ${want || "none"}`);
+      });
+      // an entry naming nobody: a note for each holder of its date, in the order counted, naming only them and their units; a
+      // date no one holds, one line naming nobody
+      if (!wk.isBackup) nobodyDates.forEach((ds) => {
+        const got = of("coverNobody").filter((n) => n.ds === ds), hs2 = holdersOf(ds);
+        const ok = hs2.length ? got.length === hs2.length && got.every((n, i) => JH(n.sids) === JH([hs2[i]]) && n.text.endsWith(`; ${OPTS.nameOf(hs2[i])}'s ${unitsOn(ds, hs2[i]) === 1 ? "1 unit that starts that day still counts" : `${unitsOn(ds, hs2[i])} units that start that day still count`}.`))
+          : got.length === 1 && got[0].sids.length === 0 && got[0].text.endsWith("; no one holds that day.");
+        if (!ok) nBad.push(`${m}: the notes of ${ds}'s entry naming nobody ${JH(got.map((n) => [n.sids, n.text.slice(-50)]))} do not tell each holder ${JH(hs2)} alone`);
       });
       // a record dated outside the week is listed under the week's months too
       ns.filter((n) => n.kind === "coverOutside" || n.kind === "overrideOutside" || (n.kind === "handoffUnused" && !dates.includes(n.ds))).forEach((n) => { if (!n.months.includes(dates[0].slice(0, 7)) || !n.months.includes(dates[6].slice(0, 7))) nBad.push(`${m}: "${n.text}" not under its week's months ${JH(n.months)}`); });
@@ -10953,7 +11095,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       nSeen.coverOut += of("coverOutside").length; nSeen.coverNobody += of("coverNobody").length; nSeen.backupCover += of("backupCover").length; nSeen.ovrSun += of("overrideSunday").length; nSeen.ovrOut += of("overrideOutside").length; nSeen.roster += of("notOnRoster").length;
       nSeen.ovrCov += of("overrideCovered").length; if (wk.isBackup) nSeen.backupHandoff += of("handoffUnused").filter((n) => / in a backup week/.test(n.text)).length;
     });
-    check(`DH13 on the 3,000 random weeks of DH9: the notes never throw where the units do not; one note for every stored handoff, a backup week's too; a handoff note exactly when the Sunday is split; a week flagged exactly when it is not 14 (never a backup week) and with its total; "no service surgeon" exactly when it has none; a coverage or override note exactly for each entry left out (an override a coverage entry takes included); a note that says who a date counts for names exactly its holders; a record dated outside its week under the week's months too; sorted by date — ${JH(nSeen)}`,
+    check(`DH13 on the 3,000 random weeks of DH9: the notes never throw where the units do not; one note for every stored handoff, a backup week's too; a handoff note exactly when the Sunday is split; a week flagged exactly when it is not 14 (never a backup week) and with its total; "no service surgeon" exactly when it has none; a coverage or override note exactly for each entry left out (an override a coverage entry takes included); a note that says who a date counts for names exactly its holders, with their units — on a date whose entry names nobody, each holder in a note of their own and no other note naming them; a record dated outside its week under the week's months too; sorted by date — ${JH(nSeen)}`,
       randomWeeks.length === 3000 && nBad.length === 0 && Object.values(nSeen).every((v) => v >= 20), nBad.slice(0, 4).join(" || ") || JH(nSeen));
   }
 }
