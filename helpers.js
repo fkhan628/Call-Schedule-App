@@ -133,12 +133,16 @@ function weekBillingCredits(mondayStr, wk) {
 //   nights    Mon–Thu 5p–7a, 1 unit each
 //   weekend   its Friday night, Fri 5p–Sat 7a, 1 unit; its Sunday, Sun 7a–Mon
 //             7a, 2 units
-//   holiday   a covered date is a 24h, 7a–7a: 2 units to its coverer, in place
-//             of the shifts that start that date (Mon–Thu the service day and
-//             that night, Fri the service day and the weekend's Friday night,
-//             Sat the service Saturday, Sun the weekend's Sunday)
+//   coverage  a covered date — a holiday, or a swap (owner, 2026-12-04: the swap
+//             Saturdays go to the surgeon who covered them, like any coverage
+//             entry) — is a 24h, 7a–7a: 2 units to its coverer, kind "hol", in
+//             place of the shifts that start that date (Mon–Thu the service day
+//             and that night, Fri the service day and the weekend's Friday
+//             night, Sat the service Saturday, Sun the weekend's Sunday)
 //   override  a dayCallOverrides date holds the service shift that starts that
-//             date: 1 unit Mon–Fri, both units on a Saturday
+//             date: 1 unit Mon–Fri, both units on a Saturday — in a week with no
+//             service surgeon too (owner, 2026-12-04), where the calendar shows
+//             no service
 //   handoff   a Sunday the week hands off is split by hours, 12 h to the unit,
 //             rounded so the two parts still make 2: the weekend surgeon's
 //             7a → the hour, then "to" (at 5p: 10 h → 1 and 14 h → 1; before 1p
@@ -153,40 +157,67 @@ function weekBillingCredits(mondayStr, wk) {
 // handoff were credited to the wrong surgeon (October and November 2026 on
 // Stats → Billing).
 // Who holds each shift is the calendar's own rule (weekHolders), so the card
-// bills what the calendar shows — with Billing's exceptions, as they were: a
-// backup week bills nothing, a holiday in it included; a "swap" coverage entry
-// is not a holiday (the imported swap Saturdays keep their regular billing);
-// nor is an entry that names no coverer, or is dated outside its week (though
-// any entry on a handed-off Sunday still stops the split, as on the calendar:
-// it shows the entry, not the handoff). What the rule has no shift for stays with the regular holder: an
-// override on a Sunday (the weekend surgeon's day) or outside the week, and a
-// handoff the calendar does not show (not this week's Sunday, not a whole hour
-// 8a–11p, a "from" who no longer holds the weekend, or a coverage entry of any
-// kind on that Sunday).
+// bills what the calendar shows — with Billing's exceptions: a backup week bills
+// nothing, a holiday or swap in it included; an entry that names no coverer, or
+// is dated outside its week, is not counted (though any entry on a handed-off
+// Sunday still stops the split, as on the calendar: it shows the entry, not the
+// handoff); and a week with no service surgeon bills its overrides. What the
+// rule has no shift for stays with the regular holder: an override on a Sunday
+// (the weekend surgeon's day) or outside the week, and a handoff the calendar
+// does not show (not this week's Sunday, not a whole hour 8a–11p, a "from" who
+// no longer holds the weekend, or a coverage entry of any kind on that Sunday).
+// None of that is silent (owner, 2026-12-04): weekBillingNotes, below, lists
+// each one, every handoff and how it split, and any week that does not come to
+// 14.
 // Each unit is { ds, sid, kind, n }: ds the date the shift starts; kind "dc"
 // (service), "nights", "wknd" or "hol"; n its units. A fully staffed week is
-// 14 — service 7, nights 4, weekend 3 — whatever its holidays, overrides and
+// 14 — service 7, nights 4, weekend 3 — whatever its coverage, overrides and
 // handoff. Pure: no clock, no state.
 function weekBillingUnits(mondayStr, wk) {
-  if (!wk || wk.isBackup) return [];
+  return weekBillingDetail(mondayStr, wk).units;
+}
+
+// The rule itself, once, for weekBillingUnits and weekBillingNotes: { units,
+// facts } — the week's units, and what its notes report, each fact { kind, ds,
+// … } (weekBillingNotes words them). Pure: no clock, no state; the week is read,
+// never changed.
+function weekBillingDetail(mondayStr, wk) {
+  const units = [], facts = [];
+  if (!wk) return { units, facts };
   const mon = parse(mondayStr);
+  const dates = [0, 1, 2, 3, 4, 5, 6].map(i => fmt(addD(mon, i)));
+  const entries = (o) => (o && typeof o === "object" ? Object.entries(o) : []);
   const hc = wk.holidayCoverage || {};
-  const billed = {}; // the holidays Billing counts, by date
-  [0, 1, 2, 3, 4, 5, 6].forEach(i => {
-    const ds = fmt(addD(mon, i)), cov = hc[ds];
-    if (cov && cov.surgeonId && cov.type !== "swap") billed[ds] = cov;
+  // A week stored under a day that is not a Monday counts as a week that starts on that day (weekHolders reads it so);
+  // a key that is not a date counts from the day the Date reading of it gives, if any (2026-13-40: Tue 2/9/2027)
+  if (dates[0] !== mondayStr || mon.getDay() !== 1) facts.push({ kind: "notMonday", ds: String(mondayStr), start: dates[0], end: dates[6] });
+  // A coverage entry dated outside its week: the calendar draws it on its date, and no week counts it
+  entries(hc).forEach(([ds, cov]) => { if (cov && !dates.includes(ds)) facts.push({ kind: "coverOutside", ds, sid: cov.surgeonId || null, label: cov.name || "", week: dates[0] }); });
+  if (wk.isBackup) {
+    // A backup week bills nothing — a holiday or swap in it included
+    dates.forEach(ds => { const cov = hc[ds]; if (cov && cov.surgeonId) facts.push({ kind: "backupCover", ds, sid: cov.surgeonId, label: cov.name || "" }); });
+    return { units, facts };
+  }
+  const ovr = wk.dayCallOverrides || {};
+  const billed = {}; // the coverage Billing counts, by date: an entry inside the week that names a coverer, of any type
+  dates.forEach(ds => {
+    const cov = hc[ds];
+    if (cov && cov.surgeonId) billed[ds] = cov;
+    else if (cov) facts.push({ kind: "coverNobody", ds, label: cov.name || "" });
   });
   // The calendar reads no handoff on a date with a coverage entry of any kind (it shows the entry there), so neither
-  // does Billing: weekHolders gets only the others — a holiday dropped as a "swap" or for naming nobody would otherwise
-  // let it read that record. Copied as data (Object.fromEntries and a spread, never a "__proto__" setter): a stored
-  // "__proto__" key stays a plain key, as the calendar reads it.
+  // does Billing: weekHolders gets only the others — an entry dropped for naming nobody would otherwise let it read
+  // that record. Copied as data (Object.fromEntries and a spread, never a "__proto__" setter): a stored "__proto__"
+  // key stays a plain key, as the calendar reads it.
   const hos = wk.handoffs && typeof wk.handoffs === "object" ? Object.fromEntries(Object.entries(wk.handoffs).filter(([ds]) => !hc[ds])) : wk.handoffs;
-  const units = [];
   const add = (ds, sid, kind, n) => { if (sid && n > 0) units.push({ ds, sid, kind, n }); };
+  let split = null; // the Sunday handoff Billing splits
   weekHolders(mondayStr, { ...wk, holidayCoverage: billed, handoffs: hos }).days.forEach(day => {
     if (day.cover) { add(day.ds, day.cover.sid, "hol", 2); return; }
     add(day.ds, day.svc, "dc", 1);
     add(day.ds, day.sat, "dc", 2);
+    // A week with no service surgeon: an override still holds the service shift that starts its date
+    if (!wk.dayCall && day.i <= 5) add(day.ds, ovr[day.ds], "dc", day.i === 5 ? 2 : 1);
     add(day.ds, day.night, "nights", 1);
     add(day.ds, day.wkndFri, "wknd", 1);
     // The weekend's Sunday: 2 — or, handed off as the calendar shows it (a whole hour 8a–11p, to someone, and no
@@ -196,9 +227,89 @@ function weekBillingUnits(mondayStr, wk) {
     const ho = h && h.to && h.hour >= 8 && h.hour <= 23 ? h : null;
     const first = ho ? Math.floor((ho.hour - 7 + 6) / 12) : 2;
     add(day.ds, day.wkndSun, "wknd", first);
-    if (ho) add(day.ds, ho.to, "wknd", 2 - first);
+    if (ho) { add(day.ds, ho.to, "wknd", 2 - first); split = { kind: "handoff", ds: day.ds, from: day.wkndSun, to: ho.to, hour: ho.hour, units: [first, 2 - first] }; }
   });
-  return units;
+  if (split) facts.push(split);
+  // Every other stored handoff is not split — and why: the first reason that holds
+  const wknd = (wk.nights || {}).wknd || null;
+  entries(wk.handoffs).forEach(([ds, h]) => {
+    if (!h || (split && split.ds === ds)) return;
+    const r = typeof h === "object" ? h : {};
+    const to = typeof r.to === "string" && r.to ? r.to : null, from = typeof r.from === "string" && r.from ? r.from : null;
+    const why = !dates.includes(ds) ? "outside" : ds !== dates[6] ? "notSunday" : hc[ds] ? "covered" : !wknd ? "noWeekend"
+      : !to ? "noOne" : to === wknd ? "toSelf" : from && from !== wknd ? "fromOther" : "time";
+    facts.push({ kind: "handoffUnused", ds, why, to, from, at: typeof r.at === "string" ? r.at : null, holder: wknd, week: dates[0] });
+  });
+  // An override the rule has no shift for: on the Sunday, or dated outside the week
+  entries(ovr).forEach(([ds, sid]) => {
+    if (!sid) return;
+    if (!dates.includes(ds)) facts.push({ kind: "overrideOutside", ds, sid, week: dates[0] });
+    else if (ds === dates[6]) facts.push({ kind: "overrideSunday", ds, sid, holders: [...new Set(units.filter(u => u.ds === ds).map(u => u.sid))] });
+  });
+  if (!wk.dayCall) facts.push({ kind: "noService", ds: dates[0], end: dates[6], counted: units.filter(u => u.kind === "dc").map(u => ({ ds: u.ds, sid: u.sid, n: u.n })) });
+  const total = units.reduce((a, u) => a + u.n, 0);
+  if (total !== 14) facts.push({ kind: "notFourteen", ds: dates[0], end: dates[6], total });
+  return { units, facts };
+}
+
+// What Stats → Billing lists under each month (owner, 2026-12-04: the choices
+// made where the rule says nothing stay, "but nothing silent"): every Sunday
+// handoff and how it split; whatever is stored but not counted — an override on
+// a Sunday or outside its week, a handoff the calendar does not show, a
+// coverage entry that names no surgeon or is dated outside its week, a holiday
+// or swap in a backup week; a week with no service surgeon, with the overrides
+// it counted; a week stored under a day that is not a Monday; units for an id
+// not on the roster; and any week whose units do not come to 14 (a backup
+// week's to 0, which it always does: it bills nothing).
+// opts = { nameOf, ids }: nameOf(id) gives the roster code shown (the id
+// without it); ids, the roster's ids (units for any other id are listed; with
+// no list, none are). Each note is { kind, ds, months, sids, text }: ds the date
+// it is about (a week's Monday for a week); months the "YYYY-MM" months it
+// belongs under (a week's one or two; none when ds is not a date); sids the
+// roster ids it names (the card shows a member the notes that name them); text
+// the line shown, e.g. "Sun 11/8 — the Sunday handed off at 5p: KJH 1 (7a–5p,
+// 10 h), DJA 1 (5p–Mon 7a, 14 h)." Sorted by date. Pure: no clock, no state.
+function weekBillingNotes(mondayStr, wk, opts) {
+  const o = opts || {};
+  const name = (id) => String(typeof o.nameOf === "function" ? o.nameOf(id) : id);
+  const { units, facts } = weekBillingDetail(mondayStr, wk);
+  const isDay = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && fmt(parse(s)) === s;
+  const day = (s) => { if (!isDay(s)) return JSON.stringify(String(s)); const d = parse(s); return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}`; };
+  const entry = (f) => (f.label ? `the "${f.label}" coverage` : "a coverage entry");
+  const time = (at) => { const m = /^(\d{2}):00$/.exec(at); return m && Number(m[1]) >= 8 && Number(m[1]) <= 23 ? hourLabel(Number(m[1])) : JSON.stringify(at); };
+  const notes = [];
+  const put = (f, sids, text) => notes.push({ kind: f.kind, ds: String(f.ds), months: [...new Set([f.start || f.ds, f.end || f.ds].filter(isDay).map(s => s.slice(0, 7)))], sids: [...new Set(sids.filter(Boolean))], text });
+  const WHY = {
+    outside: (f) => `is stored in the week of ${day(f.week)}, outside it: not counted.`,
+    notSunday: () => "is not on the weekend's Sunday: not counted.",
+    covered: () => "is not counted: the Sunday has a coverage entry.",
+    noWeekend: () => "is not counted: the week has no weekend surgeon.",
+    noOne: () => "is not counted: it names no one to take over.",
+    toSelf: (f) => `is not counted: ${name(f.to)} already holds the weekend.`,
+    fromOther: (f) => `is not counted: ${name(f.from)} does not hold that weekend (${name(f.holder)} does).`,
+    time: () => "is not counted: its time is not a whole hour from 8a to 11p.",
+  };
+  facts.forEach(f => {
+    const d = day(f.ds);
+    if (f.kind === "handoff") put(f, [f.from, f.to], `${d} — the Sunday handed off at ${hourLabel(f.hour)}: ${name(f.from)} ${f.units[0]} (7a–${hourLabel(f.hour)}, ${f.hour - 7} h), ${name(f.to)} ${f.units[1]} (${hourLabel(f.hour)}–Mon 7a, ${31 - f.hour} h).`);
+    else if (f.kind === "handoffUnused") put(f, [f.from, f.to, f.why === "fromOther" ? f.holder : null], `${d} — a handoff${f.from ? ` from ${name(f.from)}` : ""}${f.to ? ` to ${name(f.to)}` : ""}${f.at !== null ? ` at ${time(f.at)}` : ""} ${WHY[f.why](f)}`);
+    else if (f.kind === "overrideSunday") put(f, [f.sid, ...f.holders], `${d} — a service-day override names ${name(f.sid)} on a Sunday: not counted (the service week has no Sunday shift)${f.holders.length ? `; the Sunday counts for ${f.holders.map(name).join(" and ")}` : ""}.`);
+    else if (f.kind === "overrideOutside") put(f, [f.sid], `${d} — a service-day override for ${name(f.sid)} is stored in the week of ${day(f.week)}, outside it: not counted.`);
+    else if (f.kind === "coverNobody") put(f, [], `${d} — ${entry(f)} names no surgeon: not counted; that day's shifts count as scheduled.`);
+    else if (f.kind === "coverOutside") put(f, [f.sid], `${d} — ${entry(f)}${f.sid ? ` (${name(f.sid)})` : ""} is stored in the week of ${day(f.week)}, outside it: not counted.`);
+    else if (f.kind === "backupCover") put(f, [f.sid], `${d} — ${entry(f)} (${name(f.sid)}) is in a backup week: backup weeks count 0.`);
+    else if (f.kind === "noService") put(f, f.counted.map(c => c.sid), `Week of ${d} — no service surgeon: ${f.counted.length ? `service counts only where an override names someone: ${f.counted.map(c => `${day(c.ds)} ${name(c.sid)} ${c.n}`).join(", ")}` : "no service day counts"}.`);
+    else if (f.kind === "notFourteen") put(f, [], `Week of ${d} — ${f.total} unit${f.total === 1 ? "" : "s"}, not 14.`);
+    else if (f.kind === "notMonday") put(f, [], isDay(f.ds) ? `Week of ${d} — stored under a day that is not a Monday: counted as a week that starts that day.`
+      : isDay(f.start) ? `A week stored under ${d}, which is not a date, is counted as the week of ${day(f.start)}.` : `A week stored under ${d}, which is not a date: its units are in no month.`);
+  });
+  if (Array.isArray(o.ids)) {
+    const off = new Map(); // date + id → units, for an id not on the roster
+    units.forEach(u => { if (!o.ids.includes(u.sid)) { const k = `${u.ds} ${u.sid}`; if (!off.has(k)) off.set(k, { kind: "notOnRoster", ds: u.ds, sid: u.sid, n: 0 }); off.get(k).n += u.n; } });
+    off.forEach(f => put(f, [], `${day(f.ds)} — ${name(f.sid)} holds ${f.n} unit${f.n === 1 ? "" : "s"} but is not on the roster: in no row.`));
+  }
+  const ORDER = ["notMonday", "noService", "notFourteen", "backupCover", "coverOutside", "coverNobody", "overrideOutside", "overrideSunday", "handoff", "handoffUnused", "notOnRoster"];
+  return notes.sort((a, b) => (a.ds < b.ds ? -1 : a.ds > b.ds ? 1 : ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)));
 }
 
 // The order Stats → Billing lists its months in (UX audit 2026-10-19). Oldest
@@ -418,8 +529,9 @@ function hourLabel(hour) { const h = ((Number(hour) % 24) + 24) % 24; return `${
 //   cover    the holidayCoverage entry on that date, if any
 // A date with ANY holidayCoverage entry (any type, swaps and backup weeks
 // included) drops every regular slot, and the entry's surgeon holds it 7a–7a.
-// Billing's exclusions (swaps, backup weeks) are billing-only and live in
-// weekBillingUnits (and the by-date weekBillingCredits). covers lists every entry, including one dated outside
+// Billing's exclusions are billing-only: backup weeks and entries naming no
+// coverer in weekBillingUnits (weekBillingDetail), and swaps too in the by-date
+// weekBillingCredits. covers lists every entry, including one dated outside
 // the week, because the calendar draws those too. Service slots exist only
 // when the week has a dayCall, as on the calendar. A Sunday the week hands off
 // (handoffOn) also carries handoff: { from, to, at, hour } — from is the

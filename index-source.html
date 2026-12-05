@@ -13003,17 +13003,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             //   Service Week (dayCall) → Mon–Fri 1 a day; the service Saturday (Sat 7a–Sun 7a) 2
             //   Week Nights (Mon-Thu)  → 1 each
             //   Weekend                → its Friday night 1; its Sunday (Sun 7a–Mon 7a) 2
-            //   Holiday 24h            → 2 to the covering surgeon, in place of the shifts that start that date
-            //   a single service day covered (dayCallOverrides) → whoever covered it; a "swap" coverage entry
-            //                            stays the service surgeon's; a Sunday handed off → split by hours (helpers.js)
+            //   Holiday 24h            → 2 to the covering surgeon, in place of the shifts that start that date;
+            //                            a "swap" coverage entry too (owner, 2026-12-04), under Holiday
+            //   a single service day covered (dayCallOverrides) → whoever covered it, in a week with no service
+            //                            surgeon too (owner, 2026-12-04); a Sunday handed off → split by hours (helpers.js)
             // (Until then every calendar date gave the service surgeon a day and the night or weekend surgeon a
             // night, Sat and Sun included: a Sat/Sun pair either side of a month's end, a Saturday holiday, a
             // Saturday override and a Sunday handoff were credited to the wrong surgeon on this card.)
             // Every counter is in those units, so the total is dc + nights + wknd + hol.
-            // An old cached helpers.js has no weekBillingUnits, only weekBillingCredits — the by-date numbers this
-            // card must not show again: then the card says so and shows no numbers. (No reload button of its own:
-            // Settings' Refresh Now is the guarded way to a fresh copy.)
-            if (typeof weekBillingUnits !== "function") return (
+            // An old cached helpers.js has no weekBillingUnits or weekBillingNotes, only weekBillingCredits — the
+            // by-date numbers this card must not show again: then the card says so and shows no numbers. (No reload
+            // button of its own: Settings' Refresh Now is the guarded way to a fresh copy.)
+            if (typeof weekBillingUnits !== "function" || typeof weekBillingNotes !== "function") return (
               <div role="status" style={css.card}>
                 <div style={css.cardT}>💰 Billing Summary</div>
                 <p style={{fontSize:13,color:dk?"#a8b8c8":"#3a4a58",margin:0,lineHeight:1.5}}>Billing can't be counted with the copy of the app this device is holding — it is out of date. Open Settings, tap Refresh Now under Refresh App, then come back to this tab.</p>
@@ -13039,14 +13040,30 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               });
             });
             const sortedMonths = [...allMonths].sort();
+            // The notes under each month (owner, 2026-12-04: the choices made where the rule says nothing stay, "but
+            // nothing silent"): every Sunday handoff and how it split, whatever is stored but not counted, and any week
+            // that does not come to 14 — helpers.js weekBillingNotes, in the roster's codes. Who sees a note follows the
+            // rows: the scheduler and an admin every note; anyone else only the notes that name them. A note dated in no
+            // month the weeks cover (a week key that is not a date; an entry dated far from its week) shows above the months.
+            const billNameOf = (id) => (surgeons.find(s => s.id === id) || {}).name || String(id);
+            const billIds = surgeons.map(s => s.id);
+            const billNotes = {}; // { "2026-11": [note, …], "": [the notes in no month] }
+            Object.keys(schedule).sort().forEach(mStr => {
+              weekBillingNotes(mStr, schedule[mStr], { nameOf: billNameOf, ids: billIds }).forEach(n => {
+                if (!canSeeAllBilling && !n.sids.includes(ownBillId)) return;
+                const mks = n.months.filter(mk => allMonths.has(mk));
+                (mks.length ? mks : [""]).forEach(mk => { (billNotes[mk] = billNotes[mk] || []).push(n); });
+              });
+            });
+            Object.values(billNotes).forEach(list => list.sort((a, b) => (a.ds < b.ds ? -1 : a.ds > b.ds ? 1 : 0)));
             const moLabel = (mk) => { const [y,mo] = mk.split("-"); return `${MO[parseInt(mo)-1]} ${y}`; };
             const billingDays = (r) => (r.dc||0) + (r.nights||0) + (r.wknd||0) + (r.hol||0);
-            // A month is listed only when someone shown has a billing day in it.
+            // A month is listed only when someone shown has a billing day in it, or it holds a note shown.
             const hasAny = (mk) => {
                 const monthData = monthly[mk] || {};
                 return billVisible.some(s => {
                   return billingDays(monthData[s.id] || {}) > 0;
-                });
+                }) || (billNotes[mk] || []).length > 0;
             };
             // Which months show (owner request 2026-10-20, clarified: "This month until the start of
             // the next period"; the last year hidden; billing before the last year drops off): this
@@ -13116,9 +13133,19 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         </tbody>
                       </table>
                     </div>
+                    {(billNotes[mk] || []).length > 0 && billNoteList(billNotes[mk])}
                   </div>
                 );
             };
+            // A list of notes, under a month or above the months (it is called only from the render below, once every const
+            // here is set). The status line's colours, 4.5:1+ on the card in both modes; in the "Last 12 months" box the
+            // dark sheet's "details div" colour decides, as for the months' names.
+            const billNoteList = (list) => (
+              <div style={{fontSize:11,lineHeight:1.5,color:dk?"#a8b8c8":"#3a4a58",marginTop:6}}>
+                <div style={{fontWeight:700}}>Notes</div>
+                <ul style={{margin:"2px 0 0",paddingLeft:16}}>{list.map((n, i) => <li key={i}>{n.text}</li>)}</ul>
+              </div>
+            );
             return (
             <div style={css.card}>
               <div style={css.cardT}>💰 Billing Summary <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— Monthly, 1st Call Only</span></div>
@@ -13127,8 +13154,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <div style={{fontSize:12,fontWeight:600,color:dk?"#a8b8c8":"#3a4a58",margin:"-4px 0 10px",lineHeight:1.4}}>{billView.caption}</div>
               )}
               <p style={{fontSize:11,color:"#7a8a98",margin:"0 0 14px",lineHeight:1.5}}>
-                Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them; a Saturday shown as swap coverage stays the service surgeon's. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over.
+                Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A day covered for a holiday or a swap is 24 hours: 2, under Holiday, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over. Notes under a month list every handoff, anything stored that is not counted, and any week that does not come to 14.
               </p>
+              {(billNotes[""] || []).length > 0 && billNoteList(billNotes[""])}
               {billView.open.map(billMonth)}
               {billView.box.length > 0 && (
                 /* "Last 12 months" (an old cached helpers.js: "Upcoming months"). Review fixes 2026-10-19: a dark

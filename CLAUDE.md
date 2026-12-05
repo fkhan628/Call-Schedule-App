@@ -125,11 +125,13 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   (Stats → Billing, `weekBillingUnits` in helpers.js, owner rule 2026-12-04):
   12-hour units BY SHIFT, each shift whole in the month of the date it starts —
   service Mon–Fri 1 a day + the service Saturday 2 (SW=7), night=1, weekend =
-  its Friday night 1 + its Sunday 2 (wknd=3); a covered holiday = 2 to the
-  coverer in place of the shifts that start that date; a Saturday override
-  moves both Saturday units; a Sunday handoff splits the Sunday by hours;
-  "swap" coverage entries and backup weeks are excluded. They are not meant
-  to match. (`weekBillingCredits`, the by-DATE rule Billing used from #64
+  its Friday night 1 + its Sunday 2 (wknd=3); a covered date, holiday or
+  "swap", = 2 to the coverer in place of the shifts that start that date; an
+  override holds the service shift that starts its date (both Saturday units),
+  in a week with no service surgeon too; a Sunday handoff splits the Sunday by
+  hours; backup weeks are excluded; what the rule leaves out, every handoff and
+  any week that is not 14 are listed under their month (`weekBillingNotes`).
+  They are not meant to match. (`weekBillingCredits`, the by-DATE rule Billing used from #64
   until then — a day and a night per calendar date, Sat and Sun included — is
   kept, unchanged, only for the personal totals card, `callTotalsFor`, and its
   Silvis port. Never route Stats → Billing back through it: it credits a

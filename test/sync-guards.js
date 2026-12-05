@@ -6292,7 +6292,9 @@ console.log("\nCG. Stats → Billing: this month until the next period open, the
   const ba = src.indexOf("const monthly = {};"), bb = ba < 0 ? -1 : src.indexOf("const billMonth = (mk) => {", ba);
   const block = ba < 0 || bb < 0 || src.indexOf("const monthly = {};", ba + 1) !== -1 ? null : src.slice(ba, bb);
   let runCard = null;
-  try { runCard = block ? vm.runInContext(`(function (schedule, surgeons, billVisible, Date, billingMonthGroups, publishedThrough, billingMonthOrder) { ${block}\n return { billView }; })`, sandbox, { filename: "cf-billing-block.js" }) : null; } catch (ex) { check("CG3 the billing block compiles", false, String(ex)); }
+  // (2026-12-04, section DH: the block also gathers the notes Billing lists under each month — who sees one follows the rows,
+  // so canSeeAllBilling and ownBillId are handed in as the card holds them: every surgeon shown = the scheduler's view)
+  try { runCard = block ? vm.runInContext(`(function (schedule, surgeons, billVisible, Date, billingMonthGroups, publishedThrough, billingMonthOrder, canSeeAllBilling, ownBillId) { ${block}\n return { billView }; })`, sandbox, { filename: "cf-billing-block.js" }) : null; } catch (ex) { check("CG3 the billing block compiles", false, String(ex)); }
   function Pinned() { return new H.RealDate(2026, 9, 20); }
   const SURG = ["DJA", "MCC", "RPC", "KJH", "REH", "FAK", "ARW"].map((name, i) => ({ id: "s" + (i + 1), name }));
   const ROT = ["s1", "s2", "s3", "s4", "s5", "s6"];
@@ -6303,7 +6305,7 @@ console.log("\nCG. Stats → Billing: this month until the next period open, the
   const ARW3 = ["2025-08-04", "2026-03-09", "2026-12-07"]; // ARW (s7) holds call only in Aug 2025 (dropped), Mar 2026 (last year), Dec 2026 (open)
   const SA = mkSched("2025-06-02", "2027-02-15", ARW3), SB = mkSched("2025-06-02", "2027-02-15", ARW3.slice(0, 2)), SC = mkSched("2025-06-02", "2026-09-21", []);
   const REAL = { bmg: H.bmg, pt: H.pt, bmo: H.bmo };
-  const card = (sched, vis, h) => { try { return runCard ? JSON.parse(J(runCard(sched, SURG, vis, Pinned, h.bmg, h.pt, h.bmo).billView)) : null; } catch (ex) { return { threw: String(ex) }; } };
+  const card = (sched, vis, h) => { try { return runCard ? JSON.parse(J(runCard(sched, SURG, vis, Pinned, h.bmg, h.pt, h.bmo, vis.length === SURG.length, vis.length === 1 ? vis[0].id : undefined).billView)) : null; } catch (ex) { return { threw: String(ex) }; } };
   const NEW_ALL = { open: NOW5, box: PAST12, boxLabel: "Last 12 months", caption: CAP };
   check("CG3 the REAL card block, the scheduler's view (every surgeon), today 10/20/2026 on weeks Mon 6/2/2025 … Sun 2/21/2027: Oct … Feb open with the caption \"This month through Feb 2027 — the next period starts Mon 2/22/2027\"; Sep 2026 … Oct 2025 in \"Last 12 months\"; Jun … Sep 2025 not shown",
     H.pt && H.pt(SA) === "2027-02-21" && J(card(SA, SURG, REAL)) === J(NEW_ALL), J(card(SA, SURG, REAL)));
@@ -8933,14 +8935,16 @@ console.log("\nBC. Generate & Publish asks once; Billing opens on the newest mon
   // (2026-10-20, changed ON PURPOSE — section CG: the block now groups with billingMonthGroups and keeps billingMonthOrder
   // as its fallback for an old cached helpers.js; billingMonthGroups is a parameter here, so passing undefined runs that
   // fallback — main's split, which these checks keep pinning — and passing the real one runs the new grouping, billView)
-  try { runBill = billBlock ? vm.runInContext(`(function (schedule, surgeons, billVisible, Date, billingMonthGroups) { ${billBlock}\n return { monthly, billOrder, billView }; })`, sandbox, { filename: "bc-billing-block.js" }) : null; } catch (ex) { check("BC4 the billing block compiles", false, String(ex)); }
+  // (2026-12-04, section DH: the block also gathers the notes Billing lists under each month; who sees one follows the rows, so
+  // canSeeAllBilling and ownBillId are handed in as the card holds them — every surgeon shown = the scheduler's view)
+  try { runBill = billBlock ? vm.runInContext(`(function (schedule, surgeons, billVisible, Date, billingMonthGroups, canSeeAllBilling, ownBillId) { ${billBlock}\n return { monthly, billOrder, billView }; })`, sandbox, { filename: "bc-billing-block.js" }) : null; } catch (ex) { check("BC4 the billing block compiles", false, String(ex)); }
   const SURGB = ["DJA", "MCC", "RPC", "KJH", "REH", "FAK", "ARW"].map((name, i) => ({ id: "s" + (i + 1), name }));
   const oldMonthly = JSON.parse(JSON.stringify(vm.runInContext("(function (schedule, surgeons) { " + oldBlockB + "\n return monthly; })", sandbox)(liveB, SURGB)));
   const daysOf = (r) => (r ? (r.dc || 0) + (r.nights || 0) + (r.wknd || 0) + (r.hol || 0) : 0);
   const shownByMain = (vis) => Object.keys(oldMonthly).sort().filter((mk) => vis.some((s) => daysOf(oldMonthly[mk][s.id]) > 0)); // main's loop: oldest first, a month with nothing for anyone shown skipped
   const BMG = vm.runInContext('typeof billingMonthGroups === "function" ? billingMonthGroups : null', sandbox);
-  const runFor = (vis) => { try { return runBill ? JSON.parse(JSON.stringify(runBill(liveB, SURGB, vis, PinnedDate, undefined).billOrder)) : null; } catch (ex) { return { threw: String(ex) }; } };
-  const viewFor = (vis) => { try { return runBill && BMG ? JSON.parse(JSON.stringify(runBill(liveB, SURGB, vis, PinnedDate, BMG).billView)) : null; } catch (ex) { return { threw: String(ex) }; } };
+  const runFor = (vis) => { try { return runBill ? JSON.parse(JSON.stringify(runBill(liveB, SURGB, vis, PinnedDate, undefined, vis.length === SURGB.length, vis.length === 1 ? vis[0].id : undefined).billOrder)) : null; } catch (ex) { return { threw: String(ex) }; } };
+  const viewFor = (vis) => { try { return runBill && BMG ? JSON.parse(JSON.stringify(runBill(liveB, SURGB, vis, PinnedDate, BMG, vis.length === SURGB.length, vis.length === 1 ? vis[0].id : undefined).billView)) : null; } catch (ex) { return { threw: String(ex) }; } };
   const allView = runFor(SURGB), mainAll = shownByMain(SURGB);
   const LIVE_ORDER = { done: ["2026-05", "2026-04", "2026-03", "2026-02", "2026-01", "2025-12"], ahead: ["2026-08", "2026-09"] };
   check("BC4 the REAL billing block on the 19 live weeks, today 2026-05-15, an old cached helpers.js (no billingMonthGroups — the fallback): May first, back to December 2025; August and September under Upcoming — exactly the months main listed (October bills nothing, as on main), none added or dropped",
@@ -9836,7 +9840,7 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
     && count("{billView.open.map(billMonth)}") === 1 && count("{billView.box.map(billMonth)}") === 1
     && count("Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days.") === 1
     // (2026-12-04, changed ON PURPOSE — section DH: the explainer states the by-shift rule; DH10 and DH12 pin the text)
-    && count("A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day.") === 1);
+    && count("A day covered for a holiday or a swap is 24 hours: 2, under Holiday, to the surgeon who covers it, in place of the shifts that start that day.") === 1);
 
   // V9 — V1, V3 and V7 again under TZ=America/Chicago (a UTC run cannot see a new Date("YYYY-MM-DD") slip)
   {
@@ -9886,27 +9890,39 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
 //   that date; an override holds the service shift that starts its date (both units on a Saturday); a Sunday
 //   handoff splits the Sunday by hours (12 h = 1 unit, the total kept); a backup week 0; a Fierce-backup
 //   week in full.
+// The owner's decisions on the PR (2026-12-04, later the same day): a "swap" coverage entry is coverage like
+// any other — the swap Saturdays 1/24 (ARW) and 2/14/2026 (FAK) go to the surgeon who covered them, replacing
+// the 10-01 decision; in a week with no service surgeon an override counts for the surgeon it names; Memorial
+// Day stays 0 (a backup week); the other choices stay, "but nothing silent" — the card lists under each month
+// every handoff and how it split, whatever is stored but not counted, and any week that is not 14 (helpers.js
+// weekBillingNotes). Acceptance: every month of 2026 exactly as the owner's table, Jan 1–3, 2027 DJA 4 and
+// REH 2, and every week of 2026 14 (0 in a backup week).
 // weekBillingCredits itself is unchanged: the personal totals card (section Y) and its Silvis port still
-// count with it — whether they follow is the owner's call.
+// count with it until their own PR.
 //   DH1  one ordinary whole week = 14 (service 7, nights 4, weekend 3), unit for unit
 //   DH2  a backup week = 0, a holiday in it included; a Fierce-backup week counts in full
 //   DH3  the live single cases: Sun 11/1 → RPC 2; Sat 11/7 → DJA 2; Sun 11/8 → KJH 1 + DJA 1; Sun 11/29 → RPC 2
 //   DH4  a holiday takes exactly the shifts that start its date, on each day of the week; the live holiday weeks
-//   DH5  overrides: a weekday 1, a Saturday both; a Sunday or out-of-week one, or one with no dayCall, nothing
+//   DH5  overrides: a weekday 1, a Saturday both, in a week with no service surgeon too; a Sunday or out-of-week
+//        one nothing
 //   DH6  the handoff at every hour 8a–11p; a handoff the calendar does not show is not split
-//   DH7  what is not a holiday: "swap" entries, an entry with no coverer or dated outside its week
-//   DH8  the months, through the REAL card block on the 60 live weeks: Oct / Nov / Dec 2026 exact; before
-//        (main's block, frozen) = the wrong table; May–Sep and Dec the same before and after; every cell
-//        that moves, listed; no month's total moves
+//   DH7  coverage: "swap" entries count like any other; an entry with no coverer or dated outside its week does not
+//   DH8  the months, through the REAL card block on the 60 live weeks: every month of 2026 the owner's table, and the
+//        year; every week of 2026 14 (0 in a backup week); before (main's block, frozen) = the wrong table; every
+//        cell that moves, listed; no month's total moves
 //   DH9  an independent count (written from the rule; no weekHolders) agrees on the live weeks and on
 //        random weeks; a fully staffed week is always 14; the input is never changed
-//   DH10 source: the card calls weekBillingUnits (the app's page never names the by-date credits outside
-//        comments), says so instead of showing numbers on an old cached helpers.js, and its text states the rule
+//   DH10 source: the card calls weekBillingUnits and weekBillingNotes (the app's page never names the by-date
+//        credits outside comments), says so instead of showing numbers on an old cached helpers.js, and its text
+//        states the rule
 //   DH11 the same answers under TZ=America/Chicago, Asia/Tokyo and UTC
 //   DH12 the card itself, rendered (its real JSX through a tiny JSX → h() pass): every cell of October,
-//        November and December 2026 under its header, the months and their order, the explainer and the
-//        formula note word for word, a member's view, an old cached helpers.js, no button, link or handler
-//        (the one tappable part is the "Last 12 months" summary, which only opens its box)
+//        November and December 2026 under its header, every 2026 month's totals, the notes under May and
+//        November, the months and their order, the explainer and the formula note word for word, the views by
+//        role, an old cached helpers.js, no button, link or handler (the one tappable part is the "Last 12
+//        months" summary, which only opens its box)
+//   DH13 the notes (weekBillingNotes): each kind word for word, where it is listed and whom it names; on random
+//        weeks, one note for every stored handoff, and a week is flagged exactly when it is not 14
 // Fixtures: test/fixtures/billing-live-weeks-2026-12-04.json (the 60 live weeks as read 2026-12-04;
 // anon-readable by design) and billing-block-main-02cbbbf.txt (main's month block, byte for byte: "before").
 console.log("\nDH. Stats → Billing counts by shift, each in the month it starts");
@@ -9914,7 +9930,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   const FIX = path.join(ROOT, "test", "fixtures");
   const live = JSON.parse(fs.readFileSync(path.join(FIX, "billing-live-weeks-2026-12-04.json"), "utf8"));
   const mainBlock = fs.readFileSync(path.join(FIX, "billing-block-main-02cbbbf.txt"), "utf8");
-  const H = vm.runInContext('({ wbu: typeof weekBillingUnits === "function" ? weekBillingUnits : null, wbc: typeof weekBillingCredits === "function" ? weekBillingCredits : null, fmt, parse, addD })', sandbox);
+  const H = vm.runInContext('({ wbu: typeof weekBillingUnits === "function" ? weekBillingUnits : null, wbc: typeof weekBillingCredits === "function" ? weekBillingCredits : null, wbn: typeof weekBillingNotes === "function" ? weekBillingNotes : null, wbd: typeof weekBillingDetail === "function" ? weekBillingDetail : null, fmt, parse, addD })', sandbox);
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const THREW = (ex) => [{ ds: "0000-threw", sid: String(ex).slice(0, 120), kind: "threw", n: 0 }];
   // weekBillingUnits on a copy of the week (null / undefined handed through as they are); a throw shows in the detail
@@ -9926,8 +9942,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   const on = (us, ds) => sig((us || []).filter((c) => c.ds === ds));
   const total = (us) => (us || []).reduce((a, c) => a + c.n, 0);
   const by = (us, key) => { const o = {}; (us || []).forEach((c) => { o[c[key]] = (o[c[key]] || 0) + c.n; }); return Object.keys(o).sort().map((k) => `${k} ${o[k]}`).join(", "); };
-  check("DH0 weekBillingUnits is defined in helpers.js, and weekBillingCredits stays defined (the totals card counts with it; an old cached index.html still calls it); the fixture holds the 60 live weeks, Mon 12/29/2025 … Mon 2/15/2027",
-    !!H.wbu && !!H.wbc && Object.keys(live).length === 60 && Object.keys(live).sort()[0] === "2025-12-29" && Object.keys(live).sort()[59] === "2027-02-15");
+  check("DH0 weekBillingUnits, weekBillingNotes and the rule they share, weekBillingDetail, are defined in helpers.js, and weekBillingCredits stays defined (the totals card counts with it; an old cached index.html still calls it); the fixture holds the 60 live weeks, Mon 12/29/2025 … Mon 2/15/2027",
+    !!H.wbu && !!H.wbc && !!H.wbn && !!H.wbd && Object.keys(live).length === 60 && Object.keys(live).sort()[0] === "2025-12-29" && Object.keys(live).sort()[59] === "2027-02-15");
 
   // DH1 — one ordinary whole week: the live week of 10/19/2026 (service ARW; nights DJA, FAK, MCC, REH; weekend KJH)
   const W1019 = live["2026-10-19"], u1019 = units("2026-10-19", W1019), d1019 = dated("2026-10-19", W1019);
@@ -10032,13 +10048,22 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     same(ovSun) && on(ovSun, day(6)) === `${md(6)} s5 wknd2` && on(dated(M, { ...clone(FULL), dayCallOverrides: { [day(6)]: "s6" } }), day(6)) === want([`${md(6)} s6 dc1`, `${md(6)} s5 wknd1`])
       && same(ovr({ [day(7)]: "s6" })) && same(ovr({ [day(-1)]: "s6" })) && same(ovr({ [day(2)]: "s2" })) && same(ovr({ [day(2)]: "" })) && same(ovr({ [day(2)]: null })) && same(ovr({})) && same(full({ dayCallOverrides: null })),
     `${sig(ovSun)} || ${sig(ovr({ [day(7)]: "s6" }))}`);
-  const noSvc = units(M, { ...clone(FULL), dayCall: null, dayCallOverrides: { [day(1)]: "s6", [day(5)]: "s6" } });
-  check("DH5 a week with no service surgeon has no service shift to cover: its overrides count nothing (nights 4 + weekend 3 = 7); a holiday beats an override on its date, a weekday or the Saturday",
-    by(noSvc, "kind") === "nights 4, wknd 3" && total(noSvc) === 7
-      && on(ovr({ [day(2)]: "s6" }, { holidayCoverage: cov({ [day(2)]: "s3" }) }), day(2)) === `${md(2)} s3 hol2`
+  // (changed ON PURPOSE, owner 2026-12-04: "An override in a week with no service surgeon goes to the surgeon on the
+  // override" — it counted for nobody until then, the calendar showing no service in such a week)
+  const NOSVC = (overrides, extra) => units(M, { ...clone(FULL), dayCall: null, dayCallOverrides: overrides, ...(extra || {}) });
+  const noSvc = NOSVC({ [day(1)]: "s6", [day(5)]: "s6" });
+  const noSvcAll = NOSVC({ [day(0)]: "s6", [day(1)]: "s6", [day(2)]: "s3", [day(3)]: "s3", [day(4)]: "s6", [day(5)]: "s6" });
+  check("DH5 a week with no service surgeon: an override holds the service shift that starts its date for the surgeon it names (owner, 2026-12-04) — Tue 1 and Sat 2: FAK 3 + nights 4 + weekend 3 = 10; with no override 7; Mon–Sat all overridden 14; one on the Sunday, dated outside the week, empty or null counts nothing; a holiday on its date beats it",
+    sig(noSvc) === want([`${md(1)} s6 dc1`, `${md(5)} s6 dc2`, `${md(0)} s1 nights1`, `${md(1)} s3 nights1`, `${md(2)} s4 nights1`, `${md(3)} s7 nights1`, `${md(4)} s5 wknd1`, `${md(6)} s5 wknd2`]) && total(noSvc) === 10
+      && total(NOSVC(null)) === 7 && total(NOSVC({})) === 7 && total(noSvcAll) === 14 && by(noSvcAll, "sid") === "s1 1, s3 3, s4 1, s5 3, s6 5, s7 1"
+      && total(NOSVC({ [day(6)]: "s6" })) === 7 && total(NOSVC({ [day(7)]: "s6", [day(-1)]: "s6" })) === 7 && total(NOSVC({ [day(2)]: "" })) === 7 && total(NOSVC({ [day(2)]: null })) === 7
+      && on(NOSVC({ [day(2)]: "s6" }, { holidayCoverage: cov({ [day(2)]: "s3" }) }), day(2)) === `${md(2)} s3 hol2` && on(NOSVC({ [day(5)]: "s6" }, { holidayCoverage: cov({ [day(5)]: "s3" }) }), day(5)) === `${md(5)} s3 hol2`,
+    `${sig(noSvc)} || ${by(noSvcAll, "sid")}`);
+  check("DH5 with a service surgeon, a holiday beats an override on its date, a weekday or the Saturday",
+    on(ovr({ [day(2)]: "s6" }, { holidayCoverage: cov({ [day(2)]: "s3" }) }), day(2)) === `${md(2)} s3 hol2`
       && on(ovr({ [day(5)]: "s6" }, { holidayCoverage: cov({ [day(5)]: "s3" }) }), day(5)) === `${md(5)} s3 hol2`
       && by(ovr({ [day(5)]: "s6" }, { holidayCoverage: cov({ [day(5)]: "s3" }) }), "sid") === "s1 1, s2 5, s3 3, s4 1, s5 3, s7 1",
-    `${sig(noSvc)} || ${sig(ovr({ [day(5)]: "s6" }, { holidayCoverage: cov({ [day(5)]: "s3" }) }))}`);
+    sig(ovr({ [day(5)]: "s6" }, { holidayCoverage: cov({ [day(5)]: "s3" }) })));
 
   // DH6 — the Sunday handoff
   const SUN = day(6);
@@ -10075,8 +10100,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   const hoSwap = ho({ from: "s5", to: "s6", at: "17:00" }, { holidayCoverage: cov({ [SUN]: "s3" }, "swap") });
   const hoNoSid = ho({ from: "s5", to: "s6", at: "17:00" }, { holidayCoverage: { [SUN]: { name: "Unassigned 24h", role: "holiday_24h", type: "minor" } } });
   const hoNoWk = units(M, { ...clone(FULL), nights: { ...FULL.nights, wknd: null }, handoffs: { [SUN]: { from: "s5", to: "s6", at: "17:00" } } });
-  check("DH6 a Sunday with a coverage entry is never split (the calendar shows the entry, not the handoff): a holiday takes the Sunday, Holiday 2; a \"swap\" entry or one naming nobody leaves it the weekend surgeon's, both units; and with no weekend surgeon there is no Sunday shift to hand off (11 units: service 7, nights 4)",
-    on(hoHol, SUN) === `${md(6)} s3 hol2` && total(hoHol) === 14 && same(hoSwap) && same(hoNoSid) && on(hoNoWk, SUN) === "" && by(hoNoWk, "kind") === "dc 7, nights 4",
+  check("DH6 a Sunday with a coverage entry is never split (the calendar shows the entry, not the handoff): a holiday or a \"swap\" entry takes the Sunday, Holiday 2 for its coverer; one naming nobody leaves it the weekend surgeon's, both units; and with no weekend surgeon there is no Sunday shift to hand off (11 units: service 7, nights 4)",
+    on(hoHol, SUN) === `${md(6)} s3 hol2` && total(hoHol) === 14 && on(hoSwap, SUN) === `${md(6)} s3 hol2` && total(hoSwap) === 14 && same(hoNoSid) && on(hoNoWk, SUN) === "" && by(hoNoWk, "kind") === "dc 7, nights 4",
     `${on(hoHol, SUN)} || ${on(hoSwap, SUN)} || ${on(hoNoSid, SUN)} || ${sig(hoNoWk)}`);
   // (review 2026-12-04: "an entry on the date" read as "a key on the date" passed) — a null entry is no entry: the calendar
   // (weekHolders) shows the handoff beside it, and Billing splits the Sunday as shown
@@ -10102,7 +10127,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   const parityRuns = [
     ["an unreadable time, nothing else on the Sunday", parityOf({}, badAt), "THREW || THREW"],
     ["an unreadable time beside an entry naming nobody", parityOf(nobodySun, badAt), `${md(6)} s5 wknd2 || cover null`],
-    ["an unreadable time beside a swap entry", parityOf({ holidayCoverage: cov({ [SUN]: "s3" }, "swap") }, badAt), `${md(6)} s5 wknd2 || cover s3`],
+    ["an unreadable time beside a swap entry", parityOf({ holidayCoverage: cov({ [SUN]: "s3" }, "swap") }, badAt), `${md(6)} s3 hol2 || cover s3`],
     ["an unreadable time beside a holiday", parityOf({ holidayCoverage: cov({ [SUN]: "s3" }) }, badAt), `${md(6)} s3 hol2 || cover s3`],
     ["a 5p time stored as a list, [\"17:00\"]", parityOf({}, ["17:00"]), `${md(6)} s5 wknd1 | ${md(6)} s6 wknd1 || handoff s6@17`],
   ];
@@ -10134,18 +10159,21 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       oddBad.join(" | ") || nobody.map((u) => on(u, SUN)).join(" | "));
   }
 
-  // DH7 — what changes nothing
+  // DH7 — coverage: what counts, and what changes nothing
+  // (changed ON PURPOSE, owner 2026-12-04: "Swap Saturdays go to the surgeon who covered … Treat them like any coverage
+  // entry: 24 h 7a–7a to the surgeon named, replacing the shifts that start that date. This replaces my 10-01 decision.")
   const noCov = (wk) => { const c = clone(wk); delete c.holidayCoverage; return c; };
-  check("DH7 a \"swap\" entry is not a holiday (the live 1/24/2026 → ARW and 2/14/2026 → FAK Saturdays): each week counts exactly as without the entry — the service surgeon keeps the Saturday's 2 (KJH; REH)",
-    ["2026-01-19", "2026-02-09"].every((m) => sig(units(m, live[m])) === sig(units(m, noCov(live[m]))) && total(units(m, live[m])) === 14)
-      && live["2026-01-19"].holidayCoverage["2026-01-24"].type === "swap" && on(units("2026-01-19", live["2026-01-19"]), "2026-01-24") === "01-24 s4 dc2"
-      && live["2026-02-09"].holidayCoverage["2026-02-14"].type === "swap" && on(units("2026-02-09", live["2026-02-09"]), "2026-02-14") === "02-14 s5 dc2",
-    ["2026-01-19", "2026-02-09"].map((m) => sig(units(m, live[m]))).join(" || "));
-  const oddTypes = ["Holiday", "Swap", "religious", "major", "minor", "holiday", ""];
+  const SWAPS = [["2026-01-19", "2026-01-24", "s7", "s4"], ["2026-02-09", "2026-02-14", "s6", "s5"]]; // week, Saturday, coverer, service surgeon
+  check("DH7 a \"swap\" entry is coverage like any other (owner, 2026-12-04): the live Sat 1/24/2026 is ARW's Holiday 2 and Sat 2/14/2026 FAK's, each in place of the service Saturday (KJH's; REH's) — every other unit of the two weeks as without the entry, and both weeks 14",
+    SWAPS.every(([m, sat, by2, svc]) => live[m].holidayCoverage[sat].type === "swap" && live[m].holidayCoverage[sat].surgeonId === by2 && live[m].dayCall === svc
+      && on(units(m, live[m]), sat) === `${sat.slice(5)} ${by2} hol2` && on(units(m, noCov(live[m])), sat) === `${sat.slice(5)} ${svc} dc2`
+      && sig(units(m, live[m]).filter((c) => c.ds !== sat)) === sig(units(m, noCov(live[m])).filter((c) => c.ds !== sat)) && total(units(m, live[m])) === 14),
+    SWAPS.map(([m]) => sig(units(m, live[m]))).join(" || "));
+  const oddTypes = ["swap", "Swap", "Holiday", "religious", "major", "minor", "holiday", ""];
   const oddBad = oddTypes.filter((t) => on(full({ holidayCoverage: cov({ [day(5)]: "s6" }, t) }), day(5)) !== `${md(5)} s6 hol2`);
   const noType = full({ holidayCoverage: { [day(5)]: { surgeonId: "s6", name: "Odd" } } });
-  check(`DH7 only the exact type "swap" is left out — a missing type and ${JSON.stringify(oddTypes)} all count as a holiday; an entry that names no coverer, is null, or is dated outside its week (the Monday after, the Sunday before) is not a holiday — the week counts as without it (on a handed-off Sunday an entry still stops the split: DH6); holidayCoverage null is no coverage`,
-    oddBad.length === 0 && on(noType, day(5)) === `${md(5)} s6 hol2` && same(full({ holidayCoverage: cov({ [day(5)]: "s6" }, "swap") }))
+  check(`DH7 every type counts as coverage — a missing type and ${JSON.stringify(oddTypes)}, "swap" included; an entry that names no coverer, is null, or is dated outside its week (the Monday after, the Sunday before) is not counted — the week counts as without it (on a handed-off Sunday an entry still stops the split: DH6); holidayCoverage null is no coverage`,
+    oddBad.length === 0 && on(noType, day(5)) === `${md(5)} s6 hol2`
       && same(full({ holidayCoverage: { [day(5)]: { name: "Unassigned 24h", role: "holiday_24h", type: "minor" } } })) && same(full({ holidayCoverage: { [day(5)]: null } }))
       && same(full({ holidayCoverage: cov({ [day(7)]: "s6" }) })) && same(full({ holidayCoverage: cov({ [day(-1)]: "s6" }) })) && same(full({ holidayCoverage: null })),
     `wrong for ${JSON.stringify(oddBad)}; no type → ${on(noType, day(5))}`);
@@ -10195,9 +10223,11 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     SURG.forEach((s) => { const a = cell(before && before[mk] && before[mk][s.id]), b = cell(after && after[mk] && after[mk][s.id]); if (a !== b) moved.push(`${mk} ${s.name} ${a}→${b}`); });
     if (cols(before, mk) !== cols(after, mk)) colMoved.push(mk);
   });
-  const MOVED = ["2026-01 RPC 9→8", "2026-01 FAK 10→11", "2026-02 MCC 6→7", "2026-02 RPC 9→10", "2026-02 KJH 4→3", "2026-02 FAK 3→2", "2026-03 MCC 7→6", "2026-03 KJH 10→11",
-    "2026-10 RPC 7→6", "2026-10 REH 15→16", "2026-11 DJA 2→4", "2026-11 MCC 10→9", "2026-11 RPC 7→9", "2026-11 KJH 17→15", "2026-11 REH 4→3", "2027-01 DJA 12→13", "2027-01 REH 8→7"];
-  check("DH8 every total that moves on the live weeks, and no other: Jan–Mar 2026 (Sat 1/31 | Sun 2/1 and Sat 2/28 | Sun 3/1, the same month-end pairs), Oct and Nov 2026, Jan 2027 (New Year's Sat 1/2 and Sun 1/3) — 17 cells in 6 months; the other 9 months are the same in every column",
+  // (changed ON PURPOSE, owner 2026-12-04: the swap Saturdays 1/24 → ARW and 2/14 → FAK — January KJH and ARW, February
+  // REH and FAK — join the month-end pairs; February FAK, 3 → 2 with the pairs alone, is 3 → 4)
+  const MOVED = ["2026-01 RPC 9→8", "2026-01 KJH 14→12", "2026-01 FAK 10→11", "2026-01 ARW 1→3", "2026-02 MCC 6→7", "2026-02 RPC 9→10", "2026-02 KJH 4→3", "2026-02 REH 11→9", "2026-02 FAK 3→4",
+    "2026-03 MCC 7→6", "2026-03 KJH 10→11", "2026-10 RPC 7→6", "2026-10 REH 15→16", "2026-11 DJA 2→4", "2026-11 MCC 10→9", "2026-11 RPC 7→9", "2026-11 KJH 17→15", "2026-11 REH 4→3", "2027-01 DJA 12→13", "2027-01 REH 8→7"];
+  check("DH8 every total that moves on the live weeks, and no other: Jan–Mar 2026 (Sat 1/31 | Sun 2/1 and Sat 2/28 | Sun 3/1, the same month-end pairs; and the swap Saturdays, 1/24 → ARW and 2/14 → FAK), Oct and Nov 2026, Jan 2027 (New Year's Sat 1/2 and Sun 1/3) — 20 cells in 6 months; the other 9 months are the same in every column",
     JSON.stringify(moved) === JSON.stringify(MOVED) && JSON.stringify(colMoved) === JSON.stringify(["2026-01", "2026-02", "2026-03", "2026-10", "2026-11", "2027-01"]), `${moved.join(", ")} | columns moved in ${colMoved.join(", ")}`);
   const totalOf = (monthly, mk) => SURG.reduce((a, s) => a + cell(monthly && monthly[mk] && monthly[mk][s.id]), 0);
   const totBad = MONTHS15.filter((mk) => totalOf(before, mk) !== totalOf(after, mk));
@@ -10205,6 +10235,26 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     totBad.length === 0 && MONTHS15.map((mk) => totalOf(after, mk)).join(" / ") === "6 / 62 / 42 / 58 / 50 / 48 / 60 / 48 / 62 / 54 / 54 / 46 / 62 / 48 / 42", `${totBad.join(", ")} | ${MONTHS15.map((mk) => totalOf(after, mk)).join(" / ")}`);
   check("DH8 January 2027: DJA 13, MCC 11, RPC 9, REH 7, ARW 5, FAK 2, KJH 1 = 48 (it was DJA 12, REH 8)",
     line(after, "2027-01") === "DJA 13 · MCC 11 · RPC 9 · KJH 1 · REH 7 · FAK 2 · ARW 5 = 48" && line(before, "2027-01") === "DJA 12 · MCC 11 · RPC 9 · KJH 1 · REH 8 · FAK 2 · ARW 5 = 48", `${line(after, "2027-01")} | ${line(before, "2027-01")}`);
+  // The owner's acceptance table (2026-12-04): every month of 2026 and the year, by surgeon, through the card's block
+  const OWNER2026 = {
+    "2026-01": "DJA 4 · MCC 11 · RPC 8 · KJH 12 · REH 13 · FAK 11 · ARW 3 = 62", "2026-02": "DJA 3 · MCC 7 · RPC 10 · KJH 3 · REH 9 · FAK 4 · ARW 6 = 42",
+    "2026-03": "DJA 12 · MCC 6 · RPC 5 · KJH 11 · REH 8 · FAK 9 · ARW 7 = 58", "2026-04": "DJA 5 · MCC 9 · RPC 10 · KJH 10 · REH 6 · FAK 2 · ARW 8 = 50",
+    "2026-05": "DJA 9 · MCC 4 · RPC 5 · KJH 5 · REH 9 · FAK 11 · ARW 5 = 48", "2026-06": "DJA 12 · MCC 10 · RPC 9 · KJH 9 · REH 4 · FAK 7 · ARW 9 = 60",
+    "2026-07": "DJA 2 · MCC 9 · RPC 10 · KJH 5 · REH 9 · FAK 11 · ARW 2 = 48", "2026-08": "DJA 13 · MCC 6 · RPC 9 · KJH 10 · REH 3 · FAK 9 · ARW 12 = 62",
+    "2026-09": "DJA 9 · MCC 4 · RPC 9 · KJH 5 · REH 2 · FAK 13 · ARW 12 = 54", "2026-10": "DJA 2 · MCC 6 · RPC 6 · KJH 4 · REH 16 · FAK 10 · ARW 10 = 54",
+    "2026-11": "DJA 4 · MCC 9 · RPC 9 · KJH 15 · REH 3 · FAK 1 · ARW 5 = 46", "2026-12": "DJA 10 · MCC 8 · RPC 2 · KJH 10 · REH 16 · FAK 13 · ARW 3 = 62",
+  };
+  const YEAR2026 = "DJA 85 · MCC 89 · RPC 92 · KJH 99 · REH 98 · FAK 101 · ARW 82 = 646";
+  const yearLine = (monthly) => { const t = SURG.map((s) => Object.keys(OWNER2026).reduce((a, mk) => a + cell(monthly && monthly[mk] && monthly[mk][s.id]), 0)); return `${SURG.map((s, i) => `${s.name} ${t[i]}`).join(" · ")} = ${t.reduce((a, b) => a + b, 0)}`; };
+  const ownerBad = Object.keys(OWNER2026).filter((mk) => line(after, mk) !== OWNER2026[mk]);
+  check("DH8 the owner's table (2026-12-04): every month of 2026 through the card's block on the live weeks, surgeon by surgeon — Jan 62, Feb 42, Mar 58, Apr 50, May 48, Jun 60, Jul 48, Aug 62, Sep 54, Oct 54, Nov 46, Dec 62 — and the year, DJA 85, MCC 89, RPC 92, KJH 99, REH 98, FAK 101, ARW 82 = 646",
+    Object.keys(OWNER2026).length === 12 && ownerBad.length === 0 && yearLine(after) === YEAR2026, ownerBad.map((mk) => `${mk}: ${line(after, mk)} ≠ ${OWNER2026[mk]}`).join(" || ") || yearLine(after));
+  const weeks2026 = Object.keys(live).sort().filter((m) => m >= "2025-12-29" && m <= "2026-12-28"); // every week with a day in 2026
+  const wkBad = weeks2026.filter((m) => total(units(m, live[m])) !== (live[m].isBackup ? 0 : 14));
+  const backups2026 = weeks2026.filter((m) => live[m].isBackup);
+  check(`DH8 every week of 2026 comes to 14, and a backup week to 0 — the ${weeks2026.length} weeks with a day in 2026 (Mon 12/29/2025 … Mon 12/28/2026), ${backups2026.length} of them backup weeks (${backups2026.map((m) => m.slice(5)).join(", ")}: Memorial Day's included)`,
+    weeks2026.length === 53 && wkBad.length === 0 && JSON.stringify(backups2026) === JSON.stringify(["2026-02-02", "2026-03-30", "2026-05-25", "2026-07-20", "2026-09-28", "2026-11-09"]),
+    wkBad.map((m) => `${m}: ${total(units(m, live[m]))}`).join(", "));
   const stray = months(runAfter, { [M]: { ...clone(FULL), nights: { ...FULL.nights, thu: "s99" }, holidayCoverage: cov({ [day(5)]: "nobody" }) } });
   check("DH8 the card tallies roster ids only, as before: a night and a holiday held by ids the roster does not have are left out, never a throw (the week of 12/21: MCC 5, DJA 1, RPC 1, KJH 1, REH 3 = 11)",
     line(stray, "2026-12") === "DJA 1 · MCC 5 · RPC 1 · KJH 1 · REH 3 · FAK 0 · ARW 0 = 11", line(stray, "2026-12"));
@@ -10220,11 +10270,18 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     if (wk.dayCall) { for (let i = 0; i < 5; i++) shifts.push({ ds: dateAt(i), slot: "svc", sid: wk.dayCall, kind: "dc", n: 1 }); shifts.push({ ds: dateAt(5), slot: "svc", sid: wk.dayCall, kind: "dc", n: 2 }); }
     ["mon", "tue", "wed", "thu"].forEach((k, i) => { if (n[k]) shifts.push({ ds: dateAt(i), slot: "night", sid: n[k], kind: "nights", n: 1 }); });
     if (n.wknd) { shifts.push({ ds: dateAt(4), slot: "fri", sid: n.wknd, kind: "wknd", n: 1 }); shifts.push({ ds: dateAt(6), slot: "sun", sid: n.wknd, kind: "wknd", n: 2 }); }
-    // an override holds the service shift that starts its date
-    Object.entries(wk.dayCallOverrides || {}).forEach(([ds, sid]) => { const s = shifts.find((x) => x.slot === "svc" && x.ds === ds); if (s && sid) s.sid = sid; });
-    // a holiday — a coverer, inside the week, not a "swap" — takes its date: 2 units in place of the shifts that start then
+    // an override holds the service shift that starts its date — in a week with no service surgeon too (owner,
+    // 2026-12-04), where the shift is the override's alone: Mon–Fri 1, the Saturday 2
+    Object.entries(wk.dayCallOverrides || {}).forEach(([ds, sid]) => {
+      if (!sid) return;
+      const s = shifts.find((x) => x.slot === "svc" && x.ds === ds);
+      if (s) s.sid = sid;
+      else if (!wk.dayCall) { const i = [0, 1, 2, 3, 4, 5].map(dateAt).indexOf(ds); if (i >= 0) shifts.push({ ds, slot: "svc", sid, kind: "dc", n: i === 5 ? 2 : 1 }); }
+    });
+    // coverage — a coverer, inside the week, of any type ("swap" too: owner, 2026-12-04) — takes its date: 2 units in
+    // place of the shifts that start then
     const inWeek = [0, 1, 2, 3, 4, 5, 6].map(dateAt);
-    const hols = Object.entries(wk.holidayCoverage || {}).filter(([ds, c]) => c && c.surgeonId && c.type !== "swap" && inWeek.includes(ds));
+    const hols = Object.entries(wk.holidayCoverage || {}).filter(([ds, c]) => c && c.surgeonId && inWeek.includes(ds));
     let out = shifts.filter((s) => !hols.some(([ds]) => ds === s.ds));
     hols.forEach(([ds, c]) => out.push({ ds, slot: "hol", sid: c.surgeonId, kind: "hol", n: 2 }));
     // the handoff the calendar shows: this week's Sunday, a whole hour 8a–11p, from (when stored) the weekend surgeon,
@@ -10256,8 +10313,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   const maybe = (p, v) => (rnd() < p ? v : null);
   const TIMES = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "17:30", "07:00", "24:00", "5p", undefined];
   const TYPES = ["major", "minor", "holiday", "swap", "swap", "Swap", undefined];
-  const seen = { weeks: 0, backup: 0, split: 0, hol: 0, swap: 0, satOvr: 0, sunOvr: 0, full: 0, fullWith: 0 };
-  const rBad = [], invBad = [];
+  const seen = { weeks: 0, backup: 0, split: 0, hol: 0, swap: 0, satOvr: 0, sunOvr: 0, noSvcOvr: 0, full: 0, fullWith: 0 };
+  const rBad = [], invBad = [], randomWeeks = []; // randomWeeks: [Monday, week] — DH13 reads the notes of the same weeks
   for (let k = 0; k < 3000; k++) {
     const m = H.fmt(H.addD(H.parse("2019-01-07"), 7 * k)); // 3,000 Mondays from 1/7/2019: every month end, leap day and clock change
     const off = (i) => H.fmt(H.addD(H.parse(m), i));
@@ -10268,6 +10325,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     if (rnd() < 0.45) { wk.holidayCoverage = {}; const n = 1 + Math.floor(rnd() * 3); for (let j = 0; j < n; j++) wk.holidayCoverage[off(Math.floor(rnd() * 9) - 1)] = rnd() < 0.05 ? null : { surgeonId: maybe(0.9, pick(SIDS)), type: pick(TYPES), role: "holiday_24h", name: "Holiday" }; }
     if (rnd() < 0.45) { wk.handoffs = { [off(pick([6, 6, 6, 6, 5, 2, 13]))]: { from: pick([undefined, wk.nights.wknd, wk.nights.wknd, pick(SIDS)]), to: pick([...SIDS, ...SIDS, "", undefined]), at: pick(TIMES) } }; }
     const frozen = JSON.stringify(wk);
+    randomWeeks.push([m, JSON.parse(frozen)]);
     let u; try { u = clone(H.wbu(m, wk)); } catch (ex) { u = THREW(ex); }
     const o = oracle(m, clone(wk));
     if (sig(u) !== sig(o)) rBad.push(`${m} ${frozen.slice(0, 260)}: ${sig(u)} ≠ ${sig(o)}`);
@@ -10285,43 +10343,51 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       if (dates.some((ds) => hc[ds] && hc[ds].surgeonId && hc[ds].type === "swap")) seen.swap++;
       if (wk.dayCall && (wk.dayCallOverrides || {})[dates[5]] && !u.some((c) => c.ds === dates[5] && c.kind === "hol")) seen.satOvr++;
       if ((wk.dayCallOverrides || {})[dates[6]]) seen.sunOvr++;
+      if (!wk.dayCall && u.some((c) => c.kind === "dc")) seen.noSvcOvr++;
       if (staffed) { seen.full++; if (wk.dayCallOverrides || wk.holidayCoverage || wk.handoffs) seen.fullWith++; }
     }
   }
-  check(`DH9 …and on 3,000 random weeks (empty slots, backup and Fierce-backup marks, overrides and coverage entries on and around the week, "swap" and odd types, entries naming nobody, handoffs on any day at any time, an unknown id): unit for unit — ${seen.split} of them split a Sunday, ${seen.hol} hold a holiday, ${seen.swap} a swap entry, ${seen.satOvr} a Saturday override, ${seen.sunOvr} a Sunday override`,
-    rBad.length === 0 && seen.weeks === 3000 && seen.split >= 60 && seen.hol >= 500 && seen.swap >= 100 && seen.satOvr >= 60 && seen.sunOvr >= 60 && seen.backup >= 150, rBad.slice(0, 2).join(" || ") || JSON.stringify(seen));
+  check(`DH9 …and on 3,000 random weeks (empty slots, backup and Fierce-backup marks, overrides and coverage entries on and around the week, "swap" and odd types, entries naming nobody, handoffs on any day at any time, an unknown id): unit for unit — ${seen.split} of them split a Sunday, ${seen.hol} hold a holiday or swap, ${seen.swap} a swap entry, ${seen.satOvr} a Saturday override, ${seen.sunOvr} a Sunday override, ${seen.noSvcOvr} a week with no service surgeon whose overrides count`,
+    rBad.length === 0 && seen.weeks === 3000 && seen.split >= 60 && seen.hol >= 500 && seen.swap >= 100 && seen.satOvr >= 60 && seen.sunOvr >= 60 && seen.noSvcOvr >= 30 && seen.backup >= 150, rBad.slice(0, 2).join(" || ") || JSON.stringify(seen));
   check(`DH9 on the same weeks: the week handed in is never changed; every unit starts on one of the week's 7 dates, is 1 or 2, and names a holder; no date holds more than 2 and no week more than 14; a backup week counts nothing; and a fully staffed week is 14 whatever its holidays, overrides and handoff (${seen.full} such weeks, ${seen.fullWith} with at least one of those)`,
     invBad.length === 0 && seen.full >= 1000 && seen.fullWith >= 600, invBad.slice(0, 3).join(" || ") || JSON.stringify(seen));
-  check("DH9 pure: weekBillingUnits reads no clock and no random number (no Date.now, no new Date(), no Math.random) and works on a deep-frozen week",
-    !!H.wbu && !/Date\.now|new Date\(\s*\)|Math\.random/.test(String(H.wbu)) && (() => {
+  check("DH9 pure: weekBillingUnits, weekBillingDetail and weekBillingNotes read no clock and no random number (no Date.now, no new Date(), no Math.random) and work on a deep-frozen week",
+    [H.wbu, H.wbd, H.wbn].every((f) => !!f && !/Date\.now|new Date\(\s*\)|Math\.random/.test(String(f))) && (() => {
       const deep = (o) => { Object.values(o).forEach((v) => { if (v && typeof v === "object") deep(v); }); return Object.freeze(o); };
-      try { return sig(clone(H.wbu("2026-11-02", deep(clone(W1102))))) === sig(u1102); } catch (ex) { return false; }
+      try { return sig(clone(H.wbu("2026-11-02", deep(clone(W1102))))) === sig(u1102) && H.wbn("2026-11-02", deep(clone(W1102))).length === 1; } catch (ex) { return false; }
     })());
 
   // DH10 — source
   const hsrc = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8");
-  check("DH10 helpers.js defines weekBillingUnits(mondayStr, wk) once and still defines weekBillingCredits(mondayStr, wk) once; the app's page calls weekBillingUnits once — in the Billing card's month block — and the by-date credits nowhere (callTotalsFor, in helpers.js, is their one caller)",
+  const NOTES_CALL = "weekBillingNotes(mStr, schedule[mStr], { nameOf: billNameOf, ids: billIds }).forEach(n => {";
+  check("DH10 helpers.js defines weekBillingUnits(mondayStr, wk), weekBillingDetail(mondayStr, wk) and weekBillingNotes(mondayStr, wk, opts) once each and still defines weekBillingCredits(mondayStr, wk) once; the app's page calls weekBillingUnits once — in the Billing card's month block — and weekBillingNotes once, and the by-date credits nowhere (callTotalsFor, in helpers.js, is their one caller)",
     (hsrc.match(/^function weekBillingUnits\(mondayStr, wk\) \{/gm) || []).length === 1 && (hsrc.match(/^function weekBillingCredits\(mondayStr, wk\) \{/gm) || []).length === 1
-      && count("weekBillingUnits(mStr, wk).forEach(c => {") === 1 && count("weekBillingUnits(") === 1 && count("weekBillingCredits(") === 0 && (hsrc.match(/weekBillingCredits\(mStr, /g) || []).length === 1,
-    `page: units ${count("weekBillingUnits(")}, credits ${count("weekBillingCredits(")}; helpers credits calls ${(hsrc.match(/weekBillingCredits\(mStr, /g) || []).length}`);
-  const GUARD = 'if (typeof weekBillingUnits !== "function") return (';
+      && (hsrc.match(/^function weekBillingDetail\(mondayStr, wk\) \{/gm) || []).length === 1 && (hsrc.match(/^function weekBillingNotes\(mondayStr, wk, opts\) \{/gm) || []).length === 1
+      && count("weekBillingUnits(mStr, wk).forEach(c => {") === 1 && count("weekBillingUnits(") === 1 && count(NOTES_CALL) === 1 && count("weekBillingNotes(") === 1
+      && count("weekBillingCredits(") === 0 && (hsrc.match(/weekBillingCredits\(mStr, /g) || []).length === 1,
+    `page: units ${count("weekBillingUnits(")}, notes ${count("weekBillingNotes(")}, credits ${count("weekBillingCredits(")}; helpers credits calls ${(hsrc.match(/weekBillingCredits\(mStr, /g) || []).length}`);
+  const GUARD = 'if (typeof weekBillingUnits !== "function" || typeof weekBillingNotes !== "function") return (';
   const iCard = src.indexOf('{statsTabShown==="billing" && Object.keys(schedule).length > 0 && (()=>{'), iGuard = src.indexOf(GUARD), iNums = src.indexOf("const monthly = {};");
   const noHelper = (() => { const run = runner(cardBlock, "schedule, surgeons, weekBillingUnits"); try { run(clone(live), SURG, undefined); return "ran"; } catch (ex) { return String(ex); } })();
   const guardJsx = iGuard < 0 || iNums < iGuard ? "" : src.slice(iGuard, iNums);
-  check("DH10 an old cached helpers.js (no weekBillingUnits): the month block cannot run without it (executed: it throws) — and the card never reaches it: the typeof guard sits in the Billing card before the block and returns a status line in place of any number, pointing at Settings' Refresh Now (no reload path of its own: SE-W's count of guarded reloads stands); nothing falls back to the by-date credits",
+  check("DH10 an old cached helpers.js (no weekBillingUnits, or no weekBillingNotes): the month block cannot run without the first (executed: it throws) — and the card never reaches it: the typeof guard on both sits in the Billing card before the block and returns a status line in place of any number, pointing at Settings' Refresh Now (no reload path of its own: SE-W's count of guarded reloads stands); nothing falls back to the by-date credits",
     count(GUARD) === 1 && iCard > 0 && iGuard > iCard && iNums > iGuard && /is not a function/.test(noHelper)
-      && /^if \(typeof weekBillingUnits !== "function"\) return \(\s*<div role="status" style=\{css\.card\}>\s*<div style=\{css\.cardT\}>💰 Billing Summary<\/div>\s*<p style=\{\{[^}]*\}\}>Billing can't be counted with the copy of the app this device is holding — it is out of date\. Open Settings, tap Refresh Now under Refresh App, then come back to this tab\.<\/p>\s*<\/div>\s*\);\s*$/.test(guardJsx)
+      && /^if \(typeof weekBillingUnits !== "function" \|\| typeof weekBillingNotes !== "function"\) return \(\s*<div role="status" style=\{css\.card\}>\s*<div style=\{css\.cardT\}>💰 Billing Summary<\/div>\s*<p style=\{\{[^}]*\}\}>Billing can't be counted with the copy of the app this device is holding — it is out of date\. Open Settings, tap Refresh Now under Refresh App, then come back to this tab\.<\/p>\s*<\/div>\s*\);\s*$/.test(guardJsx)
       // …and the place it points at is there: Settings' "🔄 Refresh App" card with its "Refresh Now" button (the guarded hard reload)
       && !/reload|onClick|weekBillingCredits|<table/i.test(guardJsx) && count("🔄 Refresh App") === 1 && /<div style=\{css\.cardT\}>🔄 Refresh App<\/div>[^]{0,1200}?window\.__dsgHardReset\(\);[^]{0,300}?Refresh Now\s*<\/button>/.test(src)
       && count("confirmReloadWithPending(") === 3,
     `guard ×${count(GUARD)} at ${iGuard} (card ${iCard}, block ${iNums}); without the helper the block: ${noHelper.slice(0, 80)}; guard text: ${guardJsx.slice(0, 200)}`);
-  // (review 2026-12-04, changed ON PURPOSE: "counts for whoever worked it" was not so for the swap Saturdays, which stay the
-  // service surgeon's, nor for a Sunday handed off before 1p, which gives the surgeon handing off 0 — the text now says both)
-  check("DH10 the card's text states the rule: the explainer (12-hour units; a shift counts in the month it starts; the Saturday and the Sunday 2 each; a holiday 2 in place of that day's shifts; a covered service day to whoever covered it, a swap Saturday to the service surgeon; a handed-off Sunday split by hours — 1 each from 1p on, both to the surgeon taking over before) and the formula note — the by-date wording is gone",
+  // (review 2026-12-04, changed ON PURPOSE: "counts for whoever worked it" was not so for a Sunday handed off before 1p,
+  // which gives the surgeon handing off 0 — the text says so. Changed ON PURPOSE again, owner 2026-12-04: a swap is
+  // coverage like a holiday, so "a Saturday shown as swap coverage stays the service surgeon's" is gone, and the notes are
+  // named)
+  check("DH10 the card's text states the rule: the explainer (12-hour units; a shift counts in the month it starts; the Saturday and the Sunday 2 each; a day covered for a holiday or a swap 2, under Holiday, in place of that day's shifts; a covered service day to whoever covered it; a handed-off Sunday split by hours — 1 each from 1p on, both to the surgeon taking over before; the notes under a month) and the formula note — the by-date wording, and the swap Saturday kept by the service surgeon, are gone",
     count("Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2.") === 1
-      && count("A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day.") === 1
-      && count("A service day someone else covered counts for them; a Saturday shown as swap coverage stays the service surgeon's.") === 1
+      && count("A day covered for a holiday or a swap is 24 hours: 2, under Holiday, to the surgeon who covers it, in place of the shifts that start that day.") === 1
+      && count("A service day someone else covered counts for them.") === 1
       && count("A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over.") === 1
+      && count("Notes under a month list every handoff, anything stored that is not counted, and any week that does not come to 14.") === 1
+      && count("swap coverage stays the service surgeon's") === 0 && count("A covered holiday is 24 hours") === 0
       && count("counts for whoever worked it") === 0
       && count("Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.") === 1
       && count("Each call day is counted in the month it actually falls in") === 0 && count("Each day counted in the month it falls in.") === 0 && count("A covered holiday bills 2 days (the day and the night)") === 0);
@@ -10330,9 +10396,10 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
   const codeLinesDH = src.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l));
   const credLinesDH = codeLinesDH.filter((l) => /\bweekBillingCredits\b/.test(l)).map((l) => l.trim());
   const unitLinesDH = codeLinesDH.filter((l) => /\bweekBillingUnits\b/.test(l)).map((l) => l.trim());
-  check("DH10 outside comments the page never names the by-date credits, and names weekBillingUnits on exactly two lines — the card's guard and its one call: nothing aliases, shadows or re-assigns it",
-    credLinesDH.length === 0 && JSON.stringify(unitLinesDH) === JSON.stringify(['if (typeof weekBillingUnits !== "function") return (', "weekBillingUnits(mStr, wk).forEach(c => {"]),
-    JSON.stringify({ credLinesDH, unitLinesDH }).slice(0, 400));
+  const noteLinesDH = codeLinesDH.filter((l) => /\bweekBillingNotes\b/.test(l)).map((l) => l.trim());
+  check("DH10 outside comments the page never names the by-date credits, and names weekBillingUnits and weekBillingNotes each on exactly two lines — the card's guard and its one call: nothing aliases, shadows or re-assigns them",
+    credLinesDH.length === 0 && JSON.stringify(unitLinesDH) === JSON.stringify([GUARD, "weekBillingUnits(mStr, wk).forEach(c => {"]) && JSON.stringify(noteLinesDH) === JSON.stringify([GUARD, NOTES_CALL]),
+    JSON.stringify({ credLinesDH, unitLinesDH, noteLinesDH }).slice(0, 500));
 
   // DH11 — under America/Chicago, Asia/Tokyo and UTC: the live months and single cases, from the files on disk
   {
@@ -10348,6 +10415,10 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       SYN.push([m, { ...clone(FULL), holidayCoverage: cov({ [d(-1)]: "s6", [d(7)]: "s3" }) }]);
       SYN.push([m, { ...clone(FULL), dayCallOverrides: { [d(2)]: "s3", [d(5)]: "s6", [d(6)]: "s1" } }]);
       ["09:00", "13:00"].forEach((at) => SYN.push([m, { ...clone(FULL), handoffs: { [d(6)]: { from: "s5", to: "s6", at } } }]));
+      // (2026-12-04) the owner's decisions and the notes: a week with no service surgeon and overrides on and off its
+      // shifts; a swap on the Sunday beside a handoff, an entry naming nobody, one dated outside the week, a weekday handoff
+      SYN.push([m, { ...clone(FULL), dayCall: null, dayCallOverrides: { [d(1)]: "s6", [d(5)]: "s3", [d(6)]: "s1", [d(8)]: "s2" } }]);
+      SYN.push([m, { ...clone(FULL), holidayCoverage: { ...cov({ [d(6)]: "s3" }, "swap"), [d(2)]: { name: "Unassigned 24h", type: "minor" }, ...cov({ [d(9)]: "s6" }) }, handoffs: { [d(6)]: { to: "s6", at: "17:00" }, [d(3)]: { to: "s1", at: "09:00" } } }]);
     });
     const code = [
       'const vm = require("vm"), fs = require("fs"), path = require("path");',
@@ -10367,8 +10438,12 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       'const all = Object.keys(live).sort().map((mon) => wbu(mon, live[mon]).map((c) => c.ds + c.sid + c.kind + c.n).sort().join(",")).join(";");',
       `const SYN = ${JSON.stringify(SYN)};`,
       'const syn = SYN.map(([mon, wk]) => wbu(mon, wk).map((c) => c.ds + c.sid + c.kind + c.n).sort().join(",")).join(";");',
+      'const wbn = vm.runInContext("weekBillingNotes", sb), opts = { nameOf: (id) => (surg.find((s) => s.id === id) || {}).name || id, ids: surg.map((s) => s.id) };',
+      'const noteText = (mon, wk) => wbn(mon, wk, opts).map((n) => n.text + " @" + n.months.join(",") + " #" + n.sids.join(",")).join(" | ");',
+      'const notes = Object.keys(live).sort().map((mon) => noteText(mon, live[mon])).join(";"), synNotes = SYN.map(([mon, wk]) => noteText(mon, wk)).join(";");',
+      'const y2026 = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].map((mm) => line("2026-" + mm)).join(" / ");',
       'process.stdout.write(JSON.stringify({ off: new Date(2026, 9, 24).getTimezoneOffset(), naive: new Date("2026-11-01").getDate(), oct: line("2026-10"), nov: line("2026-11"), dec: line("2026-12"), jan: line("2027-01"), months: Object.keys(m).sort().join(","),',
-      '  singles: [on("2026-10-26", "2026-11-01"), on("2026-11-02", "2026-11-07"), on("2026-11-02", "2026-11-08"), on("2026-11-23", "2026-11-29"), on("2026-12-28", "2027-01-03")].join(" | "), all, syn }));',
+      '  singles: [on("2026-10-26", "2026-11-01"), on("2026-11-02", "2026-11-07"), on("2026-11-02", "2026-11-08"), on("2026-11-23", "2026-11-29"), on("2026-12-28", "2027-01-03")].join(" | "), all, syn, y2026, notes, synNotes }));',
     ].join("\n");
     const inZone = (TZ) => { try { return JSON.parse(execFileSync(process.execPath, ["-e", code], { env: Object.assign({}, process.env, { TZ }), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })); } catch (ex) { return { err: String(ex).slice(0, 300) }; } };
     const chi = inZone("America/Chicago"), tok = inZone("Asia/Tokyo"), utc = inZone("UTC");
@@ -10376,11 +10451,22 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const allHere = Object.keys(live).sort().map((mon) => (units(mon, live[mon]) || []).map((c) => c.ds + c.sid + c.kind + c.n).sort().join(",")).join(";");
     const SINGLES = "s3 wknd2 | s1 dc2 | s1 wknd1, s4 wknd1 | s3 wknd2 | s1 wknd2";
     const synHere = SYN.map(([mon, wk]) => (units(mon, wk) || []).map((c) => c.ds + c.sid + c.kind + c.n).sort().join(",")).join(";");
-    const zoneOk = (z) => !!z && !z.err && z.oct === strip(OCT) && z.nov === strip(NOV) && z.dec === strip(DEC) && z.jan === "DJA 13 · MCC 11 · RPC 9 · KJH 1 · REH 7 · FAK 2 · ARW 5" && z.months === MONTHS15.join(",") && z.singles === SINGLES && z.all === allHere && z.syn === synHere;
+    const optsHere = { nameOf: (id) => (SURG.find((s) => s.id === id) || {}).name || id, ids: SURG.map((s) => s.id) };
+    const noteHere = (mon, wk) => H.wbn(mon, clone(wk), optsHere).map((n) => n.text + " @" + n.months.join(",") + " #" + n.sids.join(",")).join(" | ");
+    const notesHere = Object.keys(live).sort().map((mon) => noteHere(mon, live[mon])).join(";"), synNotesHere = SYN.map(([mon, wk]) => noteHere(mon, wk)).join(";");
+    const synWithNotes = SYN.filter(([mon, wk]) => noteHere(mon, wk).length > 0).length; // (a note's text can hold a ";")
+    const y2026Here = Object.keys(OWNER2026).map((mk) => strip(OWNER2026[mk])).join(" / ");
+    const zoneOk = (z) => !!z && !z.err && z.oct === strip(OCT) && z.nov === strip(NOV) && z.dec === strip(DEC) && z.jan === "DJA 13 · MCC 11 · RPC 9 · KJH 1 · REH 7 · FAK 2 · ARW 5" && z.months === MONTHS15.join(",") && z.singles === SINGLES && z.all === allHere && z.syn === synHere
+      && z.y2026 === y2026Here && z.notes === notesHere && z.synNotes === synNotesHere;
     check("DH11 the children really run in America/Chicago (offset 300; the naive new Date('2026-11-01') is Oct 31 there — the month-end trap is visible), Asia/Tokyo (−540) and UTC (0)",
       !!chi && chi.off === 300 && chi.naive === 31 && !!tok && tok.off === -540 && !!utc && utc.off === 0, JSON.stringify({ chi: chi && { off: chi.off, naive: chi.naive, err: chi.err }, tok: tok && { off: tok.off, err: tok.err }, utc: utc && { off: utc.off, err: utc.err } }));
-    check(`DH11 in all three zones: October, November, December 2026 and January 2027 by surgeon, the 15 months listed, the single cases (Sun 11/1 RPC 2; Sat 11/7 DJA 2; Sun 11/8 KJH 1 + DJA 1; Sun 11/29 RPC 2; Sun 1/3/2027 DJA 2), every unit of all 60 live weeks, and every unit of ${SYN.length} built weeks (a holiday on each day, entries just outside the week, overrides, handoffs, on DST, year-end, leap-day and month-end weeks) are the same as here`,
-      SYN.length === 55 && synHere.split(";").every((w) => w.length > 0) && zoneOk(chi) && zoneOk(tok) && zoneOk(utc), JSON.stringify({ chi: chi && (chi.err || [chi.oct, chi.nov, chi.singles]), tok: tok && (tok.err || [tok.oct, tok.nov, tok.singles]), utc: utc && (utc.err || [utc.oct, utc.nov, utc.singles]) }).slice(0, 600));
+    check(`DH11 in all three zones: every month of 2026 (the owner's table), January 2027 by surgeon, the 15 months listed, the single cases (Sun 11/1 RPC 2; Sat 11/7 DJA 2; Sun 11/8 KJH 1 + DJA 1; Sun 11/29 RPC 2; Sun 1/3/2027 DJA 2), every unit and every note of all 60 live weeks, and every unit and every note — word for word, with its months and the ids it names — of ${SYN.length} built weeks (a holiday on each day, entries just outside the week, overrides, handoffs, a week with no service surgeon, a swap on a handed-off Sunday, on DST, year-end, leap-day and month-end weeks) are the same as here`,
+      SYN.length === 65 && synHere.split(";").every((w) => w.length > 0) && synWithNotes === 30 && zoneOk(chi) && zoneOk(tok) && zoneOk(utc),
+      (() => { // which fields differ, zone by zone (a zone that failed to run shows its error)
+        const want = { oct: strip(OCT), nov: strip(NOV), dec: strip(DEC), jan: "DJA 13 · MCC 11 · RPC 9 · KJH 1 · REH 7 · FAK 2 · ARW 5", months: MONTHS15.join(","), singles: SINGLES, all: allHere, syn: synHere, y2026: y2026Here, notes: notesHere, synNotes: synNotesHere };
+        const diff = (z) => (!z ? "no run" : z.err ? z.err : Object.keys(want).filter((k) => z[k] !== want[k]).join(",") || "none");
+        return `SYN ${SYN.length}, built weeks with notes ${synWithNotes}; fields that differ — chi: ${diff(chi)}; tok: ${diff(tok)}; utc: ${diff(utc)}`;
+      })());
   }
 
   // DH12 — the card itself, rendered (review 2026-12-04: a cell reading the wrong kind, an explainer sentence changed or
@@ -10463,7 +10549,7 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const textH = (n) => (n == null ? "" : typeof n !== "object" ? String(n) : n.kids.map(textH).join(""));
     let drawCard = null, compileErr = "";
     try {
-      drawCard = cardIife ? vm.runInContext(`(function (env) { const { h, schedule, surgeons, isScheduler, userProfile, css, dk, thS2, tdS, Date, weekBillingUnits, publishedThrough, billingMonthGroups, billingMonthOrder } = env;\nreturn ${jsxH(stripH(cardIife))};\n})`, sandbox, { filename: "dh12-billing-card.js" }) : null;
+      drawCard = cardIife ? vm.runInContext(`(function (env) { const { h, schedule, surgeons, isScheduler, userProfile, css, dk, thS2, tdS, Date, weekBillingUnits, weekBillingNotes, publishedThrough, billingMonthGroups, billingMonthOrder } = env;\nreturn ${jsxH(stripH(cardIife))};\n})`, sandbox, { filename: "dh12-billing-card.js" }) : null;
     } catch (ex) { compileErr = String(ex).slice(0, 300); }
     const G = vm.runInContext("({ pt: publishedThrough, bmg: billingMonthGroups, bmo: billingMonthOrder, RealDate: Date })", sandbox);
     function PinnedH() { return new G.RealDate(2026, 11, 4); } // the device clock: Fri 12/4/2026
@@ -10472,10 +10558,11 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       if (!drawCard) return { err: compileErr || "the card's render IIFE was not found exactly once" };
       try {
         return drawCard(Object.assign({ h: hH, schedule: clone(live), surgeons: SURG, isScheduler: true, userProfile: { person_id: "s6", role: "scheduler" }, css: { card: { padding: 16 }, cardT: { fontWeight: 700 } },
-          dk: false, thS2: STY, tdS: STY, Date: PinnedH, weekBillingUnits: H.wbu, publishedThrough: G.pt, billingMonthGroups: G.bmg, billingMonthOrder: G.bmo }, o || {}));
+          dk: false, thS2: STY, tdS: STY, Date: PinnedH, weekBillingUnits: H.wbu, weekBillingNotes: H.wbn, publishedThrough: G.pt, billingMonthGroups: G.bmg, billingMonthOrder: G.bmo }, o || {}));
       } catch (ex) { return { err: String(ex).slice(0, 300) }; }
     };
-    // each month section (keyed by its month): its label, its headers, and each row as "<the row's badge id> <cell> <cell> …"
+    // each month section (keyed by its month): its label, its headers, each row as "<the row's badge id> <cell> <cell> …",
+    // and its notes (2026-12-04), each line as shown
     const monthsOf = (tree) => {
       if (!tree || tree.err) return null;
       const out = {};
@@ -10489,13 +10576,14 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
           label: textH(sec.kids[0]),
           heads: table ? allH(table).filter((x) => x.tag === "th").map(textH) : [],
           rows: rows.map((r) => { const tds = r.kids.filter((k) => k && k.tag === "td"); const b = tds.length ? allH(tds[0]).find((x) => x.tag === "Badge") : null; return [b ? b.props.id : "?"].concat(tds.slice(1).map(textH)).join(" "); }),
+          notes: allH(sec).filter((x) => x.tag === "li").map(textH),
         };
       });
       return out;
     };
     // the month sections in the order they are drawn, repeats kept (monthsOf keys them, so a repeat would hide there)
     const orderOf = (tree) => (!tree || tree.err ? null : allH(tree).filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || ""))).map((n) => n.props.key));
-    const sched = draw(), member = draw({ isScheduler: false, userProfile: { person_id: "s3", role: "member" } }), old = draw({ weekBillingUnits: undefined });
+    const sched = draw(), member = draw({ isScheduler: false, userProfile: { person_id: "s3", role: "member" } }), old = draw({ weekBillingUnits: undefined }), oldN = draw({ weekBillingNotes: undefined });
     const control = draw({ weekBillingUnits: H.wbc }); // the by-date credits in its place: the render must show main's numbers then
     const mS = monthsOf(sched), mM = monthsOf(member), mC = monthsOf(control);
     const HEADS = ["Surgeon", "Total Days", "Svc Days", "Nights", "Wknd Days", "Holiday"];
@@ -10516,14 +10604,14 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const nodesS = sched && !sched.err ? allH(sched) : [];
     const para = nodesS.find((x) => x.tag === "p" && textH(x).startsWith("Breakdown by calendar month."));
     const formula = nodesS.find((x) => x.tag === "div" && textH(x).startsWith("Formula:"));
-    const EXPLAINER = "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A covered holiday is 24 hours: 2, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them; a Saturday shown as swap coverage stays the service surgeon's. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over.";
+    const EXPLAINER = "Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A day covered for a holiday or a swap is 24 hours: 2, under Holiday, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over. Notes under a month list every handoff, anything stored that is not counted, and any week that does not come to 14.";
     const FORMULA = "Formula: Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.";
     // (review 2026-12-04: a form's submit input slipped past a button / link / handler check)
     const taps = nodesS.filter((x) => /^(button|a|form|input|select|textarea|label|area)$/.test(x.tag) || x.props.role === "button" || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k)));
     // (review 2026-12-04: "nothing to tap" overstated it — the "Last 12 months" summary opens its box; the check pins that it
     // is the one such part)
     const summaries = nodesS.filter((x) => x.tag === "summary"), boxes = nodesS.filter((x) => x.tag === "details");
-    check("DH12 the card says, word for word, the explainer (backup weeks excluded; 12-hour units; each shift in the month it starts; the units of each shift; the holiday; a covered service day, a swap Saturday; a handed-off Sunday) and the formula note — nothing added, nothing changed — and holds no button, link or handler: its one tappable part is the \"Last 12 months (12)\" summary, which only opens its box",
+    check("DH12 the card says, word for word, the explainer (backup weeks excluded; 12-hour units; each shift in the month it starts; the units of each shift; a day covered for a holiday or a swap; a covered service day; a handed-off Sunday; the notes) and the formula note — nothing added, nothing changed — and holds no button, link or handler: its one tappable part is the \"Last 12 months (12)\" summary, which only opens its box",
       !!para && textH(para) === EXPLAINER && !!formula && textH(formula) === FORMULA && nodesS.length > 100 && taps.length === 0
         && boxes.length === 1 && summaries.length === 1 && textH(summaries[0]).replace(/\s+/g, " ").trim() === "Last 12 months (12)",
       JH({ para: para ? textH(para) : null, formula: formula ? textH(formula) : null, taps: taps.map((x) => x.tag + ":" + Object.keys(x.props).join(",")), boxes: boxes.length, summaries: summaries.map(textH), err: sched && sched.err }).slice(0, 700));
@@ -10532,10 +10620,11 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
         && mM["2026-10"].rows[0] === ROWS["2026-10"][2] && mM["2026-11"].rows[0] === ROWS["2026-11"][2] && mM["2026-12"].rows[0] === ROWS["2026-12"][2],
       mM ? JH(Object.keys(mM).map((mk) => mk + " " + mM[mk].rows.join("/"))).slice(0, 600) : JH(member).slice(0, 300));
     const oldNodes = old && !old.err ? allH(old) : [];
-    check("DH12 an old cached helpers.js (no weekBillingUnits), rendered: the card is the status line alone — \"Billing can't be counted with the copy of the app this device is holding … Open Settings, tap Refresh Now under Refresh App …\" — no table, no number, nothing to tap, never a throw",
+    check("DH12 an old cached helpers.js (no weekBillingUnits, or no weekBillingNotes), rendered: the card is the status line alone — \"Billing can't be counted with the copy of the app this device is holding … Open Settings, tap Refresh Now under Refresh App …\" — no table, no number, nothing to tap, never a throw",
       !!old && !old.err && old.tag === "div" && old.props.role === "status" && textH(old) === "💰 Billing SummaryBilling can't be counted with the copy of the app this device is holding — it is out of date. Open Settings, tap Refresh Now under Refresh App, then come back to this tab."
-        && !oldNodes.some((x) => /^(table|tr|td|th|button|a)$/.test(x.tag) || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k))) && !/\d/.test(textH(old)),
-      JH(old && (old.err || textH(old))).slice(0, 400));
+        && !oldNodes.some((x) => /^(table|tr|td|th|button|a)$/.test(x.tag) || Object.keys(x.props).some((k) => /^on[A-Z]/.test(k))) && !/\d/.test(textH(old))
+        && !!oldN && !oldN.err && JH(oldN) === JH(old),
+      JH([old && (old.err || textH(old)), oldN && (oldN.err || textH(oldN))]).slice(0, 400));
     check("DH12 control — the same render with the by-date credits in weekBillingUnits' place shows main's wrong October and November (REH 15 = 13 + 2, RPC 7; KJH 17, DJA 2): the render check sees the numbers it guards",
       !!mC && !!mC["2026-10"] && mC["2026-10"].rows[4] === "s5 15 13 2 – –" && mC["2026-10"].rows[2] === "s3 7 – 2 5 –" && !!mC["2026-11"] && mC["2026-11"].rows[3] === "s4 17 13 1 3 –" && mC["2026-11"].rows[0] === "s1 2 1 1 – –",
       mC ? JH([mC["2026-10"] && mC["2026-10"].rows, mC["2026-11"] && mC["2026-11"].rows]).slice(0, 600) : JH(control).slice(0, 300));
@@ -10546,13 +10635,16 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const hiddenS = nodesS.filter((x) => x.props.hidden || x.props["aria-hidden"] || (x.props.style && (x.props.style.display === "none" || x.props.style.visibility === "hidden" || x.props.style.opacity === 0)));
     const sectionsS = nodesS.filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || "")));
     const MONTHNAME = (mk) => `${vm.runInContext("MO", sandbox)[Number(mk.slice(5)) - 1]} ${mk.slice(0, 4)}`;
-    const shapeBad = sectionsS.filter((sec) => !(sec.kids.length === 2 && sec.kids[0].tag === "div" && textH(sec.kids[0]) === MONTHNAME(sec.props.key)
+    // (2026-12-04) a month with notes has a third part: "Notes" over a list, one item a note
+    const notesBlockOk = (b) => !!b && b.tag === "div" && b.kids.length === 2 && b.kids[0].tag === "div" && textH(b.kids[0]) === "Notes" && b.kids[1].tag === "ul" && b.kids[1].kids.length > 0 && b.kids[1].kids.every((li) => li.tag === "li" && li.kids.every((t) => typeof t === "string"));
+    const shapeBad = sectionsS.filter((sec) => !((sec.kids.length === 2 || (sec.kids.length === 3 && notesBlockOk(sec.kids[2]))) && sec.kids[0].tag === "div" && textH(sec.kids[0]) === MONTHNAME(sec.props.key)
       && sec.kids[1].tag === "div" && sec.kids[1].kids.length === 1 && sec.kids[1].kids[0].tag === "table")).map((sec) => sec.props.key);
+    const withNotes = sectionsS.filter((sec) => sec.kids.length === 3).map((sec) => sec.props.key);
     const titleS = nodesS.filter((x) => x.tag === "div" && textH(x).startsWith("💰 Billing Summary")).sort((a, b) => textH(a).length - textH(b).length)[0]; // the innermost
-    check("DH12 what is drawn is all shown and nothing more: no node hidden (no hidden attribute, aria-hidden, display:none or visibility:hidden); each month is its name alone (\"November 2026\") over its one table; one paragraph (the explainer); the title reads \"💰 Billing Summary — Monthly, 1st Call Only\"",
-      nodesS.length > 100 && hiddenS.length === 0 && sectionsS.length === 15 && shapeBad.length === 0 && nodesS.filter((x) => x.tag === "p").length === 1
+    check("DH12 what is drawn is all shown and nothing more: no node hidden (no hidden attribute, aria-hidden, display:none or visibility:hidden); each month is its name (\"November 2026\") over its one table — and, in November and May only, its notes; one paragraph (the explainer); the title reads \"💰 Billing Summary — Monthly, 1st Call Only\"",
+      nodesS.length > 100 && hiddenS.length === 0 && sectionsS.length === 15 && shapeBad.length === 0 && JH(withNotes) === JH(["2026-11", "2026-05"]) && nodesS.filter((x) => x.tag === "p").length === 1
         && !!titleS && textH(titleS) === "💰 Billing Summary — Monthly, 1st Call Only",
-      JH({ hidden: hiddenS.map((x) => x.tag + JH(x.props.style || {})).slice(0, 3), shapeBad, ps: nodesS.filter((x) => x.tag === "p").length, title: titleS && textH(titleS) }).slice(0, 500));
+      JH({ hidden: hiddenS.map((x) => x.tag + JH(x.props.style || {})).slice(0, 3), shapeBad, withNotes, ps: nodesS.filter((x) => x.tag === "p").length, title: titleS && textH(titleS) }).slice(0, 500));
     const mDark = monthsOf(draw({ dk: true }));
     check("DH12 dark mode draws the same months, rows and cells as light", !!mDark && !!mS && JH(mDark) === JH(mS), mDark ? "" : "no dark render");
     // The JSX text users read is the source's own: a // or /* */ written inside the explainer or the formula note is text there,
@@ -10572,6 +10664,151 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     check("DH12 rows by role: an admin who is not the scheduler sees every surgeon's row in every month; a profile with no role sees its own row only; a profile not loaded yet sees no row and no month",
       adminRows === allIds && noRole === roleRows({ isScheduler: false, userProfile: { person_id: "s3", role: "member" } }) && noRole.split(" ").length === 14 && noRole.split(" ").every((x) => /:s3$/.test(x)) && noProfile === "",
       JH({ adminRows: adminRows.slice(0, 120), noRole: noRole.slice(0, 120), noProfile }).slice(0, 500));
+
+    // (owner, 2026-12-04) every month of 2026 as the card draws it — each surgeon's Total Days — is the owner's table
+    const totalsLine = (m, mk) => { if (!m || !m[mk]) return "no month"; const t = SURG.map((s) => { const r = m[mk].rows.find((x) => x.startsWith(s.id + " ")); const v = r ? r.split(" ")[1] : "?"; return v === "–" ? 0 : Number(v); }); return `${SURG.map((s, i) => `${s.name} ${t[i]}`).join(" · ")} = ${t.reduce((a, b) => a + b, 0)}`; };
+    const tableBad = Object.keys(OWNER2026).filter((mk) => totalsLine(mS, mk) !== OWNER2026[mk]);
+    check("DH12 the card as drawn shows the owner's table (2026-12-04) in every month of 2026, January through December: each surgeon's Total Days, and each month's sum",
+      !!mS && tableBad.length === 0, tableBad.map((mk) => `${mk}: ${totalsLine(mS, mk)} ≠ ${OWNER2026[mk]}`).join(" || ").slice(0, 700));
+    // the notes as drawn: under May the Memorial Day coverage in a backup week, under November the Sunday handoff and how it
+    // split — word for word; no other month has one, and nothing shows above the months
+    const NOTE_MAY = 'Mon 5/25 — the "Memorial Day" coverage (DJA) is in a backup week: backup weeks count 0.';
+    const NOTE_NOV = "Sun 11/8 — the Sunday handed off at 5p: KJH 1 (7a–5p, 10 h), DJA 1 (5p–Mon 7a, 14 h).";
+    const notesOf = (m) => (m ? Object.keys(m).filter((mk) => m[mk].notes.length).map((mk) => `${mk}: ${m[mk].notes.join(" | ")}`).join(" || ") : "no render");
+    const NOTES_ALL = `2026-11: ${NOTE_NOV} || 2026-05: ${NOTE_MAY}`;
+    const topLisOf = (tree) => { const all = tree && !tree.err ? allH(tree) : []; const inSec = new Set(all.filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || ""))).flatMap((sec) => allH(sec))); return all.filter((x) => x.tag === "li" && !inSec.has(x)).map(textH); };
+    check("DH12 the notes as drawn (scheduler): November \"Sun 11/8 — the Sunday handed off at 5p: KJH 1 (7a–5p, 10 h), DJA 1 (5p–Mon 7a, 14 h).\" and May \"Mon 5/25 — the \"Memorial Day\" coverage (DJA) is in a backup week: backup weeks count 0.\" — no other note anywhere on the card",
+      notesOf(mS) === NOTES_ALL && topLisOf(sched).length === 0 && nodesS.filter((x) => x.tag === "li").length === 2, JH({ notes: notesOf(mS), top: topLisOf(sched) }).slice(0, 600));
+    const roleNotes = (o) => notesOf(monthsOf(draw(o)));
+    const notesByRole = {
+      admin: roleNotes({ isScheduler: false, userProfile: { person_id: "admin", role: "admin" } }), DJA: roleNotes({ isScheduler: false, userProfile: { person_id: "s1", role: "member" } }),
+      KJH: roleNotes({ isScheduler: false, userProfile: { person_id: "s4", role: "member" } }), RPC: notesOf(mM), MCC: roleNotes({ isScheduler: false, userProfile: { person_id: "s2", role: "member" } }),
+      noRoleDJA: roleNotes({ isScheduler: false, userProfile: { person_id: "s1" } }), noProfile: roleNotes({ isScheduler: false, userProfile: null }),
+    };
+    check("DH12 who sees a note follows the rows: an admin both; a member the notes that name them — DJA both (the handoff to DJA, DJA's Memorial Day), KJH the handoff, RPC and MCC none; a profile with no role its own; a profile not loaded yet none",
+      notesByRole.admin === NOTES_ALL && notesByRole.DJA === NOTES_ALL && notesByRole.KJH === `2026-11: ${NOTE_NOV}` && notesByRole.RPC === "" && notesByRole.MCC === "" && notesByRole.noRoleDJA === NOTES_ALL && notesByRole.noProfile === "",
+      JH(notesByRole).slice(0, 700));
+    // a note in no month the weeks cover: a week stored under a key that is not a date shows its note above the months
+    const extra = draw({ schedule: Object.assign(clone(live), { "not-a-date": clone(FULL) }) });
+    check("DH12 a note in no month — a week stored under a key that is not a date — shows once, above the months; the months are drawn as without that week",
+      JH(topLisOf(extra)) === JH(['A week stored under "not-a-date", which is not a date: its units are in no month.']) && JH(monthsOf(extra)) === JH(mS),
+      JH({ top: topLisOf(extra), err: extra && extra.err }).slice(0, 400));
+  }
+
+  // DH13 — the notes (owner, 2026-12-04: the choices made where the rule says nothing stay, "but nothing silent"). Each kind
+  // word for word, with the months it is listed under and the roster ids it names (a member sees the notes that name them)
+  {
+    const JH = JSON.stringify;
+    const NM = { s1: "DJA", s2: "MCC", s3: "RPC", s4: "KJH", s5: "REH", s6: "FAK", s7: "ARW" };
+    const OPTS = { nameOf: (id) => NM[id] || id, ids: Object.keys(NM) };
+    const notes = (m, wk, opts) => { if (!H.wbn) return null; try { return clone(H.wbn(m, wk === null || wk === undefined ? wk : clone(wk), opts === undefined ? OPTS : opts)); } catch (ex) { return [{ kind: "threw", ds: "", months: [], sids: [], text: String(ex).slice(0, 160) }]; } };
+    const shown = (ns) => (ns || []).map((n) => `${n.text} @${n.months.join(",")} #${n.sids.join(",")}`);
+    const fw = (extra) => ({ ...clone(FULL), ...(extra || {}) }); // the full week of 12/21/2026 (service MCC, weekend REH)
+    // the live weeks: exactly two notes in all 60
+    const liveNotes = Object.keys(live).sort().flatMap((m) => shown(notes(m, live[m])));
+    check("DH13 the 60 live weeks hold exactly two notes: the Memorial Day coverage in the backup week of 5/25/2026 (May; it names DJA) and the 5p handoff of Sun 11/8 (November; KJH and DJA) — no week of them is off 14, none lacks a service surgeon, nothing stored is left uncounted",
+      JH(liveNotes) === JH(['Mon 5/25 — the "Memorial Day" coverage (DJA) is in a backup week: backup weeks count 0. @2026-05 #s1', "Sun 11/8 — the Sunday handed off at 5p: KJH 1 (7a–5p, 10 h), DJA 1 (5p–Mon 7a, 14 h). @2026-11 #s4,s1"]),
+      JH(liveNotes).slice(0, 600));
+    // the Sunday handoff at each kind of hour: before 1p, the 1p tie, after
+    const hoNote = (at, from) => shown(notes(M, fw({ handoffs: { [SUN]: from === undefined ? { from: "s5", to: "s6", at } : { to: "s6", at } } })));
+    check("DH13 every handoff, and how it split, under its month: Sun 12/27 at 9a \"REH 0 (7a–9a, 2 h), FAK 2 (9a–Mon 7a, 22 h)\"; at 1p, the tie, \"REH 1 (7a–1p, 6 h), FAK 1 (1p–Mon 7a, 18 h)\"; at 11p \"REH 1 (7a–11p, 16 h), FAK 1 (11p–Mon 7a, 8 h)\"; one that stores no \"from\" reads the same — each names both",
+      JH(hoNote("09:00")) === JH(["Sun 12/27 — the Sunday handed off at 9a: REH 0 (7a–9a, 2 h), FAK 2 (9a–Mon 7a, 22 h). @2026-12 #s5,s6"])
+        && JH(hoNote("13:00")) === JH(["Sun 12/27 — the Sunday handed off at 1p: REH 1 (7a–1p, 6 h), FAK 1 (1p–Mon 7a, 18 h). @2026-12 #s5,s6"])
+        && JH(hoNote("23:00")) === JH(["Sun 12/27 — the Sunday handed off at 11p: REH 1 (7a–11p, 16 h), FAK 1 (11p–Mon 7a, 8 h). @2026-12 #s5,s6"])
+        && JH(hoNote("13:00", null)) === JH(hoNote("13:00")),
+      JH([hoNote("09:00"), hoNote("13:00"), hoNote("23:00")]).slice(0, 600));
+    // a handoff with no matching shift, each reason (the first that holds)
+    const unused = [
+      ["outside", notes(M, fw({ handoffs: { [day(13)]: { from: "s5", to: "s6", at: "17:00" } } })), "Sun 1/3 — a handoff from REH to FAK at 5p is stored in the week of Mon 12/21, outside it: not counted. @2027-01 #s5,s6"],
+      ["notSunday", notes(M, fw({ handoffs: { [day(2)]: { to: "s1", at: "09:00" } } })), "Wed 12/23 — a handoff to DJA at 9a is not on the weekend's Sunday: not counted. @2026-12 #s1"],
+      ["covered", notes(M, fw({ handoffs: { [SUN]: { from: "s5", to: "s6", at: "17:00" } }, holidayCoverage: { [SUN]: { name: "Unassigned 24h", type: "minor" } } })).filter((n) => n.kind === "handoffUnused"), "Sun 12/27 — a handoff from REH to FAK at 5p is not counted: the Sunday has a coverage entry. @2026-12 #s5,s6"],
+      ["noWeekend", notes(M, fw({ nights: { ...FULL.nights, wknd: null }, handoffs: { [SUN]: { to: "s6", at: "17:00" } } })).filter((n) => n.kind === "handoffUnused"), "Sun 12/27 — a handoff to FAK at 5p is not counted: the week has no weekend surgeon. @2026-12 #s6"],
+      ["noOne", notes(M, fw({ handoffs: { [SUN]: { from: "s5", at: "17:00" } } })), "Sun 12/27 — a handoff from REH at 5p is not counted: it names no one to take over. @2026-12 #s5"],
+      ["toSelf", notes(M, fw({ handoffs: { [SUN]: { to: "s5", at: "17:00" } } })), "Sun 12/27 — a handoff to REH at 5p is not counted: REH already holds the weekend. @2026-12 #s5"],
+      ["fromOther", notes(M, fw({ handoffs: { [SUN]: { from: "s4", to: "s1", at: "17:00" } } })), "Sun 12/27 — a handoff from KJH to DJA at 5p is not counted: KJH does not hold that weekend (REH does). @2026-12 #s4,s1,s5"],
+      ["time", notes(M, fw({ handoffs: { [SUN]: { to: "s6", at: "17:30" } } })), 'Sun 12/27 — a handoff to FAK at "17:30" is not counted: its time is not a whole hour from 8a to 11p. @2026-12 #s6'],
+      ["time, none stored", notes(M, fw({ handoffs: { [SUN]: { to: "s6" } } })), "Sun 12/27 — a handoff to FAK is not counted: its time is not a whole hour from 8a to 11p. @2026-12 #s6"],
+      ["not a record", notes(M, fw({ handoffs: { [SUN]: "s6" } })), "Sun 12/27 — a handoff is not counted: it names no one to take over. @2026-12 #"],
+    ];
+    const unusedBad = unused.filter(([, ns, w]) => JH(shown(ns)) !== JH([w])).map(([why, ns]) => `${why}: ${JH(shown(ns))}`);
+    check(`DH13 a handoff with no matching shift is listed with its date, its surgeons and why it is not counted — ${unused.map(([w]) => w).join("; ")} — and a null record is no handoff: no note`,
+      unusedBad.length === 0 && JH(shown(notes(M, fw({ handoffs: { [SUN]: null } })))) === "[]", unusedBad.join(" | ").slice(0, 900));
+    // overrides the rule has no shift for; coverage that is not counted; a holiday in a backup week
+    const ovrSun = shown(notes(M, fw({ dayCallOverrides: { [SUN]: "s6" } })));
+    const ovrSunHo = shown(notes(M, fw({ dayCallOverrides: { [SUN]: "s6" }, handoffs: { [SUN]: { to: "s1", at: "17:00" } } }))).filter((t) => /override/.test(t));
+    const ovrOut = shown(notes(M, fw({ dayCallOverrides: { [day(-1)]: "s6", [day(9)]: "s3" } })));
+    check("DH13 an override on a Sunday — \"Sun 12/27 — a service-day override names FAK on a Sunday: not counted (the service week has no Sunday shift); the Sunday counts for REH.\" (handed off: \"for REH and DJA\") — and one dated outside its week, each under its own date's month",
+      JH(ovrSun) === JH(["Sun 12/27 — a service-day override names FAK on a Sunday: not counted (the service week has no Sunday shift); the Sunday counts for REH. @2026-12 #s6,s5"])
+        && JH(ovrSunHo) === JH(["Sun 12/27 — a service-day override names FAK on a Sunday: not counted (the service week has no Sunday shift); the Sunday counts for REH and DJA. @2026-12 #s6,s5,s1"])
+        && JH(ovrOut) === JH(["Sun 12/20 — a service-day override for FAK is stored in the week of Mon 12/21, outside it: not counted. @2026-12 #s6", "Wed 12/30 — a service-day override for RPC is stored in the week of Mon 12/21, outside it: not counted. @2026-12 #s3"]),
+      JH([ovrSun, ovrSunHo, ovrOut]).slice(0, 700));
+    const covNobody = shown(notes(M, fw({ holidayCoverage: { [day(2)]: { name: "Unassigned 24h", type: "minor" }, [day(3)]: { type: "minor" } } })));
+    const covOut = shown(notes(M, fw({ holidayCoverage: { ...cov({ [day(-1)]: "s6" }), [day(11)]: { name: "Spare" } } })));
+    const bkp = shown(notes(M, fw({ isBackup: true, holidayCoverage: { ...cov({ [day(0)]: "s1" }), ...cov({ [day(5)]: "s3" }, "swap"), [day(2)]: { name: "Unassigned 24h" } } })));
+    check("DH13 coverage that is not counted: an entry naming no surgeon (with its name, or without one), one dated outside its week (with its coverer, or none) — and a holiday or swap in a backup week, with its coverer: \"backup weeks count 0\"",
+      JH(covNobody) === JH(['Wed 12/23 — the "Unassigned 24h" coverage names no surgeon: not counted; that day\'s shifts count as scheduled. @2026-12 #', "Thu 12/24 — a coverage entry names no surgeon: not counted; that day's shifts count as scheduled. @2026-12 #"])
+        && JH(covOut) === JH(['Sun 12/20 — the "Holiday" coverage (FAK) is stored in the week of Mon 12/21, outside it: not counted. @2026-12 #s6', 'Fri 1/1 — the "Spare" coverage is stored in the week of Mon 12/21, outside it: not counted. @2027-01 #'])
+        && JH(bkp) === JH(['Mon 12/21 — the "Holiday" coverage (DJA) is in a backup week: backup weeks count 0. @2026-12 #s1', 'Sat 12/26 — the "Holiday" coverage (RPC) is in a backup week: backup weeks count 0. @2026-12 #s3']),
+      JH([covNobody, covOut, bkp]).slice(0, 900));
+    // a week with no service surgeon, a week that is not 14, a key that is not a Monday, an id not on the roster
+    const noSvcN = shown(notes(M, fw({ dayCall: null, dayCallOverrides: { [day(1)]: "s6", [day(5)]: "s3" } })));
+    const noSvc0 = shown(notes(M, fw({ dayCall: null })));
+    check("DH13 a week with no service surgeon: \"Week of Mon 12/21 — no service surgeon: service counts only where an override names someone: Tue 12/22 FAK 1, Sat 12/26 RPC 2.\" — naming them — and the week is flagged, 10 units, not 14; with no override, \"no service day counts\" and 7",
+      JH(noSvcN) === JH(["Week of Mon 12/21 — no service surgeon: service counts only where an override names someone: Tue 12/22 FAK 1, Sat 12/26 RPC 2. @2026-12 #s6,s3", "Week of Mon 12/21 — 10 units, not 14. @2026-12 #"])
+        && JH(noSvc0) === JH(["Week of Mon 12/21 — no service surgeon: no service day counts. @2026-12 #", "Week of Mon 12/21 — 7 units, not 14. @2026-12 #"]),
+      JH([noSvcN, noSvc0]).slice(0, 600));
+    const short = shown(notes(M, fw({ nights: { ...FULL.nights, wed: null } })));
+    const span = shown(notes("2026-09-28", fw({ nights: { ...FULL.nights, mon: "" } })));
+    const empty = shown(notes(M, {}));
+    check("DH13 any week that does not come to 14 is flagged under each month it touches: a week missing a night, \"Week of Mon 12/21 — 13 units, not 14.\"; the week of 9/28/2026 under September and October; an empty week object, 0 units — a backup week's 0 is never flagged",
+      JH(short) === JH(["Week of Mon 12/21 — 13 units, not 14. @2026-12 #"]) && JH(span) === JH(["Week of Mon 9/28 — 13 units, not 14. @2026-09,2026-10 #"])
+        && JH(empty) === JH(["Week of Mon 12/21 — no service surgeon: no service day counts. @2026-12 #", "Week of Mon 12/21 — 0 units, not 14. @2026-12 #"])
+        && JH(shown(notes(M, fw({ isBackup: true })))) === "[]" && JH(shown(notes(M, null))) === "[]" && JH(shown(notes(M, undefined))) === "[]",
+      JH([short, span, empty]).slice(0, 600));
+    const tue = shown(notes("2026-12-22", clone(FULL)));
+    const rolled = shown(notes("2026-13-40", clone(FULL))), notDate = shown(notes("not-a-date", clone(FULL)));
+    const stray = shown(notes(M, fw({ nights: { ...FULL.nights, thu: "s99" }, holidayCoverage: cov({ [day(5)]: "s98" }) })));
+    check("DH13 a week stored under a day that is not a Monday (Tue 12/22: \"counted as a week that starts that day\", under December), or not a date — one the Date reading rolls to a day (\"2026-13-40\": counted as the week of Tue 2/9, under February 2027) or none (no month: the card shows it above the months); units for an id not on the roster, with its date and units (\"s99 holds 1 unit … in no row\") — none of them names a roster member",
+      JH(tue) === JH(["Week of Tue 12/22 — stored under a day that is not a Monday: counted as a week that starts that day. @2026-12 #"])
+        && JH(rolled) === JH(['A week stored under "2026-13-40", which is not a date, is counted as the week of Tue 2/9. @2027-02 #'])
+        && JH(notDate) === JH(['A week stored under "not-a-date", which is not a date: its units are in no month. @ #'])
+        && JH(stray) === JH(["Thu 12/24 — s99 holds 1 unit but is not on the roster: in no row. @2026-12 #", "Sat 12/26 — s98 holds 2 units but is not on the roster: in no row. @2026-12 #"])
+        && JH(shown(notes(M, fw({ nights: { ...FULL.nights, thu: "s99" } }), { nameOf: OPTS.nameOf }))) === "[]",
+      JH([tue, notDate, stray]).slice(0, 700));
+    // on the 3,000 random weeks of DH9: never a throw where the units do not throw; one note for every stored handoff that is
+    // not null; a handoff note exactly when the units split the Sunday; flagged exactly when not 14 (never a backup week);
+    // "no service surgeon" exactly when the week has none; the coverage and override notes exactly for the entries left out;
+    // every note's months the months of its dates; sorted by date
+    const nBad = [], nSeen = { handoff: 0, unused: 0, flagged: 0, noSvc: 0, coverOut: 0, coverNobody: 0, backupCover: 0, ovrSun: 0, ovrOut: 0, roster: 0 };
+    randomWeeks.forEach(([m, wk]) => {
+      let us, ns;
+      try { us = clone(H.wbu(m, clone(wk))); } catch (ex) { us = null; }
+      try { ns = clone(H.wbn(m, clone(wk), OPTS)); } catch (ex) { ns = null; }
+      if (us && !ns) { nBad.push(`${m}: the notes threw where the units did not`); return; }
+      if (!us || !ns) return;
+      const dates = [0, 1, 2, 3, 4, 5, 6].map((i) => H.fmt(H.addD(H.parse(m), i)));
+      const of = (k) => ns.filter((n) => n.kind === k);
+      const hc = wk.holidayCoverage || {}, ov = wk.dayCallOverrides || {}, hs = wk.handoffs && typeof wk.handoffs === "object" ? wk.handoffs : {};
+      // split: two weekend units on the Sunday, or one held by someone other than the weekend surgeon (handed off before 1p)
+      const sunU = us.filter((c) => c.ds === dates[6] && c.kind === "wknd");
+      const tot = total(us), splitSun = sunU.length === 2 || (sunU.length === 1 && sunU[0].sid !== (wk.nights || {}).wknd);
+      if (!wk.isBackup && of("handoff").length + of("handoffUnused").length !== Object.values(hs).filter(Boolean).length) nBad.push(`${m}: ${Object.values(hs).filter(Boolean).length} stored handoffs, ${of("handoff").length + of("handoffUnused").length} handoff notes`);
+      if (of("handoff").length !== (splitSun ? 1 : 0)) nBad.push(`${m}: a handoff note ${of("handoff").length ? "without" : "missing for"} a split Sunday`);
+      if (of("notFourteen").length !== (!wk.isBackup && tot !== 14 ? 1 : 0) || (of("notFourteen")[0] && !of("notFourteen")[0].text.includes(`— ${tot} unit`))) nBad.push(`${m}: flagged wrong (${tot} units)`);
+      if (of("noService").length !== (!wk.isBackup && !wk.dayCall ? 1 : 0)) nBad.push(`${m}: "no service surgeon" wrong`);
+      const outside = Object.entries(hc).filter(([ds, c]) => c && !dates.includes(ds)).length;
+      const nobody = wk.isBackup ? 0 : dates.filter((ds) => hc[ds] && !hc[ds].surgeonId).length;
+      const inBackup = wk.isBackup ? dates.filter((ds) => hc[ds] && hc[ds].surgeonId).length : 0;
+      if (of("coverOutside").length !== outside || of("coverNobody").length !== nobody || of("backupCover").length !== inBackup) nBad.push(`${m}: coverage notes ${of("coverOutside").length}/${of("coverNobody").length}/${of("backupCover").length}, want ${outside}/${nobody}/${inBackup}`);
+      const ovSun = wk.isBackup ? 0 : Object.entries(ov).filter(([ds, sid]) => sid && ds === dates[6]).length, ovOut = wk.isBackup ? 0 : Object.entries(ov).filter(([ds, sid]) => sid && !dates.includes(ds)).length;
+      if (of("overrideSunday").length !== ovSun || of("overrideOutside").length !== ovOut) nBad.push(`${m}: override notes ${of("overrideSunday").length}/${of("overrideOutside").length}, want ${ovSun}/${ovOut}`);
+      if (of("notOnRoster").length !== new Set(us.filter((c) => !OPTS.ids.includes(c.sid)).map((c) => c.ds + c.sid)).size) nBad.push(`${m}: roster notes wrong`);
+      if (ns.some((n, i) => (i > 0 && ns[i - 1].ds > n.ds) || !Array.isArray(n.months) || n.months.some((mk) => !/^\d{4}-\d{2}$/.test(mk)) || (/^\d{4}-\d{2}-\d{2}$/.test(n.ds) && !n.months.includes(n.ds.slice(0, 7))) || typeof n.text !== "string" || !n.text || n.sids.some((s) => typeof s !== "string" || !s))) nBad.push(`${m}: a note out of order, or with months, text or ids out of shape`);
+      nSeen.handoff += of("handoff").length; nSeen.unused += of("handoffUnused").length; nSeen.flagged += of("notFourteen").length; nSeen.noSvc += of("noService").length;
+      nSeen.coverOut += of("coverOutside").length; nSeen.coverNobody += of("coverNobody").length; nSeen.backupCover += of("backupCover").length; nSeen.ovrSun += of("overrideSunday").length; nSeen.ovrOut += of("overrideOutside").length; nSeen.roster += of("notOnRoster").length;
+    });
+    check(`DH13 on the 3,000 random weeks of DH9: the notes never throw where the units do not; one note for every stored handoff; a handoff note exactly when the Sunday is split; a week flagged exactly when it is not 14 (never a backup week) and with its total; "no service surgeon" exactly when it has none; a coverage or override note exactly for each entry left out; sorted by date, each under its date's month — ${JH(nSeen)}`,
+      randomWeeks.length === 3000 && nBad.length === 0 && Object.values(nSeen).every((v) => v >= 20), nBad.slice(0, 4).join(" || ") || JH(nSeen));
   }
 }
 
@@ -11320,8 +11557,8 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
 //   Y2 invariants on every period and month (sums, weights, months add up to the year and to YTD)
 //   Y3 no second definition: on the 19 live weeks, every surgeon's DSG month (worked + scheduled,
 //      dc/nights/wknd/hol) equals the by-date credits summed by month as the Stats → Billing block sums
-//      (2026-12-04, section DH: Billing itself counts by shift now and the card has not followed — the
-//      owner's call; Y3b pins the 8 cells where the two differ on these weeks)
+//      (2026-12-04, section DH: Billing itself counts by shift now and the card has not followed — that
+//      is its own PR; Y3b pins the 12 cells where the two differ on these weeks)
 //   Y4 a backup week = weekBillingCredits of the same week counted as 1st call (the live 5/25 Memorial
 //      Day backup week: DJA holB 2, RPC dcB 6), which Billing itself skips
 //   Y5 the periods (rolling-12, YTD, month, leap day, year turn); a bad date → null
@@ -11389,7 +11626,8 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
   // was not changed with it — "change Billing units only"; whether the card, and the Silvis port that holds the same by-date
   // copy, follow is the owner's call. So the card's DSG lines are still weekBillingCredits' and nothing else: Y3 proves that
   // against the card block's own month sums with its helper call put back to the by-date credits, and Y3b pins, cell for
-  // cell, where the card and today's Billing card now differ on these weeks — only the two month-end weekends.)
+  // cell, where the card and today's Billing card now differ on these weeks — only the two month-end weekends and the two
+  // swap Saturdays.)
   const billSliceNow = (() => { const a = src.indexOf("const monthly = {};"); const b = a < 0 ? -1 : src.indexOf("const sortedMonths = [...allMonths].sort();", a); return a < 0 || b < 0 ? null : src.slice(a, b); })();
   const billSlice = billSliceNow && billSliceNow.split("weekBillingUnits(mStr, wk)").length === 2 && !billSliceNow.includes("weekBillingCredits(") ? billSliceNow.replace("weekBillingUnits(mStr, wk)", "weekBillingCredits(mStr, wk)") : null;
   const billingNow = billSliceNow ? copy(vm.runInContext(`(function (schedule, surgeons) { ${billSliceNow}\n return monthly; })`, sandbox)(copy(live), SURG)) : null;
@@ -11419,8 +11657,12 @@ console.log("\nAP. Mine → Find Swap lands on the swap options");
       ["dc", "nights", "wknd", "hol"].forEach((k) => { if (m.worked[k] + m.scheduled[k] !== (b[k] || 0)) y3now.push(`${s.name} ${m.month} ${k} ${m.worked[k] + m.scheduled[k]}→${b[k] || 0}`); });
     });
   });
-  const Y3B = ["MCC 2026-02 dc 6→7", "MCC 2026-03 dc 1→0", "RPC 2026-01 wknd 5→4", "RPC 2026-02 wknd 1→2", "KJH 2026-02 wknd 2→1", "KJH 2026-03 wknd 1→2", "FAK 2026-01 dc 6→7", "FAK 2026-02 dc 1→0"];
-  check("Y3b the card (by date) and today's Billing card (by shift) differ on these weeks in exactly 8 cells, the two month-end weekends — Sat 1/31 | Sun 2/1 (service FAK, weekend RPC) and Sat 2/28 | Sun 3/1 (service MCC, weekend KJH): each service surgeon's Sunday \"day\" and each weekend surgeon's Saturday \"night\", card → Billing",
+  // (2026-12-04, changed ON PURPOSE — section DH, the owner's decision on the PR: Billing counts a "swap" coverage entry like
+  // any other, so the swap Saturdays 1/24 → ARW and 2/14 → FAK add 4 cells: the service surgeon's Saturday (KJH, REH) moves
+  // to the coverer's Holiday)
+  const Y3B = ["MCC 2026-02 dc 6→7", "MCC 2026-03 dc 1→0", "RPC 2026-01 wknd 5→4", "RPC 2026-02 wknd 1→2", "KJH 2026-01 dc 11→9", "KJH 2026-02 wknd 2→1", "KJH 2026-03 wknd 1→2", "REH 2026-02 dc 7→5",
+    "FAK 2026-01 dc 6→7", "FAK 2026-02 dc 1→0", "FAK 2026-02 hol 0→2", "ARW 2026-01 hol 0→2"];
+  check("Y3b the card (by date) and today's Billing card (by shift) differ on these weeks in exactly 12 cells: the two month-end weekends — Sat 1/31 | Sun 2/1 (service FAK, weekend RPC) and Sat 2/28 | Sun 3/1 (service MCC, weekend KJH): each service surgeon's Sunday \"day\" and each weekend surgeon's Saturday \"night\" — and the swap Saturdays 1/24 (KJH's service, ARW's coverage) and 2/14 (REH's, FAK's), card → Billing",
     !!billingNow && JSON.stringify(y3now) === JSON.stringify(Y3B), y3now.join(" | ") || "billing block not found");
   check("Y3 invariants hold on all seven live outputs", y3inv.length === 0, y3inv.slice(0, 4).join(" | "));
 
