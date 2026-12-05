@@ -224,6 +224,10 @@ function payloadLooksWiped(p) {
 const buildTimeOffMaps = (rows) => {
   const vac = {}, nc = {};
   (rows || []).forEach(r => {
+    // A person id that names a built-in property ("constructor", "__proto__", "toString"...) is
+    // skipped: it made this push throw, so ONE such row (anyone who can sign up can store it)
+    // blanked everyone's time off and refused the capture (security review 2026-12-05).
+    if (r.person_id in Object.prototype) return;
     const tgt = r.kind === "nocall" ? nc : vac;
     (tgt[r.person_id] = tgt[r.person_id] || []).push([r.start_date, r.end_date, r.id]);
   });

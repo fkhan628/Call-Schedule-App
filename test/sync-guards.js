@@ -25374,6 +25374,199 @@ await (async () => {
     ((r.stdout || "").split("\n").filter(l => /^FAIL/.test(l)).join(" | ") || r.stderr || "no verdict").slice(0, 300));
 }
 
+// ─── SR. Security release (2026-12-05): printed text, odd time-off names, Generate waits for time off, the reset keeps to its folder ───
+// The full review of both apps (2026-12-05): the printout ran stored text as markup in a window with both apps' sign-ins;
+// one time-off row under a built-in name ("constructor") blanked everyone's time off; Generate planned as if nobody were
+// away when time off had not loaded; the update reset unregistered the Silvis app's push worker on this shared origin.
+// The REAL code, executed:
+//   SR1 helpers.js buildPrintableCalendarHTML prints stored text as TEXT: a surgeon's code, an APP's code, a holiday name
+//       and a vacation's person id carrying markup come out with &, < and > escaped, no tag of theirs in the page; the
+//       apostrophe stays ("New Year's"), so today's printouts are unchanged byte for byte (CZ4e). Main's frozen sheet
+//       (test/fixtures/buildPrintableCalendarHTML-main-226bd08.txt) printed the same input's tags raw.
+//   SR2 both time-off map builders (config.js's, which the snapshot capture folds with, and the app's own, sliced from
+//       index-source.html) skip a row whose person id names a built-in property ("constructor", "__proto__",
+//       "toString", "hasOwnProperty"): no throw, the real ids' ranges as before, [start, end, id] sorted by start, and
+//       the map's prototype untouched
+//   SR3 Generate (Preview and Generate & Publish share doGenerate) is refused with an error toast while no time_off read
+//       has been shown in this session, before the engine epoch is taken or any search starts; once a read has been
+//       shown it goes on (doGenerate's head, sliced through the gate)
+//   SR4 the update reset (the head script's IIFE, run in a fresh context with fake caches, workers and location): it
+//       unregisters only workers whose scope lies inside the app's own folder and none of whose scripts (active,
+//       waiting or installing) is OneSignal's: the root OneSignal worker, Silvis's /Silvis-Call-Schedule/sw.js, another
+//       root worker and a sibling folder that shares the letters are kept; it deletes only "dsg-" caches; it reloads with
+//       a unique _v (the query kept), sets dsg_app_version, and exposes __dsgHardReset only when the version matched; a
+//       folder URL without its slash, or .../index, reads as the folder; a synchronous throw takes the plain reload; a
+//       clear that never settles reloads with _v after 3 s
+//   the section runs inside its own catch (a throw fails one named check, never the run)
+console.log("\nSR. Security release (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const flush = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); };
+
+  // SR1 — the printable calendar
+  const printNow = vm.runInContext("typeof buildPrintableCalendarHTML === \"function\" ? buildPrintableCalendarHTML : null", sandbox);
+  const oldBody = fs.readFileSync(path.join(ROOT, "test", "fixtures", "buildPrintableCalendarHTML-main-226bd08.txt"), "utf8").replace(/\r\n/g, "\n");
+  let printOld = null;
+  try { printOld = vm.runInContext(`(function () {\n${oldBody}\nreturn buildPrintableCalendarHTML; })`, sandbox, { filename: "printable-calendar-main.js" })(); } catch (ex) { printOld = null; }
+  const SR_IN = () => ({
+    startYear: 2026, startMonth: 11, numMonths: 1,
+    surgeons: [{ id: "s1", name: "<img src=x onerror=sr1()>" }, { id: "s2", name: "KJH" }],
+    apps: [{ id: "a1", name: "<b>APP</b>" }],
+    schedule: { "2026-12-07": { dayCall: "s1", nights: { mon: "s2", tue: "s2", wed: "s2", thu: "s2", wknd: "s2" },
+      holidayCoverage: { "2026-12-09": { surgeonId: "s2", name: "<script>sr2()</script> & New Year's" } } } },
+    vacations: { "<svg onload=sr3()>": [["2026-12-14", "2026-12-16", 1]], s2: [["2026-12-21", "2026-12-22", 2]] },
+    appShifts: { "2026-12-08": "a1" },
+    fierceBackupSet: new Set(),
+  });
+  const RAW = ["<img src=x onerror=sr1()>", "<b>APP</b>", "<script>sr2()</script>", "<svg onload=sr3()>"];
+  let htmlNow = "", htmlOld = "";
+  try { htmlNow = printNow ? String(printNow(SR_IN())) : ""; } catch (ex) { htmlNow = "THREW " + ex.message; }
+  try { htmlOld = printOld ? String(printOld(SR_IN())) : ""; } catch (ex) { htmlOld = "THREW " + ex.message; }
+  check("SR1 the printout prints stored text as text: a code, an APP's code, a holiday name and a vacation's person id carrying markup are escaped (&, < and >), none of their tags is in the page",
+    !!printNow && htmlNow.length > 1000 && RAW.every(t => !htmlNow.includes(t))
+      && htmlNow.includes("&lt;img src=x onerror=sr1()&gt; / KJH") && htmlNow.includes("&lt;b&gt;APP&lt;/b&gt;")
+      && htmlNow.includes("&lt;script&gt;sr2()&lt;/script&gt; &amp; New Year's") && htmlNow.includes("&lt;svg onload=sr3()&gt; VAC") && htmlNow.includes("KJH VAC"),
+    JSON.stringify({ found: !!printNow, len: htmlNow.length, raw: RAW.filter(t => htmlNow.includes(t)) }));
+  check("SR1 …the apostrophe is not escaped (no &#39; or &apos;: today's printouts stay byte for byte — CZ4e); main's sheet printed the same tags raw (the check bites)",
+    !/&#39;|&apos;/.test(htmlNow) && !!printOld && RAW.every(t => htmlOld.includes(t)),
+    JSON.stringify({ oldFound: !!printOld, oldRaw: RAW.filter(t => htmlOld.includes(t)).length }));
+
+  // SR2 — the time-off map builders
+  const ROWS = [
+    { id: 11, person_id: "s1", kind: "vacation", start_date: "2026-12-20", end_date: "2026-12-22" },
+    { id: 12, person_id: "constructor", kind: "vacation", start_date: "2026-12-01", end_date: "2026-12-02" },
+    { id: 13, person_id: "__proto__", kind: "vacation", start_date: "2026-12-03", end_date: "2026-12-04" },
+    { id: 14, person_id: "s1", kind: "vacation", start_date: "2026-12-05", end_date: "2026-12-06" },
+    { id: 15, person_id: "toString", kind: "nocall", start_date: "2026-12-07", end_date: "2026-12-07" },
+    { id: 16, person_id: "hasOwnProperty", kind: "nocall", start_date: "2026-12-08", end_date: "2026-12-08" },
+    { id: 17, person_id: "s3", kind: "nocall", start_date: "2026-12-09", end_date: "2026-12-09" },
+  ];
+  const mapsOk = (fn) => {
+    let out; try { out = fn(JSON.parse(JSON.stringify(ROWS))); } catch (ex) { return { ok: false, why: "threw: " + ex.message }; }
+    const { vac, nc } = out || {};
+    const ok = !!vac && !!nc && JSON.stringify(Object.keys(vac)) === "[\"s1\"]" && JSON.stringify(Object.keys(nc)) === "[\"s3\"]"
+      && JSON.stringify(vac.s1) === JSON.stringify([["2026-12-05", "2026-12-06", 14], ["2026-12-20", "2026-12-22", 11]])
+      && JSON.stringify(nc.s3) === JSON.stringify([["2026-12-09", "2026-12-09", 17]])
+      && Object.getPrototypeOf(Object.getPrototypeOf(vac)) === null && Object.getPrototypeOf(Object.getPrototypeOf(nc)) === null
+      && typeof vac.constructor === "function" && typeof nc.toString === "function" && !Array.isArray(vac.constructor);
+    return { ok, why: JSON.stringify({ vac, nc }) };
+  };
+  const cfgMaps = vm.runInContext("typeof buildTimeOffMaps === \"function\" ? buildTimeOffMaps : null", sandbox);
+  const A0 = "  const buildTimeOffMaps = (rows) => {\n";
+  const a0 = IS.indexOf(A0), a1 = a0 < 0 || IS.indexOf(A0, a0 + 1) !== -1 ? -1 : IS.indexOf("\n  };\n", a0);
+  let appMaps = null;
+  try { appMaps = a1 > a0 ? new Function(IS.slice(a0, a1 + 5) + "\nreturn buildTimeOffMaps;")() : null; } catch (ex) { appMaps = null; }
+  const rc = cfgMaps ? mapsOk(cfgMaps) : { ok: false, why: "config.js buildTimeOffMaps not found" };
+  const ra = appMaps ? mapsOk(appMaps) : { ok: false, why: "the app's buildTimeOffMaps not found (once, at two-space indent)" };
+  check("SR2 config.js's time-off maps (the snapshot capture's fold) skip a person id that names a built-in property: no throw, the real ids' ranges as before, the prototype untouched", rc.ok, rc.why);
+  check("SR2 …and the app's own copy (index-source.html loadTimeOff's) does the same", ra.ok, ra.why);
+  let bites = "not run";
+  try {
+    const unguarded = a1 > a0 ? IS.slice(a0, a1 + 5).replace(/\n\s*if \(r\.person_id in Object\.prototype\) return;/, "") : "";
+    if (unguarded && unguarded !== IS.slice(a0, a1 + 5)) { new Function(unguarded + "\nreturn buildTimeOffMaps;")()(JSON.parse(JSON.stringify(ROWS))); bites = "did not throw"; }
+    else bites = "the skip line was not found";
+  } catch (ex) { bites = "threw"; }
+  check("SR2 …without the skip, the same rows throw (the check bites)", bites === "threw", bites);
+
+  // SR3 — Generate waits for time off
+  const G0 = "  const doGenerate = async (preview, via) => {\n";
+  const GATE = "if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0) {";
+  const g0 = IS.indexOf(G0), gl = IS.indexOf(GATE), gEnd = g0 < 0 ? -1 : IS.indexOf("\n  };\n", g0);
+  const iOf = (needle) => IS.indexOf(needle, g0);
+  const gateOk = g0 >= 0 && IS.indexOf(G0, g0 + 1) === -1 && gl > g0 && gl < gEnd && IS.indexOf(GATE, gl + 1) === -1
+    && iOf("if (!schedEditable(preview ? null : \"job\")) return \"refused\";") < gl
+    && gl < iOf("const genEpoch = schedSyncRef.current.epochNow();") && gl < iOf("createScheduleSearch(") && gl < iOf("runSearch(");
+  check("SR3 doGenerate's time-off gate is in place once: after its busy and editable checks, before the engine epoch, the search and any confirm", gateOk,
+    JSON.stringify({ g0, gl, gEnd }));
+  const genHead = gateOk ? IS.slice(g0, IS.indexOf("\n", gl)) + "\n    return \"past the gate\";\n  };" : null;
+  const runGen = async (shown, preview) => {
+    const toasts = [];
+    const f = new Function("searchRef", "schedEditable", "showToast", "USE_TIME_OFF", "timeOffLoadSeqRef", genHead + "\nreturn doGenerate;");
+    const out = await f({ current: null }, () => true, (m, k) => toasts.push([String(m), k]), true, { current: { read: 1, del: 0, shown } })(preview);
+    return { out, toasts };
+  };
+  let g = null;
+  try { if (genHead) g = [await runGen(0, true), await runGen(0, false), await runGen(2, true), await runGen(2, false)]; } catch (ex) { g = "threw: " + ex.message; }
+  check("SR3 Preview and Generate & Publish are refused with an error toast while no time_off read has been shown, and go on once one has",
+    Array.isArray(g) && g[0].out === "refused" && g[1].out === "refused" && g[0].toasts.length === 1 && g[1].toasts.length === 1
+      && g[0].toasts[0][1] === "error" && /Time off hasn't loaded yet/.test(g[0].toasts[0][0])
+      && g[2].out === "past the gate" && g[3].out === "past the gate" && g[2].toasts.length === 0 && g[3].toasts.length === 0,
+    JSON.stringify(g));
+
+  // SR4 — the update reset
+  const H0 = "    (function() {\n      var stored = localStorage.getItem(\"dsg_app_version\");";
+  const h0 = IS.indexOf(H0), h1 = h0 < 0 ? -1 : IS.indexOf("\n    })();\n", h0);
+  const HEAD = h1 > h0 ? IS.slice(h0, h1 + "\n    })();".length) : null;
+  check("SR4 the head script's update reset is found (once)", !!HEAD && IS.indexOf(H0, h0 + 1) === -1, String(h0));
+  const O = "https://fkhan628.github.io/";
+  const REGS = [
+    { name: "root OneSignal", scope: O, active: { scriptURL: O + "OneSignalSDKWorker.js?appId=x" } },
+    { name: "Silvis push", scope: O + "Silvis-Call-Schedule/", active: { scriptURL: O + "Silvis-Call-Schedule/sw.js?v=2026.12.04c" } },
+    { name: "root other", scope: O, active: { scriptURL: O + "other-sw.js" } },
+    { name: "sibling folder", scope: O + "Call-Schedule-App-old/", active: { scriptURL: O + "Call-Schedule-App-old/sw.js" } },
+    { name: "in-folder worker", scope: O + "Call-Schedule-App/", active: { scriptURL: O + "Call-Schedule-App/sw.js" } },
+    { name: "in-folder OneSignal waiting", scope: O + "Call-Schedule-App/", active: null, waiting: { scriptURL: O + "Call-Schedule-App/OneSignalSDKWorker.js" } },
+    { name: "in-folder installing", scope: O + "Call-Schedule-App/sub/", installing: { scriptURL: O + "Call-Schedule-App/sub/x.js" } },
+  ];
+  const CACHES = ["dsg-modules", "silvis-shell", "workbox-precache-v2", "OneSignal-cache", "dsgx"];
+  const runHead = async (o) => {
+    const log = { replaced: null, reloaded: false, unregistered: [], deleted: [], warns: [], set: [] }, timers = [];
+    const regs = REGS.map(r => Object.assign({}, r, { unregister: async () => { log.unregistered.push(r.name); return true; } }));
+    const cachesObj = o.throwCaches ? { keys: () => { throw new Error("caches refused"); }, delete: async () => true }
+      : { keys: async () => CACHES.slice(), delete: async (n) => { log.deleted.push(n); return true; } };
+    const ctx = {
+      APP_VERSION: "SR-TEST", URL, Date,
+      localStorage: { getItem: () => o.stored, setItem: (k, v) => log.set.push(k + "=" + v), removeItem: () => {} },
+      navigator: { serviceWorker: { getRegistrations: o.hang ? () => new Promise(() => {}) : async () => regs } },
+      console: { warn: (...a) => log.warns.push(a.map(String).join(" ")), log: () => {}, error: () => {} },
+      setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+      caches: cachesObj,
+      window: { caches: cachesObj, location: { href: o.href, replace: (u) => { log.replaced = u; }, reload: () => { log.reloaded = true; } } },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(HEAD, ctx, { filename: "index-source-head.js" });
+    const hard = ctx.window.__dsgHardReset;
+    if (o.call && typeof hard === "function") hard();
+    await flush();
+    if (o.fireTimers) { timers.forEach(t => t.fn()); await flush(); }
+    return { log, timers, hard: typeof hard };
+  };
+  if (HEAD) {
+    const KEPT = ["root OneSignal", "Silvis push", "root other", "sibling folder", "in-folder OneSignal waiting"];
+    const GONE = ["in-folder worker", "in-folder installing"];
+    const a = await runHead({ stored: "SR-TEST", href: O + "Call-Schedule-App/?public=1", call: true });
+    check("SR4 Refresh (__dsgHardReset): unregisters only the workers inside the app's folder that are not OneSignal's (active, waiting or installing) — the root OneSignal worker, Silvis's push worker, another root worker and a sibling folder are kept",
+      a.hard === "function" && JSON.stringify(a.log.unregistered.slice().sort()) === JSON.stringify(GONE.slice().sort()) && KEPT.every(k => !a.log.unregistered.includes(k)),
+      JSON.stringify(a.log.unregistered));
+    check("SR4 …deletes only the \"dsg-\" caches (silvis-, workbox-, OneSignal and a name that only starts with the letters kept)",
+      JSON.stringify(a.log.deleted) === JSON.stringify(["dsg-modules"]), JSON.stringify(a.log.deleted));
+    check("SR4 …then reloads with a unique _v, the query kept, no plain reload, no warning; the 3-s cap is armed; dsg_app_version is stored",
+      /^https:\/\/fkhan628\.github\.io\/Call-Schedule-App\/\?public=1&_v=SR-TEST-\d+$/.test(String(a.log.replaced)) && !a.log.reloaded && a.log.warns.length === 0
+        && a.timers.length === 1 && a.timers[0].ms === 3000 && JSON.stringify(a.log.set) === JSON.stringify(["dsg_app_version=SR-TEST"]),
+      JSON.stringify({ replaced: a.log.replaced, reloaded: a.log.reloaded, warns: a.log.warns, timers: a.timers.map(t => t.ms), set: a.log.set }));
+    const b = await runHead({ stored: "2026.01.01a", href: O + "Call-Schedule-App/" });
+    check("SR4 a new version's first load runs the same reset at once (no __dsgHardReset then), and stores the new version",
+      b.hard === "undefined" && JSON.stringify(b.log.unregistered.slice().sort()) === JSON.stringify(GONE.slice().sort()) && JSON.stringify(b.log.deleted) === JSON.stringify(["dsg-modules"])
+        && /\/Call-Schedule-App\/\?_v=SR-TEST-\d+$/.test(String(b.log.replaced)) && JSON.stringify(b.log.set) === JSON.stringify(["dsg_app_version=SR-TEST"]),
+      JSON.stringify({ hard: b.hard, un: b.log.unregistered, del: b.log.deleted, replaced: b.log.replaced }));
+    const c = await runHead({ stored: "SR-TEST", href: O + "Call-Schedule-App", call: true });
+    const d = await runHead({ stored: "SR-TEST", href: O + "Call-Schedule-App/index", call: true });
+    const e = await runHead({ stored: "SR-TEST", href: O + "Call-Schedule-App/index.html?x=1", call: true });
+    const sameAsA = (r) => JSON.stringify(r.log.unregistered.slice().sort()) === JSON.stringify(GONE.slice().sort());
+    check("SR4 the folder without its trailing slash, .../index and .../index.html all read as the folder (the same workers go, the rest stay)",
+      sameAsA(c) && sameAsA(d) && sameAsA(e), JSON.stringify([c.log.unregistered, d.log.unregistered, e.log.unregistered]));
+    const f = await runHead({ stored: "SR-TEST", href: O + "Call-Schedule-App/", call: true, throwCaches: true });
+    check("SR4 a synchronous throw (caches refused) takes the plain reload, with a warning, and no _v reload",
+      f.log.reloaded === true && f.log.replaced === null && f.log.warns.some(w => /plain reload/.test(w)), JSON.stringify(f.log));
+    const h = await runHead({ stored: "SR-TEST", href: O + "Call-Schedule-App/", call: true, hang: true });
+    const hBefore = h.log.replaced;
+    const h2 = await runHead({ stored: "SR-TEST", href: O + "Call-Schedule-App/", call: true, hang: true, fireTimers: true });
+    check("SR4 a clear that never settles does not reload before the cap, and after 3 s reloads with _v, with a warning",
+      hBefore === null && /\/Call-Schedule-App\/\?_v=SR-TEST-\d+$/.test(String(h2.log.replaced)) && !h2.log.reloaded && h2.log.warns.some(w => /did not finish in 3 s/.test(w)),
+      JSON.stringify({ before: hBefore, after: h2.log.replaced, warns: h2.log.warns }));
+  }
+})().catch(ex => check("SR harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);

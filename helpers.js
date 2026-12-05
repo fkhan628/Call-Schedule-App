@@ -2119,6 +2119,11 @@ function buildPrintableCalendarHTML({
   const aMap = {};
   apps.forEach(a => { aMap[a.id] = a.name; });
   const nameOf = pid => sMap[pid] || aMap[pid] || pid;
+  // Stored text goes into the page as TEXT, never as markup (security review 2026-12-05): a code, a
+  // holiday name or a vacation's person id typed with "<" used to run as script in the printout's
+  // window, with the sign-ins of both apps on this origin. Only &, < and > are escaped, so every
+  // printout of today's data is byte for byte the same ("New Year's" keeps its apostrophe).
+  const escText = v => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   // Build the bars list (vacations + fierce) once for the full range
   const bars = [];
@@ -2349,11 +2354,11 @@ function buildPrintableCalendarHTML({
         html += `<div class="cell">`;
         html += `<div class="day-num">${d.dayNum}</div>`;
         const shift = shiftTextFor(d.date);
-        if (shift) html += `<div class="shift">${shift}</div>`;
+        if (shift) html += `<div class="shift">${escText(shift)}</div>`;
         const appTxt = appShiftTextFor(d.date);
-        if (appTxt) html += `<div class="app-shift">${appTxt}</div>`;
+        if (appTxt) html += `<div class="app-shift">${escText(appTxt)}</div>`;
         const hol = holidayNoteFor(d.date);
-        if (hol) html += `<div class="holiday-note">${hol}</div>`;
+        if (hol) html += `<div class="holiday-note">${escText(hol)}</div>`;
         html += `</div>`;
       });
 
@@ -2373,7 +2378,7 @@ function buildPrintableCalendarHTML({
                +  `left:calc(${leftPct}% + 2px);`
                +  `width:calc(${widthPct}% - 4px);`
                +  `bottom:${bottom}px">`
-               +  `${bar.label}`
+               +  `${escText(bar.label)}`
                +  `</div>`;
         });
         html += `</div>`;
