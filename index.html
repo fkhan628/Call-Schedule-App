@@ -8,7 +8,7 @@
        for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-ca0z6kiCP859NZQds/FSJS+7E6m6MjIuA99KVddNZZ0=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-/IOOA4KcI7bryMyxXiirMCVQJ8Pz0e8fbCZxb7WRbvw=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-GkGTF92/S/nonqbdzlEFbdk4bWanASfM0Ifo6hBkTLw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-JgjXinFxbdZvJerpscrlFELo9PDrVvSdevIjEp5qhpA=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -87,7 +87,21 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06d";
+    var APP_VERSION = "2026.12.06e";
+    // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
+    // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
+    // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
+    // document before anything renders, asks to replace the top page with itself (a browser usually refuses that to a
+    // framed page without a tap; then it simply stays hidden), and the app below never mounts (window.DSG_FRAMED): no
+    // reads, no OneSignal, no screen. So an invisible frame laid over a decoy button can't land a tap in the app. Opened
+    // directly — a tab, the installed app, a notification, a link — the top is this window and nothing here acts. Should
+    // reading window.top ever throw, the page counts as framed.
+    var DSG_FRAMED = (function() { try { return window.top !== window.self; } catch (e) { return true; } })();
+    if (DSG_FRAMED) {
+      document.documentElement.style.setProperty("display", "none", "important");
+      console.warn("DSG Call Schedule does not run inside a frame (clickjacking guard) — open it in its own tab.");
+      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the page stays hidden */ }
+    }
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -26588,8 +26602,10 @@ class ErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(React.createElement(ErrorBoundary, null, React.createElement(CallSchedule)));
+if (!window.DSG_FRAMED) {
+  const root = ReactDOM.createRoot(document.getElementById('root'));
+  root.render(React.createElement(ErrorBoundary, null, React.createElement(CallSchedule)));
+}
   </script>
 </body>
 </html>
