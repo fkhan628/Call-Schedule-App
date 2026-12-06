@@ -1262,6 +1262,18 @@ function CallSchedule() {
   // that row, and the save (which writes the list's row) would write an empty e-mail.
   const [notifPrefsLoadedAs, setNotifPrefsLoadedAs] = useState("");
   const prefsLoadsRef = useRef({ out: 0, n: 0 });
+  // Whose notification_preferences rows this tab has READ with its own sign-in (review D11, 2026-12-05). A save writes
+  // only the fields it changed onto a row that was read, and inserts a complete row only where none exists (an insert
+  // never goes over a row: one made meanwhile answers 409, and the change is written onto it). notifRead: "" until the
+  // first read ends, "ok", or "failed" (the card says so and stays disabled until a read lands).
+  const notifReadRef = useRef({ ok: false, rows: new Set() });
+  const [notifRead, setNotifRead] = useState("");
+  const notifDirtyRef = useRef({}); // per person: the fields changed since their last landed save
+  const refreshPrefsRef = useRef(null); // the read, again — "Sign in again" on the same account calls it (as refreshListsRef)
+  // "Show pop-up alerts on this device" belongs to the DEVICE (review D111, 2026-12-05): it was saved to the account's
+  // row, so switching it off on the phone switched it off on the desktop too. Kept in this browser's storage: true,
+  // false, or null when this device has never set it (then the account's old browser_push, as before).
+  const [popupsHere, setPopupsHere] = useState(() => { try { const v = localStorage.getItem("dsg-popups"); return v === "on" ? true : v === "off" ? false : null; } catch (e) { return null; } });
   const [notifPrefsSaving, setNotifPrefsSaving] = useState(false);
   // The preference save that last landed (this session's own): { id: whose prefs, at }. Settings says "Saved ✓" for
   // 3 s after it, so a member sees their change was kept (UX audit 2026-10-19 — only the scheduler's list showed even
@@ -1788,6 +1800,7 @@ function CallSchedule() {
     schedSyncRef.current.reset();
     setScheduleHistory([]); setEditWeekModal(null); forgetDayOffs(); setReauthNeeded(false); setStaleTokenWarn(false);
     setIsScheduler(false); setupReadRef.current = false; lastSyncRef.current = null;
+    setVacRequests([]); setTradeRequests([]); setNotifications([]); // the last account's requests, trades and bell — no anon read empties them since release B (DAV's review, 2026-12-05); the next account's own read fills them
   };
   const handleSignOut = async () => {
     // Sign-out is a boundary (sync v2): weeks not saved can't be sent without
@@ -2756,6 +2769,7 @@ function CallSchedule() {
       eng.report(); // the banners follow the new token now, not at the next job's report
       if (pendingSaveRef.current) setSetupSaveNudge(n => n + 1); // a setup change kept while signed out (review r2 regress-2) goes out now, under the renewed session
       if (refreshListsRef.current) refreshListsRef.current(); // the requests, trades and bell read with the renewed token — kept, not emptied, while it was dead (review D7)
+      if (refreshPrefsRef.current) refreshPrefsRef.current(); // and the notification settings, so a card left unread by the dead token opens again (review D11)
       showToast(eng.pending().length ? "Signed in again — sending what wasn't saved." : "Signed in again.", "info");
       schedSyncRef.current.pull();
       return "same";
@@ -3001,6 +3015,10 @@ function CallSchedule() {
   const setupSig = (p) => { const b = Object.assign({}, p); ["schedule", "vacations", "noCallDays", "_intentionalClear"].forEach(k => { delete b[k]; }); return JSON.stringify(b, (k, v) => (v && typeof v === "object" && !Array.isArray(v)) ? Object.keys(v).sort().reduce((o, kk) => (o[kk] = v[kk], o), {}) : v); };
   // Each top-level key's own signature, from a setupSig (review D3, 2026-12-05): which keys a save changed since the baseline.
   const setupKeySigs = (sig) => { const o = JSON.parse(sig || "{}"), k = {}; Object.keys(o).forEach(x => { k[x] = JSON.stringify(o[x]); }); return k; };
+  // Setup keys as the screen names them (DAV's review of release A, 2026-12-05): when another device changed the same
+  // key at the same time, this device's value is kept — and said, never silently.
+  const SETUP_KEY_SAID = { surgeons: "the surgeon roster", apps: "the APP roster", backupMondays: "the Backup weeks", fierceBackup: "the Fierce backup weeks", priorCounts: "the running totals", year1Counts: "the 1-year counts", startMonth: "the period settings", startYear: "the period settings", numWeeks: "the period settings", startMondayOverride: "the period settings", holidayAssignments: "the holiday assignments", pendingLocks: "the shift locks", silvisRule: "the Silvis rule", dismissedWarnings: "the dismissed warnings" };
+  const setupKeysSaid = (keys) => { const w = [...new Set(keys.map(k => SETUP_KEY_SAID[k] || k))]; return w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}` : (w[0] || ""); };
 
   // Mirrors the DB predicate these shared-config tables actually enforce:
   // is_scheduler_or_admin() = role IN ('scheduler','admin'). `isScheduler` is
@@ -3171,11 +3189,12 @@ function CallSchedule() {
             if (setupSig(d) === setupSig(data)) return { at: row.updated_at, took };
             if (forced) continue;
             if (d._intentionalClear && !d.surgeons) return { at: row.updated_at, cleared: true };
-            const mine = setupKeySigs(payloadSig), base = (setupBaseRef.current && setupBaseRef.current.keys) || {};
+            const mine = setupKeySigs(payloadSig), base = (setupBaseRef.current && setupBaseRef.current.keys) || {}, theirK = setupKeySigs(setupSig(d));
             const ours = Object.keys(mine).filter(k => mine[k] !== base[k]);
+            const both = ours.filter(k => theirK[k] !== base[k] && theirK[k] !== mine[k]); // changed there too, differently: ours is kept (said, below)
             data = Object.assign({}, d); ["schedule", "vacations", "noCallDays", "_intentionalClear"].forEach(k => { delete data[k]; });
             ours.forEach(k => { data[k] = blobData[k]; });
-            took = { row: d, ours };
+            took = { row: d, ours, both };
           }
           throw new Error("blob save failed: the setup kept changing on another device");
         });
@@ -3200,6 +3219,7 @@ function CallSchedule() {
           const theirs = {}; Object.keys(r.took.row).forEach(k => { if (!r.took.ours.includes(k)) theirs[k] = r.took.row[k]; });
           if (Object.keys(theirs).length) { setupBaseRef.current = { at: null, sig: payloadSig, keys: setupKeySigs(payloadSig) }; ss.adopt(theirs); }
         }
+        if (r.took && r.took.both && r.took.both.length) showToast(`Saved. Another device changed ${setupKeysSaid(r.took.both)} at the same time; this device's version was kept.`, "info");
         if (ss.force === ep0) ss.force = null;
         ss.fails = 0;
         setSaveError(false);
@@ -3218,7 +3238,7 @@ function CallSchedule() {
         const expired = !denied && /401|JWT|expired/i.test(failMsg);
         setSaveStatus(denied ? "⚠ Not saved — no permission" : expired ? "⚠ Not saved — sign in again" : "Save failed — retrying…");
         if (!ss.fails || denied || expired) showToast(denied
-          ? "Couldn't save the shared setup — your account doesn't have permission. Ask the scheduler."
+          ? "Couldn't save the shared setup — your account doesn't have permission. Reload to see the saved setup, and ask the scheduler."
           : expired
             ? "Changes aren't saving — your session expired. Reload or sign in again."
             : "Changes aren't saving — check your connection.", "error");
@@ -5069,18 +5089,28 @@ function CallSchedule() {
   useEffect(() => {
     if (!loaded) return;
     const as = authUser?.id || ""; // whose preferences this load reads (notifPrefsLoadedAs, 2026-11-02)
+    // The rows are RLS owner-or-scheduler: a read sent as anon (a token that expired, or another account's) answers
+    // 200 + [] — "no settings", by mistake. querySignedIn never sends one (null: "not read"; review D11, as D7's
+    // lists). The read that lands records whose rows it read (notifReadRef); one that doesn't says so on the card.
+    const readPrefs = async () => {
+      const rows = typeof db.querySignedIn === "function" ? await db.querySignedIn("notification_preferences") : await db.query("notification_preferences");
+      if (!Array.isArray(rows)) { notifReadRef.current.ok = false; setNotifRead("failed"); return; }
+      notifReadRef.current = { ok: true, rows: new Set(rows.map(r => r.surgeon_id)) };
+      setNotifRead("ok");
+      if (rows.length > 0) {
+        const prefs = {};
+        rows.forEach(r => { prefs[r.surgeon_id] = r; });
+        setNotifPrefs(prefs);
+      }
+    };
+    refreshPrefsRef.current = () => readPrefs().catch(e => { console.error("Re-read notif prefs error:", e); notifReadRef.current.ok = false; setNotifRead("failed"); });
     prefsLoadsRef.current.out++;
     (async () => {
       try {
-        const rows = await db.query("notification_preferences");
-        if (Array.isArray(rows) && rows.length > 0) {
-          const prefs = {};
-          rows.forEach(r => { prefs[r.surgeon_id] = r; });
-          setNotifPrefs(prefs);
-        }
+        await readPrefs();
         const { data: cfgRow } = await supabase.from("call_schedule_config").select("edge_function_url").eq("id", "config").single();
         if (cfgRow?.edge_function_url) setEdgeFunctionUrl(cfgRow.edge_function_url);
-      } catch(e) { console.error("Load notif prefs error:", e); }
+      } catch(e) { console.error("Load notif prefs error:", e); if (!notifReadRef.current.ok) setNotifRead("failed"); }
       setNotifPrefsLoaded(true);
       prefsLoadsRef.current.out--; setNotifPrefsLoadedAs(`${as}#${++prefsLoadsRef.current.n}`);
     })();
@@ -5168,6 +5198,8 @@ function CallSchedule() {
       notifPrefsRef.current = { ...prev, [surgeonId]: merged };
       return { ...prev, [surgeonId]: merged };
     });
+    // What this person's next write carries (review D11): the fields changed since their last landed save.
+    notifDirtyRef.current[surgeonId] = Object.assign({}, notifDirtyRef.current[surgeonId], updates);
     // Debounce the DB save (500ms) — per surgeonId, so concurrent edits to
     // different people's rows can't cancel each other's pending writes.
     // The session at the change (review r5 fix-1): a save whose debounce ends
@@ -5204,12 +5236,41 @@ function CallSchedule() {
           vac_deadline_hour: typeof cur.vac_deadline_hour === "number" ? cur.vac_deadline_hour : 8,
           updated_at: new Date().toISOString(),
         };
-        // db.upsert returns {error} on HTTP failure WITHOUT throwing — the
-        // catch below only saw network rejections, so a 401 (stale token) or
-        // RLS-denied write vanished: the optimistic merge above kept the
-        // toggle/email showing the new value while the DB never got it.
-        const { error: prefErr } = await db.upsert("notification_preferences", row);
-        if (prefErr) throw new Error(`notif pref save failed: ${String(prefErr).slice(0, 200)}`);
+        // Only what changed (review D11, 2026-12-05), onto a row this tab has read; a complete row only where none
+        // exists, inserted — never over a row (one made meanwhile answers 409 and the change is written onto it).
+        // The whole row from this device's copy, read once per app open, used to go every time: a read that failed
+        // (or went as anon: 200 + []) put the defaults over the stored address and every opt-out while it said
+        // "Saved ✓", and a tab left open for days put its old copy over changes made since on the phone.
+        // Every write's failure is checked (db.upsert / db.insert / db.patchWhere answer it without throwing): an
+        // unchecked 401 or RLS refusal used to vanish behind the optimistic merge above.
+        const sent = Object.assign({}, notifDirtyRef.current[surgeonId]);
+        if (typeof db.patchWhere !== "function") {
+          // an older cached config.js: the whole row, as before
+          const { error: prefErr } = await db.upsert("notification_preferences", row);
+          if (prefErr) throw new Error(`notif pref save failed: ${String(prefErr).slice(0, 200)}`);
+        } else {
+          const rd = notifReadRef.current;
+          let landed = false;
+          if (!rd.rows.has(surgeonId)) {
+            // No row read for this person: a new one — after a read that landed, or from the sign-up and Clinic
+            // Manager fills (each read with this account first and found none). Otherwise nothing is written.
+            if (!rd.ok && source !== "signup" && source !== "prefill") throw new Error("notif prefs not read");
+            const ins = await db.insert("notification_preferences", row);
+            if (ins.data) { landed = true; rd.rows.add(surgeonId); }
+            else if (ins.status === 409) rd.rows.add(surgeonId); // there is one after all: the change goes onto it
+            else throw new Error(`notif pref insert failed: ${ins.status || ""} ${String(JSON.stringify(ins.error) || "").slice(0, 200)}`);
+          }
+          if (!landed) {
+            const fields = { updated_at: row.updated_at };
+            Object.keys(sent).forEach(k => { if (Object.prototype.hasOwnProperty.call(row, k)) fields[k] = row[k]; });
+            const up = await db.patchWhere("notification_preferences", "surgeon_id", surgeonId, fields);
+            if (up.error) throw new Error(`notif pref save failed: ${up.status || ""} ${String(up.error).slice(0, 200)}`);
+            if (!up.rows.length) throw new Error("notif pref save: no row was updated (permission, or the row is gone)");
+          }
+        }
+        // Landed: the fields it carried are owed no more — unless changed again while it was out.
+        const owed = notifDirtyRef.current[surgeonId];
+        if (owed) { Object.keys(sent).forEach(k => { if (owed[k] === sent[k]) delete owed[k]; }); if (!Object.keys(owed).length) delete notifDirtyRef.current[surgeonId]; }
         // Audit AFTER the write is known-good (a failed save must not log a
         // phantom change). Via the latest-closure bridge — this callback's []
         // deps would otherwise attribute every entry to the first render's
@@ -5231,7 +5292,10 @@ function CallSchedule() {
         // "Saved ✓" — only once the write is known-good, and only in the session that made it; whose prefs it was
         // goes with it (the Settings line shows it for the signed-in person's own).
         if (sessionEpochRef.current === ep) setNotifPrefsSaved({ id: surgeonId, at: Date.now() });
-      } catch(e) { console.error("Save notif pref error:", e); if (sessionEpochRef.current === ep) showToast("Couldn't save notification settings — check your connection and try again.", "error"); }
+      } catch(e) {
+        console.error("Save notif pref error:", e);
+        if (sessionEpochRef.current === ep) showToast(/notif prefs not read/.test(String(e && e.message)) ? "Your notification settings didn't load, so nothing was saved. Reload the app, then try again." : "Couldn't save notification settings — check your connection and try again.", "error");
+      }
       setNotifPrefsSaving(false);
     }, 500);
   }, []);
@@ -5279,13 +5343,13 @@ function CallSchedule() {
       // New notifications arrived — fire browser push for each new one
       const newOnes = notifications.slice(0, notifications.length - lastNotifCountRef.current);
       newOnes.forEach(n => {
-        // Check if the current user has browser_push enabled
-        if (mySurgeon && notifPrefs[mySurgeon]?.browser_push === false) return;
+        // This device's choice (review D111), else the account's old browser_push
+        if (mySurgeon && (popupsHere !== null ? !popupsHere : notifPrefs[mySurgeon]?.browser_push === false)) return;
         sendBrowserNotif(n.title || "DSG Call Schedule", n.message || "", `dsg-${n.id}`);
       });
     }
     lastNotifCountRef.current = notifications.length;
-  }, [loaded, notifications, sendBrowserNotif, mySurgeon, notifPrefs]);
+  }, [loaded, notifications, sendBrowserNotif, mySurgeon, notifPrefs, popupsHere]);
 
   // ─── Test Notification ───
   const sendTestNotification = useCallback(async () => {
@@ -7782,6 +7846,11 @@ function CallSchedule() {
     // `skip` (the leg they give away). An old cached generator.js has none of these names: the checks below, as before.
     const genRules = typeof slotFloorOk === "function" && typeof sameWeekBendKey === "function" && typeof crossWeekBendKey === "function" && typeof HARD_BEND_KEYS !== "undefined" && Array.isArray(HARD_BEND_KEYS);
     const genAvail = genRules ? buildGenAvailability() : null;
+    // Rule 2 itself is read off the calendar where helpers.js can (overnightClashes, release D2, DAV's review of D): the
+    // schedule as the swap would leave it — id on slot k of week m, the leg they give away (skip) no longer theirs — and
+    // id's overnights next to the slot's own, holiday 24h rows included (the slot-level pairs can't see those). Without
+    // it (an old cached helpers.js): the slot-level hard pairs, as D shipped them.
+    const setSlot = (s, w, kk, v) => { const wk = s[w]; if (wk) s[w] = kk === "dayCall" ? Object.assign({}, wk, { dayCall: v }) : Object.assign({}, wk, { nights: Object.assign({}, wk.nights, { [kk]: v }) }); };
     const judge = (id, m, k, skip) => {
       if (!genRules) return { ok: true, bends: [] };
       if (!slotFloorOk(id, m, k, genAvail, vacations)) return { ok: false, bends: [] };
@@ -7797,7 +7866,13 @@ function CallSchedule() {
         });
       });
       const said = (key) => (typeof BEND_TEXT !== "undefined" && BEND_TEXT && BEND_TEXT[key]) || key;
-      return { ok: !keys.some(key => HARD_BEND_KEYS.includes(key)), bends: keys.map(said) };
+      if (typeof overnightClashes !== "function") return { ok: !keys.some(key => HARD_BEND_KEYS.includes(key)), bends: keys.map(said) };
+      const after = Object.assign({}, schedule); setSlot(after, m, k, id); if (skip) setSlot(after, skip.m, skip.k, "");
+      if (overnightClashes(after, id, m, k).length) return { ok: false, bends: [] };
+      // no two overnights in a row on the calendar: a slot-level "hard" pair here is a holiday 24h row in between —
+      // the service week + that weekend with someone else's row on the Saturday is the generator's svcWkndSplit, a bend;
+      // the others hold no real pair (the row took the night) and are not said
+      return { ok: true, bends: keys.map(key => key === "svcWknd" ? "svcWkndSplit" : key).filter(key => !HARD_BEND_KEYS.includes(key)).map(said) };
     };
 
     // Check each candidate
@@ -7903,7 +7978,7 @@ function CallSchedule() {
           let canDo = true;
           for (let i = 0; i < 6; i++) { if (onVac(currentSurgeonId, fmt(addD(otherMonDate, i)), vacations)) { canDo = false; break; } }
           const bends = canDo && otherMon >= rsTodayStr && !silvisRet(otherMon, "dayCall") ? retBends(otherMon, "dayCall") : null;
-          if (bends) returnSwaps.push({ mondayStr: otherMon, shift: "dayCall", label: slotLabel(otherMon, "dayCall"), bends });
+          if (bends) returnSwaps.push({ mondayStr: otherMon, shift: "dayCall", label: slotLabel(otherMon, "dayCall"), bends, covered: typeof slotCoveredDates === "function" ? slotCoveredDates(otherMon, otherWk, "dayCall") : [] });
         }
         if (shiftType === "nights") {
           NIGHT_KEYS.forEach((sk, i) => {
@@ -7923,7 +7998,7 @@ function CallSchedule() {
           const f = fmt(addD(otherMonDate, 4)), su = fmt(addD(otherMonDate, 6)), nm = fmt(addD(otherMonDate, 7));
           const bends = f >= rsTodayStr && !onVac(currentSurgeonId, f, vacations) && !onVac(currentSurgeonId, su, vacations) && !onVac(currentSurgeonId, nm, vacations) && otherWk.dayCall !== currentSurgeonId && !silvisRet(otherMon, "wknd") ? retBends(otherMon, "wknd") : null;
           if (bends) {
-            returnSwaps.push({ mondayStr: otherMon, shift: "wknd", label: slotLabel(otherMon, "wknd"), bends });
+            returnSwaps.push({ mondayStr: otherMon, shift: "wknd", label: slotLabel(otherMon, "wknd"), bends, covered: typeof slotCoveredDates === "function" ? slotCoveredDates(otherMon, otherWk, "wknd") : [] });
           }
         }
       });
@@ -7936,7 +8011,10 @@ function CallSchedule() {
 
     // Sort by score descending (best first)
     candidates.sort((a, b) => b.score - a.score);
-    setSwapTarget({ mondayStr, shift, surgeonId: currentSurgeonId, surgeonName: currentName, periodSaid });
+    // The dates of this shift its holder doesn't work (a holiday 24h row, a single-day override — release D2, DAV's
+    // review of D): a swap moves less than its label says, so the options say which dates stay where they are.
+    const covered = typeof slotCoveredDates === "function" ? slotCoveredDates(mondayStr, schedule[mondayStr], shift) : [];
+    setSwapTarget({ mondayStr, shift, surgeonId: currentSurgeonId, surgeonName: currentName, periodSaid, covered });
     setSwapSuggestions(candidates);
   }, [schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays]);
 
@@ -8020,7 +8098,8 @@ function CallSchedule() {
   // bends from findSwapSuggestions) and who is told (helpers.js swapAskText; a plainer one under an old cached
   // helpers.js). It is asked here, not in executeTwoWaySwap, whose re-validation still runs after it.
   const askSwap = (s, rs) => confirm(typeof swapAskText === "function"
-    ? swapAskText({ targetMon: swapTarget.mondayStr, targetShift: swapTarget.shift, oldName: swapTarget.surgeonName, newName: s.candidateName, returnMon: rs.mondayStr, returnShift: rs.shift, bends: rs.bends, member: !isScheduler })
+    ? swapAskText({ targetMon: swapTarget.mondayStr, targetShift: swapTarget.shift, oldName: swapTarget.surgeonName, newName: s.candidateName, returnMon: rs.mondayStr, returnShift: rs.shift, bends: rs.bends, member: !isScheduler,
+        notes: typeof coveredSaid === "function" ? [coveredSaid(swapTarget.covered, nameOf), coveredSaid(rs.covered, nameOf)] : [] })
     : `Make this swap? ${s.candidateName} takes this shift; ${swapTarget.surgeonName} takes ${rs.label}. Both, and the scheduler, are told.`);
 
   // ─── Manual Weekly Edit (scheduler/admin) ───
@@ -12732,6 +12811,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       “This period” = {swapTarget.periodSaid} (This Period on Stats) · “overall” = the multi-year Running Totals · both count 1st + 2nd call
                     </div>
                   )}
+                  {/* What this shift's holder doesn't work of it (release D2, DAV's review of D): a holiday 24h row's date or an
+                      override stays where it is, so a swap moves less than the label says — said once, above the options */}
+                  {swapTarget.covered && swapTarget.covered.length > 0 && typeof coveredSaid === "function" && (
+                    <div data-swap-covered="1" style={{fontSize:11,color:"#7a4e00",background:"#fff7e6",border:"1px solid #f0d8a8",borderRadius:6,padding:"5px 8px",margin:"0 0 8px",lineHeight:1.5}}>{coveredSaid(swapTarget.covered, nameOf)}</div>
+                  )}
                   {swapSuggestions.length === 0 ? (
                     <p style={{color:"#8a94a0",fontSize:13,padding:10}}>No eligible swap candidates found. All surgeons are either on vacation or have conflicts.</p>
                   ) : swapSuggestions.map((s,i) => (
@@ -12760,7 +12844,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             {s.returnSwaps.slice(0,8).map((rs,k) => (
                               <button key={k} onClick={()=>{ if (askSwap(s, rs)) executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift); }}
                                 style={{background:"#f0e8fc",border:"1px solid #c8b0e0",color:"#6030a0",borderRadius:5,padding:"4px 12px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:font}}>
-                                ↔ {rs.label}{rs.bends && rs.bends.length ? " ⚠" : ""}
+                                ↔ {rs.label}{(rs.bends && rs.bends.length) || (rs.covered && rs.covered.length) ? " ⚠" : ""}
                               </button>
                             ))}
                           </div>
@@ -14994,11 +15078,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         </span>
                         <input type="checkbox" checked={!!p.can_assign_apps} onChange={async (e)=>{
                           const newVal = e.target.checked;
-                          const updated = { ...p, can_assign_apps: newVal };
                           const ep = sessionEpochRef.current; // (review r5 fix-1) after a session change during the write: this account's own profile never set as the next session's, nothing said
-                          const { error } = await dbAuth.upsertProfile(updated);
+                          // Only this switch's own field (review D42, 2026-12-05): the whole row as the list loaded it went
+                          // back over the profile, so a role or name changed since was put back. The row written comes back;
+                          // a write that matched none is a failure. An older cached config.js: the whole row, as before.
+                          const { data: wrote, error } = typeof dbAuth.patchProfile === "function"
+                            ? await dbAuth.patchProfile(p.id, { can_assign_apps: newVal })
+                            : await dbAuth.upsertProfile({ ...p, can_assign_apps: newVal });
                           if (sessionEpochRef.current !== ep) { if (error) console.error("APP-access update failed:", error); return; }
                           if (error) { alert("Failed to update: " + error); return; }
+                          const updated = wrote && wrote.id === p.id ? wrote : { ...p, can_assign_apps: newVal };
                           setAllProfiles(prev => prev.map(x => x.id === p.id ? updated : x));
                           // If updating the current user, refresh their own profile too
                           if (p.id === authUser?.id) setUserProfile(updated);
@@ -15214,11 +15303,21 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 );
                 return (
                   <div style={{marginTop:12,paddingTop:10,borderTop:"1px solid #e8ecf0"}}>
+                    {/* Nothing here changes until this account's settings have been read (review D11): what shows before
+                        then is the defaults, not what is stored, and a change made from them was saved over the stored
+                        address and opt-outs. A read that failed says so. */}
+                    {notifRead === "failed" && <div role="alert" style={{fontSize:11,fontWeight:600,color:dk?"#ffb4b4":"#b03030",background:dk?"#3a1f1f":"#fdecec",border:`1px solid ${dk?"#7a3a3a":"#f0c0c0"}`,borderRadius:6,padding:"6px 8px",marginBottom:8}}>⚠ Your notification settings didn't load, so they can't be changed right now. Reload the app to try again.</div>}
+                    <fieldset disabled={notifRead !== "ok"} style={{border:0,padding:0,margin:0,minWidth:0}}>
                     <div style={{fontSize:11,fontWeight:600,color:"#5a6a78",marginBottom:6}}>My Email for Notifications</div>
                     <input value={myPref.email || ""} onChange={e=>saveNotifPref(mySurgeon, {email:e.target.value})}
-                      placeholder={authUser?.email || "email@example.com"} type="email"
+                      placeholder="email@example.com" type="email"
                       style={{...css.inp,width:280,fontSize:11,fontFamily:mono,padding:"4px 8px",marginBottom:4}}/>
-                    <p style={{fontSize:10,color:"#8a94a0",margin:"0 0 12px"}}>Leave blank to use your signup email ({authUser?.email}). Or enter a different email.</p>
+                    {/* A blank address means no e-mail at all (review D12): the hint promised the sign-up address instead,
+                        and no sender falls back to it. Blank, it offers that address in one tap. */}
+                    <p style={{fontSize:10,color:myPref.email ? "#8a94a0" : (dk ? "#ffcf8a" : "#a05a00"),margin:"0 0 12px"}}>
+                      {myPref.email ? "E-mails go to this address." : "No address: you get no e-mails at all, the daily call reminder included."}
+                      {!myPref.email && authUser?.email && <>{" "}<button type="button" onClick={()=>saveNotifPref(mySurgeon, {email: authUser.email})} style={{background:"none",border:"none",padding:0,font:"inherit",fontWeight:600,color:dk?"#8ac8ff":"#1a6fa8",textDecoration:"underline",cursor:"pointer"}}>Use {authUser.email}</button></>}
+                    </p>
 
                     <div style={{fontSize:11,fontWeight:600,color:"#5a6a78",marginBottom:6}}>How do you want to be notified?</div>
                     <div style={{background:"#f8f9fb",border:"1px solid #e0e4ea",borderRadius:6,padding:"8px 10px",marginBottom:12}}>
@@ -15247,8 +15346,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </div>
 
                     <label style={{display:"flex",alignItems:"flex-start",gap:8,marginBottom:12,cursor:"pointer"}}>
-                      <input type="checkbox" checked={myPref.browser_push !== false}
-                        onChange={e=>saveNotifPref(mySurgeon, {browser_push:e.target.checked})} style={{marginTop:2}}/>
+                      <input type="checkbox" checked={popupsHere !== null ? popupsHere : myPref.browser_push !== false}
+                        onChange={e=>{ const on = e.target.checked; setPopupsHere(on); try { localStorage.setItem("dsg-popups", on ? "on" : "off"); } catch (err) { /* private mode: this visit only */ } }} style={{marginTop:2}}/>
                       <span style={{fontSize:12,color:"#3a4a58"}}>Show pop-up alerts on <strong>this device</strong> <span style={{color:"#8a94a0"}}>— the in-app/browser notification banner while the app is open. Separate from the cross-device Push and Email categories above.</span></span>
                     </label>
 
@@ -15261,6 +15360,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     {mySurgeon !== "admin" && <p style={{fontSize:10,color:"#8a94a0",margin:"4px 0 0",fontStyle:"italic"}}>
                       Reminders fire only on days you're on call (for call reminder) or 2 days before the vacation deadline.
                     </p>}
+                    </fieldset>
                     {/* "Saved ✓" for this person's own prefs only; readable in dark mode too (review fix 2026-10-19) */}
                     <div aria-live="polite" style={{fontSize:10,color:dk?"#8ad0a0":"#1a8040",marginTop:6,minHeight:14}}>{notifPrefsSaving ? "Saving…" : notifPrefsSaved && notifPrefsSaved.id === mySurgeon ? "Saved ✓" : ""}</div>
                   </div>
@@ -15269,7 +15369,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
               {/* Scheduler-only: all surgeon emails */}
               {isScheduler && (
-                <div style={{marginTop:12,paddingTop:10,borderTop:"1px solid #e8ecf0"}}>
+                <fieldset disabled={notifRead !== "ok"} style={{border:0,borderTop:"1px solid #e8ecf0",margin:"12px 0 0",padding:"10px 0 0",minWidth:0}}>
                   <div style={{fontSize:11,fontWeight:600,color:"#5a6a78",marginBottom:6}}>All Surgeon Email Addresses (Scheduler Only)</div>
                   {surgeons.map(s => {
                     const pref = notifPrefs[s.id] || {};
@@ -15296,7 +15396,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     );
                   })}
                   {notifPrefsSaving && <span style={{fontSize:10,color:"#1a8040"}}>Saving…</span>}
-                </div>
+                </fieldset>
               )}
             </div>
             </>}

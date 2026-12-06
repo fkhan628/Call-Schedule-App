@@ -677,6 +677,67 @@ function slotHidden(mondayStr, wk, slot) {
   return i >= 0 && days[i].night !== holder;
 }
 
+// The overnights a slot really gives its holder, by weekHolders' rule (release
+// D2, DAV's review of release D, 2026-12-05):
+//   a Mon–Thu night   its own date;
+//   the weekend       its Friday and its Sunday;
+//   the service week  its Saturday 24h.
+// Each counts only where the calendar shows the slot's holder on it: a date with
+// a holiday 24h row is the row's surgeon's, and a single-day override takes a
+// service day. [] for no week or no holder. Pure.
+function slotOvernights(mondayStr, wk, slot) {
+  const w = wk || {};
+  const holder = slot === "dayCall" ? w.dayCall : w.nights && w.nights[slot];
+  if (!holder) return [];
+  const days = weekHolders(mondayStr, w).days;
+  if (slot === "dayCall") return days[5].sat === holder ? [days[5].ds] : [];
+  if (slot === "wknd") return [days[4], days[6]].filter(d => (d.i === 4 ? d.wkndFri : d.wkndSun) === holder).map(d => d.ds);
+  const i = NIGHT_KEYS.indexOf(slot);
+  return i >= 0 && days[i].night === holder ? [days[i].ds] : [];
+}
+
+// Rule 2 (nobody works two overnights in a row) for `id` holding slot `slot`
+// of week mondayStr in `schedule`, the schedule as the swap would leave it:
+// the dates next to that slot's own overnights whose overnight the calendar
+// shows as id's (overnightHolderOn: a holiday 24h row, a night, the weekend's
+// Friday or Sunday, the service Saturday). [] when none.
+// The slot-level pairs (generator.js HARD_BEND_KEYS) cannot see a holiday 24h
+// row next to a night; this reads the calendar itself. Pure.
+function overnightClashes(schedule, id, mondayStr, slot) {
+  const own = slotOvernights(mondayStr, schedule && schedule[mondayStr], slot);
+  const out = [];
+  own.forEach(ds => [-1, 1].forEach(dd => {
+    const x = fmt(addD(parse(ds), dd));
+    if (!own.includes(x) && !out.includes(x) && overnightHolderOn(schedule, x) === id) out.push(x);
+  }));
+  return out.sort();
+}
+
+// The dates of a service week or weekend that its holder does NOT work (release
+// D2, DAV's review of release D): those taken by a holiday 24h row, or by a
+// single-day override, each with who works it instead:
+//   [{ ds, by, what }]   what = the row's label, or "service day".
+// A swap of such a slot moves less than its label says. [] for a night (a
+// covered night is hidden whole: slotHidden), no week or no holder. Pure.
+function slotCoveredDates(mondayStr, wk, slot) {
+  const w = wk || {};
+  const holder = slot === "dayCall" ? w.dayCall : w.nights && w.nights[slot];
+  if (!holder || (slot !== "dayCall" && slot !== "wknd")) return [];
+  const days = weekHolders(mondayStr, w).days;
+  const mine = (d) => (slot === "dayCall" ? (d.i === 5 ? d.sat : d.svc) : (d.i === 4 ? d.wkndFri : d.wkndSun)) === holder;
+  const what = (c) => { const l = c.label || "holiday 24h"; return c.holiday && !l.includes(c.holiday) ? `${l} (${c.holiday})` : l; };
+  return (slot === "dayCall" ? days.slice(0, 6) : [days[4], days[6]]).filter(d => !mine(d)).map(d => (d.cover
+    ? { ds: d.ds, by: d.cover.sid || null, what: what(d.cover) }
+    : { ds: d.ds, by: slot === "dayCall" ? (d.i === 5 ? d.sat : d.svc) : null, what: "service day" }));
+}
+// Those dates in words, for the swap options and their question.
+// e.g. "Fri 1/1 is S1's New Year's Day 24h — not part of this swap."
+// "" when there are none. nameOf(id) → a code.
+function coveredSaid(list, nameOf) {
+  const items = (Array.isArray(list) ? list : []).map(c => `${dayMonthLabel(c.ds)} is ${c.by ? `${nameOf(c.by)}'s ` : "the "}${c.what}`);
+  return items.length ? `${items.join("; ")} — not part of this swap.` : "";
+}
+
 // The Calendar's day sheet (UX audit 2026-10-19): what one date holds, as
 // plain lines. A tapped day shows these; an iPhone never shows the cells'
 // title tooltips, and a cell has no room for hours or coverage notes.
@@ -1535,12 +1596,16 @@ function swapMsg(s) {
 }
 // The question asked before a two-way swap is made (review D10, 2026-12-05).
 // One tap on a "↔" chip used to make it at once, and only the scheduler can
-// undo one. The question names both legs, dated as swapMsg dates them, and any
-// rule the swap bends (s.bends: lines, from findSwapSuggestions). It says who is
-// told: both people and the scheduler, in the app, by push and by e-mail.
+// undo one. Its first line is the decision — both legs, dated as swapMsg dates
+// them — so a phone shows it without scrolling (DAV's review, release C); then
+// any rule the swap bends (s.bends: lines, from findSwapSuggestions); then who
+// is told: both people and the scheduler, in the app, by push and by e-mail.
 // s.member adds that only the scheduler can undo it.
 function swapAskText(s) {
-  const lines = ["Make this swap?", "", `${s.newName} takes ${slotLabel(s.targetMon, s.targetShift)}.`, `${s.oldName} takes ${slotLabel(s.returnMon, s.returnShift)}.`];
+  const lines = [`Swap? ${s.newName} takes ${slotLabel(s.targetMon, s.targetShift)}; ${s.oldName} takes ${slotLabel(s.returnMon, s.returnShift)}.`];
+  // (release D2) what either leg leaves where it is — a date a holiday 24h row or an override holds (coveredSaid)
+  const notes = Array.isArray(s.notes) ? s.notes.filter(Boolean) : [];
+  if (notes.length) lines.push("", ...notes);
   const bends = Array.isArray(s.bends) ? s.bends.filter(Boolean) : [];
   if (bends.length) lines.push("", ...bends.map(b => `⚠ ${b}`));
   lines.push("", `${s.oldName}, ${s.newName} and the scheduler are told in the app, by push and by e-mail.${s.member ? " Only the scheduler can undo it." : ""}`);

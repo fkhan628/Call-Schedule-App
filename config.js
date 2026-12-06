@@ -223,6 +223,20 @@ const db = {
   async upsert(table, row) {
     return supabase.from(table).upsert(row);
   },
+  // Write only `fields` of the row(s) where `col` = `val` (review D11, 2026-12-05): the notification card saves what
+  // changed, never the whole row from this device's copy. Signed-in headers; the rows written come back, so a write
+  // that matched nothing — the row is gone, or RLS refused it (200 + []) — is told apart from one that landed.
+  // { rows, error, status }; error is null and rows an array when the request answered 2xx.
+  async patchWhere(table, col, val, fields) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${col}=eq.${encodeURIComponent(val)}`, {
+      method: "PATCH", headers: { ...dbAuthHeaders(), Prefer: "return=representation" },
+      body: JSON.stringify(fields),
+    });
+    const text = await res.text().catch(() => "");
+    if (!res.ok) return { rows: null, error: text || `HTTP ${res.status}`, status: res.status };
+    let rows = []; try { rows = text ? JSON.parse(text) : []; } catch (e) { rows = []; }
+    return { rows: Array.isArray(rows) ? rows : [], error: null, status: res.status };
+  },
 };
 
 /* ═══════════════════════════════════════════════════
@@ -1036,6 +1050,20 @@ const dbAuth = {
     if (!res.ok) return { error: await res.text() };
     const data = await res.json();
     return { data: data?.[0] || data, error: null };
+  },
+  // Write only `fields` of one profile (review D42, 2026-12-05): the APP-access switch upserted the whole row as the
+  // list loaded it, so a role or name changed since was put back. A write that matched no row (RLS: 200 + []) is an
+  // error, never a success. { data, error }.
+  async patchProfile(id, fields) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/user_profiles?id=eq.${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { ...dbAuthHeaders(), Prefer: "return=representation" }, // this tab's own account (tab binding), as every mutation
+      body: JSON.stringify(fields),
+    });
+    if (!res.ok) return { error: await res.text().catch(() => "") || `HTTP ${res.status}` };
+    const rows = await res.json().catch(() => []);
+    if (!Array.isArray(rows) || rows.length !== 1) return { error: "no profile was updated (permission, or the account is gone)" };
+    return { data: rows[0], error: null };
   },
   async getAllProfiles() {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/user_profiles?select=*`, { headers: dbAuthHeaders() });
