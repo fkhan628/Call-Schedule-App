@@ -52,7 +52,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05f";
+    var APP_VERSION = "2026.12.05g";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -951,6 +951,21 @@ function CallSchedule() {
     out: 0,
     n: 0
   });
+  const notifReadRef = useRef({
+    ok: false,
+    rows: new Set()
+  });
+  const [notifRead, setNotifRead] = useState("");
+  const notifDirtyRef = useRef({});
+  const refreshPrefsRef = useRef(null);
+  const [popupsHere, setPopupsHere] = useState(() => {
+    try {
+      const v = localStorage.getItem("dsg-popups");
+      return v === "on" ? true : v === "off" ? false : null;
+    } catch (e) {
+      return null;
+    }
+  });
   const [notifPrefsSaving, setNotifPrefsSaving] = useState(false);
   const [notifPrefsSaved, setNotifPrefsSaved] = useState(null);
   useEffect(() => {
@@ -1403,6 +1418,9 @@ function CallSchedule() {
     setIsScheduler(false);
     setupReadRef.current = false;
     lastSyncRef.current = null;
+    setVacRequests([]);
+    setTradeRequests([]);
+    setNotifications([]);
   };
   const handleSignOut = async () => {
     const unsaved = schedSyncRef.current.pending().length;
@@ -2325,6 +2343,7 @@ function CallSchedule() {
       eng.report();
       if (pendingSaveRef.current) setSetupSaveNudge(n => n + 1);
       if (refreshListsRef.current) refreshListsRef.current();
+      if (refreshPrefsRef.current) refreshPrefsRef.current();
       showToast(eng.pending().length ? "Signed in again — sending what wasn't saved." : "Signed in again.", "info");
       schedSyncRef.current.pull();
       return "same";
@@ -2517,6 +2536,26 @@ function CallSchedule() {
     });
     return k;
   };
+  const SETUP_KEY_SAID = {
+    surgeons: "the surgeon roster",
+    apps: "the APP roster",
+    backupMondays: "the Backup weeks",
+    fierceBackup: "the Fierce backup weeks",
+    priorCounts: "the running totals",
+    year1Counts: "the 1-year counts",
+    startMonth: "the period settings",
+    startYear: "the period settings",
+    numWeeks: "the period settings",
+    startMondayOverride: "the period settings",
+    holidayAssignments: "the holiday assignments",
+    pendingLocks: "the shift locks",
+    silvisRule: "the Silvis rule",
+    dismissedWarnings: "the dismissed warnings"
+  };
+  const setupKeysSaid = keys => {
+    const w = [...new Set(keys.map(k => SETUP_KEY_SAID[k] || k))];
+    return w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}` : w[0] || "";
+  };
   const canWriteBlob = isScheduler;
   useEffect(() => {
     const payload = buildStateBundle(),
@@ -2635,8 +2674,10 @@ function CallSchedule() {
               cleared: true
             };
             const mine = setupKeySigs(payloadSig),
-              base = setupBaseRef.current && setupBaseRef.current.keys || {};
+              base = setupBaseRef.current && setupBaseRef.current.keys || {},
+              theirK = setupKeySigs(setupSig(d));
             const ours = Object.keys(mine).filter(k => mine[k] !== base[k]);
+            const both = ours.filter(k => theirK[k] !== base[k] && theirK[k] !== mine[k]);
             data = Object.assign({}, d);
             ["schedule", "vacations", "noCallDays", "_intentionalClear"].forEach(k => {
               delete data[k];
@@ -2646,7 +2687,8 @@ function CallSchedule() {
             });
             took = {
               row: d,
-              ours
+              ours,
+              both
             };
           }
           throw new Error("blob save failed: the setup kept changing on another device");
@@ -2688,6 +2730,7 @@ function CallSchedule() {
             ss.adopt(theirs);
           }
         }
+        if (r.took && r.took.both && r.took.both.length) showToast(`Saved. Another device changed ${setupKeysSaid(r.took.both)} at the same time; this device's version was kept.`, "info");
         if (ss.force === ep0) ss.force = null;
         ss.fails = 0;
         setSaveError(false);
@@ -2700,7 +2743,7 @@ function CallSchedule() {
         const denied = /42501|row-level security|\b403\b/i.test(failMsg);
         const expired = !denied && /401|JWT|expired/i.test(failMsg);
         setSaveStatus(denied ? "⚠ Not saved — no permission" : expired ? "⚠ Not saved — sign in again" : "Save failed — retrying…");
-        if (!ss.fails || denied || expired) showToast(denied ? "Couldn't save the shared setup — your account doesn't have permission. Ask the scheduler." : expired ? "Changes aren't saving — your session expired. Reload or sign in again." : "Changes aren't saving — check your connection.", "error");
+        if (!ss.fails || denied || expired) showToast(denied ? "Couldn't save the shared setup — your account doesn't have permission. Reload to see the saved setup, and ask the scheduler." : expired ? "Changes aren't saving — your session expired. Reload or sign in again." : "Changes aren't saving — check your connection.", "error");
         if (denied && ss.force === ep0) ss.force = null;
         if (!denied && !expired && sessionEpochRef.current === ep0) {
           ss.fails++;
@@ -4439,23 +4482,42 @@ function CallSchedule() {
   useEffect(() => {
     if (!loaded) return;
     const as = (authUser === null || authUser === void 0 ? void 0 : authUser.id) || "";
+    const readPrefs = async () => {
+      const rows = typeof db.querySignedIn === "function" ? await db.querySignedIn("notification_preferences") : await db.query("notification_preferences");
+      if (!Array.isArray(rows)) {
+        notifReadRef.current.ok = false;
+        setNotifRead("failed");
+        return;
+      }
+      notifReadRef.current = {
+        ok: true,
+        rows: new Set(rows.map(r => r.surgeon_id))
+      };
+      setNotifRead("ok");
+      if (rows.length > 0) {
+        const prefs = {};
+        rows.forEach(r => {
+          prefs[r.surgeon_id] = r;
+        });
+        setNotifPrefs(prefs);
+      }
+    };
+    refreshPrefsRef.current = () => readPrefs().catch(e => {
+      console.error("Re-read notif prefs error:", e);
+      notifReadRef.current.ok = false;
+      setNotifRead("failed");
+    });
     prefsLoadsRef.current.out++;
     (async () => {
       try {
-        const rows = await db.query("notification_preferences");
-        if (Array.isArray(rows) && rows.length > 0) {
-          const prefs = {};
-          rows.forEach(r => {
-            prefs[r.surgeon_id] = r;
-          });
-          setNotifPrefs(prefs);
-        }
+        await readPrefs();
         const {
           data: cfgRow
         } = await supabase.from("call_schedule_config").select("edge_function_url").eq("id", "config").single();
         if (cfgRow !== null && cfgRow !== void 0 && cfgRow.edge_function_url) setEdgeFunctionUrl(cfgRow.edge_function_url);
       } catch (e) {
         console.error("Load notif prefs error:", e);
+        if (!notifReadRef.current.ok) setNotifRead("failed");
       }
       setNotifPrefsLoaded(true);
       prefsLoadsRef.current.out--;
@@ -4541,6 +4603,7 @@ function CallSchedule() {
         [surgeonId]: merged
       });
     });
+    notifDirtyRef.current[surgeonId] = Object.assign({}, notifDirtyRef.current[surgeonId], updates);
     const ep = sessionEpochRef.current;
     if (notifSaveTimerRef.current[surgeonId]) clearTimeout(notifSaveTimerRef.current[surgeonId]);
     notifSaveTimerRef.current[surgeonId] = setTimeout(async () => {
@@ -4568,10 +4631,42 @@ function CallSchedule() {
           vac_deadline_hour: typeof cur.vac_deadline_hour === "number" ? cur.vac_deadline_hour : 8,
           updated_at: new Date().toISOString()
         };
-        const {
-          error: prefErr
-        } = await db.upsert("notification_preferences", row);
-        if (prefErr) throw new Error(`notif pref save failed: ${String(prefErr).slice(0, 200)}`);
+        const sent = Object.assign({}, notifDirtyRef.current[surgeonId]);
+        if (typeof db.patchWhere !== "function") {
+          const {
+            error: prefErr
+          } = await db.upsert("notification_preferences", row);
+          if (prefErr) throw new Error(`notif pref save failed: ${String(prefErr).slice(0, 200)}`);
+        } else {
+          const rd = notifReadRef.current;
+          let landed = false;
+          if (!rd.rows.has(surgeonId)) {
+            if (!rd.ok && source !== "signup" && source !== "prefill") throw new Error("notif prefs not read");
+            const ins = await db.insert("notification_preferences", row);
+            if (ins.data) {
+              landed = true;
+              rd.rows.add(surgeonId);
+            } else if (ins.status === 409) rd.rows.add(surgeonId);else throw new Error(`notif pref insert failed: ${ins.status || ""} ${String(JSON.stringify(ins.error) || "").slice(0, 200)}`);
+          }
+          if (!landed) {
+            const fields = {
+              updated_at: row.updated_at
+            };
+            Object.keys(sent).forEach(k => {
+              if (Object.prototype.hasOwnProperty.call(row, k)) fields[k] = row[k];
+            });
+            const up = await db.patchWhere("notification_preferences", "surgeon_id", surgeonId, fields);
+            if (up.error) throw new Error(`notif pref save failed: ${up.status || ""} ${String(up.error).slice(0, 200)}`);
+            if (!up.rows.length) throw new Error("notif pref save: no row was updated (permission, or the row is gone)");
+          }
+        }
+        const owed = notifDirtyRef.current[surgeonId];
+        if (owed) {
+          Object.keys(sent).forEach(k => {
+            if (owed[k] === sent[k]) delete owed[k];
+          });
+          if (!Object.keys(owed).length) delete notifDirtyRef.current[surgeonId];
+        }
         const src = source || "settings";
         const em = row.email || "";
         const at = em.indexOf("@");
@@ -4587,7 +4682,7 @@ function CallSchedule() {
         });
       } catch (e) {
         console.error("Save notif pref error:", e);
-        if (sessionEpochRef.current === ep) showToast("Couldn't save notification settings — check your connection and try again.", "error");
+        if (sessionEpochRef.current === ep) showToast(/notif prefs not read/.test(String(e && e.message)) ? "Your notification settings didn't load, so nothing was saved. Reload the app, then try again." : "Couldn't save notification settings — check your connection and try again.", "error");
       }
       setNotifPrefsSaving(false);
     }, 500);
@@ -4628,12 +4723,12 @@ function CallSchedule() {
       const newOnes = notifications.slice(0, notifications.length - lastNotifCountRef.current);
       newOnes.forEach(n => {
         var _notifPrefs$mySurgeon;
-        if (mySurgeon && ((_notifPrefs$mySurgeon = notifPrefs[mySurgeon]) === null || _notifPrefs$mySurgeon === void 0 ? void 0 : _notifPrefs$mySurgeon.browser_push) === false) return;
+        if (mySurgeon && (popupsHere !== null ? !popupsHere : ((_notifPrefs$mySurgeon = notifPrefs[mySurgeon]) === null || _notifPrefs$mySurgeon === void 0 ? void 0 : _notifPrefs$mySurgeon.browser_push) === false)) return;
         sendBrowserNotif(n.title || "DSG Call Schedule", n.message || "", `dsg-${n.id}`);
       });
     }
     lastNotifCountRef.current = notifications.length;
-  }, [loaded, notifications, sendBrowserNotif, mySurgeon, notifPrefs]);
+  }, [loaded, notifications, sendBrowserNotif, mySurgeon, notifPrefs, popupsHere]);
   const sendTestNotification = useCallback(async () => {
     var _notifPrefs$mySurgeon2;
     sendBrowserNotif("DSG Call Schedule", "This is a test notification. Browser push is working!", "dsg-test", true);
@@ -7166,6 +7261,16 @@ function CallSchedule() {
     const unit = n => shiftType === "dc" ? n === 1 ? "service week" : "service weeks" : shiftType === "wknd" ? n === 1 ? "weekend" : "weekends" : n === 1 ? "night" : "nights";
     const genRules = typeof slotFloorOk === "function" && typeof sameWeekBendKey === "function" && typeof crossWeekBendKey === "function" && typeof HARD_BEND_KEYS !== "undefined" && Array.isArray(HARD_BEND_KEYS);
     const genAvail = genRules ? buildGenAvailability() : null;
+    const setSlot = (s, w, kk, v) => {
+      const wk = s[w];
+      if (wk) s[w] = kk === "dayCall" ? Object.assign({}, wk, {
+        dayCall: v
+      }) : Object.assign({}, wk, {
+        nights: Object.assign({}, wk.nights, {
+          [kk]: v
+        })
+      });
+    };
     const judge = (id, m, k, skip) => {
       if (!genRules) return {
         ok: true,
@@ -7189,9 +7294,20 @@ function CallSchedule() {
         });
       });
       const said = key => typeof BEND_TEXT !== "undefined" && BEND_TEXT && BEND_TEXT[key] || key;
-      return {
+      if (typeof overnightClashes !== "function") return {
         ok: !keys.some(key => HARD_BEND_KEYS.includes(key)),
         bends: keys.map(said)
+      };
+      const after = Object.assign({}, schedule);
+      setSlot(after, m, k, id);
+      if (skip) setSlot(after, skip.m, skip.k, "");
+      if (overnightClashes(after, id, m, k).length) return {
+        ok: false,
+        bends: []
+      };
+      return {
+        ok: true,
+        bends: keys.map(key => key === "svcWknd" ? "svcWkndSplit" : key).filter(key => !HARD_BEND_KEYS.includes(key)).map(said)
       };
     };
     const candidates = [];
@@ -7284,7 +7400,8 @@ function CallSchedule() {
             mondayStr: otherMon,
             shift: "dayCall",
             label: slotLabel(otherMon, "dayCall"),
-            bends
+            bends,
+            covered: typeof slotCoveredDates === "function" ? slotCoveredDates(otherMon, otherWk, "dayCall") : []
           });
         }
         if (shiftType === "nights") {
@@ -7317,7 +7434,8 @@ function CallSchedule() {
               mondayStr: otherMon,
               shift: "wknd",
               label: slotLabel(otherMon, "wknd"),
-              bends
+              bends,
+              covered: typeof slotCoveredDates === "function" ? slotCoveredDates(otherMon, otherWk, "wknd") : []
             });
           }
         }
@@ -7335,12 +7453,14 @@ function CallSchedule() {
       });
     });
     candidates.sort((a, b) => b.score - a.score);
+    const covered = typeof slotCoveredDates === "function" ? slotCoveredDates(mondayStr, schedule[mondayStr], shift) : [];
     setSwapTarget({
       mondayStr,
       shift,
       surgeonId: currentSurgeonId,
       surgeonName: currentName,
-      periodSaid
+      periodSaid,
+      covered
     });
     setSwapSuggestions(candidates);
   }, [schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays]);
@@ -7458,7 +7578,8 @@ function CallSchedule() {
     returnMon: rs.mondayStr,
     returnShift: rs.shift,
     bends: rs.bends,
-    member: !isScheduler
+    member: !isScheduler,
+    notes: typeof coveredSaid === "function" ? [coveredSaid(swapTarget.covered, nameOf), coveredSaid(rs.covered, nameOf)] : []
   }) : `Make this swap? ${s.candidateName} takes this shift; ${swapTarget.surgeonName} takes ${rs.label}. Both, and the scheduler, are told.`);
   const openWeekEditor = useCallback(mondayStr => {
     const wk = scheduleRef.current[mondayStr] || {};
@@ -16327,7 +16448,19 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       margin: "-4px 0 8px",
       lineHeight: 1.5
     }
-  }, "“This period” = ", swapTarget.periodSaid, " (This Period on Stats) · “overall” = the multi-year Running Totals · both count 1st + 2nd call"), swapSuggestions.length === 0 ? React.createElement("p", {
+  }, "“This period” = ", swapTarget.periodSaid, " (This Period on Stats) · “overall” = the multi-year Running Totals · both count 1st + 2nd call"), swapTarget.covered && swapTarget.covered.length > 0 && typeof coveredSaid === "function" && React.createElement("div", {
+    "data-swap-covered": "1",
+    style: {
+      fontSize: 11,
+      color: "#7a4e00",
+      background: "#fff7e6",
+      border: "1px solid #f0d8a8",
+      borderRadius: 6,
+      padding: "5px 8px",
+      margin: "0 0 8px",
+      lineHeight: 1.5
+    }
+  }, coveredSaid(swapTarget.covered, nameOf)), swapSuggestions.length === 0 ? React.createElement("p", {
     style: {
       color: "#8a94a0",
       fontSize: 13,
@@ -16426,7 +16559,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       cursor: "pointer",
       fontFamily: font
     }
-  }, "↔ ", rs.label, rs.bends && rs.bends.length ? " ⚠" : "")))) : React.createElement("div", {
+  }, "↔ ", rs.label, rs.bends && rs.bends.length || rs.covered && rs.covered.length ? " ⚠" : "")))) : React.createElement("div", {
     style: {
       fontSize: 11,
       color: "#a08040",
@@ -21235,13 +21368,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     checked: !!p.can_assign_apps,
     onChange: async e => {
       const newVal = e.target.checked;
-      const updated = _objectSpread(_objectSpread({}, p), {}, {
-        can_assign_apps: newVal
-      });
       const ep = sessionEpochRef.current;
       const {
+        data: wrote,
         error
-      } = await dbAuth.upsertProfile(updated);
+      } = typeof dbAuth.patchProfile === "function" ? await dbAuth.patchProfile(p.id, {
+        can_assign_apps: newVal
+      }) : await dbAuth.upsertProfile(_objectSpread(_objectSpread({}, p), {}, {
+        can_assign_apps: newVal
+      }));
       if (sessionEpochRef.current !== ep) {
         if (error) console.error("APP-access update failed:", error);
         return;
@@ -21250,6 +21385,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         alert("Failed to update: " + error);
         return;
       }
+      const updated = wrote && wrote.id === p.id ? wrote : _objectSpread(_objectSpread({}, p), {}, {
+        can_assign_apps: newVal
+      });
       setAllProfiles(prev => prev.map(x => x.id === p.id ? updated : x));
       if (p.id === (authUser === null || authUser === void 0 ? void 0 : authUser.id)) setUserProfile(updated);
     },
@@ -21811,6 +21949,26 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         paddingTop: 10,
         borderTop: "1px solid #e8ecf0"
       }
+    }, notifRead === "failed" && React.createElement("div", {
+      role: "alert",
+      style: {
+        fontSize: 11,
+        fontWeight: 600,
+        color: dk ? "#ffb4b4" : "#b03030",
+        background: dk ? "#3a1f1f" : "#fdecec",
+        border: `1px solid ${dk ? "#7a3a3a" : "#f0c0c0"}`,
+        borderRadius: 6,
+        padding: "6px 8px",
+        marginBottom: 8
+      }
+    }, "⚠ Your notification settings didn't load, so they can't be changed right now. Reload the app to try again."), React.createElement("fieldset", {
+      disabled: notifRead !== "ok",
+      style: {
+        border: 0,
+        padding: 0,
+        margin: 0,
+        minWidth: 0
+      }
     }, React.createElement("div", {
       style: {
         fontSize: 11,
@@ -21823,7 +21981,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       onChange: e => saveNotifPref(mySurgeon, {
         email: e.target.value
       }),
-      placeholder: (authUser === null || authUser === void 0 ? void 0 : authUser.email) || "email@example.com",
+      placeholder: "email@example.com",
       type: "email",
       style: _objectSpread(_objectSpread({}, css.inp), {}, {
         width: 280,
@@ -21835,10 +21993,25 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }), React.createElement("p", {
       style: {
         fontSize: 10,
-        color: "#8a94a0",
+        color: myPref.email ? "#8a94a0" : dk ? "#ffcf8a" : "#a05a00",
         margin: "0 0 12px"
       }
-    }, "Leave blank to use your signup email (", authUser === null || authUser === void 0 ? void 0 : authUser.email, "). Or enter a different email."), React.createElement("div", {
+    }, myPref.email ? "E-mails go to this address." : "No address: you get no e-mails at all, the daily call reminder included.", !myPref.email && (authUser === null || authUser === void 0 ? void 0 : authUser.email) && React.createElement(React.Fragment, null, " ", React.createElement("button", {
+      type: "button",
+      onClick: () => saveNotifPref(mySurgeon, {
+        email: authUser.email
+      }),
+      style: {
+        background: "none",
+        border: "none",
+        padding: 0,
+        font: "inherit",
+        fontWeight: 600,
+        color: dk ? "#8ac8ff" : "#1a6fa8",
+        textDecoration: "underline",
+        cursor: "pointer"
+      }
+    }, "Use ", authUser.email))), React.createElement("div", {
       style: {
         fontSize: 11,
         fontWeight: 600,
@@ -21927,10 +22100,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }, React.createElement("input", {
       type: "checkbox",
-      checked: myPref.browser_push !== false,
-      onChange: e => saveNotifPref(mySurgeon, {
-        browser_push: e.target.checked
-      }),
+      checked: popupsHere !== null ? popupsHere : myPref.browser_push !== false,
+      onChange: e => {
+        const on = e.target.checked;
+        setPopupsHere(on);
+        try {
+          localStorage.setItem("dsg-popups", on ? "on" : "off");
+        } catch (err) {}
+      },
       style: {
         marginTop: 2
       }
@@ -21957,7 +22134,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         margin: "4px 0 0",
         fontStyle: "italic"
       }
-    }, "Reminders fire only on days you're on call (for call reminder) or 2 days before the vacation deadline."), React.createElement("div", {
+    }, "Reminders fire only on days you're on call (for call reminder) or 2 days before the vacation deadline.")), React.createElement("div", {
       "aria-live": "polite",
       style: {
         fontSize: 10,
@@ -21966,11 +22143,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         minHeight: 14
       }
     }, notifPrefsSaving ? "Saving…" : notifPrefsSaved && notifPrefsSaved.id === mySurgeon ? "Saved ✓" : ""));
-  })(), isScheduler && React.createElement("div", {
+  })(), isScheduler && React.createElement("fieldset", {
+    disabled: notifRead !== "ok",
     style: {
-      marginTop: 12,
-      paddingTop: 10,
-      borderTop: "1px solid #e8ecf0"
+      border: 0,
+      borderTop: "1px solid #e8ecf0",
+      margin: "12px 0 0",
+      padding: "10px 0 0",
+      minWidth: 0
     }
   }, React.createElement("div", {
     style: {
