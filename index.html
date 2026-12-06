@@ -52,7 +52,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05e";
+    var APP_VERSION = "2026.12.05f";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -3431,6 +3431,13 @@ function CallSchedule() {
       }
       if (!confirm("⚠️ No return swap specified.\n\nOne-way trades should only be used for emergencies (illness, family emergency).\n\nSubmit anyway?")) return;
     }
+    if (typeof slotHidden === "function") {
+      const cur = scheduleRef.current;
+      if (slotHidden(tradeWeek, cur[tradeWeek], tradeShift) || tradeReturnWeek && tradeReturnShift && slotHidden(tradeReturnWeek, cur[tradeReturnWeek], tradeReturnShift)) {
+        showToast("A holiday 24h row holds that date: the calendar shows its surgeon there, so that shift can't be traded. Pick another.", "error");
+        return;
+      }
+    }
     if (silvisActive) {
       const hits = [],
         cur = scheduleRef.current;
@@ -3715,6 +3722,10 @@ function CallSchedule() {
       const cascades = detectCascadeChanges(cur, req);
       if (!tradeHolds(cur, cascades)) {
         showToast("This trade is out of date — the schedule for those shifts changed since it was proposed. Nothing was changed; propose it again if it's still wanted.", "error");
+        return;
+      }
+      if (typeof slotHidden === "function" && (slotHidden(req.week_monday, cur[req.week_monday], req.shift_key) || hasReturn && slotHidden(req.return_week, cur[req.return_week], req.return_shift))) {
+        showToast("This trade can't be accepted: a holiday 24h row holds that date, so the calendar shows its surgeon there, not this shift. Nothing was changed. Decline it and propose another.", "error");
         return;
       }
       const nameOf = id => {
@@ -7125,6 +7136,10 @@ function CallSchedule() {
   const findSwapSuggestions = useCallback((mondayStr, shift, currentSurgeonId) => {
     var _sMap$currentSurgeonI;
     if (!schedule[mondayStr]) return;
+    if (typeof slotHidden === "function" && slotHidden(mondayStr, schedule[mondayStr], shift)) {
+      showToast("A holiday 24h row holds that date: the calendar shows its surgeon there, so this shift isn't one to swap.", "error");
+      return;
+    }
     const currentName = ((_sMap$currentSurgeonI = sMap[currentSurgeonId]) === null || _sMap$currentSurgeonI === void 0 ? void 0 : _sMap$currentSurgeonI.name) || "?";
     const mon = parse(mondayStr);
     const ids = surgeons.map(s => s.id).filter(id => id !== currentSurgeonId);
@@ -7149,6 +7164,36 @@ function CallSchedule() {
     });
     const shiftType = shift === "dayCall" ? "dc" : shift === "wknd" ? "wknd" : "nights";
     const unit = n => shiftType === "dc" ? n === 1 ? "service week" : "service weeks" : shiftType === "wknd" ? n === 1 ? "weekend" : "weekends" : n === 1 ? "night" : "nights";
+    const genRules = typeof slotFloorOk === "function" && typeof sameWeekBendKey === "function" && typeof crossWeekBendKey === "function" && typeof HARD_BEND_KEYS !== "undefined" && Array.isArray(HARD_BEND_KEYS);
+    const genAvail = genRules ? buildGenAvailability() : null;
+    const judge = (id, m, k, skip) => {
+      if (!genRules) return {
+        ok: true,
+        bends: []
+      };
+      if (!slotFloorOk(id, m, k, genAvail, vacations)) return {
+        ok: false,
+        bends: []
+      };
+      const keys = [];
+      [-7, 0, 7].forEach(dd => {
+        const w = fmt(addD(parse(m), dd)),
+          wk = schedule[w];
+        if (!wk) return;
+        ALL_SHIFT_KEYS.forEach(o => {
+          var _wk$nights2;
+          if (dd === 0 && o === k || skip && skip.m === w && skip.k === o) return;
+          if ((o === "dayCall" ? wk.dayCall : (_wk$nights2 = wk.nights) === null || _wk$nights2 === void 0 ? void 0 : _wk$nights2[o]) !== id) return;
+          const key = dd === 0 ? sameWeekBendKey(o, k) : dd < 0 ? crossWeekBendKey(o, k) : crossWeekBendKey(k, o);
+          if (key && !keys.includes(key)) keys.push(key);
+        });
+      });
+      const said = key => typeof BEND_TEXT !== "undefined" && BEND_TEXT && BEND_TEXT[key] || key;
+      return {
+        ok: !keys.some(key => HARD_BEND_KEYS.includes(key)),
+        bends: keys.map(said)
+      };
+    };
     const candidates = [];
     ids.forEach(candId => {
       var _sMap$candId, _sCounts$currentSurge, _sCounts$candId;
@@ -7186,6 +7231,8 @@ function CallSchedule() {
       if (shift !== "dayCall" && wk.dayCall === candId) {
         return;
       }
+      const cj = judge(candId, mondayStr, shift, null);
+      if (!cj.ok) return;
       const candShiftsThisWeek = [];
       if (wk.dayCall === candId) candShiftsThisWeek.push(slotLabel(mondayStr, "dayCall"));
       Object.entries(wk.nights || {}).forEach(([sk, sid]) => {
@@ -7204,8 +7251,21 @@ function CallSchedule() {
       if (countDiff > 0) reasons.push(`${candName} has ${countDiff} fewer ${unit(countDiff)} this period`);else if (countDiff === 0) reasons.push(`Equal ${unit(2)} this period`);else reasons.push(`${candName} has ${Math.abs(countDiff)} more ${unit(Math.abs(countDiff))} this period — less ideal`);
       if (totalDiff > 1) reasons.push(`${totalDiff} fewer overall (good for balance)`);
       if (candShiftsThisWeek.length > 0) reasons.push(`Already assigned: ${candShiftsThisWeek.join(", ")}`);
+      cj.bends.forEach(b => reasons.push(`⚠ ${candName} would have ${b} (a bend)`));
       const rsTodayStr = fmt(new Date());
       const silvisRet = (m, slot) => silvisActive && currentSurgeonId === silvisFakId && !!sfConflict(silvisDays.primary, m, slot);
+      const retBends = (m, k) => {
+        if (typeof slotHidden === "function" && slotHidden(m, schedule[m], k)) return null;
+        const x = judge(currentSurgeonId, m, k, {
+          m: mondayStr,
+          k: shift
+        });
+        if (!x.ok) return null;
+        return judge(candId, mondayStr, shift, {
+          m,
+          k
+        }).bends.map(b => `${candName} would have ${b}`).concat(x.bends.map(b => `${currentName} would have ${b}`));
+      };
       const returnSwaps = [];
       Object.entries(schedule).forEach(([otherMon, otherWk]) => {
         var _otherWk$nights2;
@@ -7219,10 +7279,12 @@ function CallSchedule() {
               break;
             }
           }
-          if (canDo && otherMon >= rsTodayStr && !silvisRet(otherMon, "dayCall")) returnSwaps.push({
+          const bends = canDo && otherMon >= rsTodayStr && !silvisRet(otherMon, "dayCall") ? retBends(otherMon, "dayCall") : null;
+          if (bends) returnSwaps.push({
             mondayStr: otherMon,
             shift: "dayCall",
-            label: slotLabel(otherMon, "dayCall")
+            label: slotLabel(otherMon, "dayCall"),
+            bends
           });
         }
         if (shiftType === "nights") {
@@ -7232,11 +7294,13 @@ function CallSchedule() {
               const otherMonDate = parse(otherMon);
               const sd = fmt(addD(otherMonDate, i));
               const nd = fmt(addD(otherMonDate, i + 1));
-              if (sd >= rsTodayStr && !onVac(currentSurgeonId, sd, vacations) && !onVac(currentSurgeonId, nd, vacations) && !silvisRet(otherMon, sk)) {
+              const bends = sd >= rsTodayStr && !onVac(currentSurgeonId, sd, vacations) && !onVac(currentSurgeonId, nd, vacations) && !silvisRet(otherMon, sk) ? retBends(otherMon, sk) : null;
+              if (bends) {
                 returnSwaps.push({
                   mondayStr: otherMon,
                   shift: sk,
-                  label: slotLabel(otherMon, sk)
+                  label: slotLabel(otherMon, sk),
+                  bends
                 });
               }
             }
@@ -7247,11 +7311,13 @@ function CallSchedule() {
           const f = fmt(addD(otherMonDate, 4)),
             su = fmt(addD(otherMonDate, 6)),
             nm = fmt(addD(otherMonDate, 7));
-          if (f >= rsTodayStr && !onVac(currentSurgeonId, f, vacations) && !onVac(currentSurgeonId, su, vacations) && !onVac(currentSurgeonId, nm, vacations) && otherWk.dayCall !== currentSurgeonId && !silvisRet(otherMon, "wknd")) {
+          const bends = f >= rsTodayStr && !onVac(currentSurgeonId, f, vacations) && !onVac(currentSurgeonId, su, vacations) && !onVac(currentSurgeonId, nm, vacations) && otherWk.dayCall !== currentSurgeonId && !silvisRet(otherMon, "wknd") ? retBends(otherMon, "wknd") : null;
+          if (bends) {
             returnSwaps.push({
               mondayStr: otherMon,
               shift: "wknd",
-              label: slotLabel(otherMon, "wknd")
+              label: slotLabel(otherMon, "wknd"),
+              bends
             });
           }
         }
@@ -7277,7 +7343,7 @@ function CallSchedule() {
       periodSaid
     });
     setSwapSuggestions(candidates);
-  }, [schedule, mondays, surgeons, sMap, vacations, priorCounts, silvisActive, silvisFakId, silvisDays]);
+  }, [schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays]);
   const executeTwoWaySwap = useCallback((targetMon, targetShift, targetOldId, candId, returnMon, returnShift) => {
     var _sMap$targetOldId, _sMap$candId2;
     const swapToday = fmt(new Date());
@@ -7292,7 +7358,8 @@ function CallSchedule() {
         var _cur$w3, _cur$w4;
         return (k === "dayCall" ? (_cur$w3 = cur[w]) === null || _cur$w3 === void 0 ? void 0 : _cur$w3.dayCall : (_cur$w4 = cur[w]) === null || _cur$w4 === void 0 || (_cur$w4 = _cur$w4.nights) === null || _cur$w4 === void 0 ? void 0 : _cur$w4[k]) || "";
       };
-      if (holder(targetMon, targetShift) !== (targetOldId || "") || returnMon && returnShift && holder(returnMon, returnShift) !== (candId || "")) {
+      const hid = (w, k) => typeof slotHidden === "function" && slotHidden(w, cur[w], k);
+      if (holder(targetMon, targetShift) !== (targetOldId || "") || returnMon && returnShift && holder(returnMon, returnShift) !== (candId || "") || hid(targetMon, targetShift) || returnMon && returnShift && hid(returnMon, returnShift)) {
         showToast("This swap is out of date — those shifts changed since the suggestions were made. Nothing was changed; find swaps again.", "error");
         setSwapSuggestions(null);
         setSwapTarget(null);
@@ -7383,6 +7450,16 @@ function CallSchedule() {
     setSwapSuggestions(null);
     setSwapTarget(null);
   }, [surgeons, sMap, addNotification, sendEmailNotif, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);
+  const askSwap = (s, rs) => confirm(typeof swapAskText === "function" ? swapAskText({
+    targetMon: swapTarget.mondayStr,
+    targetShift: swapTarget.shift,
+    oldName: swapTarget.surgeonName,
+    newName: s.candidateName,
+    returnMon: rs.mondayStr,
+    returnShift: rs.shift,
+    bends: rs.bends,
+    member: !isScheduler
+  }) : `Make this swap? ${s.candidateName} takes this shift; ${swapTarget.surgeonName} takes ${rs.label}. Both, and the scheduler, are told.`);
   const openWeekEditor = useCallback(mondayStr => {
     const wk = scheduleRef.current[mondayStr] || {};
     const mon = parse(mondayStr);
@@ -7858,7 +7935,7 @@ function CallSchedule() {
     const buildCalData = () => {
       const d = {};
       Object.entries(schedule).forEach(([mStr, wk]) => {
-        var _wk$nights3;
+        var _wk$nights4;
         const mon = parse(mStr);
         const pfx = wk.isBackup ? "B-" : "";
         if (wk.dayCall) {
@@ -7877,8 +7954,8 @@ function CallSchedule() {
           }];
         }
         NIGHT_KEYS.forEach((sk, i) => {
-          var _wk$nights2;
-          const sid = (_wk$nights2 = wk.nights) === null || _wk$nights2 === void 0 ? void 0 : _wk$nights2[sk];
+          var _wk$nights3;
+          const sid = (_wk$nights3 = wk.nights) === null || _wk$nights3 === void 0 ? void 0 : _wk$nights3[sk];
           if (!sid) return;
           const ds = fmt(addD(mon, i));
           d[ds] = [...(d[ds] || []), {
@@ -7886,7 +7963,7 @@ function CallSchedule() {
             sid
           }];
         });
-        const ws = (_wk$nights3 = wk.nights) === null || _wk$nights3 === void 0 ? void 0 : _wk$nights3.wknd;
+        const ws = (_wk$nights4 = wk.nights) === null || _wk$nights4 === void 0 ? void 0 : _wk$nights4.wknd;
         if (ws) {
           d[fmt(addD(mon, 4))] = [...(d[fmt(addD(mon, 4))] || []), {
             type: pfx + "Wknd",
@@ -8423,14 +8500,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       return ((_sMap$id3 = sMap[id]) === null || _sMap$id3 === void 0 ? void 0 : _sMap$id3.name) || id;
     };
     mondayStrs.forEach((mStr, wkIdx) => {
-      var _wk$nights6, _wk$nights9, _wk$nights0;
+      var _wk$nights7, _wk$nights0, _wk$nights1;
       const wk = schedule[mStr];
       const mon = parse(mStr);
       const nightOrder = ["mon", "tue", "wed", "thu"];
       for (let i = 0; i < nightOrder.length - 1; i++) {
-        var _wk$nights4, _wk$nights5;
-        const a = (_wk$nights4 = wk.nights) === null || _wk$nights4 === void 0 ? void 0 : _wk$nights4[nightOrder[i]];
-        const b = (_wk$nights5 = wk.nights) === null || _wk$nights5 === void 0 ? void 0 : _wk$nights5[nightOrder[i + 1]];
+        var _wk$nights5, _wk$nights6;
+        const a = (_wk$nights5 = wk.nights) === null || _wk$nights5 === void 0 ? void 0 : _wk$nights5[nightOrder[i]];
+        const b = (_wk$nights6 = wk.nights) === null || _wk$nights6 === void 0 ? void 0 : _wk$nights6[nightOrder[i + 1]];
         if (a && a === b && !designed(mStr, nightOrder[i], mStr, nightOrder[i + 1], a)) {
           var _sMap$a;
           issues.push({
@@ -8442,7 +8519,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           });
         }
       }
-      const wkndSurgeon = (_wk$nights6 = wk.nights) === null || _wk$nights6 === void 0 ? void 0 : _wk$nights6.wknd;
+      const wkndSurgeon = (_wk$nights7 = wk.nights) === null || _wk$nights7 === void 0 ? void 0 : _wk$nights7.wknd;
       if (wkIdx < mondayStrs.length - 1) {
         var _nextWk$nights3, _nextWk$nights4;
         const nextWk = schedule[mondayStrs[wkIdx + 1]];
@@ -8472,11 +8549,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }
       }
       if (wk.dayCall) {
-        var _wk$nights8;
+        var _wk$nights9;
         const holCov = wk.holidayCoverage || {};
         nightOrder.forEach(sk => {
-          var _wk$nights7;
-          if (((_wk$nights7 = wk.nights) === null || _wk$nights7 === void 0 ? void 0 : _wk$nights7[sk]) === wk.dayCall) {
+          var _wk$nights8;
+          if (((_wk$nights8 = wk.nights) === null || _wk$nights8 === void 0 ? void 0 : _wk$nights8[sk]) === wk.dayCall) {
             var _sMap$wk$dayCall2;
             const nightDate = fmt(addD(mon, {
               mon: 0,
@@ -8495,7 +8572,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             });
           }
         });
-        if (((_wk$nights8 = wk.nights) === null || _wk$nights8 === void 0 ? void 0 : _wk$nights8.wknd) === wk.dayCall) {
+        if (((_wk$nights9 = wk.nights) === null || _wk$nights9 === void 0 ? void 0 : _wk$nights9.wknd) === wk.dayCall) {
           const friD = fmt(addD(mon, 4));
           const sunD = fmt(addD(mon, 6));
           if (!holCov[friD] && !holCov[sunD] && !designed(mStr, "dayCall", mStr, "wknd", wk.dayCall)) {
@@ -8519,7 +8596,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           message: `${codeOf(wk.dayCall)} is on Service Week ${md(mStr)} but is off Sun ${md(sunS)} (${sunKind}) — the service-week surgeon must be free that Sunday`
         });
       }
-      if ((_wk$nights9 = wk.nights) !== null && _wk$nights9 !== void 0 && _wk$nights9.thu && wk.nights.thu === ((_wk$nights0 = wk.nights) === null || _wk$nights0 === void 0 ? void 0 : _wk$nights0.wknd)) {
+      if ((_wk$nights0 = wk.nights) !== null && _wk$nights0 !== void 0 && _wk$nights0.thu && wk.nights.thu === ((_wk$nights1 = wk.nights) === null || _wk$nights1 === void 0 ? void 0 : _wk$nights1.wknd)) {
         const friT = fmt(addD(mon, 4));
         if (!(wk.holidayCoverage || {})[friT] && !designed(mStr, "thu", mStr, "wknd", wk.nights.thu)) {
           issues.push({
@@ -8827,7 +8904,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   const calData = useMemo(() => {
     const d = {};
     Object.entries(schedule).forEach(([mStr, wk]) => {
-      var _wk$nights10;
+      var _wk$nights11;
       const mon = parse(mStr);
       const pfx = wk.isBackup ? "B-" : "";
       const cls = wk.isBackup ? "backup" : "primary";
@@ -8851,8 +8928,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }];
       }
       NIGHT_KEYS.forEach((sk, i) => {
-        var _wk$nights1;
-        const sid = (_wk$nights1 = wk.nights) === null || _wk$nights1 === void 0 ? void 0 : _wk$nights1[sk];
+        var _wk$nights10;
+        const sid = (_wk$nights10 = wk.nights) === null || _wk$nights10 === void 0 ? void 0 : _wk$nights10[sk];
         if (!sid) return;
         const ds = fmt(addD(mon, i));
         if (holCov[ds]) return;
@@ -8862,7 +8939,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           cls
         }];
       });
-      const wkndS = (_wk$nights10 = wk.nights) === null || _wk$nights10 === void 0 ? void 0 : _wk$nights10.wknd;
+      const wkndS = (_wk$nights11 = wk.nights) === null || _wk$nights11 === void 0 ? void 0 : _wk$nights11.wknd;
       if (wkndS) {
         const fri = fmt(addD(mon, 4));
         if (!holCov[fri]) d[fri] = [...(d[fri] || []), {
@@ -8990,6 +9067,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   };
   const todayStr = fmt(new Date());
   const tradeLegsNotStarted = r => shiftStartDate(r.week_monday, r.shift_key) >= todayStr && (!(r.return_week && r.return_shift) || shiftStartDate(r.return_week, r.return_shift) >= todayStr);
+  const slotTradable = (w, k) => shiftStartDate(w, k) >= todayStr && !(typeof slotHidden === "function" && slotHidden(w, schedule[w], k));
   const todayDow = new Date().getDay();
   const todayEntries = calData[todayStr] || [];
   const todayCall = useMemo(() => {
@@ -13196,7 +13274,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     });
     const pCalData = {};
     Object.entries(previewSchedule).forEach(([mStr, wk]) => {
-      var _wk$nights12;
+      var _wk$nights13;
       const mon = parse(mStr);
       const pfx = wk.isBackup ? "B-" : "";
       const cls = wk.isBackup ? "backup" : "primary";
@@ -13220,8 +13298,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }];
       }
       NIGHT_KEYS.forEach((sk, i) => {
-        var _wk$nights11;
-        const sid = (_wk$nights11 = wk.nights) === null || _wk$nights11 === void 0 ? void 0 : _wk$nights11[sk];
+        var _wk$nights12;
+        const sid = (_wk$nights12 = wk.nights) === null || _wk$nights12 === void 0 ? void 0 : _wk$nights12[sk];
         if (!sid) return;
         const ds = fmt(addD(mon, i));
         if (holCov[ds]) return;
@@ -13231,7 +13309,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           cls
         }];
       });
-      const wkndS = (_wk$nights12 = wk.nights) === null || _wk$nights12 === void 0 ? void 0 : _wk$nights12.wknd;
+      const wkndS = (_wk$nights13 = wk.nights) === null || _wk$nights13 === void 0 ? void 0 : _wk$nights13.wknd;
       if (wkndS) {
         const fri = fmt(addD(mon, 4));
         if (!holCov[fri]) pCalData[fri] = [...(pCalData[fri] || []), {
@@ -16125,7 +16203,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     })
   }, React.createElement("option", {
     value: ""
-  }, "Select shift…"), ALL_SHIFT_KEYS.map(sk => React.createElement("option", {
+  }, "Select shift…"), ALL_SHIFT_KEYS.filter(sk => !(swapTarget !== null && swapTarget !== void 0 && swapTarget.mondayStr) || slotTradable(swapTarget.mondayStr, sk)).map(sk => React.createElement("option", {
     key: sk,
     value: sk
   }, swapTarget !== null && swapTarget !== void 0 && swapTarget.mondayStr ? slotLabel(swapTarget.mondayStr, sk) : SHIFT_LABELS[sk])))), React.createElement("div", null, React.createElement("label", {
@@ -16141,8 +16219,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const wk = m ? schedule[m] : null;
     let currentId = null;
     if (wk && sh) {
-      var _wk$nights13;
-      currentId = sh === "dayCall" ? wk.dayCall : (_wk$nights13 = wk.nights) === null || _wk$nights13 === void 0 ? void 0 : _wk$nights13[sh];
+      var _wk$nights14;
+      currentId = sh === "dayCall" ? wk.dayCall : (_wk$nights14 = wk.nights) === null || _wk$nights14 === void 0 ? void 0 : _wk$nights14[sh];
     }
     return currentId ? React.createElement("div", {
       style: {
@@ -16170,10 +16248,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       const wk = schedule[m];
       if (!wk) return;
       ALL_SHIFT_KEYS.forEach(sk => {
-        var _wk$nights14;
-        const holder = sk === "dayCall" ? wk.dayCall : (_wk$nights14 = wk.nights) === null || _wk$nights14 === void 0 ? void 0 : _wk$nights14[sk];
+        var _wk$nights15;
+        const holder = sk === "dayCall" ? wk.dayCall : (_wk$nights15 = wk.nights) === null || _wk$nights15 === void 0 ? void 0 : _wk$nights15[sk];
         if (holder === mySurgeon) {
           if (shiftStartDate(m, sk) < todayStr) return;
+          if (typeof slotHidden === "function" && slotHidden(m, wk, sk)) return;
           const label = `${slotLabel(m, sk)}${wk.isBackup ? " (Backup)" : ""}${m <= todayStr ? " (this week)" : ""}`;
           opts.push({
             value: `${m}|${sk}`,
@@ -16211,12 +16290,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, o.label)));
   })()), React.createElement("button", {
     onClick: () => {
-      var _wk$nights15;
+      var _wk$nights16;
       const m = swapTarget === null || swapTarget === void 0 ? void 0 : swapTarget.mondayStr;
       const sh = swapTarget === null || swapTarget === void 0 ? void 0 : swapTarget.shift;
       const wk = m ? schedule[m] : null;
       if (!wk || !sh) return;
-      const currentId = sh === "dayCall" ? wk.dayCall : (_wk$nights15 = wk.nights) === null || _wk$nights15 === void 0 ? void 0 : _wk$nights15[sh];
+      const currentId = sh === "dayCall" ? wk.dayCall : (_wk$nights16 = wk.nights) === null || _wk$nights16 === void 0 ? void 0 : _wk$nights16[sh];
       if (!currentId) return;
       findSwapSuggestions(m, sh, currentId);
     },
@@ -16333,7 +16412,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, s.returnSwaps.slice(0, 8).map((rs, k) => React.createElement("button", {
     key: k,
-    onClick: () => executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift),
+    onClick: () => {
+      if (askSwap(s, rs)) executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift);
+    },
     style: {
       background: "#f0e8fc",
       border: "1px solid #c8b0e0",
@@ -16345,7 +16426,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       cursor: "pointer",
       fontFamily: font
     }
-  }, "↔ ", rs.label)))) : React.createElement("div", {
+  }, "↔ ", rs.label, rs.bends && rs.bends.length ? " ⚠" : "")))) : React.createElement("div", {
     style: {
       fontSize: 11,
       color: "#a08040",
@@ -16365,6 +16446,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     onClick: () => {
       if (shiftStartDate(swapTarget.mondayStr, swapTarget.shift) < fmt(new Date())) {
         showToast("This trade's shift has already passed — propose a new one.", "error");
+        return;
+      }
+      if (typeof slotHidden === "function" && slotHidden(swapTarget.mondayStr, scheduleRef.current[swapTarget.mondayStr], swapTarget.shift)) {
+        showToast("A holiday 24h row holds that date: the calendar shows its surgeon there, so this shift isn't one to swap.", "error");
         return;
       }
       if (!confirm(`⚠️ Emergency one-way swap\n\nThis will reassign ${slotLabel(swapTarget.mondayStr, swapTarget.shift)} to ${s.candidateName} WITHOUT a return swap.\n\nOne-way swaps should only be used for illness, family emergency, or other acute circumstances.\n\nProceed?`)) return;
@@ -17210,7 +17295,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const monthlyData = {};
     const allMonths = new Set();
     Object.entries(schedule).forEach(([mStr, wk]) => {
-      var _wk$nights17;
+      var _wk$nights18;
       const mon = parse(mStr);
       for (let i = 0; i < 7; i++) {
         const d = addD(mon, i);
@@ -17232,14 +17317,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         if ((_monthlyData$monMoKey = monthlyData[monMoKey]) !== null && _monthlyData$monMoKey !== void 0 && _monthlyData$monMoKey[wk.dayCall]) monthlyData[monMoKey][wk.dayCall][countKey] += 6;
       }
       NIGHT_KEYS.forEach((sk, i) => {
-        var _wk$nights16, _monthlyData$moKey;
-        const sid = (_wk$nights16 = wk.nights) === null || _wk$nights16 === void 0 ? void 0 : _wk$nights16[sk];
+        var _wk$nights17, _monthlyData$moKey;
+        const sid = (_wk$nights17 = wk.nights) === null || _wk$nights17 === void 0 ? void 0 : _wk$nights17[sk];
         if (!sid) return;
         const d = addD(mon, i);
         const moKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
         if ((_monthlyData$moKey = monthlyData[moKey]) !== null && _monthlyData$moKey !== void 0 && _monthlyData$moKey[sid]) monthlyData[moKey][sid][countKey] += 1;
       });
-      const wkndSid = (_wk$nights17 = wk.nights) === null || _wk$nights17 === void 0 ? void 0 : _wk$nights17.wknd;
+      const wkndSid = (_wk$nights18 = wk.nights) === null || _wk$nights18 === void 0 ? void 0 : _wk$nights18.wknd;
       if (wkndSid) {
         var _monthlyData$friMo;
         const fri = addD(mon, 4);
@@ -18278,7 +18363,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     };
     const myShifts = [];
     Object.entries(schedule).forEach(([mStr, wk]) => {
-      var _wk$nights18;
+      var _wk$nights19;
       const mon = parse(mStr);
       const endStr = fmt(addD(mon, 6));
       const hw = weekHolders(mStr, wk);
@@ -18307,7 +18392,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       });
       const ho = hw.days[6].handoff,
         hoAt = ho ? hourLabel(ho.hour) : "";
-      if (((_wk$nights18 = wk.nights) === null || _wk$nights18 === void 0 ? void 0 : _wk$nights18.wknd) === myId) {
+      if (((_wk$nights19 = wk.nights) === null || _wk$nights19 === void 0 ? void 0 : _wk$nights19.wknd) === myId) {
         const legs = [hw.days[4], hw.days[6]];
         const mine = d => (d.i === 4 ? d.wkndFri : d.wkndSun) === myId;
         const notes = legs.filter(d => !mine(d) && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : null, nameOf));
@@ -20179,7 +20264,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     })
   }, React.createElement("option", {
     value: ""
-  }, "Select…"), ALL_SHIFT_KEYS.map(sk => {
+  }, "Select…"), ALL_SHIFT_KEYS.filter(sk => !tradeWeek || slotTradable(tradeWeek, sk)).map(sk => {
     var _sMap$h;
     const h = tradeWeek && typeof tradeSlotHolder === "function" ? tradeSlotHolder(schedule, tradeWeek, sk) : "";
     return React.createElement("option", {
@@ -20199,10 +20284,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       const wk = schedule[m];
       if (!wk) return;
       ALL_SHIFT_KEYS.forEach(sk => {
-        var _wk$nights19;
-        const holder = sk === "dayCall" ? wk.dayCall : (_wk$nights19 = wk.nights) === null || _wk$nights19 === void 0 ? void 0 : _wk$nights19[sk];
+        var _wk$nights20;
+        const holder = sk === "dayCall" ? wk.dayCall : (_wk$nights20 = wk.nights) === null || _wk$nights20 === void 0 ? void 0 : _wk$nights20[sk];
         if (holder === tradeFrom) {
           if (shiftStartDate(m, sk) < todayStr) return;
+          if (typeof slotHidden === "function" && slotHidden(m, wk, sk)) return;
           const label = `${slotLabel(m, sk)}${wk.isBackup ? " (Backup)" : ""}${m <= todayStr ? " (this week)" : ""}`;
           opts.push({
             value: `${m}|${sk}`,
@@ -20275,7 +20361,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     })
   }, React.createElement("option", {
     value: ""
-  }, "Select…"), ALL_SHIFT_KEYS.map(sk => {
+  }, "Select…"), ALL_SHIFT_KEYS.filter(sk => !tradeReturnWeek || slotTradable(tradeReturnWeek, sk)).map(sk => {
     var _sMap$h2;
     const h = tradeReturnWeek && typeof tradeSlotHolder === "function" ? tradeSlotHolder(schedule, tradeReturnWeek, sk) : "";
     return React.createElement("option", {
@@ -20296,10 +20382,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         const wk = schedule[m];
         if (!wk) return;
         ALL_SHIFT_KEYS.forEach(sk => {
-          var _wk$nights20;
-          const holder = sk === "dayCall" ? wk.dayCall : (_wk$nights20 = wk.nights) === null || _wk$nights20 === void 0 ? void 0 : _wk$nights20[sk];
+          var _wk$nights21;
+          const holder = sk === "dayCall" ? wk.dayCall : (_wk$nights21 = wk.nights) === null || _wk$nights21 === void 0 ? void 0 : _wk$nights21[sk];
           if (holder === tradeTo) {
             if (shiftStartDate(m, sk) < todayStr) return;
+            if (typeof slotHidden === "function" && slotHidden(m, wk, sk)) return;
             const label = `${slotLabel(m, sk)}${wk.isBackup ? " (Backup)" : ""}${m <= todayStr ? " (this week)" : ""}`;
             opts.push({
               value: `${m}|${sk}`,
