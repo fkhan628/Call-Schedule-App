@@ -92,15 +92,37 @@
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
     // document before anything renders, asks to replace the top page with itself (a browser usually refuses that to a
-    // framed page without a tap; then it simply stays hidden), and the app below never mounts (window.DSG_FRAMED): no
-    // reads, no OneSignal, no screen. So an invisible frame laid over a decoy button can't land a tap in the app. Opened
-    // directly — a tab, the installed app, a notification, a link — the top is this window and nothing here acts. Should
-    // reading window.top ever throw, the page counts as framed.
+    // framed page without a tap), and the app below never mounts (window.DSG_FRAMED): no reads, no OneSignal, no app
+    // screen. So an invisible frame laid over a decoy button can't land a tap in the app. Opened directly — a tab, the
+    // installed app, a notification, a link — the top is this window and nothing here acts. Should reading window.top
+    // ever throw, the page counts as framed.
+    // Not a blank page (Faraz, 2026-12-06 11:43, the same notice as the Silvis app's): once the body exists, its content
+    // gives way to one notice built from text nodes, whose one link opens the app in a tab of its own (noopener: the
+    // framing page gets no handle on that tab), and only then is the page shown. A tap in the frame can do nothing more.
     var DSG_FRAMED = (function() { try { return window.top !== window.self; } catch (e) { return true; } })();
     if (DSG_FRAMED) {
       document.documentElement.style.setProperty("display", "none", "important");
       console.warn("DSG Call Schedule does not run inside a frame (clickjacking guard) — open it in its own tab.");
-      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the page stays hidden */ }
+      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the notice below takes the page */ }
+      document.addEventListener("DOMContentLoaded", function() {
+        var box = document.createElement("div");
+        box.style.cssText = "font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a2a3a; background: #ffffff; padding: 24px; min-height: 100vh; box-sizing: border-box;";
+        var line = document.createElement("p");
+        line.style.cssText = "margin: 0 0 12px;";
+        line.textContent = "The DSG call schedule can't open inside another page.";
+        var link = document.createElement("a");
+        link.href = window.location.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.style.cssText = "color: #0b57d0; font-weight: 600;";
+        link.textContent = "Open it in its own tab";
+        box.appendChild(line);
+        box.appendChild(link);
+        var body = document.body;
+        while (body.firstChild) body.removeChild(body.firstChild);
+        body.appendChild(box);
+        document.documentElement.style.removeProperty("display");
+      });
     }
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
@@ -18027,7 +18049,7 @@ class ErrorBoundary extends React.Component {
   }
 }
 
-    // Framed (the head script's DSG_FRAMED — the clickjacking guard): nothing mounts. The page stays hidden and runs no app.
+    // Framed (the head script's DSG_FRAMED — the clickjacking guard): nothing mounts. The page shows only the guard's notice and runs no app.
     if (!window.DSG_FRAMED) {
       const root = ReactDOM.createRoot(document.getElementById('root'));
       root.render(React.createElement(ErrorBoundary, null, React.createElement(CallSchedule)));

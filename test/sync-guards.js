@@ -27839,19 +27839,28 @@ await (async () => {
     J({ notRead, row, empty, refused }));
 })().catch(ex => check("RC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
-// ─── FG. The framing guard (clickjacking — 2026-12-06, SEC on Faraz's go at 10:53 CT) ───
+// ─── FG. The framing guard (clickjacking — 2026-12-06, SEC on Faraz's go at 10:53 CT; the notice, Faraz at 11:43) ───
 // GitHub Pages sends no X-Frame-Options / frame-ancestors header and a <meta> CSP ignores frame-ancestors, so the page
 // guards itself. In the head's version script, right after APP_VERSION and before the update reset (SR4's anchor is
 // untouched): DSG_FRAMED = "this window is not the top" (a throw reading window.top counts as framed). Framed, it hides
 // the whole document (display none !important), warns once, and asks to replace the top page with itself (a refusal is
-// caught: the page stays hidden). The app's mount runs only when not framed, so a framed page reads nothing, starts no
-// OneSignal and shows nothing.
-//   FG1 source pins: the guard sits between APP_VERSION and the update reset, once; the mount is inside
+// caught). At DOMContentLoaded the body's content gives way to ONE notice — "The DSG call schedule can't open inside
+// another page." and one link, "Open it in its own tab", to this page's address (target _blank, rel noopener
+// noreferrer), dark on white, built with createElement / textContent and CSSOM styles only, the same notice as the
+// Silvis app's — and only then is the page shown. The app's mount runs only when not framed, so a framed page reads
+// nothing, starts no OneSignal and shows only the notice.
+//   FG1 source pins: the guard sits between APP_VERSION and the update reset, once; it hides the page and adds one
+//       DOMContentLoaded listener; it writes no markup (innerHTML, outerHTML, insertAdjacentHTML, document.write,
+//       setAttribute) and touches no storage, network or worker; DSG_FRAMED is assigned once; the mount is inside
 //       `if (!window.DSG_FRAMED) {`, and createRoot appears once.
-//   FG2 the REAL guard, run in a fresh context: top === self acts on nothing; a frame whose top refuses navigation is
-//       hidden, warned once and asked once; a frame whose top allows it is asked with this page's address; a throwing
-//       window.top counts as framed.
+//   FG2 the REAL guard, run in a fresh context against a fake document (its body holds #root and a script; innerHTML
+//       and outerHTML throw): opened directly it acts on nothing and adds no listener; framed (the top refuses, allows,
+//       or can't be read) it hides, warns once, asks with this page's address where the top can be read, and at
+//       DOMContentLoaded leaves the body holding the one notice, then shows the page: hidden until the notice is in,
+//       shown once.
 //   FG3 the REAL mount block: framed, nothing is created or rendered; not framed, one root on #root renders once.
+//   FG4 mutants of the guard (each anchor found exactly once, each mutant still valid JavaScript): every one turns
+//       FG1's guard pins or FG2 red.
 console.log("\nFG. The framing guard (2026-12-06)");
 await (async () => {
   const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
@@ -27859,42 +27868,91 @@ await (async () => {
   const cnt = (n) => IS.split(n).length - 1;
   const VER = IS.search(/\n    var APP_VERSION = "[^"]+";\n/);
   const G0 = "    var DSG_FRAMED = (function() { try { return window.top !== window.self; } catch (e) { return true; } })();\n";
-  const G1 = "      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the page stays hidden */ }\n    }\n";
+  const G1 = "        document.documentElement.style.removeProperty(\"display\");\n      });\n    }\n";
   const g0 = IS.indexOf(G0), g1 = g0 < 0 ? -1 : IS.indexOf(G1, g0);
   const RESET = IS.indexOf("    (function() {\n      var stored = localStorage.getItem(\"dsg_app_version\");");
   const M0 = "    if (!window.DSG_FRAMED) {\n      const root = ReactDOM.createRoot(document.getElementById('root'));\n      root.render(React.createElement(ErrorBoundary, null, React.createElement(CallSchedule)));\n    }\n";
-  check("FG1 the framing guard sits in the head's version script once, after APP_VERSION and before the update reset (SR4's anchor unchanged); the app mounts only inside `if (!window.DSG_FRAMED) {`, and createRoot appears once",
-    VER > 0 && g0 > VER && g1 > g0 && RESET > g1 && cnt(G0) === 1 && cnt(G1) === 1
-      && IS.slice(g0, g1).includes("document.documentElement.style.setProperty(\"display\", \"none\", \"important\");")
+  const GUARD = g0 >= 0 && g1 > g0 ? IS.slice(g0, g1 + G1.length) : "";
+  // The guard's own pins — a function, so FG4's mutants face them too.
+  const BANNED = ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "setAttribute", "localStorage", "sessionStorage",
+    "indexedDB", "fetch(", "XMLHttpRequest", "navigator.", "Worker", "import(", "eval(", "Function(", "createRoot"];
+  const pins = (src) => ({
+    hides: src.split("document.documentElement.style.setProperty(\"display\", \"none\", \"important\");").length - 1 === 1,
+    oneListener: src.split("document.addEventListener(").length - 1 === 1 && src.includes("document.addEventListener(\"DOMContentLoaded\", function() {"),
+    banned: BANNED.filter((b) => src.includes(b)),
+  });
+  const pinsOk = (p) => p.hides && p.oneListener && p.banned.length === 0;
+  const p0 = pins(GUARD);
+  check("FG1 the framing guard sits in the head's version script once, after APP_VERSION and before the update reset (SR4's anchor unchanged); it hides the page and adds one DOMContentLoaded listener, writes no markup and touches no storage, network or worker; DSG_FRAMED is assigned once; the app mounts only inside `if (!window.DSG_FRAMED) {`, and createRoot appears once",
+    VER > 0 && g0 > VER && g1 > g0 && RESET > g1 && cnt(G0) === 1 && cnt(G1) === 1 && pinsOk(p0)
+      && (IS.match(/\bDSG_FRAMED\s*=[^=]/g) || []).length === 1
       && cnt(M0) === 1 && cnt("ReactDOM.createRoot(") === 1 && IS.indexOf(M0) > IS.lastIndexOf("class ErrorBoundary"),
-    J({ VER, g0, g1, RESET, guard: cnt(G0), mount: cnt(M0), createRoot: cnt("ReactDOM.createRoot(") }));
-  if (!(g0 > 0 && g1 > g0)) return;
-  const GUARD = IS.slice(g0, g1 + G1.length);
+    J({ VER, g0, g1, RESET, guard: cnt(G0), end: cnt(G1), pins: p0, assigned: (IS.match(/\bDSG_FRAMED\s*=[^=]/g) || []).length, mount: cnt(M0), createRoot: cnt("ReactDOM.createRoot(") }));
+  if (!GUARD) return;
 
   // ── FG2 the REAL guard ──
-  const runGuard = (mode) => {
-    const log = { display: null, important: null, warns: [], replaced: [] };
-    const doc = { documentElement: { style: { setProperty: (k, v, p) => { if (k === "display") { log.display = v; log.important = p; } } } } };
-    const win = { location: { href: "https://fkhan628.github.io/Call-Schedule-App/?public=1" } };
+  const HERE = "https://fkhan628.github.io/Call-Schedule-App/?public=1";
+  const TEXT = "The DSG call schedule can't open inside another page.";
+  const runGuard = (src, mode) => {
+    const log = { hide: null, display: null, warns: [], replaced: [], listeners: [], events: [] };
+    const added = [];
+    const mkEl = (tag) => {
+      const el = { tagName: String(tag).toUpperCase(), childNodes: [], style: { cssText: "" }, textContent: "" };
+      Object.defineProperty(el, "firstChild", { get: () => el.childNodes[0] || null });
+      el.appendChild = (c) => { el.childNodes.push(c); return c; };
+      el.removeChild = (c) => { const i = el.childNodes.indexOf(c); if (i < 0) throw new Error("NotFoundError"); el.childNodes.splice(i, 1); return c; };
+      for (const k of ["innerHTML", "outerHTML"]) Object.defineProperty(el, k, { get: () => "", set: () => { throw new Error(k + " is banned in the guard"); } });
+      return el;
+    };
+    const body = mkEl("body"), rootEl = mkEl("div");
+    rootEl.id = "root";
+    body.appendChild(rootEl); body.appendChild(mkEl("script"));
+    const doc = {
+      body, createElement: mkEl,
+      documentElement: { style: {
+        setProperty: (k, v, p) => { if (k === "display") { log.hide = v + (p ? "!" + p : ""); log.display = v; log.events.push("hide"); } },
+        removeProperty: (k) => { if (k === "display") { log.display = null; log.events.push("show:" + body.childNodes.map((c) => c.tagName).join("+")); } return ""; },
+      } },
+      addEventListener: (type, fn) => { log.listeners.push(type); added.push([type, fn]); },
+    };
+    const win = { location: { href: HERE } };
     win.self = win;
     const topWin = { location: { replace: (u) => { log.replaced.push(u); if (mode === "refuses") throw new Error("SecurityError: top navigation blocked"); } } };
     if (mode === "top") win.top = win;
     else if (mode === "throws") Object.defineProperty(win, "top", { get() { throw new Error("cross-origin read refused"); } });
     else win.top = topWin;
     const ctx = vm.createContext({ window: win, document: doc, console: { warn: (m) => log.warns.push(String(m)), log() {}, error() {} } });
-    let threw = null;
-    try { vm.runInContext(GUARD, ctx, { filename: "fg-guard.js" }); } catch (ex) { threw = String(ex); }
-    return { framed: ctx.DSG_FRAMED, threw, ...log };
+    let threw = null, listenerThrew = null;
+    try { vm.runInContext(src, ctx, { filename: "fg-guard.js" }); } catch (ex) { threw = String(ex); }
+    const hiddenBeforeLoad = log.display === "none";
+    for (const [type, fn] of added) if (type === "DOMContentLoaded") { try { fn(); } catch (ex) { listenerThrew = String(ex); } }
+    const shape = (n) => ({ tag: n.tagName, id: n.id, text: n.textContent || undefined, href: n.href, target: n.target, rel: n.rel,
+      css: (n.style && n.style.cssText) || undefined, kids: n.childNodes.map(shape) });
+    return { framed: ctx.DSG_FRAMED, threw, listenerThrew, hiddenBeforeLoad, ...log, body: body.childNodes.map(shape) };
   };
-  const top = runGuard("top"), refuses = runGuard("refuses"), allows = runGuard("allows"), throws = runGuard("throws");
-  const HERE = "https://fkhan628.github.io/Call-Schedule-App/?public=1";
-  check("FG2 the REAL guard: opened directly it acts on nothing; in a frame whose top refuses navigation it hides the document (display none !important), warns once, asks once and throws nothing; in a frame whose top allows it, it asks with this page's address; a throwing window.top counts as framed",
-    top.framed === false && top.display === null && top.warns.length === 0 && top.replaced.length === 0 && top.threw === null
-      && refuses.framed === true && refuses.display === "none" && refuses.important === "important" && refuses.warns.length === 1
-      && /does not run inside a frame/.test(refuses.warns[0]) && J(refuses.replaced) === J([HERE]) && refuses.threw === null
-      && allows.framed === true && allows.display === "none" && J(allows.replaced) === J([HERE]) && allows.threw === null
-      && throws.framed === true && throws.display === "none" && throws.warns.length === 1 && throws.threw === null,
-    J({ top, refuses, allows, throws }));
+  const okTop = (r) => r.framed === false && r.threw === null && r.hide === null && r.warns.length === 0 && r.replaced.length === 0
+    && r.listeners.length === 0 && r.events.length === 0 && J(r.body.map((n) => n.tag + (n.id ? "#" + n.id : ""))) === J(["DIV#root", "SCRIPT"]);
+  const okNotice = (r) => {
+    const box = r.body.length === 1 ? r.body[0] : null;
+    const [note, link] = box && box.tag === "DIV" && box.kids.length === 2 ? box.kids : [];
+    return !!(note && link) && note.tag === "P" && note.text === TEXT && note.kids.length === 0
+      && link.tag === "A" && link.text === "Open it in its own tab" && link.href === HERE && link.target === "_blank"
+      && link.rel === "noopener noreferrer" && link.kids.length === 0
+      && /background: #ffffff;/.test(box.css) && /(^|[; ])color: #1a2a3a;/.test(box.css) && !/(^|[; ])color:/.test(note.css || "")
+      && /(^|[; ])color: #0b57d0;/.test(link.css);
+  };
+  const okFramed = (r) => r.framed === true && r.threw === null && r.listenerThrew === null && r.hiddenBeforeLoad && r.hide === "none!important"
+    && r.warns.length === 1 && /does not run inside a frame/.test(r.warns[0]) && J(r.listeners) === J(["DOMContentLoaded"])
+    && J(r.events) === J(["hide", "show:DIV"]) && r.display === null && okNotice(r);
+  const evalGuard = (src) => {
+    const r = { top: runGuard(src, "top"), refuses: runGuard(src, "refuses"), allows: runGuard(src, "allows"), throws: runGuard(src, "throws") };
+    const ok = okTop(r.top) && okFramed(r.refuses) && J(r.refuses.replaced) === J([HERE]) && okFramed(r.allows) && J(r.allows.replaced) === J([HERE])
+      && okFramed(r.throws) && r.throws.replaced.length === 0;
+    return { ok, r };
+  };
+  const e0 = evalGuard(GUARD);
+  check("FG2 the REAL guard: opened directly it acts on nothing (no hide, warn, navigation or listener; the body untouched); framed — the top refuses, allows or can't be read — it hides the document (display none !important), warns once, asks with this page's address where the top can be read, and at DOMContentLoaded the body holds ONE notice, \"" + TEXT + "\" with one link, \"Open it in its own tab\", to this page (target _blank, rel noopener noreferrer), dark text on white with a #0b57d0 link, as in the Silvis app; the page is shown once, after the notice is in",
+    e0.ok, J(e0.r));
 
   // ── FG3 the REAL mount block ──
   const runMount = (framed) => {
@@ -27913,6 +27971,41 @@ await (async () => {
   check("FG3 the REAL mount block: framed, no root is created and nothing renders; opened directly, one root on #root renders once",
     framedMount.created.length === 0 && framedMount.rendered === 0 && J(directMount.created) === J(["root"]) && directMount.rendered === 1,
     J({ framedMount, directMount }));
+
+  // ── FG4 mutants of the guard: each must turn FG1's guard pins or FG2 red ──
+  const REPLACE_LINE = "      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the notice below takes the page */ }\n";
+  const SHOW_LINE = "        document.documentElement.style.removeProperty(\"display\");\n";
+  const MUTANTS = [
+    ["never framed", "return window.top !== window.self;", "return false;"],
+    ["always framed", "    if (DSG_FRAMED) {\n", "    if (true) {\n"],
+    ["a throwing top read counted as not framed", "catch (e) { return true; }", "catch (e) { return false; }"],
+    ["no !important", "\"display\", \"none\", \"important\");", "\"display\", \"none\");"],
+    ["the refused navigation escapes", REPLACE_LINE, "      window.top.location.replace(window.location.href);\n"],
+    ["no navigation attempt", REPLACE_LINE, ""],
+    ["no warn", "console.warn(", "void ("],
+    ["the page's content kept beside the notice", "        while (body.firstChild) body.removeChild(body.firstChild);\n", ""],
+    ["no notice (a blank page)", "        body.appendChild(box);\n", ""],
+    ["the words changed", "can't open inside another page.", "is not available here."],
+    ["markup instead of text", "line.textContent = ", "line.innerHTML = "],
+    ["another href", "link.href = window.location.href;", "link.href = \"https://example.com/\";"],
+    ["no target", "        link.target = \"_blank\";\n", ""],
+    ["rel without noopener", "link.rel = \"noopener noreferrer\";", "link.rel = \"noreferrer\";"],
+    ["no explicit background", "background: #ffffff;", "background: transparent;"],
+    ["the link loses its color", "color: #0b57d0; ", ""],
+    ["the notice left hidden", SHOW_LINE, ""],
+    ["shown before the notice is in", "        var body = document.body;\n", SHOW_LINE + "        var body = document.body;\n"],
+    ["the notice waits for load, not DOMContentLoaded", "document.addEventListener(\"DOMContentLoaded\", function() {", "document.addEventListener(\"load\", function() {"],
+  ];
+  const unanchored = [], invalid = [], survived = [], killed = [];
+  for (const [name, from, to] of MUTANTS) {
+    if (GUARD.split(from).length - 1 !== 1) { unanchored.push(name); continue; }
+    const m = GUARD.replace(from, () => to);
+    try { new vm.Script(m); } catch (ex) { invalid.push(name); continue; }
+    (pinsOk(pins(m)) && evalGuard(m).ok ? survived : killed).push(name);
+  }
+  check("FG4 every mutant of the guard (" + MUTANTS.length + ": each anchor found exactly once, each still valid JavaScript) turns FG1's guard pins or FG2 red",
+    unanchored.length === 0 && invalid.length === 0 && survived.length === 0 && killed.length === MUTANTS.length,
+    J({ unanchored, invalid, survived, killed: killed.length }));
 })().catch(ex => check("FG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
