@@ -8,7 +8,7 @@
        for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-GkGTF92/S/nonqbdzlEFbdk4bWanASfM0Ifo6hBkTLw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-JgjXinFxbdZvJerpscrlFELo9PDrVvSdevIjEp5qhpA=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-Y/sEyE0kPtsoIFyCsZ02+J+IQwOZiFyVtwkcbFQrkF0=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-JgjXinFxbdZvJerpscrlFELo9PDrVvSdevIjEp5qhpA=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -87,20 +87,42 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06e";
+    var APP_VERSION = "2026.12.06f";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
     // document before anything renders, asks to replace the top page with itself (a browser usually refuses that to a
-    // framed page without a tap; then it simply stays hidden), and the app below never mounts (window.DSG_FRAMED): no
-    // reads, no OneSignal, no screen. So an invisible frame laid over a decoy button can't land a tap in the app. Opened
-    // directly — a tab, the installed app, a notification, a link — the top is this window and nothing here acts. Should
-    // reading window.top ever throw, the page counts as framed.
+    // framed page without a tap), and the app below never mounts (window.DSG_FRAMED): no reads, no OneSignal, no app
+    // screen. So an invisible frame laid over a decoy button can't land a tap in the app. Opened directly — a tab, the
+    // installed app, a notification, a link — the top is this window and nothing here acts. Should reading window.top
+    // ever throw, the page counts as framed.
+    // Not a blank page (Faraz, 2026-12-06 11:43, the same notice as the Silvis app's): once the body exists, its content
+    // gives way to one notice built from text nodes, whose one link opens the app in a tab of its own (noopener: the
+    // framing page gets no handle on that tab), and only then is the page shown. A tap in the frame can do nothing more.
     var DSG_FRAMED = (function() { try { return window.top !== window.self; } catch (e) { return true; } })();
     if (DSG_FRAMED) {
       document.documentElement.style.setProperty("display", "none", "important");
       console.warn("DSG Call Schedule does not run inside a frame (clickjacking guard) — open it in its own tab.");
-      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the page stays hidden */ }
+      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the notice below takes the page */ }
+      document.addEventListener("DOMContentLoaded", function() {
+        var box = document.createElement("div");
+        box.style.cssText = "font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a2a3a; background: #ffffff; padding: 24px; min-height: 100vh; box-sizing: border-box;";
+        var line = document.createElement("p");
+        line.style.cssText = "margin: 0 0 12px;";
+        line.textContent = "The DSG call schedule can't open inside another page.";
+        var link = document.createElement("a");
+        link.href = window.location.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.style.cssText = "color: #0b57d0; font-weight: 600;";
+        link.textContent = "Open it in its own tab";
+        box.appendChild(line);
+        box.appendChild(link);
+        var body = document.body;
+        while (body.firstChild) body.removeChild(body.firstChild);
+        body.appendChild(box);
+        document.documentElement.style.removeProperty("display");
+      });
     }
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
