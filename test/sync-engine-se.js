@@ -7201,7 +7201,9 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       let jobP = null;
       const ra = G.runAuth({ schedSyncRef: A.schedSyncRef, setScheduleHistory: A.setScheduleHistory });
       const capture = async () => {   // (o.cap, review r7 fix-5) a render DURING the snapshot capture — before the hold: the poll's time off (new objects)
-        if (o.cap) { set("vacations")(JSON.parse(JSON.stringify(st.vacations))); await macro(); await macro(); }
+        // (re-pinned 2026-12-05, review D3: an unchanged setup arms no timer now — so the render is a setting CHANGED during
+        // the capture, the start month 0 → 1: its timer, armed before the hold, fires in a clear's gap; 1 is never written)
+        if (o.cap) { set("startMonth")(1); await macro(); await macro(); }
         return { ok: true };
       };
       const pR = G.reset({ isScheduler: true, userProfile: null, alert: noopX, schedEditable: A.schedEditable, prompt: () => "RESET", setSaveStatus: (x) => status.push(x), setTimeout: sT,
@@ -7289,9 +7291,9 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     // silently), the server keeps the cleared setup.
     const capF = await rearm(false, { cap: true }), capS = await rearm(true, { cap: true }), capSC = await rearm(true, { cap: true, sc: true });
     check("SE-X21 r7-fix-5 (j) …a render during the reset's snapshot capture, BEFORE its hold (its debounce scheduled then, firing while the time_off DELETE is out — and before the debounce, the control): the OLD setup is never written over the cleared blob, 'Reset complete', no '⚠ Save blocked'; the next setup change is written",
-      safe(capF) && safe(capS), JSON.stringify({ capF, capS }));
+      safe(capF) && safe(capS) && !capF.blobs.includes(1) && !capS.blobs.includes(1), JSON.stringify({ capF, capS }));
     check("SE-X21 r7-fix-5 (j) …the same with a sign-out while that DELETE is out (the reset stops there, silently): nothing of the old setup written after the clear — the server keeps the cleared setup; the hold released",
-      !capSC.blobs.includes(0) && capSC.server === "cleared" && capSC.busy === false && !capSC.after.status.includes("Reset complete") && capSC.after.toasts.length === 0, JSON.stringify(capSC));
+      !capSC.blobs.includes(0) && !capSC.blobs.includes(1) && capSC.server === "cleared" && capSC.busy === false && !capSC.after.status.includes("Reset complete") && capSC.after.toasts.length === 0, JSON.stringify(capSC));
     // 25/n, review v24 hunt-5: the hold also covers a setup CHANGE made while a request is out (the start month): its
     // debounce firing then never writes the old setup with the change over the cleared blob — the reset's own setup
     // replaces it on screen, as a finished reset does; with a sign-out during the DELETE the server keeps the cleared setup.

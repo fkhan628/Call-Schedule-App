@@ -3134,7 +3134,7 @@ function CallSchedule() {
         // most for the stale-token 401 that the PR#16 header split makes writes
         // produce BY DESIGN — that failure must surface, not be lied about.
         const run = ss.chain.then(async () => {
-          if (!forced && setupBaseRef.current && setupBaseRef.current.at === lastSyncRef.current && setupBaseRef.current.sig === payloadSig) return { at: lastSyncRef.current }; // (the same setup, sent first, has landed)
+          if (!forced && lastSyncRef.current && setupBaseRef.current && setupBaseRef.current.at === lastSyncRef.current && setupBaseRef.current.sig === payloadSig) return { at: lastSyncRef.current }; // (the same setup, sent first, has landed — never said with no row read or written: a session boundary)
           let data = blobData, took = null, at = payloadAt;
           for (let n = 0; n < 4; n++) {
             if (sessionEpochRef.current !== ep0) return { skipped: true };
