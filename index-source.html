@@ -57,6 +57,21 @@
       .cal-vac-count { display: inline; }
       .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     }
+    /* U5 (UI review, 2026-12-05 — the Silvis app's pattern, so the two match): jump to a month. A wider screen shows the
+       month and year pickers in the month row always (their wrappers are display: contents); a phone makes the month's
+       title a 44 px tap target (cal-title-btn over it, a caret beside it) that opens them on a row of their own and
+       closes them with a second tap. */
+    .cal-title, .cal-picks { display: contents; }
+    .cal-title-btn, .cal-caret { display: none; }
+    @media (max-width: 600px) {
+      .cal-title { display: flex; position: relative; align-items: center; justify-content: center; min-height: 44px; }
+      .cal-caret { display: inline-block; flex-shrink: 0; }
+      .cal-title-btn { display: block; position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; background: transparent; border: 0; padding: 0; margin: 0; cursor: pointer; }
+      .cal-picks { display: none; }
+      .cal-picks.cal-picks-open { display: flex; flex: 1 1 100%; gap: 6px; align-items: center; }
+      .cal-picks-open > select { flex: 1 1 auto; min-height: 44px; }
+      .cal-picks-open > input { min-height: 44px; font-size: 16px !important; width: 96px !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -484,6 +499,13 @@ function CallSchedule() {
   const [calAppFilter, setCalAppFilter] = useState("all"); // "all" | "none" | APP id
   const [calDeptFilter, setCalDeptFilter] = useState(""); // "" = no dept filter, "CWM" or "CBH"
   const [calFiltersOpen, setCalFiltersOpen] = useState(false); // a phone's Filters panel (UI review U9): the bar shows only while open
+  // Jump to a month (UI review U5, as the Silvis app): a phone's month / year pickers, opened from the month's title (a
+  // wider screen always shows them); the year field's own text while it is typed — a year moves the calendar once it is
+  // four digits in range, and the field shows the calendar's year again on Enter, on leaving it, or when the month row
+  // moves it (◀ ▶, Today, a jump).
+  const [calPickOpen, setCalPickOpen] = useState(false);
+  const [calYearText, setCalYearText] = useState(() => String(new Date().getFullYear()));
+  useEffect(() => { setCalYearText(String(calYear)); }, [calYear]);
   // The Calendar's day sheet (UX audit 2026-10-19): the date ("YYYY-MM-DD") a tap
   // opened, or null. Escape closes it (as do its ✕ and the backdrop). Review
   // fixes: closing puts the focus back on the day cell that opened it (it fell
@@ -12045,7 +12067,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}}>
             <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",minWidth:0,maxWidth:"100%"}}>
               <button aria-label="Previous month" onClick={()=>{if(calMonth===0){setCalMonth(11);setCalYear(y=>y-1);}else setCalMonth(m=>m-1);}} style={css.btn(false)}>◀</button>
-              <span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>
+              <span className="cal-title">
+                <span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>
+                <span className="cal-caret" aria-hidden="true" style={{width:0,height:0,borderLeft:"4px solid transparent",borderRight:"4px solid transparent",borderTop:`5px solid ${dk?"#8ab8e0":"#2c5a80"}`,marginLeft:6}}/>
+                <button type="button" className="cal-title-btn" aria-controls="cal-picks" aria-expanded={calPickOpen} aria-label={`${MO[calMonth]} ${calYear} — choose a month and year`} onClick={()=>setCalPickOpen(o=>!o)}/>
+              </span>
               <button aria-label="Next month" onClick={()=>{if(calMonth===11){setCalMonth(0);setCalYear(y=>y+1);}else setCalMonth(m=>m+1);}} style={css.btn(false)}>▶</button>
               {/* Back to today (owner 2026-10-14): today's month, then today's cell scrolled into view (a long grid on a phone).
                   Blue while another month is showing. */}
@@ -12054,6 +12080,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const n = new Date(); setCalMonth(n.getMonth()); setCalYear(n.getFullYear());
                   setTimeout(() => { const el = document.querySelector("[data-cal-today=\"1\"]"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
                 }} style={{...css.btn(away),padding:"7px 10px"}}>Today</button>; })()}
+              <div id="cal-picks" className={"cal-picks" + (calPickOpen ? " cal-picks-open" : "")}>
+                <select aria-label="Month" value={calMonth} onChange={e=>setCalMonth(Number(e.target.value))} style={{...css.inp,fontSize:12,padding:"4px 6px"}}>
+                  {MO.map((m,i) => <option key={m} value={i}>{m}</option>)}
+                </select>
+                <input aria-label="Year" type="number" inputMode="numeric" min="2020" max="2100" value={calYearText}
+                  onChange={e=>{ const t = e.target.value; setCalYearText(t); const y = Number(t); if (/^\d{4}$/.test(t) && y >= 2020 && y <= 2100) setCalYear(y); }}
+                  onBlur={()=>setCalYearText(String(calYear))}
+                  onKeyDown={e=>{ if (e.key === "Enter") { e.preventDefault(); setCalYearText(String(calYear)); e.currentTarget.blur(); } }}
+                  style={{...css.inp,width:78,fontSize:12,padding:"4px 6px"}}/>
+              </div>
             </div>
             <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
               {isScheduler && <>
