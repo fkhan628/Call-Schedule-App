@@ -152,6 +152,18 @@ const CSP_HOSTS = {
   connect: ["https://xqongyahdnkozqunpwmu.supabase.co", "https://onesignal.com", "https://*.onesignal.com"], // this project's API and edge functions; OneSignal
   frame: ["https://onesignal.com", "https://*.onesignal.com"],
 };
+// This app's own folder (release F, 2026-12-05 — DAV's 2257 note; Faraz's go at 23:04): 'self' is the whole
+// fkhan628.github.io origin, which also serves Faraz's other Pages sites (/Silvis-Call-Schedule/ and any other repo's),
+// so a script there could run here. A source with a path matches only under it (case-sensitive, as Pages is), so the
+// page's own scripts come from this folder alone. Workers likewise, plus OneSignal's: its dashboard serves the worker
+// from the origin root (see OneSignal's init in index-source.html), named here by its exact path.
+// A local serve (http://127.0.0.1:…) is not that folder: `CSP_LOCAL=1 node build.js` writes 'self' in their place for
+// that serve only — CI never sets it, and index.html is CI's (git restore it before a commit).
+const APP_HOME = "https://fkhan628.github.io/Call-Schedule-App/";
+const ONESIGNAL_WORKER = "https://fkhan628.github.io/OneSignalSDKWorker.js";
+const CSP_LOCAL = process.env.CSP_LOCAL === "1";
+const SCRIPT_SELF = CSP_LOCAL ? ["'self'"] : [APP_HOME];
+const WORKER_SELF = CSP_LOCAL ? ["'self'"] : [APP_HOME, ONESIGNAL_WORKER];
 const markAt = built.indexOf(CSP_MARK);
 if (markAt === -1 || built.indexOf(CSP_MARK, markAt + 1) !== -1) fail("the CSP marker must appear exactly once in " + SRC + " (" + CSP_MARK + ").");
 const firstScript = built.search(/<script[\s>]/i);
@@ -166,12 +178,12 @@ built.replace(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi, (m, attrs, body) => {
 if (inlineHashes.length < 3) fail("expected at least 3 inline scripts (the version reset, the module loader, the app) — found " + inlineHashes.length + ".");
 const CSP = [
   "default-src 'self'",
-  ["script-src", "'self'", ...inlineHashes, ...CSP_HOSTS.script].join(" "),
+  ["script-src", ...SCRIPT_SELF, ...inlineHashes, ...CSP_HOSTS.script].join(" "),
   ["style-src", "'self'", "'unsafe-inline'", ...CSP_HOSTS.style].join(" "), // React's style attributes and the dark sheet
   ["font-src", "'self'", "data:", ...CSP_HOSTS.font].join(" "),
   "img-src 'self' data: blob: https:",
   ["connect-src", "'self'", ...CSP_HOSTS.connect].join(" "),
-  "worker-src 'self'",
+  ["worker-src", ...WORKER_SELF].join(" "),
   ["frame-src", ...CSP_HOSTS.frame].join(" "),
   "manifest-src 'self'",
   "object-src 'none'",
@@ -179,6 +191,7 @@ const CSP = [
   "form-action 'self'",
 ].join("; ");
 if (/["<>]/.test(CSP)) fail("the CSP text must not hold a double quote or an angle bracket (it sits in an HTML attribute).");
+if (!CSP_LOCAL && /(script|worker)-src[^;]*'self'/.test(CSP)) fail("script-src / worker-src must name this app's folder, not 'self' (the whole origin).");
 const out = built.slice(0, markAt) + CSP + built.slice(markAt + CSP_MARK.length);
 if (out.includes(CSP_MARK)) fail("the CSP marker is still in the output.");
 fs.writeFileSync(OUT, out, "utf8");
@@ -190,4 +203,5 @@ console.log("    APP_VERSION         : " + ver);
 console.log("    createElement calls : " + ceCount);
 console.log("    injected imports    : 0");
 console.log("    CSP inline hashes   : " + inlineHashes.length);
+console.log("    CSP scripts from    : " + (CSP_LOCAL ? "'self' — LOCAL SERVE BUILD (CSP_LOCAL=1): never commit or deploy this index.html" : APP_HOME + " (a local serve needs CSP_LOCAL=1)"));
 console.log("    " + SRC + " -> " + OUT + "  (" + out.length.toLocaleString() + " bytes)");
