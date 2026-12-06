@@ -12477,8 +12477,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     return (
                       <div key={j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
                         background:dk?(highlighted?CAL_DK.chip.hi:isB?CAL_DK.chip.backup:isD?CAL_DK.chip.svc:isW?CAL_DK.chip.wknd:CAL_DK.chip.night):(highlighted?"#e0f0ff":isB?"#fef8e8":isD?"#f8f9fb":isW?"#faf8f0":"#f4f0f8"),
-                        border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#141028")}`,
-                        opacity:isB?0.85:1,
+                        border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#d0c0f0")}`,
+                        // (UI batch 3: a backup chip is no longer faded — its B and gold fill mark it; at 0.85 its names
+                        // fell to 3.3–4.3:1 — and a night's light border is lavender, as its On Call Today tile's, where
+                        // a near-black border, a dark-theme value, had stood since the first upload)
                       }}>
                         {isB&&<span style={{color:dk?CAL_DK.label.B:"#8a6a10",fontWeight:700,fontSize:8,marginRight:2}}>B</span>}
                         <span style={{color,fontWeight:700}}>{label}</span>
@@ -12513,8 +12515,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     return (
                       <div key="silvis" title={chip.title}
                         style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,fontWeight:600,
-                          background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`,opacity:P?1:0.85}}>
-                        <span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#7a8a98"),fontWeight:700}}>{chip.label}</span>
+                          background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`}}>
+                        <span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#5d6b78"),fontWeight:700}}>{chip.label}</span>
                       </div>
                     );
                   })()}
@@ -12522,7 +12524,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {/* APP entries — hidden when filtering to a specific surgeon */}
                   {calFilters.app && !sf && calAppFilter!=="none" && !calDeptFilter && entries.filter(e=>e.type==="APP").filter(e=>calAppFilter==="all"||e.appId===calAppFilter).map((e,j)=>(
                     <div key={"app"+j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
-                      background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#281818"}`}}>
+                      background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#e8d0c0"}`}}>
                       <span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>
                       {" "}
                       <span style={{color:dk?(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.dk||CAL_DK.name):(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878")}}>{aMap[e.appId]?.name||"?"}</span>
