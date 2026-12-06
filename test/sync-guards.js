@@ -27938,8 +27938,8 @@ await (async () => {
     return !!(note && link) && note.tag === "P" && note.text === TEXT && note.kids.length === 0
       && link.tag === "A" && link.text === "Open it in its own tab" && link.href === HERE && link.target === "_blank"
       && link.rel === "noopener noreferrer" && link.kids.length === 0
-      && /background: #ffffff;/.test(box.css) && /(^|[; ])color: #1a2a3a;/.test(box.css)
-      && /(^|[; ])color: #1a2a3a;/.test(note.css) && /(^|[; ])color: #1a2a3a;/.test(link.css);
+      && /background: #ffffff;/.test(box.css) && /(^|[; ])color: #1a2a3a;/.test(box.css) && !/(^|[; ])color:/.test(note.css || "")
+      && /(^|[; ])color: #0b57d0;/.test(link.css);
   };
   const okFramed = (r) => r.framed === true && r.threw === null && r.listenerThrew === null && r.hiddenBeforeLoad && r.hide === "none!important"
     && r.warns.length === 1 && /does not run inside a frame/.test(r.warns[0]) && J(r.listeners) === J(["DOMContentLoaded"])
@@ -27951,7 +27951,7 @@ await (async () => {
     return { ok, r };
   };
   const e0 = evalGuard(GUARD);
-  check("FG2 the REAL guard: opened directly it acts on nothing (no hide, warn, navigation or listener; the body untouched); framed — the top refuses, allows or can't be read — it hides the document (display none !important), warns once, asks with this page's address where the top can be read, and at DOMContentLoaded the body holds ONE notice, \"" + TEXT + "\" with one link, \"Open it in its own tab\", to this page (target _blank, rel noopener noreferrer), dark on white; the page is shown once, after the notice is in",
+  check("FG2 the REAL guard: opened directly it acts on nothing (no hide, warn, navigation or listener; the body untouched); framed — the top refuses, allows or can't be read — it hides the document (display none !important), warns once, asks with this page's address where the top can be read, and at DOMContentLoaded the body holds ONE notice, \"" + TEXT + "\" with one link, \"Open it in its own tab\", to this page (target _blank, rel noopener noreferrer), dark text on white with a #0b57d0 link, as in the Silvis app; the page is shown once, after the notice is in",
     e0.ok, J(e0.r));
 
   // ── FG3 the REAL mount block ──
@@ -27973,7 +27973,7 @@ await (async () => {
     J({ framedMount, directMount }));
 
   // ── FG4 mutants of the guard: each must turn FG1's guard pins or FG2 red ──
-  const REPLACE_LINE = "      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the notice below shows instead */ }\n";
+  const REPLACE_LINE = "      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the notice below takes the page */ }\n";
   const SHOW_LINE = "        document.documentElement.style.removeProperty(\"display\");\n";
   const MUTANTS = [
     ["never framed", "return window.top !== window.self;", "return false;"],
@@ -27986,11 +27986,12 @@ await (async () => {
     ["the page's content kept beside the notice", "        while (body.firstChild) body.removeChild(body.firstChild);\n", ""],
     ["no notice (a blank page)", "        body.appendChild(box);\n", ""],
     ["the words changed", "can't open inside another page.", "is not available here."],
-    ["markup instead of text", "note.textContent = ", "note.innerHTML = "],
+    ["markup instead of text", "line.textContent = ", "line.innerHTML = "],
     ["another href", "link.href = window.location.href;", "link.href = \"https://example.com/\";"],
     ["no target", "        link.target = \"_blank\";\n", ""],
     ["rel without noopener", "link.rel = \"noopener noreferrer\";", "link.rel = \"noreferrer\";"],
     ["no explicit background", "background: #ffffff;", "background: transparent;"],
+    ["the link loses its color", "color: #0b57d0; ", ""],
     ["the notice left hidden", SHOW_LINE, ""],
     ["shown before the notice is in", "        var body = document.body;\n", SHOW_LINE + "        var body = document.body;\n"],
     ["the notice waits for load, not DOMContentLoaded", "document.addEventListener(\"DOMContentLoaded\", function() {", "document.addEventListener(\"load\", function() {"],
