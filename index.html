@@ -8,7 +8,7 @@
        for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-j68rgHC2ZI8xwY/BEoJLjaP3TetKKs/GNlLjJlPLKUw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-+nu4G1AIs1Ospsw4WQVPFyRj4XXk6oU7Haqd8T45YJU=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-u+xafomMNGciMiYNcNUVQH01QF4VRj/TOs3mH1OfhpM=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-WUrn+yTOH66HNs/UiEBL9XlEJyTpFQfsiEksH98QDIk=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -87,7 +87,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06a";
+    var APP_VERSION = "2026.12.06b";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -1828,7 +1828,7 @@ function CallSchedule() {
       const r = await sfRefreshFeed(SUPABASE_URL, h, !quiet);
       const ok = await loadSilvisFeed(quiet);
       if (sessionEpochRef.current !== ep) return;
-      if (!quiet) showToast(!ok ? "Silvis was re-pulled on the server, but this device could not re-read the cache — still showing the previous days (see the Silvis feed card)." : r && r.skipped ? `Silvis feed is already fresh (${r.reason || "cache < 15 min old"}) — cache re-read, nothing re-pulled.` : `Silvis feed refreshed — ${r.days} days cached, ${silvisRule.code} primary on ${r.fak_primary}, backup on ${r.fak_backup}.`, ok ? "success" : "error");
+      if (!quiet) showToast(!ok ? "Silvis was re-pulled on the server, but this device could not re-read the cache — still showing the previous days (see the Silvis feed card)." : r && r.skipped ? `Silvis feed is already fresh (${r.reason || "cache < 15 min old"}) — cache re-read, nothing re-pulled.` : `Silvis feed refreshed — ${r.days} days cached, ${silvisRule.code} primary on ${r.fak_primary}, backup on ${r.fak_backup}${typeof r.fak_cover === "number" ? `, day cover on ${r.fak_cover}` : ""}.`, ok ? "success" : "error");
     } catch (e) {
       console.warn("Silvis feed refresh failed — cache kept", e);
       if (sessionEpochRef.current === ep && !quiet) showToast("Silvis feed refresh FAILED — the cached Silvis days are kept and nothing changed (a failed fetch never means 'no Silvis call'). " + String((e === null || e === void 0 ? void 0 : e.message) || e).slice(0, 120), "error");
@@ -1847,7 +1847,10 @@ function CallSchedule() {
   const silvisBlock = useCallback((id, mondayStr, slotKey, wk) => {
     if (!silvisActive || id !== silvisFakId) return null;
     const d = sfConflictDay(silvisDays.primary, sfHeldDays(wk, mondayStr, slotKey, id));
-    return d ? `${nameOf(id)} is Silvis PRIMARY on ${d} (07:00 → 07:00 next day), which overlaps ${slotLabel(mondayStr, slotKey)}` : null;
+    const c = !d && typeof sfCoverConflict === "function" ? sfCoverConflict(silvisDays.cover, wk, mondayStr, slotKey, id) : null;
+    if (!d && !c) return null;
+    const where = slotLabel(mondayStr, slotKey);
+    return d ? `${nameOf(id)} is Silvis PRIMARY on ${d} (07:00 → 07:00 next day), which overlaps ${where}` : `${nameOf(id)} covers Silvis ${c.start}–${c.end} on ${c.day} (acting primary${c.swap ? ", a swap" : ""}), which overlaps ${where}`;
   }, [silvisActive, silvisFakId, silvisDays]);
   const silvisRefuse = useCallback(reasons => {
     if (!reasons.length) return false;
@@ -5762,7 +5765,8 @@ function CallSchedule() {
   };
   const buildSilvisPrimary = () => silvisActive && silvisFakId ? {
     id: silvisFakId,
-    dates: [...(silvisDays.primary || [])]
+    dates: [...(silvisDays.primary || [])],
+    coverBlocked: typeof sfCoverBlockedSlots === "function" ? sfCoverBlockedSlots(silvisDays.cover) : []
   } : null;
   const takesChristWknd = mon => {
     const fid = (surgeons.find(s => (s.name || "").toUpperCase() === "FAK") || {}).id || null;
@@ -7123,7 +7127,10 @@ function CallSchedule() {
             const h = sfConflictDay(silvisDays.primary, holDatesFor(hol, sB, "B"));
             if (h) ph.push(h);
           }
-          if (ph.length) lockWarning = `⚠ ${hol.name} ${year} preset puts ${nameMap[silvisFakId]} on a Silvis PRIMARY day (${ph.join(", ")}) — kept as written; resolve with Silvis or change it via the swap controls.`;
+          if (ph.length) lockWarning = `⚠ ${hol.name} ${year} preset puts ${nameMap[silvisFakId]} on a Silvis PRIMARY day (${ph.join(", ")}) — kept as written; resolve with Silvis or change it via the swap controls.`;else {
+            const pc = !silvisDays.cover ? [] : [[sA, "A"], [sB, "B"]].filter(([s]) => s === silvisFakId).map(([s, r]) => sfConflictDay(silvisDays.cover, holDatesFor(hol, s, r))).filter(Boolean);
+            if (pc.length) lockWarning = `⚠ ${hol.name} ${year} preset puts ${nameMap[silvisFakId]} on a Silvis day cover (${pc.join(", ")}) — kept as written; resolve with Silvis or change it via the swap controls.`;
+          }
         }
         const c = card(hol, sA, sB);
         assignments.push(c);
@@ -7141,6 +7148,13 @@ function CallSchedule() {
           if (hit) {
             console.error(`Christmas lock: ${nameMap[fakId]} is Silvis PRIMARY on ${hit} — Christmas ${year} left unassigned.`);
             lockWarning = `⚠ Christmas ${year} was NOT auto-assigned: ${nameMap[fakId]} is Silvis PRIMARY on ${hit} (rule silvisBusy). Resolve it with Silvis or assign manually via the swap controls.`;
+            return;
+          }
+          const covHit = silvisDays.cover ? sfConflictDay(silvisDays.cover, holDatesFor(hol, silvisFakId, "both")) : null;
+          if (covHit) {
+            const cv = silvisDays.cover.get(covHit);
+            console.error(`Christmas lock: ${nameMap[fakId]} covers Silvis ${cv.start}–${cv.end} on ${covHit} — Christmas ${year} left unassigned.`);
+            lockWarning = `⚠ Christmas ${year} was NOT auto-assigned: ${nameMap[fakId]} covers Silvis ${cv.start}–${cv.end} on ${covHit} (rule silvisBusy). Resolve it with Silvis or assign manually via the swap controls.`;
             return;
           }
         }
@@ -7168,6 +7182,7 @@ function CallSchedule() {
       }
       if (days.some(ds => onVac(id, ds, vacations) || onVac(id, ds, noCallDays))) return true;
       if (days.some(ds => onVac(id, fmt(addD(parse(ds), 1)), vacations))) return true;
+      if (silvisActive && id === silvisFakId && silvisDays.cover && sfConflictDay(silvisDays.cover, holDatesFor(hol, silvisFakId, role))) return true;
       return !!(silvisActive && id === silvisFakId && sfConflictDay(silvisDays.primary, holDatesFor(hol, id, role)) !== null);
     };
     const rateOf = (id, type) => {
@@ -7231,7 +7246,9 @@ function CallSchedule() {
           if (dow === 0) days.add(fmt(addD(parse(ds), -2)));
         });
         const hit = sfConflictDay(silvisDays.primary, [...days]);
-        if (hit && silvisRefuse([`${nameOf(newSurgeonId)} is Silvis PRIMARY on ${hit}, which overlaps ${targetHol.name} 24h coverage (${slot === "surgeonA" ? "surgeon A" : "surgeon B"})`])) return;
+        const covHit = hit || !silvisDays.cover ? null : sfConflictDay(silvisDays.cover, [...days]),
+          cv = covHit ? silvisDays.cover.get(covHit) : null;
+        if ((hit || covHit) && silvisRefuse([hit ? `${nameOf(newSurgeonId)} is Silvis PRIMARY on ${hit}, which overlaps ${targetHol.name} 24h coverage (${slot === "surgeonA" ? "surgeon A" : "surgeon B"})` : `${nameOf(newSurgeonId)} covers Silvis ${cv.start}–${cv.end} on ${covHit}, which overlaps ${targetHol.name} 24h coverage (${slot === "surgeonA" ? "surgeon A" : "surgeon B"})`])) return;
       }
     }
     logAudit("holiday.swap", `Changed ${(targetHol === null || targetHol === void 0 ? void 0 : targetHol.name) || "holiday"} ${slot === "surgeonA" ? "surgeon A" : "surgeon B"} to ${nameOf(newSurgeonId)} (${year})`, {
@@ -7431,6 +7448,7 @@ function CallSchedule() {
     const unit = n => shiftType === "dc" ? n === 1 ? "service week" : "service weeks" : shiftType === "wknd" ? n === 1 ? "weekend" : "weekends" : n === 1 ? "night" : "nights";
     const genRules = typeof slotFloorOk === "function" && typeof sameWeekBendKey === "function" && typeof crossWeekBendKey === "function" && typeof HARD_BEND_KEYS !== "undefined" && Array.isArray(HARD_BEND_KEYS);
     const genAvail = genRules ? buildGenAvailability() : null;
+    const genSilvis = genRules ? buildSilvisPrimary() : null;
     const setSlot = (s, w, kk, v) => {
       const wk = s[w];
       if (wk) s[w] = kk === "dayCall" ? Object.assign({}, wk, {
@@ -7446,7 +7464,7 @@ function CallSchedule() {
         ok: true,
         bends: []
       };
-      if (!slotFloorOk(id, m, k, genAvail, vacations)) return {
+      if (!slotFloorOk(id, m, k, genAvail, vacations, genSilvis)) return {
         ok: false,
         bends: []
       };
@@ -7512,6 +7530,7 @@ function CallSchedule() {
         if (onVac(candId, shiftDate, vacations) || onVac(candId, nextDay, vacations)) eligible = false;
       }
       if (eligible && silvisActive && candId === silvisFakId && sfConflict(silvisDays.primary, mondayStr, shift)) eligible = false;
+      if (eligible && silvisActive && candId === silvisFakId && typeof sfCoverHit === "function" && sfCoverHit(silvisDays.cover, sfSlotSpans(mondayStr, shift))) eligible = false;
       if (!eligible) return;
       const wk = schedule[mondayStr];
       if (shift !== "dayCall" && wk.dayCall === candId) {
@@ -7539,7 +7558,7 @@ function CallSchedule() {
       if (candShiftsThisWeek.length > 0) reasons.push(`Already assigned: ${candShiftsThisWeek.join(", ")}`);
       cj.bends.forEach(b => reasons.push(`⚠ ${candName} would have ${b} (a bend)`));
       const rsTodayStr = fmt(new Date());
-      const silvisRet = (m, slot) => silvisActive && currentSurgeonId === silvisFakId && !!sfConflict(silvisDays.primary, m, slot);
+      const silvisRet = (m, slot) => silvisActive && currentSurgeonId === silvisFakId && (!!sfConflict(silvisDays.primary, m, slot) || typeof sfCoverHit === "function" && !!sfCoverHit(silvisDays.cover, sfSlotSpans(m, slot)));
       const retBends = (m, k) => {
         if (typeof slotHidden === "function" && slotHidden(m, schedule[m], k)) return null;
         const x = judge(currentSurgeonId, m, k, {
@@ -7876,7 +7895,10 @@ function CallSchedule() {
       }));
       const before = coveredBy(oldWk.dayCall, oldWk.dayCallOverrides);
       coveredBy(next.dayCall, next.dayCallOverrides).forEach(ds => {
-        if (!before.has(ds) && silvisDays.primary.has(ds)) hits.push(`${nameOf(silvisFakId)} is Silvis PRIMARY on ${ds} (07:00 → 07:00 next day), which overlaps Service Day ${ds}`);
+        if (!before.has(ds) && silvisDays.primary.has(ds)) hits.push(`${nameOf(silvisFakId)} is Silvis PRIMARY on ${ds} (07:00 → 07:00 next day), which overlaps Service Day ${ds}`);else if (!before.has(ds) && typeof sfCoverHit === "function") {
+          const c = sfCoverHit(silvisDays.cover, sfSlotSpans(mondayStr, "dayCall", [ds]));
+          if (c) hits.push(`${nameOf(silvisFakId)} covers Silvis ${c.start}–${c.end} on ${c.day} (acting primary${c.swap ? ", a swap" : ""}), which overlaps Service Day ${ds}`);
+        }
       });
       ["mon", "tue", "wed", "thu", "wknd"].forEach(nk => {
         var _next$nights2, _oldWk$nights2;
@@ -8714,6 +8736,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       week: o.mondayStr,
       message: `${who}: Silvis primary + Davenport ${o.label}, ${md(o.day)}`
     }));
+    const coverHard = typeof sfCoverOverlaps !== "function" ? [] : sfCoverOverlaps(schedule, silvisDays.cover, silvisFakId).filter(inScope).map(o => ({
+      key: `silvis-cover|${silvisFakId}|${o.mondayStr}|${o.slot}|${o.spanDay}|${o.day}|${o.start}-${o.end}`,
+      severity: "error",
+      week: o.mondayStr,
+      message: `${who}: Silvis day cover ${o.start}–${o.end} ${md(o.day)}${o.swap ? " (a swap)" : ""} + Davenport ${o.label}, ${md(o.spanDay)}`
+    }));
     const sunday = Object.keys(schedule).filter(m => /^\d{4}-\d{2}-\d{2}$/.test(m) && schedule[m] && schedule[m].dayCall === silvisFakId && inScope({
       mondayStr: m
     })).filter(m => silvisDays.primary && silvisDays.primary.has(fmt(addD(parse(m), 6)))).map(m => {
@@ -8741,7 +8769,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         message: o < 0 ? `${who}: Davenport overnight ${dayMonthLabel(N)} → Silvis primary ${dayMonthLabel(D)} — two overnights in a row across the two jobs` : `${who}: Silvis primary ${dayMonthLabel(D)} → Davenport overnight ${dayMonthLabel(N)} — two overnights in a row across the two jobs`
       });
     }));
-    return health.concat(hard, sunday, adj);
+    return health.concat(hard, coverHard, sunday, adj);
   }, [schedule, silvisActive, silvisDays, silvisFakId, surgeons, isPublicMode, silvisRows, silvisLoadError]);
   const silvisSoftNotes = useMemo(() => {
     if (!silvisActive || isPublicMode) return [];
@@ -15988,7 +16016,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }), (() => {
         const chip = calSilvisChip(ds);
         if (!chip) return null;
-        const P = chip.role === "P";
+        const P = chip.role === "P" || chip.role === "C";
         return React.createElement("div", {
           key: "silvis",
           title: chip.title,
@@ -16298,7 +16326,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }, React.createElement("b", {
       style: {
-        color: chip.role === "P" ? dk ? "#8ab0f0" : "#1a4a9a" : dkSubtext
+        color: chip.role !== "B" ? dk ? "#8ab0f0" : "#1a4a9a" : dkSubtext
       }
     }, chip.label.replace(/^🚑\s*/, "")), React.createElement("span", {
       style: {
@@ -16429,7 +16457,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         color: "#c04040",
         fontWeight: 600
       }
-    }, "No cached Silvis days", silvisLoadError ? " — last read: " + silvisLoadError : "", ". Rule silvisBusy is BLIND until ", authUser ? "a refresh succeeds (↻ above)" : "a signed-in user refreshes", ".") : React.createElement(React.Fragment, null, React.createElement("b", null, silvisRuleRows.length), " days cached · FAK Silvis ", React.createElement("b", null, "primary"), " on ", React.createElement("b", null, silvisDays.primary.size), ", backup on ", silvisDays.backup.size, " · ", "fetched ", st.ageHours === null ? "?" : st.ageHours + "h ago", st.stale && React.createElement("span", {
+    }, "No cached Silvis days", silvisLoadError ? " — last read: " + silvisLoadError : "", ". Rule silvisBusy is BLIND until ", authUser ? "a refresh succeeds (↻ above)" : "a signed-in user refreshes", ".") : React.createElement(React.Fragment, null, React.createElement("b", null, silvisRuleRows.length), " days cached · FAK Silvis ", React.createElement("b", null, "primary"), " on ", React.createElement("b", null, silvisDays.primary.size), ", backup on ", silvisDays.backup.size, silvisDays.cover && silvisDays.cover.size > 0 && React.createElement(React.Fragment, null, ", ", React.createElement("b", null, "day cover"), " on ", React.createElement("b", null, silvisDays.cover.size)), " · ", "fetched ", st.ageHours === null ? "?" : st.ageHours + "h ago", st.stale && React.createElement("span", {
       style: {
         color: "#c06020",
         fontWeight: 700
@@ -19283,8 +19311,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 12,
           padding: "3px 0",
-          color: it.role === "P" ? dk ? "#c8d8f0" : "#1a2a4a" : "#7a8a98",
-          fontWeight: it.role === "P" ? 600 : 400
+          color: it.role !== "B" ? dk ? "#c8d8f0" : "#1a2a4a" : "#7a8a98",
+          fontWeight: it.role !== "B" ? 600 : 400
         }
       }, sfRowLabel(it))), up.length > LIMIT && React.createElement("button", {
         onClick: () => setShowAllMySilvis(v => !v),
