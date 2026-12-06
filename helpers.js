@@ -1893,7 +1893,9 @@ function parseFierceWeeks(text, year) {
   };
   const norm = (c) => String(c || "").toLowerCase().replace(/\s+/g, "");
   const isFierce = (c) => norm(c) === "fierce";
-  let col = { week: 0, primary: 1, backup: 2 }, width = 3, first = true, hdr = [], prevCells = null, openAt = 0;
+  // openAt: the line that left a quote open; -1 for none yet (review M117, 2026-12-05: it started at 0, so line 1's
+  // "line - 1" matched it and an unreadable first line was refused as "the rest of a cell from line 0")
+  let col = { week: 0, primary: 1, backup: 2 }, width = 3, first = true, hdr = [], prevCells = null, openAt = -1;
   const seen = {};
   const lines = String(text == null ? "" : text).replace(/^﻿/, "").split(/\r\n|\r|\n/);
   for (let i = 0; i < lines.length; i++) {
