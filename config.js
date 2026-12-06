@@ -165,13 +165,14 @@ const supabase = {
 
 // Extended DB helpers for new tables
 const db = {
-  async query(table, { eq, order, limit, select } = {}) {
+  async query(table, { eq, order, limit, select, headers } = {}) {
     let url = `${SUPABASE_URL}/rest/v1/${table}?select=${select || "*"}`;
     if (eq) Object.entries(eq).forEach(([k, v]) => { url += `&${k}=eq.${v}`; });
     if (order) url += `&order=${order}`;
     if (limit) url += `&limit=${limit}`;
-    // Read path → expiry-aware headers (anon fallback on a dead token).
-    const res = await fetch(url, { headers: dbReadHeaders() });
+    // Read path → expiry-aware headers (anon fallback on a dead token); or
+    // the headers its caller already chose for it (querySignedIn, below).
+    const res = await fetch(url, { headers: headers || dbReadHeaders() });
     // HTTP failure THROWS, exactly like a network failure already does — a
     // failed read must never be indistinguishable from an empty table. (An
     // RLS-filtered read is HTTP 200 + [] — that's data, not an error, and
@@ -186,6 +187,20 @@ const db = {
     }
     return await res.json();
   },
+  // A read of a table only a SIGNED-IN account may read (review D7,
+  // 2026-12-05): vacation_requests, shift_trade_requests and notifications are
+  // RLS "to authenticated". A read that would go out as anon — dbReadHeaders'
+  // fallback when the stored token has expired, or is another account's (tab
+  // binding) — answers 200 + [] and would empty the list on screen an hour
+  // into a session. It is not sent: null ("not read"), never [], and the
+  // caller keeps its list. Decided by the headers this very read would carry
+  // (dbReadHeaders' own choice), never by a clock test of its own. A token
+  // sent and refused still throws (db.query), as any failed read.
+  async querySignedIn(table, opts) {
+    const headers = dbReadHeaders();
+    if (!headers || headers === dbHeaders) return null;
+    return db.query(table, Object.assign({}, opts || {}, { headers }));
+  },
   async insert(table, row) {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
       method: "POST", headers: { ...dbAuthHeaders(), Prefer: "return=representation" },
@@ -196,14 +211,14 @@ const db = {
     // `if (data)` success-guards can't mis-fire on the error object — that
     // false-success masked the RLS-blocked notifications insert. `error` still
     // carries the failure detail for callers that check it.
-    return { data: res.ok ? (Array.isArray(data) ? data[0] : data) : null, error: res.ok ? null : data };
+    return { data: res.ok ? (Array.isArray(data) ? data[0] : data) : null, error: res.ok ? null : data, status: res.status }; // (status: a 401 is a sign-in that expired — review M65)
   },
   async update(table, id, data) {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`, {
       method: "PATCH", headers: { ...dbAuthHeaders(), Prefer: "return=representation" },
       body: JSON.stringify(data),
     });
-    return { error: res.ok ? null : await res.text() };
+    return { error: res.ok ? null : await res.text(), status: res.status }; // (status: a 401 is a sign-in that expired — review M65)
   },
   async upsert(table, row) {
     return supabase.from(table).upsert(row);
