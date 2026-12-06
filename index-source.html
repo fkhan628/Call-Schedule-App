@@ -7870,6 +7870,23 @@ function CallSchedule() {
     if (ro) ro.observe(el);
     return () => { if (ro) ro.disconnect(); floorMoved(); };
   }, [editWeekOpen, editWeekLift]);
+  // The week editor behaves as a dialog (UI review U16, M118, 2026-12-05 — as the day sheet and a date range sheet do):
+  // while it is open the page behind it does not scroll, the focus moves into it (Tab stays inside: sheetTabTrap, and
+  // Escape asks as its ✕ does — the panel's onKeyDown), and when it closes the focus goes back where it was, if that is
+  // still on the page. ← Prev / Next → keep it open, so they keep the focus where it is.
+  const editWeekPanelRef = useRef(null);
+  useEffect(() => {
+    if (!editWeekOpen) return;
+    const doc = typeof document !== "undefined" ? document : null;
+    if (!doc || !doc.body) return;
+    const back = doc.activeElement, body = doc.body, prevOverflow = body.style.overflow;
+    body.style.overflow = "hidden";
+    try { if (editWeekPanelRef.current) editWeekPanelRef.current.focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
+    return () => {
+      body.style.overflow = prevOverflow;
+      try { if (back && back !== body && back.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true }); } catch (e) { /* gone */ }
+    };
+  }, [editWeekOpen]);
 
   const findSwapSuggestions = useCallback((mondayStr, shift, currentSurgeonId) => {
     if (!schedule[mondayStr]) return;
@@ -13124,9 +13141,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // never moves. So the editor's last row lies on the bottom edge, scrolled or not.
             return (
               <div onClick={closeEditor} style={{position:"fixed",top:0,left:0,right:0,bottom:editWeekLift,background:"rgba(0,0,0,0.55)",zIndex:9000,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"20px 10px 0",overflowY:"auto"}}>
-                <div onClick={e=>e.stopPropagation()} style={{background:dk?"#1a1f2a":"#fff",borderRadius:10,maxWidth:520,width:"100%",padding:20,boxShadow:"0 10px 40px rgba(0,0,0,0.3)"}}>
+                <div ref={editWeekPanelRef} role="dialog" aria-modal="true" aria-labelledby="edit-week-title" tabIndex={-1}
+                  onKeyDown={(e)=>{ if (e.key === "Escape") { e.stopPropagation(); closeEditor(); } else sheetTabTrap(e); }}
+                  onClick={e=>e.stopPropagation()} style={{background:dk?"#1a1f2a":"#fff",borderRadius:10,maxWidth:520,width:"100%",padding:20,boxShadow:"0 10px 40px rgba(0,0,0,0.3)",outline:"none"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
-                    <div style={{fontSize:16,fontWeight:700,color:dk?"#e8e8f0":"#2c5a80"}}>✏️ Edit Week — {wkLabel}</div>
+                    <div id="edit-week-title" style={{fontSize:16,fontWeight:700,color:dk?"#e8e8f0":"#2c5a80"}}>✏️ Edit Week — {wkLabel}</div>
                     {/* finger-sized (QW16: it was 12px wide); its margin keeps the title row as tall as before */}
                     <button aria-label="Close" onClick={closeEditor} style={{background:"none",border:"none",fontSize:24,lineHeight:1,cursor:"pointer",minWidth:44,minHeight:44,margin:"-10px -10px -10px 4px",padding:0,flexShrink:0,color:dk?"#8a94a0":"#5a6a78"}}>×</button>
                   </div>

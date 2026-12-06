@@ -17827,7 +17827,9 @@ await (async () => {
   {
     // (Changed ON PURPOSE 2026-11-02, DD7: a tap on the backdrop closes through closeEditor, which asks first while there
     // are unsaved edits — DD7 runs it; the styles read here are as they were.)
-    const ovM = nsrcBM.match(/\n\s*<div onClick=\{closeEditor\} style=\{(\{position:"fixed",[^\n]*?\})\}>\n\s*<div onClick=\{e=>e\.stopPropagation\(\)\} style=\{(\{[^\n]*?\})\}>\n/);
+    // (Changed ON PURPOSE 2026-12-05, U16 / M118: the card is the dialog — its ref, role, label, Tab trap and Escape on
+    // the lines before its onClick and style; those are read here as before. UF runs the dialog's behaviour.)
+    const ovM = nsrcBM.match(/\n\s*<div onClick=\{closeEditor\} style=\{(\{position:"fixed",[^\n]*?\})\}>\n\s*<div ref=\{editWeekPanelRef\} role="dialog" aria-modal="true" aria-labelledby="edit-week-title" tabIndex=\{-1\}\n\s*onKeyDown=\{[^\n]*\}\n\s*onClick=\{e=>e\.stopPropagation\(\)\} style=\{(\{[^\n]*?\})\}>\n/);
     const footM = nsrcBM.match(/\n( *)<div ref=\{editWeekFootRef\} data-toast-floor="1" style=\{(\{[^\n]*?\})\}>\n([\s\S]*?)\n\1<\/div>\n/);
     const ov = ovM ? fnBM("editWeekLift", ovM[1]) : null, card = ovM ? fnBM("dk", ovM[2]) : null, foot = footM ? fnBM("dk", footM[2]) : null;
     const o100 = ov ? ov(100) : null, fL = foot ? foot(false) : null, fD = foot ? foot(true) : null, cL = card ? card(false) : null, cD = card ? card(true) : null;
@@ -27138,6 +27140,58 @@ await (async () => {
   check("UC3 rendered (DA's real cell chips and On Call Today tiles) on every day of the week of 11/2 — plain, a backup week, a 5p Sunday handoff, 👤 Me as KJH — and Thanksgiving: dark mode draws the same chips, words, order and sizes as light mode, only the colours differ; every dark fill, border and ink is a CAL_DK or palette `dk` value, and light mode draws none of them; Sat 11/7 reads \"S DJA\" on CAL_DK's service chip in DJA's own dark ink, and its ☀️ tile is CAL_DK.tile.svc",
     fails.length === 0 && satOk && nCells >= 30 && nTiles >= 20, J({ fails: fails.slice(0, 6), satOk, nCells, nTiles }));
 })().catch(ex => check("UC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UF. UI review U16 / M118 (2026-12-05): the week editor behaves as a dialog ───
+// The day sheet and the date range sheets already did; the week editor (Manual Adjustments, a day's "Edit this week")
+// did not: Escape did nothing, Tab walked out onto the page behind it, and the page behind it scrolled under a finger.
+// UF1 the markup: the card is role="dialog", aria-modal, named by its title, focusable (-1); its onKeyDown sends Escape
+//     to closeEditor (which asks first while there are unsaved edits, as the ✕ and the backdrop do) and Tab to sheetTabTrap
+// UF2 executed — that onKeyDown: Escape → closeEditor once, and no further (stopPropagation); Tab → sheetTabTrap
+// UF3 executed — the open effect: the page behind stops scrolling, the focus moves into the card; on close the scroll and
+//     the focus come back (the focus only to an element still on the page); declared after what it reads (§P)
+console.log("\nUF. UI review U16 — the week editor is a dialog (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const OPEN = '<div ref={editWeekPanelRef} role="dialog" aria-modal="true" aria-labelledby="edit-week-title" tabIndex={-1}';
+  const KEY = (IS.match(/\n\s*onKeyDown=\{(\(e\)=>\{ if \(e\.key === "Escape"\) \{ e\.stopPropagation\(\); closeEditor\(\); \} else sheetTabTrap\(e\); \})\}\n\s*onClick=\{e=>e\.stopPropagation\(\)\} style=\{\{background:dk\?"#1a1f2a":"#fff",/) || [])[1];
+  check("UF1 the week editor's card is a dialog: role=\"dialog\", aria-modal, named by its title (id edit-week-title, once), focusable from code (tabIndex -1, no outline); its onKeyDown sends Escape to closeEditor and Tab to sheetTabTrap — right under the backdrop, as before",
+    cnt(OPEN) === 1 && cnt('<div id="edit-week-title" style={{fontSize:16,fontWeight:700,color:dk?"#e8e8f0":"#2c5a80"}}>✏️ Edit Week — {wkLabel}</div>') === 1 && cnt('id="edit-week-title"') === 1
+      && !!KEY && IS.indexOf(OPEN) > IS.indexOf('<div onClick={closeEditor} style={{position:"fixed",top:0,left:0,right:0,bottom:editWeekLift,') && /boxShadow:"0 10px 40px rgba\(0,0,0,0\.3\)",outline:"none"\}\}>/.test(IS),
+    J({ open: cnt(OPEN), key: !!KEY }));
+  let onKey = null; const calls = [];
+  try { onKey = KEY ? vm.runInContext(`(function (closeEditor, sheetTabTrap) { return ${KEY}; })`, sandbox)(() => calls.push("close"), (e) => calls.push("trap " + e.key)) : null; } catch (ex) { onKey = null; }
+  const ev = (key) => { const e = { key, stopped: 0, stopPropagation() { this.stopped++; } }; return e; };
+  let esc = null, tab = null, a = null;
+  if (onKey) { esc = ev("Escape"); onKey(esc); tab = ev("Tab"); onKey(tab); a = ev("a"); onKey(a); }
+  check("UF2 executed — the card's onKeyDown: Escape → closeEditor once (it asks first with unsaved edits), and the key goes no further; Tab → sheetTabTrap (the focus stays inside); any other key → sheetTabTrap too, which ignores it",
+    !!onKey && J(calls) === J(["close", "trap Tab", "trap a"]) && esc.stopped === 1 && tab.stopped === 0, J({ calls, esc: esc && esc.stopped }));
+  // UF3 — the effect, sliced and run
+  const F0 = IS.indexOf("  const editWeekPanelRef = useRef(null);\n"), F1 = F0 < 0 ? -1 : IS.indexOf("  }, [editWeekOpen]);\n", F0);
+  const fxSrc = F0 >= 0 && F1 > F0 ? IS.slice(F0 + "  const editWeekPanelRef = useRef(null);\n".length, F1 + "  }, [editWeekOpen]);".length) : null;
+  const iOpen = IS.indexOf("  const editWeekOpen = !!editWeekModal;"), iDeps2 = IS.indexOf("  }, [editWeekOpen, editWeekLift]);");
+  let fx = null;
+  try { fx = fxSrc ? vm.runInContext(`(function (env) { const { editWeekOpen, editWeekPanelRef, document, useEffect } = env;\n${fxSrc}\n })`, sandbox) : null; } catch (ex) { fx = null; }
+  const rig = (open, o) => {
+    const log = [];
+    const body = { style: { overflow: o.prev || "" } };
+    const opener = { isConnected: o.connected !== false, focus(op) { log.push("opener " + J(op)); } };
+    const panel = { focus(op) { log.push("panel " + J(op)); } };
+    const effects = [];
+    fx({ editWeekOpen: open, editWeekPanelRef: { current: panel }, document: { body, activeElement: o.noOpener ? body : opener }, useEffect: (fn, deps) => effects.push({ fn, deps }) });
+    const off = effects.length === 1 ? effects[0].fn() : "no effect";
+    const during = body.style.overflow;
+    if (typeof off === "function") off();
+    return { deps: effects[0] && effects[0].deps, during, after: body.style.overflow, log, off: typeof off };
+  };
+  const r1 = fx ? rig(true, { prev: "auto" }) : null, r2 = fx ? rig(true, { connected: false }) : null, r3 = fx ? rig(false, {}) : null, r4 = fx ? rig(true, { noOpener: true }) : null;
+  check("UF3 executed — the open effect (deps [editWeekOpen]: ← Prev / Next → keep it open and the focus where it is): opening stops the page behind from scrolling (overflow hidden) and moves the focus into the card (no scroll jump); closing puts the page's own overflow back (\"auto\" stays \"auto\") and the focus back on what had it — not when that is gone from the page, nor onto the page's body; closed, it does nothing; declared after editWeekOpen and the lift effects (§P)",
+    !!r1 && J(r1.deps) === J([true]) && r1.during === "hidden" && r1.after === "auto" && J(r1.log) === J(['panel {"preventScroll":true}', 'opener {"preventScroll":true}'])
+      && r2.during === "hidden" && J(r2.log) === J(['panel {"preventScroll":true}']) && r3.off === "undefined" && r3.during === "" && r3.log.length === 0
+      && J(r4.log) === J(['panel {"preventScroll":true}']) && iOpen > 0 && iDeps2 > iOpen && F0 > iDeps2,
+    J({ r1, r2: r2 && r2.log, r3: r3 && r3.off, r4: r4 && r4.log, order: [iOpen, iDeps2, F0] }));
+})().catch(ex => check("UF harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;
