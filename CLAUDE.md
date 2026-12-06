@@ -125,6 +125,15 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   URL.** RLS changes apply to the live DB instantly (no deploy gate) —
   always report-first with blast radius. The per-table anon-readability map
   lives in the PRIVATE docs (`FACT-OWNERSHIP.md`).
+- **Cross-app contract (2026-12-06):** the Silvis app reads this app's
+  `schedule_weeks`, the blob's `surgeons` (`{id, name}`, name = the code),
+  `backupMondays` and `fierceBackup`, and `time_off` vacation rows; its
+  hand-run `east-forecast` script reads more of the blob and loads `helpers.js`,
+  `config.js` and `generator.js` to call `generate()`.
+  `node test/cross-app.test.js` pins what this app gives it: run it before
+  changing any of those shapes or names, and agree a change with the Silvis side
+  first. This client never calls Silvis (the server's `silvis-feed` is the one
+  reader).
 - Data-loss safeguards (two historical wipe incidents): `payloadLooksWiped`,
   `intentionalScheduleWipeRef` (one-shot wipe authorization), snapshots to
   `call_schedule_snapshots` (before destructive actions + once per session if
