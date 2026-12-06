@@ -288,6 +288,42 @@ function pinHandoffs(src) {
   return { ok: liveOk && shapeOk && keptOk, why: J({ liveOk, shapeOk, keptOk, rec }) };
 }
 
+// ── XA11 the counter Silvis copied: six helpers.js functions are carried VERBATIM by the Silvis app's call-totals.js
+//         (ported from this repo's 686ffe9 on 2026-12-05, with this app's NIGHT_KEYS value). The Silvis test pins its copy
+//         byte for byte, but it reads THIS repo only when a clone sits beside it, so a change made here would reach no
+//         Silvis gate. Each function's own source (Function.prototype.toString, LF) must still hash to its 686ffe9
+//         digest. Any byte counts, comments included, because the copy is verbatim. A change here is a re-port of
+//         call-totals.js, agreed with the Silvis side first; move these digests in the same change. ──
+const PORTED_AT = '686ffe9';
+const PORTED = {
+  weekBillingUnits: 'c77409568c0f816bf0e8c37c514bc2b36ba1561143d5e493f99485301b0e5da9',
+  weekBillingDetail: 'aded8fa7f41ef1103e8b997cdc1cd66e4796cca03d2a82943963f3576e454d22',
+  callTotalPeriods: 'e1180e7dabdede899ff62715f2a22e9760af8d8a9856ebc582dd39156981aa12',
+  callTotalsFor: '67a58ddba2d28bc09c63ce7bd5cb0ae8b0856dd8a114497d7c712c49f5cc5a44',
+  handoffOn: 'e689062300e9934bea3487f3a6c3d92da50fc248baec60c073a50deeed8344a7',
+  weekHolders: '778c52c5895e1547d964d88fff565a4e3310957970cadc0ea7856e7f1a97968c',
+};
+const PORTED_NIGHT_KEYS = ['mon', 'tue', 'wed', 'thu'];
+function pinPortedCounter(src) {
+  const crypto = require('crypto');
+  const sb = { console: { log() {}, warn() {}, error() {}, info() {} }, window: {}, document: undefined };
+  sb.globalThis = sb;
+  vm.createContext(sb);
+  try {
+    vm.runInContext(src['helpers.js'], sb, { filename: 'helpers.js' });
+    vm.runInContext(src['config.js'], sb, { filename: 'config.js' });
+  } catch (e) { return { ok: false, why: 'helpers.js + config.js would not load: ' + String(e).slice(0, 160) }; }
+  const moved = Object.keys(PORTED).filter((n) => {
+    const fn = vm.runInContext(`typeof ${n} === 'function' ? ${n} : null`, sb);
+    const got = fn ? crypto.createHash('sha256').update(fn.toString().replace(/\r\n/g, '\n')).digest('hex') : 'missing';
+    return got !== PORTED[n];
+  });
+  const nk = vm.runInContext("typeof NIGHT_KEYS !== 'undefined' ? NIGHT_KEYS : null", sb);
+  const nkOk = J(nk) === J(PORTED_NIGHT_KEYS);
+  const ok = moved.length === 0 && nkOk;
+  return { ok, why: ok ? '' : `changed since ${PORTED_AT}: ${J(moved)}${nkOk ? '' : ' and NIGHT_KEYS ' + J(nk)}. That is a re-port of Silvis's call-totals.js: agree it with the Silvis side first, then move these digests` };
+}
+
 const PINS = [
   ['XA1 the blob (call_schedule_data main): the REAL buildStateBundle carries surgeons, backupMondays, fierceBackup and east-forecast\'s keys (priorCounts, year1Counts, numWeeks, startMondayOverride, holidayAssignments, pendingLocks); every blob write stamps updated_at and drops only schedule, vacations and noCallDays', pinBlob],
   ['XA2 the roster: entries are {id, name} with name the 2-4 letter code (FAK among them), the editor adds and renames that shape, and the Silvis rule watches the code FAK', pinRoster],
@@ -298,6 +334,7 @@ const PINS = [
   ['XA7 this client never calls the Silvis project: its ref is in no client file, and the only Supabase host in build.js is this project\'s', pinNoSilvis],
   ['XA9 the code east-forecast runs: helpers.js, config.js and generator.js load in that order and give generate, getHolidays, fmt, parse, addD, monOf, getMondays, INIT_SURGEONS, COUNTS_1YR and COUNTS_MULTIYEAR; generate\'s first twelve parameters keep their order', pinCode],
   ['XA10 handoffs {date: {to, from, at "HH:00"}}: the REAL handoffOn reads the live record and refuses a bad hour, a number or no "to"; the REAL week-editor merge keeps a week\'s handoffs through a save', pinHandoffs],
+  ['XA11 the counter Silvis copied verbatim: weekBillingUnits, weekBillingDetail, callTotalPeriods, callTotalsFor, handoffOn and weekHolders still hash to their ' + PORTED_AT + ' source, and NIGHT_KEYS is still mon-thu', pinPortedCounter],
 ];
 
 console.log('XA. The cross-app contract, Davenport\'s side (2026-12-06)');
@@ -327,6 +364,9 @@ const MUTANTS = [
   ['XA10', 'helpers.js', 'const m = /^(\\d{2}):00$/.exec(String(h.at || ""));', 'const m = /^(\\d{2}):00$/.exec(String(h.time || ""));', 'handoffOn reads the hour from another key'],
   ['XA10', 'index-source.html', '  const wk = Object.assign({}, lt || {});\n', '  const wk = Object.assign({}, lt || {}); delete wk.handoffs;\n', 'an editor save drops the week\'s handoffs'],
   ['XA3', 'generator.js', 'holCoverage[c.date] = { surgeonId: c.surgeon, role: "holiday_24h", hours: "7a–7a", name: c.label,', 'holCoverage[c.date] = { surgeonId: c.surgeon, role: "holiday_24h", hours: "7a–7a", label: c.label,', 'holiday coverage stores its name under another key'],
+  ['XA11', 'helpers.js', '    add(day.ds, day.sat, "dc", 2);', '    add(day.ds, day.sat, "dc", 3);', 'the copied counter credits the service Saturday 3 units'],
+  ['XA11', 'helpers.js', 'counts from the day the Date reading of it gives, if any (2026-13-40: Tue 2/9/2027)', 'counts from the day the Date reading of it gives, if one (2026-13-40: Tue 2/9/2027)', 'a comment inside the copied counter reworded (the copy is verbatim)'],
+  ['XA11', 'config.js', 'const NIGHT_KEYS = ["mon","tue","wed","thu"];', 'const NIGHT_KEYS = ["mon","tue","wed","thu","fri"];', 'NIGHT_KEYS gains a night'],
 ];
 const BY_ID = {};
 PINS.forEach(([name, fn]) => { BY_ID[name.split(' ')[0]] = fn; });
@@ -339,6 +379,14 @@ MUTANTS.forEach(([id, file, from, to, what]) => {
   try { r = BY_ID[id](mutated); } catch (e) { r = { ok: false, why: 'threw' }; }
   check(`XA8 ${id} killed: ${what}`, !r.ok, 'the pin still held on the mutant: ' + r.why);
 });
+
+// XA11 is aimed: a change to a helpers.js function Silvis did NOT copy (here weekBillingCredits) must leave it green.
+{
+  const from = 'function weekBillingCredits(mondayStr, wk) {\n  if (!wk || wk.isBackup) return [];';
+  const n = SRC['helpers.js'].split(from).length - 1;
+  const r = n === 1 ? pinPortedCounter(Object.assign({}, SRC, { 'helpers.js': SRC['helpers.js'].replace(from, from + '\n  const touched = true;') })) : { ok: false, why: `anchor found ${n} times` };
+  check('XA11 stays green when a function Silvis did not copy changes (weekBillingCredits)', r.ok, r.why);
+}
 
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);
 if (failures.length) { console.log('FAIL: the cross-app contract is broken. Fix the code, or agree the change with the Silvis side first.'); process.exitCode = 1; }
