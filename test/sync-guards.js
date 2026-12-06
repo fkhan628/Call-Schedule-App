@@ -26915,7 +26915,7 @@ await (async () => {
     const os = require("os"), cp = require("child_process");
     const tmpOut = path.join(os.tmpdir(), `xe-build-${process.pid}.html`);
     let built = null, buildErr = null;
-    try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), path.join(ROOT, "index-source.html"), tmpOut], { cwd: ROOT, stdio: "pipe" }); built = fs.readFileSync(tmpOut, "utf8"); }
+    try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), path.join(ROOT, "index-source.html"), tmpOut], { cwd: ROOT, stdio: "pipe", env: Object.assign({}, process.env, { CSP_LOCAL: "" }) }); built = fs.readFileSync(tmpOut, "utf8"); }
     catch (ex) { buildErr = String(ex.stderr || ex).slice(0, 300); }
     try { fs.unlinkSync(tmpOut); } catch (e) { /* none */ }
     const meta = built ? (built.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/) || [])[1] : null;
@@ -26928,14 +26928,16 @@ await (async () => {
       !!built && !!meta && inline.length === 3 && inline.every((h) => script.includes(h)) && script.filter((x) => /^'sha256-/.test(x)).length === 3
         && !script.some((x) => /unsafe|strict-dynamic|\*$|^https:$|^data:/.test(x)) && before && !built.includes("__CSP_BUILT_BY_BUILD_JS__"),
       J({ buildErr, meta: meta && meta.slice(0, 220), inline: inline.length, before }));
+    // (changed ON PURPOSE 2026-12-05, release F: scripts and workers from this app's folder, not 'self' — the whole
+    // fkhan628.github.io origin, Faraz's other Pages sites included — and OneSignal's worker by its exact path; XF)
     const want = {
       "default-src": ["'self'"],
-      "script-src": ["'self'", ...inline, "https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com", "https://cdn.sheetjs.com"],
+      "script-src": ["https://fkhan628.github.io/Call-Schedule-App/", ...inline, "https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com", "https://cdn.sheetjs.com"],
       "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.onesignal.com", "https://onesignal.com"],
       "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
       "img-src": ["'self'", "data:", "blob:", "https:"],
       "connect-src": ["'self'", "https://xqongyahdnkozqunpwmu.supabase.co", "https://onesignal.com", "https://*.onesignal.com"],
-      "worker-src": ["'self'"], "frame-src": ["https://onesignal.com", "https://*.onesignal.com"], "manifest-src": ["'self'"],
+      "worker-src": ["https://fkhan628.github.io/Call-Schedule-App/", "https://fkhan628.github.io/OneSignalSDKWorker.js"], "frame-src": ["https://onesignal.com", "https://*.onesignal.com"], "manifest-src": ["'self'"],
       "object-src": ["'none'"], "base-uri": ["'self'"], "form-action": ["'self'"],
     };
     check("XE2 the policy names exactly what the app uses (each host seen at the real origin): scripts from this folder, OneSignal (its SDK and its app-config sync) and SheetJS (the Excel import's import()); connections to this project's Supabase and OneSignal only — never the service-role key's or any other project; styles may be inline (React's style attributes) but come from here, Google Fonts or OneSignal; object-src 'none', base-uri and form-action 'self'",
@@ -26945,7 +26947,7 @@ await (async () => {
     let failedRight = false;
     try {
       fs.writeFileSync(noMark, IS.replace("__CSP_BUILT_BY_BUILD_JS__", "default-src *"));
-      try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), noMark, noOut], { cwd: ROOT, stdio: "pipe" }); } catch (ex) { failedRight = /CSP marker must appear exactly once/.test(String(ex.stderr || "")) && !fs.existsSync(noOut); }
+      try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), noMark, noOut], { cwd: ROOT, stdio: "pipe", env: Object.assign({}, process.env, { CSP_LOCAL: "" }) }); } catch (ex) { failedRight = /CSP marker must appear exactly once/.test(String(ex.stderr || "")) && !fs.existsSync(noOut); }
     } finally { [noMark, noOut].forEach((f) => { try { fs.unlinkSync(f); } catch (e) { /* none */ } }); }
     check("XE2 a source without the CSP marker (or with two) fails the build and writes no index.html — a page can never ship without its policy", failedRight);
   }
@@ -27138,6 +27140,58 @@ await (async () => {
   check("UC3 rendered (DA's real cell chips and On Call Today tiles) on every day of the week of 11/2 — plain, a backup week, a 5p Sunday handoff, 👤 Me as KJH — and Thanksgiving: dark mode draws the same chips, words, order and sizes as light mode, only the colours differ; every dark fill, border and ink is a CAL_DK or palette `dk` value, and light mode draws none of them; Sat 11/7 reads \"S DJA\" on CAL_DK's service chip in DJA's own dark ink, and its ☀️ tile is CAL_DK.tile.svc",
     fails.length === 0 && satOk && nCells >= 30 && nTiles >= 20, J({ fails: fails.slice(0, 6), satOk, nCells, nTiles }));
 })().catch(ex => check("UC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── XF. Release F (2026-12-05): scripts and workers from this app's folder only ───
+// DAV's 2257 hardening note, Faraz's go at 23:04: 'self' is the whole fkhan628.github.io origin, which also serves
+// Faraz's other GitHub Pages sites (/Silvis-Call-Schedule/ and any other repo's), so a script there could run here.
+// build.js now names this folder — a CSP source with a path matches only under it — for script-src and worker-src,
+// plus OneSignal's worker at the origin root (its dashboard's Site URL), by its exact path.
+// XF1 every script the page loads itself is a relative URL, so it resolves under the folder on the live address
+// XF2 OneSignal's init passes no serviceWorkerPath / scope (the worker stays where its dashboard serves it) and that
+//     file is in the repo the origin root serves, not this one's job: named exactly, nothing else at the root
+// XF3 a local serve: `CSP_LOCAL=1 node build.js` writes 'self' instead and says so; CLAUDE.md says how
+console.log("\nXF. Release F (2026-12-05) — scripts and workers from this app's folder");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const J = JSON.stringify;
+  const os = require("os"), cp = require("child_process");
+  const HOME = "https://fkhan628.github.io/Call-Schedule-App/";
+  const run = (env) => {
+    const out = path.join(os.tmpdir(), `xf-build-${process.pid}-${env.CSP_LOCAL || "prod"}.html`);
+    try {
+      const log = cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), path.join(ROOT, "index-source.html"), out], { cwd: ROOT, stdio: "pipe", env: Object.assign({}, process.env, env) }).toString();
+      const html = fs.readFileSync(out, "utf8"); const meta = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/) || [])[1] || "";
+      const dirs = {}; meta.split(";").map((x) => x.trim()).filter(Boolean).forEach((d) => { const [k, ...v] = d.split(/\s+/); dirs[k] = v; });
+      return { log, dirs };
+    } catch (ex) { return { err: String(ex.stderr || ex).slice(0, 200) }; } finally { try { fs.unlinkSync(out); } catch (e) { /* none */ } }
+  };
+  // ── XF1 the page's own scripts, resolved on the live address ──
+  const tags = [...IS.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.includes("'+")); // (the loader's own template is read below)
+  const loader = (IS.match(/\[('config\.js'(?:,\s*'[^']+')*)\]\.forEach\(function\(f\) \{\n\s*document\.write\('<script src="'\+f\+'\?v='\+_v\+'"><\\\/script>'\);/) || [])[1];
+  const mods = loader ? loader.split(",").map((x) => x.trim().replace(/'/g, "")) : [];
+  const own = tags.filter((u) => !/^https:\/\//.test(u)).concat(mods.map((f) => f + "?v=X"));
+  const where = own.map((u) => new URL(u, HOME + "?public=1").href);
+  const prod = run({ CSP_LOCAL: "" });
+  const sc = (prod.dirs && prod.dirs["script-src"]) || [], wk = (prod.dirs && prod.dirs["worker-src"]) || [];
+  check("XF1 the production build's script-src names this app's folder (" + HOME + ") and not 'self'; every script the page loads itself — React's two vendor files and the five modules the loader writes — is a relative URL, under that folder on the live address (and Pages answers a different case of it with a 404, so no other spelling serves the app); the remote ones are the named hosts",
+    !prod.err && sc[0] === HOME && !sc.includes("'self'") && mods.length === 5 && own.length === 7 && where.every((u) => u.startsWith(HOME))
+      && tags.filter((u) => /^https:\/\//.test(u)).every((u) => sc.some((h) => /^https:\/\//.test(h) && u.startsWith(h + "/"))),
+    J({ err: prod.err, sc0: sc[0], own, mods }));
+  // ── XF2 workers: this folder and OneSignal's at the origin root, exactly ──
+  const initA = IS.indexOf("await OneSignal.init({"), initB = initA < 0 ? -1 : IS.indexOf("});", initA);
+  const init = initA >= 0 && initB > initA ? IS.slice(initA, initB) : "";
+  check("XF2 worker-src is this folder and OneSignal's worker by its exact path (https://fkhan628.github.io/OneSignalSDKWorker.js — a source without a trailing slash matches that file alone), never 'self'; OneSignal's init passes no serviceWorkerPath, serviceWorkerParam or scope, so the SDK registers that root file, as its dashboard's Site URL wants",
+    J(wk) === J([HOME, "https://fkhan628.github.io/OneSignalSDKWorker.js"]) && !!init && !/serviceWorkerPath|serviceWorkerParam|scope/.test(init)
+      && /served from a separate user-site repo at\n\s*\/\/ https:\/\/fkhan628\.github\.io\/OneSignalSDKWorker\.js/.test(IS),
+    J({ wk, init: init.slice(0, 120) }));
+  // ── XF3 a local serve ──
+  const loc = run({ CSP_LOCAL: "1" });
+  const claude = fs.readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8");
+  check("XF3 a local serve's build (CSP_LOCAL=1) writes 'self' for scripts and workers in place of the folder and says, in its log, never to commit or deploy that index.html; the production build's log names the folder; CLAUDE.md tells a local serve to build that way",
+    !loc.err && J((loc.dirs["script-src"] || []).slice(0, 1)) === J(["'self'"]) && J(loc.dirs["worker-src"]) === J(["'self'"]) && /LOCAL SERVE BUILD \(CSP_LOCAL=1\): never commit or deploy this index\.html/.test(loc.log)
+      && !!prod.log && prod.log.includes(HOME + " (a local serve needs CSP_LOCAL=1)") && claude.includes("CSP_LOCAL=1 node build.js"),
+    J({ err: loc.err, script: loc.dirs && loc.dirs["script-src"] && loc.dirs["script-src"][0], worker: loc.dirs && loc.dirs["worker-src"] }));
+})().catch(ex => check("XF harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

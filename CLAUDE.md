@@ -51,8 +51,12 @@ param matches the code against `name` (or id).
 - The page carries a Content-Security-Policy that `build.js` writes (inline
   scripts by sha256; hosts in its `CSP_HOSTS`). A new external script, style,
   font or connection host goes there first, then onto a local serve — the
-  browser refuses anything not named. React is vendored in `vendor/` (pinned
-  by SRI): a new version is a new file name and new hashes.
+  browser refuses anything not named. Scripts and workers come from the app's
+  own folder (`https://fkhan628.github.io/Call-Schedule-App/`, not the whole
+  origin) plus OneSignal's root worker, so a local serve needs
+  `CSP_LOCAL=1 node build.js` (writes `'self'`; never commit that build).
+  React is vendored in `vendor/` (pinned by SRI): a new version is a new file
+  name and new hashes.
 - Branch + PR for anything touching destructive paths, sync/state, or many call
   sites; trivial/cosmetic changes may go straight to main. **A push to main is a
   live deploy to 7 users.**
