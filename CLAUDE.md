@@ -159,9 +159,11 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
 - Failures surface to the user since N2 (2026-07, PR #4). The catches still
   without a toast are commented on purpose (focus, storage, logging).
 - The app refuses to run inside a frame (2026-12-06, the clickjacking guard):
-  the head's version script sets `DSG_FRAMED` and hides the page, and the mount
-  is skipped (sync-guards FG). An embed (a Teams tab, an intranet iframe) shows
-  a blank page by design — open the app directly.
+  the head's version script sets `DSG_FRAMED` and hides the page, the mount is
+  skipped, and at DOMContentLoaded the body becomes one notice with an "Open it
+  in its own tab" link (text nodes only; the Silvis app shows the same one) —
+  sync-guards FG. An embed (a Teams tab, an intranet iframe) shows only that
+  notice, by design — open the app directly.
 
 ## Session ground rules (non-negotiable)
 
