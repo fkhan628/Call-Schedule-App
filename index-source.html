@@ -273,7 +273,7 @@ const CAL_DK = Object.freeze({
   label: Object.freeze({ S: "#6ab4dc", W: "#d0b070", N: "#b8a0f0", A: "#e0a070", B: "#d8b860" }),
   name: "#e0e0f0", hoHrs: "#d0b070", holHrs: "#d8b080", appOff: "#9aa4b8", fierceP: "#d8b860", fierceB: "#7ab8e8",
   vac: Object.freeze({ bg: "#2e3a52", ink: "#c8d0dc" }),
-  silvis: Object.freeze({ p: "#8ab8f0", b: "#a8b0c0" }),
+  silvis: Object.freeze({ p: "#8ab8f0", b: "#a8b0c0", pBg: "#1a2a4a", bBg: "#1e2430", pBd: "#4a6aa0", bBd: "#3a4458" }),
   // On Call Today: the banner and its role tiles
   banner: Object.freeze({ bg: "linear-gradient(135deg,#16213e,#1a2a48)", bd: "#2a4a70", title: "#e0e0f0", now: "#6ad08a", nowB: "#d8b860", who: "#e0e0f0" }),
   tile: Object.freeze({ hol: ["#3e2a1c", "#8a5a30", "#f0a060"], svc: ["#1c2c48", "#3a5a80", "#7ab8e8"], night: ["#2a2448", "#4a3f70", "#b8a0f0"], wknd: ["#33301f", "#5a5030", "#d0b070"], app: ["#3a2a22", "#6a4a38", "#e8a878"] }),
@@ -11942,7 +11942,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {(hasCallToday || callNowLine) && (
             <div style={{background:dk?CAL_DK.banner.bg:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:`1px solid ${dk?CAL_DK.banner.bd:"#b0d0f0"}`,borderRadius:12,padding:"14px 18px",marginBottom:14,boxShadow:"0 2px 8px rgba(26,111,168,0.08)"}}>
               {callNowLine && (
-                <div style={{fontSize:13,fontWeight:700,color:dk?(callNowLine.backup?CAL_DK.banner.nowB:CAL_DK.banner.now):(callNowLine.backup?"#8a6a10":"#1a6e3c"),marginBottom:hasCallToday?8:0}}>
+                <div style={{fontSize:13,fontWeight:700,color:callNowLine.backup?(dk?CAL_DK.banner.nowB:"#8a6a10"):(dk?CAL_DK.banner.now:"#1a6e3c"),marginBottom:hasCallToday?8:0}}>
                   {callNowLine.text}
                 </div>
               )}
@@ -12513,7 +12513,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     return (
                       <div key="silvis" title={chip.title}
                         style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,fontWeight:600,
-                          background:P?(dk?"#1a2a4a":"#e8f0fc"):(dk?"#1e2430":"#f4f6fa"),border:`1px solid ${P?"#7a9ad0":"#c8d0dc"}`,opacity:P?1:0.85}}>
+                          background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`,opacity:P?1:0.85}}>
                         <span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#7a8a98"),fontWeight:700}}>{chip.label}</span>
                       </div>
                     );
