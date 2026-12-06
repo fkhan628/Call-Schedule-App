@@ -57,6 +57,21 @@
       .cal-vac-count { display: inline; }
       .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     }
+    /* U5 (UI review, 2026-12-05 — the Silvis app's pattern, so the two match): jump to a month. A wider screen shows the
+       month and year pickers in the month row always (their wrappers are display: contents); a phone makes the month's
+       title a 44 px tap target (cal-title-btn over it, a caret beside it) that opens them on a row of their own and
+       closes them with a second tap. */
+    .cal-title, .cal-picks { display: contents; }
+    .cal-title-btn, .cal-caret { display: none; }
+    @media (max-width: 600px) {
+      .cal-title { display: flex; position: relative; align-items: center; justify-content: center; min-height: 44px; }
+      .cal-caret { display: inline-block; flex-shrink: 0; }
+      .cal-title-btn { display: block; position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; background: transparent; border: 0; padding: 0; margin: 0; cursor: pointer; }
+      .cal-picks { display: none; }
+      .cal-picks.cal-picks-open { display: flex; flex: 1 1 100%; gap: 6px; align-items: center; }
+      .cal-picks-open > select { flex: 1 1 auto; min-height: 44px; }
+      .cal-picks-open > input { min-height: 44px; font-size: 16px !important; width: 96px !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -246,6 +261,28 @@ const CAL_SILVIS_STORE_KEY = "dsg-cal-silvis";
 // this page's Content-Security-Policy, which runs no inline handler — helpers.js's toolbar (any version) writes Print
 // and Close as onclick text. This gives each its listener and drops the text (nothing left for the CSP to refuse):
 // Print prints; Close closes the tab, or says it can be closed when the browser won't (a tab the script didn't open).
+// Every file the app makes — a CSV, an .ics, the shareable page — is saved here (UI review U8 / M13, 2026-12-05: on an
+// iPhone the downloads could silently do nothing). helpers.js's saveFile: the share sheet on an iPhone or iPad (Save to
+// Files; Calendar takes an .ics), the link elsewhere. When the phone can't save at all — the home-screen app without a
+// share sheet — `tell` says what works. An older cached helpers.js (no saveFile): the link, as the app did before.
+function saveAppFile(content, filename, type, tell) {
+  if (typeof saveFile === "function") {
+    return saveFile(content, filename, type).then((r) => {
+      if (r === "unsupported" && typeof tell === "function") tell("This phone can't save files from the home-screen app. Open the schedule in Safari and tap it there.", "error");
+      return r;
+    }, (e) => {
+      console.warn("Couldn't save " + filename + ":", e);
+      if (typeof tell === "function") tell("Couldn't save " + filename + ".", "error");
+      return "failed";
+    });
+  }
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return Promise.resolve("downloaded");
+}
 function wirePrintWindow(w) {
   try {
     w.document.querySelectorAll("button[onclick]").forEach((b) => {
@@ -484,6 +521,13 @@ function CallSchedule() {
   const [calAppFilter, setCalAppFilter] = useState("all"); // "all" | "none" | APP id
   const [calDeptFilter, setCalDeptFilter] = useState(""); // "" = no dept filter, "CWM" or "CBH"
   const [calFiltersOpen, setCalFiltersOpen] = useState(false); // a phone's Filters panel (UI review U9): the bar shows only while open
+  // Jump to a month (UI review U5, as the Silvis app): a phone's month / year pickers, opened from the month's title (a
+  // wider screen always shows them); the year field's own text while it is typed — a year moves the calendar once it is
+  // four digits in range, and the field shows the calendar's year again on Enter, on leaving it, or when the month row
+  // moves it (◀ ▶, Today, a jump).
+  const [calPickOpen, setCalPickOpen] = useState(false);
+  const [calYearText, setCalYearText] = useState(() => String(new Date().getFullYear()));
+  useEffect(() => { setCalYearText(String(calYear)); }, [calYear]);
   // The Calendar's day sheet (UX audit 2026-10-19): the date ("YYYY-MM-DD") a tap
   // opened, or null. Escape closes it (as do its ✕ and the backdrop). Review
   // fixes: closing puts the focus back on the day cell that opened it (it fell
@@ -5623,7 +5667,7 @@ function CallSchedule() {
       });
     });
     const ics = generateICS(events, `${s.name} Call Schedule`);
-    downloadICS(ics, `my-schedule-${s.name.toLowerCase()}.ics`);
+    saveAppFile(ics, `my-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);
   };
 
   // Download CSV template pre-filled with surgeon names
@@ -5634,11 +5678,7 @@ function CallSchedule() {
       return `${s.name},${p.dc||0},${p.nights||0},${p.wknd||0},${p.dcB||0},${p.nightsB||0},${p.wkndB||0}`;
     });
     const csv = [header, ...rows].join("\n");
-    const blob = new Blob([csv], {type:"text/csv"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = "call-schedule-prior-totals.csv"; a.click();
-    URL.revokeObjectURL(url);
+    saveAppFile(csv, "call-schedule-prior-totals.csv", "text/csv", showToast);
   }, [surgeons, priorCounts]);
 
   // Upload filled template (CSV or Excel)
@@ -7870,6 +7910,23 @@ function CallSchedule() {
     if (ro) ro.observe(el);
     return () => { if (ro) ro.disconnect(); floorMoved(); };
   }, [editWeekOpen, editWeekLift]);
+  // The week editor behaves as a dialog (UI review U16, M118, 2026-12-05 — as the day sheet and a date range sheet do):
+  // while it is open the page behind it does not scroll, the focus moves into it (Tab stays inside: sheetTabTrap, and
+  // Escape asks as its ✕ does — the panel's onKeyDown), and when it closes the focus goes back where it was, if that is
+  // still on the page. ← Prev / Next → keep it open, so they keep the focus where it is.
+  const editWeekPanelRef = useRef(null);
+  useEffect(() => {
+    if (!editWeekOpen) return;
+    const doc = typeof document !== "undefined" ? document : null;
+    if (!doc || !doc.body) return;
+    const back = doc.activeElement, body = doc.body, prevOverflow = body.style.overflow;
+    body.style.overflow = "hidden";
+    try { if (editWeekPanelRef.current) editWeekPanelRef.current.focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
+    return () => {
+      body.style.overflow = prevOverflow;
+      try { if (back && back !== body && back.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true }); } catch (e) { /* gone */ }
+    };
+  }, [editWeekOpen]);
 
   const findSwapSuggestions = useCallback((mondayStr, shift, currentSurgeonId) => {
     if (!schedule[mondayStr]) return;
@@ -8785,18 +8842,10 @@ function dlCal(k){var c=D[k];if(!c){alert("Not found");return;}var f=k==="__full
 ${"</"}script>${"</"}body>${"</"}html>`;
 
     // Named for the period's real weeks (review fix 2026-10-19: periodText, not the start month/year selects a
-    // start-Monday override leaves behind), and downloaded as downloadICS does (helpers.js): the link in the document
-    // for the click and the URL revoked a second later — iOS Safari can ignore a click on a detached link, and
-    // revoking at once can cancel the download before it starts. (The page's own dlCal above, the same.)
-    const blob = new Blob([html], {type:"text/html"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    // start-Monday override leaves behind), and saved as every file is (saveAppFile: the share sheet on an iPhone, the
+    // link elsewhere — in the document for the click, the URL revoked a second later). (The page's own dlCal above
+    // runs in the downloaded file, outside the app.)
+    saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html", "text/html", showToast);
   };
 
   // Stats
@@ -9520,11 +9569,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       return [s.name, cumDc, cumN, cumW, cumDcB, cumNB, cumWB, total1+total2].join(",");
     });
     const csv = [header.join(","), ...rows].join("\n");
-    const blob = new Blob([csv], {type:"text/csv"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `call-schedule-running-totals-${fmt(new Date())}.csv`; a.click();
-    URL.revokeObjectURL(url);
+    saveAppFile(csv, `call-schedule-running-totals-${fmt(new Date())}.csv`, "text/csv", showToast);
   }, [surgeons, priorCounts, startYear, calcShifts]);
 
   // ─── Dark Mode Styles ───
@@ -9812,6 +9857,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const a=aMap[id]; if(!a) return <span style={{color:"#a0a8b0",fontSize:10}}>—</span>;
     return <span style={{...css.appBadge(a.idx),fontSize:small?10:11,padding:small?"1px 6px":"2px 9px"}}>{a.name}</span>;
   };
+
+  // The read-only header's "Last updated" (UI review U6 / M106, 2026-12-05): it showed the SETUP's save time (the
+  // roster row's updated_at), not the schedule's — a week published since read as older. Now the newer of the two:
+  // the setup's, and the newest week the engine holds as confirmed (knownUpdatedAt; an older cached engine has none:
+  // the setup's alone, as before). Declared here, just before the render, outside the header blocks the tests run whole.
+  const lastUpdatedAt = (() => {
+    let w = null;
+    try { const f = schedSyncRef.current && schedSyncRef.current.knownUpdatedAt; w = typeof f === "function" ? f() : null; } catch (e) { w = null; }
+    const s0 = lastSyncRef.current;
+    return !w ? s0 : !s0 ? w : (Date.parse(w) > Date.parse(s0) ? w : s0);
+  })();
 
   return (
     <div style={{...css.root,background:dkBg,color:dkText}}>
@@ -10226,7 +10282,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               {isPublicMode ? (
                 <>
                   <span>{isOrView ? "OR board · read-only" : "Read-only view"}</span>
-                  {lastSyncRef.current && <> · Last updated: {new Date(lastSyncRef.current).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}
+                  {lastSyncRef.current && <> · Last updated: {new Date(lastUpdatedAt).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}
                   {!lastSyncRef.current && <> · Loading schedule…</>}
                   {schedLineKind === "loadFailed" && <span style={{color:"#c04040",fontWeight:700}}> · ⚠ The schedule didn't load — retrying. What's shown may be incomplete.</span>}
                   {schedStaleShown && <span role="status" style={{color:"#8a5a10",fontWeight:700}}> · ⚠ The schedule on the server has fewer weeks than this screen — reload to resync <button onClick={reloadToResync} style={{marginLeft:4,background:"#fdf0e0",border:"1px solid #e0b070",color:"#8a5a10",borderRadius:5,padding:"1px 8px",fontSize:10.5,fontWeight:700,cursor:"pointer",fontFamily:font}}>Reload</button></span>}
@@ -12045,7 +12101,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}}>
             <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",minWidth:0,maxWidth:"100%"}}>
               <button aria-label="Previous month" onClick={()=>{if(calMonth===0){setCalMonth(11);setCalYear(y=>y-1);}else setCalMonth(m=>m-1);}} style={css.btn(false)}>◀</button>
-              <span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>
+              <span className="cal-title">
+                <span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>
+                <span className="cal-caret" aria-hidden="true" style={{width:0,height:0,borderLeft:"4px solid transparent",borderRight:"4px solid transparent",borderTop:`5px solid ${dk?"#8ab8e0":"#2c5a80"}`,marginLeft:6}}/>
+                <button type="button" className="cal-title-btn" aria-controls="cal-picks" aria-expanded={calPickOpen} aria-label={`${MO[calMonth]} ${calYear} — choose a month and year`} onClick={()=>setCalPickOpen(o=>!o)}/>
+              </span>
               <button aria-label="Next month" onClick={()=>{if(calMonth===11){setCalMonth(0);setCalYear(y=>y+1);}else setCalMonth(m=>m+1);}} style={css.btn(false)}>▶</button>
               {/* Back to today (owner 2026-10-14): today's month, then today's cell scrolled into view (a long grid on a phone).
                   Blue while another month is showing. */}
@@ -12054,6 +12114,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const n = new Date(); setCalMonth(n.getMonth()); setCalYear(n.getFullYear());
                   setTimeout(() => { const el = document.querySelector("[data-cal-today=\"1\"]"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
                 }} style={{...css.btn(away),padding:"7px 10px"}}>Today</button>; })()}
+              <div id="cal-picks" className={"cal-picks" + (calPickOpen ? " cal-picks-open" : "")}>
+                <select aria-label="Month" value={calMonth} onChange={e=>setCalMonth(Number(e.target.value))} style={{...css.inp,fontSize:12,padding:"4px 6px"}}>
+                  {MO.map((m,i) => <option key={m} value={i}>{m}</option>)}
+                </select>
+                <input aria-label="Year" type="number" inputMode="numeric" min="2020" max="2100" value={calYearText}
+                  onChange={e=>{ const t = e.target.value; setCalYearText(t); const y = Number(t); if (/^\d{4}$/.test(t) && y >= 2020 && y <= 2100) setCalYear(y); }}
+                  onBlur={()=>setCalYearText(String(calYear))}
+                  onKeyDown={e=>{ if (e.key === "Enter") { e.preventDefault(); setCalYearText(String(calYear)); e.currentTarget.blur(); } }}
+                  style={{...css.inp,width:78,fontSize:12,padding:"4px 6px"}}/>
+              </div>
             </div>
             <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
               {isScheduler && <>
@@ -12477,8 +12547,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     return (
                       <div key={j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
                         background:dk?(highlighted?CAL_DK.chip.hi:isB?CAL_DK.chip.backup:isD?CAL_DK.chip.svc:isW?CAL_DK.chip.wknd:CAL_DK.chip.night):(highlighted?"#e0f0ff":isB?"#fef8e8":isD?"#f8f9fb":isW?"#faf8f0":"#f4f0f8"),
-                        border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#141028")}`,
-                        opacity:isB?0.85:1,
+                        border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#d0c0f0")}`,
+                        // (UI batch 3: a backup chip is no longer faded — its B and gold fill mark it; at 0.85 its names
+                        // fell to 3.3–4.3:1 — and a night's light border is lavender, as its On Call Today tile's, where
+                        // a near-black border, a dark-theme value, had stood since the first upload)
                       }}>
                         {isB&&<span style={{color:dk?CAL_DK.label.B:"#8a6a10",fontWeight:700,fontSize:8,marginRight:2}}>B</span>}
                         <span style={{color,fontWeight:700}}>{label}</span>
@@ -12513,8 +12585,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     return (
                       <div key="silvis" title={chip.title}
                         style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,fontWeight:600,
-                          background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`,opacity:P?1:0.85}}>
-                        <span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#7a8a98"),fontWeight:700}}>{chip.label}</span>
+                          background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`}}>
+                        <span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#5d6b78"),fontWeight:700}}>{chip.label}</span>
                       </div>
                     );
                   })()}
@@ -12522,7 +12594,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {/* APP entries — hidden when filtering to a specific surgeon */}
                   {calFilters.app && !sf && calAppFilter!=="none" && !calDeptFilter && entries.filter(e=>e.type==="APP").filter(e=>calAppFilter==="all"||e.appId===calAppFilter).map((e,j)=>(
                     <div key={"app"+j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
-                      background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#281818"}`}}>
+                      background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#e8d0c0"}`}}>
                       <span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>
                       {" "}
                       <span style={{color:dk?(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.dk||CAL_DK.name):(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878")}}>{aMap[e.appId]?.name||"?"}</span>
@@ -12976,7 +13048,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <button key={s.id} onClick={() => {
                     const events = buildICSEvents(schedule, s.id, s.name, { nameOf });
                     const ics = generateICS(events, `Call Schedule — ${s.name}`);
-                    downloadICS(ics, `call-schedule-${s.name.toLowerCase()}.ics`);
+                    saveAppFile(ics, `call-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);
                   }} style={{...css.badge(sMap[s.id]?.idx||0, sMap[s.id]?.name),cursor:"pointer",padding:"5px 12px",fontSize:12}}>
                     ⬇ {s.name}
                   </button>
@@ -12988,7 +13060,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   surgeons.forEach(s => { allEvents.push(...buildICSEvents(schedule, s.id, s.name, { withCode: true, nameOf })); });
                   allEvents.push(...buildAppICSEvents(appShifts, aMap));
                   const ics = generateICS(allEvents, "Full Call Schedule");
-                  downloadICS(ics, "call-schedule-full.ics");
+                  saveAppFile(ics, "call-schedule-full.ics", "text/calendar;charset=utf-8", showToast);
                 }} style={{...css.btn(true),padding:"6px 16px"}}>
                   ⬇ Full Schedule (All Surgeons + APPs)
                 </button>
@@ -13124,9 +13196,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // never moves. So the editor's last row lies on the bottom edge, scrolled or not.
             return (
               <div onClick={closeEditor} style={{position:"fixed",top:0,left:0,right:0,bottom:editWeekLift,background:"rgba(0,0,0,0.55)",zIndex:9000,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"20px 10px 0",overflowY:"auto"}}>
-                <div onClick={e=>e.stopPropagation()} style={{background:dk?"#1a1f2a":"#fff",borderRadius:10,maxWidth:520,width:"100%",padding:20,boxShadow:"0 10px 40px rgba(0,0,0,0.3)"}}>
+                <div ref={editWeekPanelRef} role="dialog" aria-modal="true" aria-labelledby="edit-week-title" tabIndex={-1}
+                  onKeyDown={(e)=>{ if (e.key === "Escape") { e.stopPropagation(); closeEditor(); } else sheetTabTrap(e); }}
+                  onClick={e=>e.stopPropagation()} style={{background:dk?"#1a1f2a":"#fff",borderRadius:10,maxWidth:520,width:"100%",padding:20,boxShadow:"0 10px 40px rgba(0,0,0,0.3)",outline:"none"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
-                    <div style={{fontSize:16,fontWeight:700,color:dk?"#e8e8f0":"#2c5a80"}}>✏️ Edit Week — {wkLabel}</div>
+                    <div id="edit-week-title" style={{fontSize:16,fontWeight:700,color:dk?"#e8e8f0":"#2c5a80"}}>✏️ Edit Week — {wkLabel}</div>
                     {/* finger-sized (QW16: it was 12px wide); its margin keeps the title row as tall as before */}
                     <button aria-label="Close" onClick={closeEditor} style={{background:"none",border:"none",fontSize:24,lineHeight:1,cursor:"pointer",minWidth:44,minHeight:44,margin:"-10px -10px -10px 4px",padding:0,flexShrink:0,color:dk?"#8a94a0":"#5a6a78"}}>×</button>
                   </div>
@@ -13405,10 +13479,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       return [s.name, ...m1, t1, ...m2, t2, t1+t2].join(",");
                     });
                     const csv = [header.join(","), ...rows].join("\n");
-                    const blob = new Blob([csv], {type:"text/csv"});
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a"); a.href=url; a.download=`monthly-call-summary-${startYear}.csv`; a.click();
-                    URL.revokeObjectURL(url);
+                    saveAppFile(csv, `monthly-call-summary-${startYear}.csv`, "text/csv", showToast);
                   }} style={{...css.btn(true),padding:"5px 14px",fontSize:11}}>
                     ⬇ Export CSV
                   </button>
@@ -17287,6 +17358,9 @@ function createSchedSync(deps) {
     // What the table holds, as last confirmed — for putting the screen back
     // when a clear / restore could write nothing.
     knownSchedule: () => Object.keys(known).sort().reduce((o, k) => (o[k] = clone(known[k].data), o), {}),
+    // When the schedule last changed: the newest updated_at of the weeks as last confirmed (null with none) — the
+    // read-only header's "Last updated" (UI review U6 / M106, 2026-12-05). Read-only: it changes nothing.
+    knownUpdatedAt: () => Object.keys(known).reduce((m, k) => { const u = known[k] && known[k].updated_at; return u && !isNaN(Date.parse(u)) && (!m || Date.parse(u) > Date.parse(m)) ? u : m; }, null),
     keepaliveRequests,
     idle: () => chain,
   };

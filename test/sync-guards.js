@@ -1844,14 +1844,15 @@ console.log("\nBD. Generate: one period label, the period's seam, holidays with 
     oldPanel === J({ l: [], g: [], t: "" }) && oldSetup === "[]" && lines(pub(weeksFrom("2026-08-03", 13)), NOV) !== "[]", J({ oldPanel, oldSetup }));
   // the HTML export (generateShareHTML) and the publish audit lines: the real weeks, not the start month / year selects
   const shareSrc = span("  const generateShareHTML = () => {", "\n  };\n");
-  check("BD8 the HTML export names the period's real weeks — title and heading periodText, the file dsg-call-schedule-<first Monday>-to-<last Sunday>.html — not the start month/year selects (\"May to April 2026\" for a Jan 4, 2027 period); it downloads as downloadICS does: the link in the document for the click, the URL revoked ~1 s later (iOS Safari) — the page's own dlCal too",
+  // (changed ON PURPOSE 2026-12-05, U8: the export saves through saveAppFile — the share sheet on an iPhone, the link
+  // elsewhere, in the document for the click and revoked ~1 s later: UE1–UE3 run those steps; its own copy of them is gone)
+  check("BD8 the HTML export names the period's real weeks — title and heading periodText, the file dsg-call-schedule-<first Monday>-to-<last Sunday>.html — not the start month/year selects (\"May to April 2026\" for a Jan 4, 2027 period); it saves through saveAppFile, as every file does (UE: the link in the document for the click, the URL revoked ~1 s later; the share sheet on an iPhone) — the page's own dlCal keeps its link in the document too",
     !!shareSrc && shareSrc.includes("<title>DSG Call Schedule — ${periodText}</title>") && shareSrc.includes("<p>Call Schedule · ${periodText} · ${mondays.length} Weeks</p>")
-      && shareSrc.includes("a.download = mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : \"dsg-call-schedule.html\";")
-      && shareSrc.includes("document.body.appendChild(a);\n    a.click();\n    document.body.removeChild(a);\n    setTimeout(() => URL.revokeObjectURL(url), 1000);")
+      && shareSrc.includes("saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : \"dsg-call-schedule.html\", \"text/html\", showToast);") // (saveAppFile: changed ON PURPOSE 2026-12-05, U8 — the same name, saved the one way every file is)
       && shareSrc.includes("document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u);},1000);")
       && !/MO\[startMonth\]|MO\[endMoIdx\]|startYear/.test(shareSrc) && !/a\.click\(\);\s*URL\.revokeObjectURL/.test(shareSrc), shareSrc ? "" : "generateShareHTML not found");
   // …the export's file name, its own expression run: Jan 4, 2027 × 14 → dsg-call-schedule-2027-01-04-to-2027-04-11.html
-  const fnM = shareSrc ? shareSrc.match(/a\.download = (mondays\.length \? `dsg-call-schedule-[^\n]*);\n/) : null;
+  const fnM = shareSrc ? shareSrc.match(/saveAppFile\(html, (mondays\.length \? `[^`]*` : "dsg-call-schedule\.html"), "text\/html", showToast\);/) : null; // (saveAppFile: changed ON PURPOSE 2026-12-05, U8)
   let fileName = null; try { fileName = fnM ? vm.runInContext(`(function (mondays) { return (${fnM[1]}); })`, sandbox)(weeksFrom("2027-01-04", 14).map(H.parse)) : null; } catch (ex) { fileName = "threw " + ex; }
   const pubLbl = [...nsrc.matchAll(/\n\s*const pubPeriod = (typeof periodLabel === "function" \? periodLabel\(pubMs\[0\], pubMs\[pubMs\.length - 1\]\) : [^\n]*);\n/g)];
   const lbl = (ctx) => { try { return vm.runInContext(`(function (pubMs) { return (${pubLbl[0][1]}); })`, ctx)(weeksFrom("2027-01-04", 14)); } catch (ex) { return "threw " + ex; } };
@@ -6584,6 +6585,7 @@ ${rollSrc}
   const Blob = function (parts, o) { out.csv = parts.join(""); out.type = o && o.type; };
   const URL = { createObjectURL: () => "blob:cu", revokeObjectURL: () => {} };
   const document = { createElement: () => { const a = { click: () => { out.file = a.download; out.clicks = (out.clicks || 0) + 1; } }; return a; } };
+  const showToast = () => {}; const saveAppFile = (content, filename, type) => { new Blob([content], { type }); const a = document.createElement("a"); a.href = URL.createObjectURL(); a.download = filename; a.click(); return Promise.resolve("downloaded"); }; // (changed ON PURPOSE 2026-12-05, U8: the export saves through saveAppFile — its link path, onto the same fake Blob / document; UE runs the real one)
   const calcShifts = ${csSrc}
   const exportYearlySummary = useCallback(${eysSrc}
   });
@@ -8518,6 +8520,17 @@ console.log("\nCZ2. Sunday handoff: the calendar and On Call Today");
     chips: mkZ(() => vm.runInContext(`(function (env) { const { h, todayCall, dk = false, CAL_DK = null } = env; const Date = env.Date; return ${jsxZ(stripZ(P.bannerChips))}; })`, ctx, { filename: "cz2-banner.js" })),
   });
   const KN = kitZ(sandbox, NEW), KO = kitZ(sandbox, OLD);
+  // (changed ON PURPOSE 2026-12-05, UI batch 3: a backup chip is no longer faded — opacity 0.85 dropped, its B and
+  // gold fill mark it — and a night chip's light border is #d0c0f0, where main drew a near-black #141028. Main's chips
+  // are read with exactly those two changes; everything else in them is still main's, byte for byte. UD measures why.)
+  const batch3 = (nodes) => (Array.isArray(nodes) ? nodes : []).map((n) => {
+    if (!n || typeof n !== "object" || !n.props || !n.props.style || n.tag === "threw") return n;
+    const st = Object.assign({}, n.props.style);
+    if (st.opacity === 0.85 || st.opacity === 1) delete st.opacity;
+    if (st.border === "1px solid #141028") st.border = "1px solid #d0c0f0";
+    return Object.assign({}, n, { props: Object.assign({}, n.props, { style: st }) });
+  });
+  if (KO.cells) { const mainCells = KO.cells; KO.cells = (env) => batch3(mainCells(env)); }
   // (changed ON PURPOSE 2026-11-02, section DA — the UX quick wins change these pieces for every week, handoff or not:
   // main's output is compared after exactly these rewrites, and everything else still byte for byte)
   //   QW1 the service Saturday is a Svc row (main: Wknd) — so main's own todayCall, given the row, already says
@@ -15392,7 +15405,9 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
       && count('<span aria-hidden="true" style={{fontSize:11,fontWeight:') === 2 && count("<span style={SR_ONLY}>") === 1
       && !!srStyle && srStyle.position === "absolute" && srStyle.width === 1 && srStyle.height === 1 && srStyle.overflow === "hidden" && /^rect\(0/.test(srStyle.clip) && srStyle.whiteSpace === "nowrap",
     JSON.stringify({ tag: cellTag.slice(0, 120), first: afterTag.slice(0, 40), sr: srFn && srFn(dmlX, "2026-10-20", false), srStyle }));
-  const KD = nsrcX.match(/onKeyDown=\{(e=>\{ if \(e\.key === "Enter"\)[^\n]*?)\}\n/), KU = nsrcX.match(/onKeyUp=\{(e=>\{ if \(e\.key === " "\)[^\n]*?)\}\n/);
+  // (changed ON PURPOSE 2026-12-06, U5: the month row's year field has an Enter handler of the same shape, above the grid —
+  // the cell's is the one that opens a day: openCalDay in it)
+  const KD = nsrcX.match(/onKeyDown=\{(e=>\{ if \(e\.key === "Enter"\)[^\n]*?openCalDay[^\n]*?)\}\n/), KU = nsrcX.match(/onKeyUp=\{(e=>\{ if \(e\.key === " "\)[^\n]*?)\}\n/);
   const keyRun = (m1, key) => {
     if (!m1) return "handler not found";
     const log = []; let prevented = false; const cell = { id: "the cell" };
@@ -15401,7 +15416,7 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
   };
   check("AX6 keys, executed: Enter opens the sheet with the cell as its opener (default prevented); Space only prevents the page scroll on keydown and opens on keyup, as a native button (so the focused ✕ never gets it); other keys do nothing",
     keyRun(KD, "Enter") === '{"log":[["2026-10-20",true]],"prevented":true}' && keyRun(KD, " ") === '{"log":[],"prevented":true}' && keyRun(KU, " ") === '{"log":[["2026-10-20",true]],"prevented":false}'
-      && keyRun(KD, "a") === '{"log":[],"prevented":false}' && keyRun(KU, "Enter") === '{"log":[],"prevented":false}' && count("onKeyDown={e=>{ if (e.key === \"Enter\")") === 1,
+      && keyRun(KD, "a") === '{"log":[],"prevented":false}' && keyRun(KU, "Enter") === '{"log":[],"prevented":false}' && count("onKeyDown={e=>{ if (e.key === \"Enter\") { e.preventDefault(); openCalDay(") === 1,
     JSON.stringify([keyRun(KD, "Enter"), keyRun(KD, " "), keyRun(KU, " ")]));
   // The sheet's open / close / Escape / scroll lock, the real lines (from the calDayOpen state through its effect), executed
   const DS0 = nsrcX.indexOf("  const [calDayOpen, setCalDayOpen] = useState(null);"), DSE = "  }, [calDayOpen]);", DS1 = DS0 < 0 ? -1 : nsrcX.indexOf(DSE, DS0);
@@ -16770,6 +16785,9 @@ await (async () => {
 
   // BJ2 — downloadICS, the real function run against a fake document / URL / Blob / timer
   const dlReal = vm.runInContext('typeof downloadICS === "function" ? downloadICS : null', sandbox);
+  // (changed ON PURPOSE 2026-12-05, U8: downloadICS saves through helpers.js's saveFile — on a computer its link path,
+  // saveFileLink, the same steps as before; both run in the fake context too. UE runs the iPhone paths.)
+  const sfReal = vm.runInContext('typeof saveFile === "function" && typeof saveFileLink === "function" ? String(saveFile) + "\\n" + String(saveFileLink) : ""', sandbox);
   const runDl = (fnSrc) => {
     const log = [], timers = [];
     const body = { kids: [], appendChild(n) { this.kids.push(n); log.push("append"); return n; }, removeChild(n) { this.kids = this.kids.filter((k) => k !== n); log.push("remove"); return n; } };
@@ -16780,6 +16798,7 @@ await (async () => {
       URL: { createObjectURL: () => { log.push("createObjectURL"); return "blob:fake/1"; }, revokeObjectURL: (u) => { log.push("revoke " + u); } },
       setTimeout: (fn, ms) => { timers.push({ fn, ms }); log.push("timer"); return timers.length; },
     });
+    if (sfReal) vm.runInContext(sfReal, ctx);
     vm.runInContext("(" + fnSrc + ")", ctx)("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", "my-schedule-fak.ics");
     const sync = log.slice();
     timers.forEach((t) => t.fn());
@@ -17644,7 +17663,8 @@ await (async () => {
       // (review fix 2026-10-20, on purpose: the month is focusable — tabIndex -1, data-cal-month — for 📣 Notify everyone to
       // move the focus to once its banner is gone, sync-guards CD3; its style, and so its width, unchanged)
       // (2026-12-05, on purpose — UI review U19: the dark-mode ink only; its width unchanged)
-      iCal > 0 && nsrcBK.split(CALROW).length === 2 && iToday > iCal && iTools > iToday && iTools - iToday < 900 && nsrcBK.includes('<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>'),
+      // (2026-12-06, on purpose — U5: the month / year pickers sit between Today and the scheduler's group: #cal-picks in that span)
+      iCal > 0 && nsrcBK.split(CALROW).length === 2 && iToday > iCal && iTools > iToday && iTools - iToday < 2000 && nsrcBK.indexOf('<div id="cal-picks"', iToday) > iToday && nsrcBK.indexOf('<div id="cal-picks"', iToday) < iTools && nsrcBK.includes('<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>'),
       J({ iCal, iToday, iTools }));
   }
 })();
@@ -17827,7 +17847,9 @@ await (async () => {
   {
     // (Changed ON PURPOSE 2026-11-02, DD7: a tap on the backdrop closes through closeEditor, which asks first while there
     // are unsaved edits — DD7 runs it; the styles read here are as they were.)
-    const ovM = nsrcBM.match(/\n\s*<div onClick=\{closeEditor\} style=\{(\{position:"fixed",[^\n]*?\})\}>\n\s*<div onClick=\{e=>e\.stopPropagation\(\)\} style=\{(\{[^\n]*?\})\}>\n/);
+    // (Changed ON PURPOSE 2026-12-05, U16 / M118: the card is the dialog — its ref, role, label, Tab trap and Escape on
+    // the lines before its onClick and style; those are read here as before. UF runs the dialog's behaviour.)
+    const ovM = nsrcBM.match(/\n\s*<div onClick=\{closeEditor\} style=\{(\{position:"fixed",[^\n]*?\})\}>\n\s*<div ref=\{editWeekPanelRef\} role="dialog" aria-modal="true" aria-labelledby="edit-week-title" tabIndex=\{-1\}\n\s*onKeyDown=\{[^\n]*\}\n\s*onClick=\{e=>e\.stopPropagation\(\)\} style=\{(\{[^\n]*?\})\}>\n/);
     const footM = nsrcBM.match(/\n( *)<div ref=\{editWeekFootRef\} data-toast-floor="1" style=\{(\{[^\n]*?\})\}>\n([\s\S]*?)\n\1<\/div>\n/);
     const ov = ovM ? fnBM("editWeekLift", ovM[1]) : null, card = ovM ? fnBM("dk", ovM[2]) : null, foot = footM ? fnBM("dk", footM[2]) : null;
     const o100 = ov ? ov(100) : null, fL = foot ? foot(false) : null, fD = foot ? foot(true) : null, cL = card ? card(false) : null, cD = card ? card(true) : null;
@@ -18075,7 +18097,7 @@ console.log("\nAZ. Mine works for an APP");
   const D0 = nsrcZ.indexOf("  const downloadMyCal = (surgeonId) => {"), D1 = D0 < 0 ? -1 : nsrcZ.indexOf("\n  };\n", D0);
   const dlSrc = D0 >= 0 && D1 > D0 ? nsrcZ.slice(D0 + "  const downloadMyCal = ".length, D1 + "\n  }".length) : null;
   let dlMk = null;
-  try { dlMk = dlSrc ? vm.runInContext(`(function (env) { const { surgeons, apps, appShifts, schedule, vacations, nameOf, downloadICS } = env; return (${dlSrc}); })`, sandbox) : null; } catch (ex) { dlMk = null; }
+  try { dlMk = dlSrc ? vm.runInContext(`(function (env) { const { surgeons, apps, appShifts, schedule, vacations, nameOf, downloadICS, saveAppFile, showToast } = env; return (${dlSrc}); })`, sandbox) : null; } catch (ex) { dlMk = null; }
   const ROSTERZ = ["DJA", "MCC", "RPC", "KJH", "REH", "FAK", "ARW"].map((name, i) => ({ id: "s" + (i + 1), name }));
   const APPSZ = [["a1", "MA"], ["a2", "SJ"], ["a3", "MS"], ["a4", "SS"], ["a5", "JH"]].map(([id, name]) => ({ id, name }));
   const nameOfZ = (id) => (ROSTERZ.find((s) => s.id === id) || APPSZ.find((a) => a.id === id) || {}).name || id || "?";
@@ -18084,7 +18106,7 @@ console.log("\nAZ. Mine works for an APP");
   const VACZ = { a1: [["2026-11-09", "2026-11-13"]], a2: [["2026-10-01", "2026-10-02"]], s6: [["2026-12-21", "2026-12-25"]] };
   const dl = (id) => {
     const files = [];
-    const r = dlMk ? tryZ(() => dlMk({ surgeons: ROSTERZ, apps: APPSZ, appShifts: SHIFTSZ, schedule: SCHEDZ, vacations: VACZ, nameOf: nameOfZ, downloadICS: (content, filename) => files.push({ content: String(content), filename }) })(id)) : { threw: "downloadMyCal not found" };
+    const r = dlMk ? tryZ(() => dlMk({ surgeons: ROSTERZ, apps: APPSZ, appShifts: SHIFTSZ, schedule: SCHEDZ, vacations: VACZ, nameOf: nameOfZ, downloadICS: (content, filename) => files.push({ content: String(content), filename }), saveAppFile: (content, filename) => files.push({ content: String(content), filename }), showToast: () => {} })(id)) /* (saveAppFile: changed ON PURPOSE 2026-12-05, U8) */ : { threw: "downloadMyCal not found" };
     return { files, threw: (r && r.threw) || null };
   };
   const evOf = (ics) => ics.replace(/\r\n /g, "").split("BEGIN:VEVENT").slice(1).map((e) => ({ start: (e.match(/DTSTART;VALUE=DATE:(\d{8})/) || [])[1], end: (e.match(/DTEND;VALUE=DATE:(\d{8})/) || [])[1],
@@ -19656,7 +19678,8 @@ await (async () => {
   // ── DD7 / DD8 — Edit this week, rendered ──
   {
     const EA = "{editWeekModal && (()=>{\n            const { mondayStr, draft } = editWeekModal;", EI = nsrcD.indexOf(EA), EJ = EI < 0 ? -1 : nsrcD.indexOf("\n          })()}", EI);
-    const EN = "h, editWeekModal, MO, parse, addD, fmt, surgeons, apps, setEditWeekModal, schedule, confirm, openWeekEditor, mergeEditorEdits, schedSyncRef, editWeekLift, dk, css, font, slotLabel, React, editWeekFootRef, saveWeekEdits";
+    // (changed ON PURPOSE 2026-12-05, U16 / M118: the card is a dialog — its ref and Tab trap are names it reads now; UF runs them)
+    const EN = "h, editWeekModal, MO, parse, addD, fmt, surgeons, apps, setEditWeekModal, schedule, confirm, openWeekEditor, mergeEditorEdits, schedSyncRef, editWeekLift, dk, css, font, slotLabel, React, editWeekFootRef, saveWeekEdits, editWeekPanelRef, sheetTabTrap";
     let eF = null, why = "";
     // (an apostrophe inside a word — the APP rows' "hadn't" — would read as a string to CJ's compiler: typographic here)
     try { eF = EI > 0 && EJ > EI ? compileD(EN, jsxD(stripD(nsrcD.slice(EI + "{editWeekModal && ".length, EJ)).replace(/(\w)'(\w)/g, "$1’$2") + "\n          })()"), "dd-editor.js") : null; } catch (ex) { why = String(ex).slice(0, 160); }
@@ -19671,7 +19694,7 @@ await (async () => {
         const r = { asked: [], sets: [], opened: [], saved: [] };
         r.tree = eF({ h: hD, editWeekModal: modal, MO: vm.runInContext("MO", sandbox), parse: vm.runInContext("parse", sandbox), addD: vm.runInContext("addD", sandbox), fmt: vm.runInContext("fmt", sandbox), surgeons: S7D, apps: APPSD,
           setEditWeekModal: (v) => r.sets.push(v), schedule: SCHED, confirm: (q) => { r.asked.push(q); return answer !== false; }, openWeekEditor: (m) => r.opened.push(m), mergeEditorEdits: () => ({ ok: true }),
-          schedSyncRef: { current: { epochOf: () => 0 } }, editWeekLift: 0, dk: false, css: cssD, font: "font", slotLabel: vm.runInContext("slotLabel", sandbox), React: { Fragment: "#frag" }, editWeekFootRef: { current: null },
+          schedSyncRef: { current: { epochOf: () => 0 } }, editWeekLift: 0, dk: false, css: cssD, font: "font", slotLabel: vm.runInContext("slotLabel", sandbox), React: { Fragment: "#frag" }, editWeekFootRef: { current: null }, editWeekPanelRef: { current: null }, sheetTabTrap: () => {},
           saveWeekEdits: (n) => r.saved.push(n === undefined ? "save" : n) });
         const all = allD(r.tree);
         r.x = all.find((n) => n.tag === "button" && n.props["aria-label"] === "Close") || null;
@@ -21517,6 +21540,7 @@ console.log("\nDB. Quick wins: the bell, Stats for APPs and members, \"This year
   const Blob = function (parts, o) { env.out.csv = parts.join(""); env.out.type = o && o.type; };
   const URL = { createObjectURL: () => "blob:db", revokeObjectURL: () => {} };
   const document = { createElement: () => { const a = { click: () => { env.out.file = a.download; env.out.clicks = (env.out.clicks || 0) + 1; } }; return a; } };
+  const showToast = () => {}; const saveAppFile = (content, filename, type) => { new Blob([content], { type }); const a = document.createElement("a"); a.href = URL.createObjectURL(); a.download = filename; a.click(); return Promise.resolve("downloaded"); }; // (changed ON PURPOSE 2026-12-05, U8: the export saves through saveAppFile — its link path, onto the same fake Blob / document; UE runs the real one)
   const calcShifts = ${CSH}
 ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
   });
@@ -21540,7 +21564,9 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
     const MNEW = cutDB('{statsTabShown==="monthly" && Object.keys(schedule).length > 0 && (()=>{', "\n          })()}", true);
     const MOLD = BASE5.monthly ? BASE5.monthly.replace(/^\s*\{/, "").replace(/\}\s*$/, "") : null;
     const NAMES5 = "h, schedule, surgeons, css, startYear, isScheduler, mySurgeon, dk, thS2, tdS, Blob, URL, document";
-    const newOf = MNEW ? viewDB(NAMES5 + ", statsTabShown", MNEW.slice(1) + "\n          })()", "db5-monthly.js") : null;
+    // (changed ON PURPOSE 2026-12-05, U8: today's block saves through saveAppFile — given here as its link path, onto the
+    // same fake Blob / document as the frozen block's own link)
+    const newOf = MNEW ? viewDB(NAMES5 + ", statsTabShown, saveAppFile, showToast", MNEW.slice(1) + "\n          })()", "db5-monthly.js") : null;
     const oldOf = MOLD ? viewDB(NAMES5 + ", statsTab", MOLD, "db5-monthly-base.js") : null;
     const WEEKS5 = JSON.parse(fs.readFileSync(path.join(ROOT, "test", "fixtures", "stats-made-period-live-weeks-2026-10-24.json"), "utf8"));
     const SURG5 = [["s1", "DJA"], ["s2", "MCC"], ["s3", "RPC"], ["s4", "KJH"], ["s5", "REH"], ["s6", "FAK"], ["s7", "ARW"]].map(([id, name]) => ({ id, name }));
@@ -21550,6 +21576,8 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
         Blob: function (parts, o) { out.csv = parts.join(""); out.type = o && o.type; }, URL: { createObjectURL: () => "blob:db5", revokeObjectURL: () => {} },
         document: { createElement: () => { const a = { click: () => { out.file = a.download; out.clicks++; } }; return a; } } };
       env[tabKey] = "monthly";
+      env.showToast = () => {};
+      env.saveAppFile = (content, filename, type) => { new env.Blob([content], { type }); const a = env.document.createElement("a"); a.href = env.URL.createObjectURL(); a.download = filename; a.click(); return Promise.resolve("downloaded"); };
       const t = mk ? tryDB(() => mk(env)) : "not found";
       if (!okTree(t)) return { err: t };
       const n = allDB(t), btn = n.find((x) => x.tag === "button" && /Export CSV/.test(textDB(x)));
@@ -23106,6 +23134,17 @@ await (async () => {
     chips: mkD(() => vm.runInContext(`(function (env) { const { h, todayCall, dk = false, CAL_DK = null } = env; const Date = env.Date; return ${jsxD(stripD(P.bannerChips))}; })`, sandbox, { filename: "da-banner.js" })),
   });
   const KD = kitD(NEWD), KM = kitD(OLDD);
+  // (changed ON PURPOSE 2026-12-05, UI batch 3: a backup chip is no longer faded — opacity 0.85 dropped, its B and
+  // gold fill mark it — and a night chip's light border is #d0c0f0, where main drew a near-black #141028. Main's chips
+  // are read with exactly those two changes; everything else in them is still main's, byte for byte. UD measures why.)
+  const batch3D = (nodes) => (Array.isArray(nodes) ? nodes : []).map((n) => {
+    if (!n || typeof n !== "object" || !n.props || !n.props.style || n.tag === "threw") return n;
+    const st = Object.assign({}, n.props.style);
+    if (st.opacity === 0.85 || st.opacity === 1) delete st.opacity;
+    if (st.border === "1px solid #141028") st.border = "1px solid #d0c0f0";
+    return Object.assign({}, n, { props: Object.assign({}, n.props, { style: st }) });
+  });
+  if (KM.cells) { const mainCellsD = KM.cells; KM.cells = (env) => batch3D(mainCellsD(env)); }
   const prevRun = prevRows ? mkD(() => vm.runInContext(`(function (previewSchedule, appShifts) { ${prevRows}\n return pCalData; })`, sandbox, { filename: "da-preview.js" })) : null;
   const prevChipRun = prevChips ? mkD(() => vm.runInContext(`(function (env) { const { h, entries, sMap } = env; return ${jsxD(stripD(prevChips))}; })`, sandbox, { filename: "da-preview-chip.js" })) : null;
   const okD = (k) => !!(k.cal && k.cells && k.today && k.chips);
@@ -26915,7 +26954,7 @@ await (async () => {
     const os = require("os"), cp = require("child_process");
     const tmpOut = path.join(os.tmpdir(), `xe-build-${process.pid}.html`);
     let built = null, buildErr = null;
-    try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), path.join(ROOT, "index-source.html"), tmpOut], { cwd: ROOT, stdio: "pipe" }); built = fs.readFileSync(tmpOut, "utf8"); }
+    try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), path.join(ROOT, "index-source.html"), tmpOut], { cwd: ROOT, stdio: "pipe", env: Object.assign({}, process.env, { CSP_LOCAL: "" }) }); built = fs.readFileSync(tmpOut, "utf8"); }
     catch (ex) { buildErr = String(ex.stderr || ex).slice(0, 300); }
     try { fs.unlinkSync(tmpOut); } catch (e) { /* none */ }
     const meta = built ? (built.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/) || [])[1] : null;
@@ -26928,14 +26967,16 @@ await (async () => {
       !!built && !!meta && inline.length === 3 && inline.every((h) => script.includes(h)) && script.filter((x) => /^'sha256-/.test(x)).length === 3
         && !script.some((x) => /unsafe|strict-dynamic|\*$|^https:$|^data:/.test(x)) && before && !built.includes("__CSP_BUILT_BY_BUILD_JS__"),
       J({ buildErr, meta: meta && meta.slice(0, 220), inline: inline.length, before }));
+    // (changed ON PURPOSE 2026-12-05, release F: scripts and workers from this app's folder, not 'self' — the whole
+    // fkhan628.github.io origin, Faraz's other Pages sites included — and OneSignal's worker by its exact path; XF)
     const want = {
       "default-src": ["'self'"],
-      "script-src": ["'self'", ...inline, "https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com", "https://cdn.sheetjs.com"],
+      "script-src": ["https://fkhan628.github.io/Call-Schedule-App/", ...inline, "https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com", "https://cdn.sheetjs.com"],
       "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.onesignal.com", "https://onesignal.com"],
       "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
       "img-src": ["'self'", "data:", "blob:", "https:"],
       "connect-src": ["'self'", "https://xqongyahdnkozqunpwmu.supabase.co", "https://onesignal.com", "https://*.onesignal.com"],
-      "worker-src": ["'self'"], "frame-src": ["https://onesignal.com", "https://*.onesignal.com"], "manifest-src": ["'self'"],
+      "worker-src": ["https://fkhan628.github.io/Call-Schedule-App/", "https://fkhan628.github.io/OneSignalSDKWorker.js"], "frame-src": ["https://onesignal.com", "https://*.onesignal.com"], "manifest-src": ["'self'"],
       "object-src": ["'none'"], "base-uri": ["'self'"], "form-action": ["'self'"],
     };
     check("XE2 the policy names exactly what the app uses (each host seen at the real origin): scripts from this folder, OneSignal (its SDK and its app-config sync) and SheetJS (the Excel import's import()); connections to this project's Supabase and OneSignal only — never the service-role key's or any other project; styles may be inline (React's style attributes) but come from here, Google Fonts or OneSignal; object-src 'none', base-uri and form-action 'self'",
@@ -26945,7 +26986,7 @@ await (async () => {
     let failedRight = false;
     try {
       fs.writeFileSync(noMark, IS.replace("__CSP_BUILT_BY_BUILD_JS__", "default-src *"));
-      try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), noMark, noOut], { cwd: ROOT, stdio: "pipe" }); } catch (ex) { failedRight = /CSP marker must appear exactly once/.test(String(ex.stderr || "")) && !fs.existsSync(noOut); }
+      try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), noMark, noOut], { cwd: ROOT, stdio: "pipe", env: Object.assign({}, process.env, { CSP_LOCAL: "" }) }); } catch (ex) { failedRight = /CSP marker must appear exactly once/.test(String(ex.stderr || "")) && !fs.existsSync(noOut); }
     } finally { [noMark, noOut].forEach((f) => { try { fs.unlinkSync(f); } catch (e) { /* none */ } }); }
     check("XE2 a source without the CSP marker (or with two) fails the build and writes no index.html — a page can never ship without its policy", failedRight);
   }
@@ -26992,7 +27033,7 @@ await (async () => {
 // often since Auto (UI U1). CAL_DK (index-source.html) holds the dark fills and inks; each palette in config.js gains
 // `dk`, a name's ink there. Light mode is unchanged: every light literal stays, behind `dk ?`.
 // UC1 every dark pair, measured (WCAG 2.x): text ≥ 4.5:1 on each fill it can sit on, the bold one-letter glyphs ≥ 3:1
-//     (the Silvis app's "label" class); a backup chip's and the Silvis backup chip's 0.85 opacity composited over each cell
+//     (the Silvis app's "label" class); the backup chips unfaded since UI batch 3
 // UC2 the source, site by site: the dark value behind `dk ?` and the light literal as it was; CAL_DK is module-level
 //     (above the component: no TDZ); an older cached config.js (no `dk`) falls back to CAL_DK.name
 // UC3 rendered — DA's real cell chips and On Call Today tiles (UC_KIT), every day of the week of 11/2 (plain, a backup
@@ -27006,8 +27047,6 @@ await (async () => {
   const hexU = (h) => (String(h).replace("#", "").match(/../g) || []).map((x) => parseInt(x, 16));
   const lum = (h) => { const v = hexU(h).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  // a layer at opacity a over bg, as the browser composites it
-  const over = (fg, bg, a) => "#" + hexU(fg).map((c, i) => Math.round(a * c + (1 - a) * hexU(bg)[i]).toString(16).padStart(2, "0")).join("");
   const DKsrc = (IS.match(/\nconst CAL_DK = (Object\.freeze\(\{[\s\S]*?\n\}\));\n/) || [])[1];
   let D = null; try { D = DKsrc ? vm.runInContext(`(${DKsrc})`, sandbox) : null; } catch (ex) { D = null; }
   const P = vm.runInContext("({ SURGEON_COLOR_BY_NAME, PAL, APP_PAL })", sandbox);
@@ -27019,23 +27058,23 @@ await (async () => {
   if (D) {
     const cells = [D.cell.wkday, D.cell.wknd, D.cell.fierceP, D.cell.fierceB];
     const chips = [D.chip.svc, D.chip.wknd, D.chip.night, D.chip.hi, D.chip.app, D.chip.hol];
-    const bk = cells.map((c) => [over(D.chip.backup, c, 0.85), c]); // the backup chip (opacity 0.85), over each cell
+    const bk = cells.map((c) => [D.chip.backup, c]); // the backup chip (no fade since UI batch 3: its own fill)
     [...Object.values(P.SURGEON_COLOR_BY_NAME), ...P.PAL].map((c) => c.dk).concat([D.name]).forEach((n) => {
-      need("name " + n, n, chips, 4.5); bk.forEach(([f, c]) => need("name on a backup chip " + n, over(n, c, 0.85), [f], 4.5));
+      need("name " + n, n, chips, 4.5); bk.forEach(([f]) => need("name on a backup chip " + n, n, [f], 4.5));
     });
     P.APP_PAL.forEach((c) => need("APP name " + c.dk, c.dk, [D.chip.app], 4.5));
-    Object.entries(D.label).forEach(([k, v]) => { need("glyph " + k, v, chips, 3); bk.forEach(([f, c]) => need("glyph on a backup chip " + k, over(v, c, 0.85), [f], 3)); });
+    Object.entries(D.label).forEach(([k, v]) => { need("glyph " + k, v, chips, 3); bk.forEach(([f]) => need("glyph on a backup chip " + k, v, [f], 3)); });
     [["day number (weekday)", D.day.wkday], ["day number (weekend)", D.day.wknd], ["holiday name", D.hol], ["APP day-offs", D.appOff], ["Fierce Primary line", D.fierceP], ["Fierce Backup line", D.fierceB]].forEach(([w, c]) => need(w, c, cells, 4.5));
-    need("handoff hours", D.hoHrs, [D.chip.wknd, D.chip.hi], 4.5); bk.forEach(([f, c]) => need("handoff hours on a backup chip", over(D.hoHrs, c, 0.85), [f], 4.5));
+    need("handoff hours", D.hoHrs, [D.chip.wknd, D.chip.hi, D.chip.backup], 4.5);
     need("holiday hours", D.holHrs, [D.chip.hol], 4.5);
     need("BKP badge", D.bkp.ink, [D.bkp.bg], 4.5); need("F·BKP badge", D.fbkp.ink, [D.fbkp.bg], 4.5); need("vacation bar", D.vac.ink, [D.vac.bg], 4.5);
-    need("Silvis primary chip", D.silvis.p, [D.silvis.pBg], 4.5); cells.forEach((c) => need("Silvis backup chip (0.85)", over(D.silvis.b, c, 0.85), [over(D.silvis.bBg, c, 0.85)], 4.5));
+    need("Silvis primary chip", D.silvis.p, [D.silvis.pBg], 4.5); need("Silvis backup chip", D.silvis.b, [D.silvis.bBg], 4.5);
     const ends = D.banner.bg.match(/#[0-9a-f]{6}/gi) || [];
     if (ends.length !== 2) bad.push("the card's gradient: " + D.banner.bg);
     [["title", D.banner.title], ["now", D.banner.now], ["now (backup week)", D.banner.nowB], ["Fierce Primary", D.fierceP], ["Fierce Backup", D.fierceB]].forEach(([w, c]) => need("banner " + w, c, ends, 4.5));
     Object.entries(D.tile).forEach(([k, [bg, , ink]]) => { need("tile " + k + " label", ink, [bg], 4.5); need("tile " + k + " name", D.banner.who, [bg], 4.5); });
   }
-  check("UC1 every dark-mode pair, measured (WCAG 2.x): each surgeon's, APP's and the fallback name ink (config.js `dk`, all three palettes) ≥ 4.5:1 on every dark chip — a backup chip's 0.85 opacity composited over each cell —; the S / W / N / A / B glyphs ≥ 3:1 on every chip; the day numbers, the holiday's name, the APP day-offs line and the Fierce lines ≥ 4.5:1 on every dark cell; the handoff and holiday hours, the BKP / F·BKP badges, the vacation bar and both Silvis chips on their own fills; On Call Today's title, its \"now\" lines and its Fierce line on both ends of the card's gradient, each role tile's label and name on its tile",
+  check("UC1 every dark-mode pair, measured (WCAG 2.x): each surgeon's, APP's and the fallback name ink (config.js `dk`, all three palettes) ≥ 4.5:1 on every dark chip, the backup chip's included (no fade since UI batch 3); the S / W / N / A / B glyphs ≥ 3:1 on every chip; the day numbers, the holiday's name, the APP day-offs line and the Fierce lines ≥ 4.5:1 on every dark cell; the handoff and holiday hours, the BKP / F·BKP badges, the vacation bar and both Silvis chips on their own fills; On Call Today's title, its \"now\" lines and its Fierce line on both ends of the card's gradient, each role tile's label and name on its tile",
     !!D && bad.length === 0 && pal.every((c) => /^#[0-9a-f]{6}$/i.test(c.dk || "")), J(bad.slice(0, 12)));
 
   // ── UC2 the source, site by site ──
@@ -27049,16 +27088,16 @@ await (async () => {
     ['color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}', 1],
     ['const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#3080a8":isW?"#908050":"#6850a0");', 1],
     ['background:dk?(highlighted?CAL_DK.chip.hi:isB?CAL_DK.chip.backup:isD?CAL_DK.chip.svc:isW?CAL_DK.chip.wknd:CAL_DK.chip.night):(highlighted?"#e0f0ff":isB?"#fef8e8":isD?"#f8f9fb":isW?"#faf8f0":"#f4f0f8"),', 1],
-    ['border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#141028")}`,', 1],
+    ['border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#d0c0f0")}`,', 1],
     ['{isB&&<span style={{color:dk?CAL_DK.label.B:"#8a6a10",fontWeight:700,fontSize:8,marginRight:2}}>B</span>}', 1],
     ['<span style={{color:dk?(sc.dk||CAL_DK.name):(sc.tx||"#4a5868"),fontWeight:highlighted?700:400}}>{sMap[e.surgeon]?.name||"?"}</span>', 1],
     ['<span style={{color:dk?CAL_DK.hoHrs:"#7a6030",fontSize:8,whiteSpace:"nowrap"}}>{hoHrs}</span>', 1],
     ['background:dk?CAL_DK.chip.hol:"#fef0e8",border:`1px solid ${dk?CAL_DK.chip.holBd:"#e0a868"}`,fontWeight:600}}>', 1],
     ['<span style={{color:dk?(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).dk||CAL_DK.name):(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868")}}>{sMap[e.surgeon]?.name||"?"}</span>', 1],
     ['<span style={{color:dk?CAL_DK.holHrs:"#8a5a20",fontSize:8}}>{e.hours}</span>', 1],
-    ['background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`,opacity:P?1:0.85}}>', 1],
-    ['<span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#7a8a98"),fontWeight:700}}>{chip.label}</span>', 1],
-    ['background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#281818"}`}}>', 1],
+    ['background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`}}>', 1],
+    ['<span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#5d6b78"),fontWeight:700}}>{chip.label}</span>', 1],
+    ['background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#e8d0c0"}`}}>', 1],
     ['<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>', 1],
     ['<span style={{color:dk?(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.dk||CAL_DK.name):(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878")}}>{aMap[e.appId]?.name||"?"}</span>', 1],
     ['<div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:"#5d6b78",whiteSpace:"nowrap"}}>', 1],
@@ -27138,6 +27177,355 @@ await (async () => {
   check("UC3 rendered (DA's real cell chips and On Call Today tiles) on every day of the week of 11/2 — plain, a backup week, a 5p Sunday handoff, 👤 Me as KJH — and Thanksgiving: dark mode draws the same chips, words, order and sizes as light mode, only the colours differ; every dark fill, border and ink is a CAL_DK or palette `dk` value, and light mode draws none of them; Sat 11/7 reads \"S DJA\" on CAL_DK's service chip in DJA's own dark ink, and its ☀️ tile is CAL_DK.tile.svc",
     fails.length === 0 && satOk && nCells >= 30 && nTiles >= 20, J({ fails: fails.slice(0, 6), satOk, nCells, nTiles }));
 })().catch(ex => check("UC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── XF. Release F (2026-12-05): scripts and workers from this app's folder only ───
+// DAV's 2257 hardening note, Faraz's go at 23:04: 'self' is the whole fkhan628.github.io origin, which also serves
+// Faraz's other GitHub Pages sites (/Silvis-Call-Schedule/ and any other repo's), so a script there could run here.
+// build.js now names this folder — a CSP source with a path matches only under it — for script-src and worker-src,
+// plus OneSignal's worker at the origin root (its dashboard's Site URL), by its exact path.
+// XF1 every script the page loads itself is a relative URL, so it resolves under the folder on the live address
+// XF2 OneSignal's init passes no serviceWorkerPath / scope (the worker stays where its dashboard serves it) and that
+//     file is in the repo the origin root serves, not this one's job: named exactly, nothing else at the root
+// XF3 a local serve: `CSP_LOCAL=1 node build.js` writes 'self' instead and says so; CLAUDE.md says how
+console.log("\nXF. Release F (2026-12-05) — scripts and workers from this app's folder");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const J = JSON.stringify;
+  const os = require("os"), cp = require("child_process");
+  const HOME = "https://fkhan628.github.io/Call-Schedule-App/";
+  const run = (env) => {
+    const out = path.join(os.tmpdir(), `xf-build-${process.pid}-${env.CSP_LOCAL || "prod"}.html`);
+    try {
+      const log = cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), path.join(ROOT, "index-source.html"), out], { cwd: ROOT, stdio: "pipe", env: Object.assign({}, process.env, env) }).toString();
+      const html = fs.readFileSync(out, "utf8"); const meta = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/) || [])[1] || "";
+      const dirs = {}; meta.split(";").map((x) => x.trim()).filter(Boolean).forEach((d) => { const [k, ...v] = d.split(/\s+/); dirs[k] = v; });
+      return { log, dirs };
+    } catch (ex) { return { err: String(ex.stderr || ex).slice(0, 200) }; } finally { try { fs.unlinkSync(out); } catch (e) { /* none */ } }
+  };
+  // ── XF1 the page's own scripts, resolved on the live address ──
+  const tags = [...IS.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.includes("'+")); // (the loader's own template is read below)
+  const loader = (IS.match(/\[('config\.js'(?:,\s*'[^']+')*)\]\.forEach\(function\(f\) \{\n\s*document\.write\('<script src="'\+f\+'\?v='\+_v\+'"><\\\/script>'\);/) || [])[1];
+  const mods = loader ? loader.split(",").map((x) => x.trim().replace(/'/g, "")) : [];
+  const own = tags.filter((u) => !/^https:\/\//.test(u)).concat(mods.map((f) => f + "?v=X"));
+  const where = own.map((u) => new URL(u, HOME + "?public=1").href);
+  const prod = run({ CSP_LOCAL: "" });
+  const sc = (prod.dirs && prod.dirs["script-src"]) || [], wk = (prod.dirs && prod.dirs["worker-src"]) || [];
+  check("XF1 the production build's script-src names this app's folder (" + HOME + ") and not 'self'; every script the page loads itself — React's two vendor files and the five modules the loader writes — is a relative URL, under that folder on the live address (and Pages answers a different case of it with a 404, so no other spelling serves the app); the remote ones are the named hosts",
+    !prod.err && sc[0] === HOME && !sc.includes("'self'") && mods.length === 5 && own.length === 7 && where.every((u) => u.startsWith(HOME))
+      && tags.filter((u) => /^https:\/\//.test(u)).every((u) => sc.some((h) => /^https:\/\//.test(h) && u.startsWith(h + "/"))),
+    J({ err: prod.err, sc0: sc[0], own, mods }));
+  // ── XF2 workers: this folder and OneSignal's at the origin root, exactly ──
+  const initA = IS.indexOf("await OneSignal.init({"), initB = initA < 0 ? -1 : IS.indexOf("});", initA);
+  const init = initA >= 0 && initB > initA ? IS.slice(initA, initB) : "";
+  check("XF2 worker-src is this folder and OneSignal's worker by its exact path (https://fkhan628.github.io/OneSignalSDKWorker.js — a source without a trailing slash matches that file alone), never 'self'; OneSignal's init passes no serviceWorkerPath, serviceWorkerParam or scope, so the SDK registers that root file, as its dashboard's Site URL wants",
+    J(wk) === J([HOME, "https://fkhan628.github.io/OneSignalSDKWorker.js"]) && !!init && !/serviceWorkerPath|serviceWorkerParam|scope/.test(init)
+      && /served from a separate user-site repo at\n\s*\/\/ https:\/\/fkhan628\.github\.io\/OneSignalSDKWorker\.js/.test(IS),
+    J({ wk, init: init.slice(0, 120) }));
+  // ── XF3 a local serve ──
+  const loc = run({ CSP_LOCAL: "1" });
+  const claude = fs.readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8");
+  check("XF3 a local serve's build (CSP_LOCAL=1) writes 'self' for scripts and workers in place of the folder and says, in its log, never to commit or deploy that index.html; the production build's log names the folder; CLAUDE.md tells a local serve to build that way",
+    !loc.err && J((loc.dirs["script-src"] || []).slice(0, 1)) === J(["'self'"]) && J(loc.dirs["worker-src"]) === J(["'self'"]) && /LOCAL SERVE BUILD \(CSP_LOCAL=1\): never commit or deploy this index\.html/.test(loc.log)
+      && !!prod.log && prod.log.includes(HOME + " (a local serve needs CSP_LOCAL=1)") && claude.includes("CSP_LOCAL=1 node build.js"),
+    J({ err: loc.err, script: loc.dirs && loc.dirs["script-src"] && loc.dirs["script-src"][0], worker: loc.dirs && loc.dirs["worker-src"] }));
+})().catch(ex => check("XF harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UD. UI batch 3 (2026-12-05): the Calendar's light-mode chips, measured ───
+// UC1's measuring, run on light mode, found what U19 missed (each there since the first upload or the palette's start):
+// five name inks under 4.5:1 on some chip fill or on their own tag (DJA 4.4:1, ARW 3.5:1 on its tag, PAL[2], PAL[3],
+// PAL[6]); a backup chip's 0.85 fade (its names 3.3–4.3:1); the Silvis backup chip's label (#7a8a98, faded: 2.6:1); and
+// the night and APP chips' near-black borders (#141028, #281818), dark-theme values left in light mode.
+// UD1 every light name ink (tx, all three palettes) ≥ 4.5:1 on every light chip fill, the card, the page and its own
+//     tag (tg — the roster and Mine tags); the S / W / N / A / B glyphs ≥ 3:1 on every chip; both Silvis labels ≥ 4.5:1
+// UD2 the source and DA's real chips: no fade on a backup chip or on the Silvis backup chip; the night and APP chips'
+//     light borders are their On Call Today tiles' (#d0c0f0, #e8d0c0); no near-black chip border left
+console.log("\nUD. UI batch 3 — the Calendar's light-mode chips (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const hexL = (h) => (String(h).replace("#", "").match(/../g) || []).map((x) => parseInt(x, 16));
+  const lum = (h) => { const v = hexL(h).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const P = vm.runInContext("({ SURGEON_COLOR_BY_NAME, PAL, APP_PAL })", sandbox);
+  // the light chip fills (the cell's: highlighted, backup, service, weekend, night; the holiday chip), the card, the page
+  const CHIPS = ["#e0f0ff", "#fef8e8", "#f8f9fb", "#faf8f0", "#f4f0f8", "#fef0e8", "#ffffff", "#f0f2f5"];
+  const APPF = ["#fcf4f0", "#ffffff", "#f8f9fb", "#f0f2f5"];
+  const bad = [];
+  const need = (what, fg, bgs, min) => bgs.forEach((b) => { if (!(cr(fg, b) >= min)) bad.push(`${what}: ${fg} on ${b} = ${cr(fg, b).toFixed(2)} < ${min}`); });
+  Object.entries(P.SURGEON_COLOR_BY_NAME).forEach(([k, c]) => need(k, c.tx, CHIPS.concat([c.tg]), 4.5));
+  P.PAL.forEach((c, i) => need("PAL[" + i + "]", c.tx, CHIPS.concat([c.tg]), 4.5));
+  P.APP_PAL.forEach((c, i) => need("APP_PAL[" + i + "]", c.tx, APPF.concat([c.tg]), 4.5));
+  [["S", "#3080a8"], ["W", "#908050"], ["N", "#6850a0"], ["B", "#8a6a10"]].forEach(([g, c]) => need("glyph " + g, c, CHIPS.slice(0, 5), 3));
+  need("glyph A", "#a86a38", ["#fcf4f0"], 3);
+  need("handoff hours", "#7a6030", ["#faf8f0", "#e0f0ff", "#fef8e8"], 4.5);
+  need("Silvis primary label", "#1a4a9a", ["#e8f0fc"], 4.5); need("Silvis backup label", "#5d6b78", ["#f4f6fa"], 4.5);
+  const was = { DJA: "#8a6a10", ARW: "#b06050", PAL2: "#1a8040", PAL3: "#8a7010", PAL6: "#a85820" };
+  const now = { DJA: P.SURGEON_COLOR_BY_NAME.DJA.tx, ARW: P.SURGEON_COLOR_BY_NAME.ARW.tx, PAL2: P.PAL[2].tx, PAL3: P.PAL[3].tx, PAL6: P.PAL[6].tx };
+  check("UD1 every light-mode name ink, measured (WCAG 2.x): each surgeon's, PAL's and APP's tx ≥ 4.5:1 on every light chip fill (highlighted, backup, service, weekend, night, holiday), on the card and the page, and on its own tag fill; the S / W / N / B glyphs ≥ 3:1 on every chip, A on the APP chip; the handoff hours and both Silvis labels ≥ 4.5:1 — five inks a shade darker to get there (DJA, ARW — 3.5:1 on its own tag —, PAL[2], PAL[3], PAL[6]), each was under it",
+    bad.length === 0 && J(now) === J({ DJA: "#866710", ARW: "#945143", PAL2: "#197b3d", PAL3: "#81680f", PAL6: "#a5561f" })
+      && Object.keys(was).some((k) => CHIPS.some((b) => cr(was[k], b) < 4.5)) && cr(was.ARW, P.SURGEON_COLOR_BY_NAME.ARW.tg) < 4.5,
+    J(bad.slice(0, 10)));
+
+  // ── UD2 no fade, light borders: the source and DA's real chips ──
+  const K = UC_KIT;
+  let fades = null, borders = null;
+  if (K.KD && K.cellsD && K.calD && K.weekD) {
+    const all = [];
+    for (const S of [K.weekD(), K.weekD({ isBackup: true })]) {
+      const cal = K.calD(K.KD, S, K.APPD);
+      for (const ds of Object.keys(cal || {})) for (const over0 of [{}, { sf: "s4" }]) all.push(...K.cellsD(K.KD, cal[ds], over0));
+    }
+    fades = all.filter((n) => n && n.props && n.props.style && "opacity" in n.props.style).length;
+    borders = [...new Set(all.map((n) => n && n.props && n.props.style && n.props.style.border).filter(Boolean))].sort();
+    borders.n = all.length;
+  }
+  const tileBd = (k) => (IS.match(new RegExp("background:dk\\?CAL_DK\\.tile\\." + k + "\\[0\\]:\"#[0-9a-f]{6}\",borderRadius:8,border:`1px solid \\$\\{dk\\?CAL_DK\\.tile\\." + k + "\\[1\\]:\"(#[0-9a-f]{6})\"\\}`")) || [])[1];
+  check("UD2 a backup chip and the Silvis backup chip are no longer faded (their B, the gold or grey fill mark them); the night and APP chips' light borders are their On Call Today tiles' (#d0c0f0, #e8d0c0), where near-black #141028 / #281818 stood — DA's real chips, rendered over the week of 11/2 plain and backup, with and without 👤 Me: no opacity on any, every border one of the five light chip borders",
+    cnt("opacity:isB?0.85:1") === 0 && cnt("opacity:P?1:0.85") === 0 && cnt("#141028") === 0 && cnt("#281818") === 0
+      && tileBd("night") === "#d0c0f0" && tileBd("app") === "#e8d0c0" && cnt(':isW?"#faf0d8":"#d0c0f0")}`') === 1 && cnt('border:`1px solid ${dk?CAL_DK.chip.appBd:"#e8d0c0"}`') === 1
+      && fades === 0 && !!borders && borders.n >= 30 && J(borders.slice()) === J(["1px solid #80b8e0", "1px solid #d0c0f0", "1px solid #d0dce8", "1px solid #d8c880", "1px solid #faf0d8"]),
+    J({ fades, borders, n: borders && borders.n, night: tileBd("night"), app: tileBd("app") }));
+})().catch(ex => check("UD harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UE. UI review U8 / M13 (2026-12-05): files saved on an iPhone too ───
+// The CSV exports, the .ics files and the shareable page were plain <a download> clicks — on an iPhone's home-screen app
+// they did nothing at all, silently, and three CSVs clicked a detached link and revoked it at once (iOS Safari can drop
+// that). helpers.js's saveFile is the one way now: the share sheet with the file on an iPhone or iPad (Save to Files;
+// Calendar takes an .ics), the link elsewhere; index-source's saveAppFile tells the person when nothing can save it.
+// UE1 executed, a computer or an Android phone: the link, in the document, revoked a second later → "downloaded"
+// UE2 executed, an iPhone that can share files: share() with the one File (name, type), called in the tap's own turn;
+//     → "shared"; a closed sheet → "dismissed" and nothing else; a refused share → the link (Safari) / "unsupported"
+// UE3 executed, the home-screen app with no file sharing: "unsupported", no link clicked; saveAppFile says what works;
+//     an older cached helpers.js (no saveFile): saveAppFile's own link, as the app did before
+// UE4 every file the app makes goes through saveAppFile, with its type and the toast — no other download left
+console.log("\nUE. UI review U8 — files saved on an iPhone too (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const HS = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8").replace(/\r\n/g, "\n");
+  const grab = (src, head) => { const i = src.indexOf(head); if (i < 0) return null; const e = src.indexOf("\n}\n", i); return e < 0 ? null : src.slice(i, e + 2); };
+  const SF = grab(HS, "function saveFile(content, filename, type) {"), SFL = grab(HS, "function saveFileLink(content, filename, t, ios) {"), DI = grab(HS, "function downloadICS(content, filename) {");
+  const SAF = grab(IS, "function saveAppFile(content, filename, type, tell) {");
+  // a fresh context per run: a fake document (link clicks logged), URL, Blob, File, timers, navigator and window
+  const world = (o) => {
+    const log = [], timers = [];
+    const body = { kids: [], appendChild(n) { this.kids.push(n); log.push("append"); }, removeChild(n) { this.kids = this.kids.filter((k) => k !== n); log.push("remove"); } };
+    const nav = Object.assign({ userAgent: o.ua || "Mozilla/5.0 (Windows NT 10.0) Chrome/131", platform: o.platform || "Win32", maxTouchPoints: o.touch || 0 }, o.share ? {
+      canShare: (d) => { log.push("canShare " + d.files.map((f) => f.name + "|" + f.type).join(",")); return o.can !== false; },
+      share: (d) => { log.push("share " + d.files.map((f) => f.name + "|" + f.type + "|" + f.body).join(",")); return o.shareErr ? Promise.reject(Object.assign(new Error("x"), { name: o.shareErr })) : Promise.resolve(); },
+    } : {});
+    const ctx = vm.createContext({
+      console: { warn: (...a) => log.push("warn " + a.join(" ").slice(0, 60)), log() {}, error() {} }, Promise,
+      navigator: nav, window: { navigator: { standalone: !!o.standalone }, matchMedia: () => ({ matches: !!o.standalone }) },
+      document: { body, createElement: () => { const a = { href: "", download: "", click() { log.push(`click attached=${body.kids.includes(a)} ${a.download}`); } }; return a; } },
+      Blob: class { constructor(parts, op) { log.push(`blob ${op && op.type}`); } },
+      File: class { constructor(parts, name, op) { this.name = name; this.type = op && op.type; this.body = parts.join(""); } },
+      URL: { createObjectURL: () => { log.push("url"); return "blob:x"; }, revokeObjectURL: () => log.push("revoke") },
+      setTimeout: (fn, ms) => { timers.push(ms); log.push("timer " + ms); },
+    });
+    if (!o.oldHelpers) vm.runInContext([SF, SFL, DI].join("\n"), ctx);
+    vm.runInContext(SAF, ctx);
+    return { ctx, log, timers };
+  };
+  const run = async (o, fn) => { const w = world(o); const told = []; let r = null, syncLog = null;
+    try { const p = vm.runInContext(fn, w.ctx)((m, tone) => told.push([m, tone])); syncLog = w.log.slice(); r = await p; } catch (ex) { r = "threw " + String(ex).slice(0, 100); }
+    return { r, log: w.log, syncLog, told }; };
+  const SAVE = '(tell) => saveAppFile("a,b\\n1,2", "x.csv", "text/csv", tell)';
+  const IPHONE = { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1" };
+  const IPAD = { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15", platform: "MacIntel", touch: 5 };
+  const ok = !!(SF && SFL && DI && SAF);
+  const desk = ok ? await run({}, SAVE) : null;
+  const android = ok ? await run({ ua: "Mozilla/5.0 (Linux; Android 15) Chrome/131 Mobile", share: true }, SAVE) : null;
+  check("UE1 executed — on a computer or an Android phone (even one that could share), saveFile takes the link: the blob, the link in the document, clicked there, taken out, its URL revoked a second later (never in the same tick) → \"downloaded\"; nothing told",
+    ok && desk.r === "downloaded" && J(desk.log) === J(["blob text/csv", "url", "append", "click attached=true x.csv", "remove", "timer 1000"]) && desk.told.length === 0
+      && android.r === "downloaded" && !android.log.some((l) => /share/i.test(l)), J({ ok, desk, android: android && android.log }));
+  const shared = ok ? await run(Object.assign({ share: true }, IPHONE), SAVE) : null;
+  const ipad = ok ? await run(Object.assign({ share: true }, IPAD), SAVE) : null;
+  const ics = ok ? await run(Object.assign({ share: true }, IPHONE), '(tell) => downloadICS("BEGIN:VCALENDAR", "my-schedule-fak.ics")') : null;
+  const closed = ok ? await run(Object.assign({ share: true, shareErr: "AbortError" }, IPHONE), SAVE) : null;
+  const refusedTab = ok ? await run(Object.assign({ share: true, shareErr: "NotAllowedError" }, IPHONE), SAVE) : null;
+  const refusedApp = ok ? await run(Object.assign({ share: true, shareErr: "NotAllowedError", standalone: true }, IPHONE), SAVE) : null;
+  check("UE2 executed — an iPhone (or an iPad that calls itself a Mac) that can share files: share() with the one File — its name, type and text — called in the tap's own turn, before anything awaited, and no link → \"shared\"; an .ics through downloadICS the same, as text/calendar; a sheet closed without a choice → \"dismissed\", nothing else, nothing told; a refused share → the link in Safari (\"downloaded\"), \"unsupported\" in the home-screen app",
+    ok && shared.r === "shared" && J(shared.syncLog) === J(["canShare x.csv|text/csv", "share x.csv|text/csv|a,b\n1,2"]) && J(shared.log) === J(shared.syncLog) && shared.told.length === 0
+      && ipad.r === "shared" && ics.r === "shared" && ics.log.includes("share my-schedule-fak.ics|text/calendar;charset=utf-8|BEGIN:VCALENDAR")
+      && closed.r === "dismissed" && closed.log.length === 2 && closed.told.length === 0
+      && refusedTab.r === "downloaded" && refusedTab.log.includes("click attached=true x.csv") && refusedApp.r === "unsupported" && !refusedApp.log.some((l) => l.startsWith("click")),
+    J({ shared, ipad: ipad && ipad.r, ics: ics && ics.r, closed: closed && closed.r, refusedTab: refusedTab && refusedTab.r, refusedApp: refusedApp && refusedApp.r }));
+  const app = ok ? await run(Object.assign({ standalone: true }, IPHONE), SAVE) : null;
+  const tab = ok ? await run(Object.assign({}, IPHONE), SAVE) : null;
+  const cant = ok ? await run(Object.assign({ share: true, can: false, standalone: true }, IPHONE), SAVE) : null;
+  const old = ok ? await run({ oldHelpers: true }, SAVE) : null;
+  check("UE3 executed — the home-screen app on an iPhone that can't share files: \"unsupported\", no link clicked (it would do nothing), and saveAppFile tells the person what works (\"…Open the schedule in Safari and tap it there.\", as an error); Safari in a tab without sharing takes the link; an older cached helpers.js (no saveFile): saveAppFile's own link — in the document, revoked a second later",
+    ok && app.r === "unsupported" && !app.log.some((l) => l.startsWith("click")) && app.told.length === 1 && /Open the schedule in Safari and tap it there\.$/.test(app.told[0][0]) && app.told[0][1] === "error"
+      && cant.r === "unsupported" && tab.r === "downloaded" && old.r === "downloaded" && J(old.log) === J(["blob text/csv", "url", "append", "click attached=true x.csv", "remove", "timer 1000"]),
+    J({ app, tab: tab && tab.r, cant: cant && cant.r, old }));
+  // ── UE4 the call sites ──
+  const SITES = [
+    ['saveAppFile(csv, "call-schedule-prior-totals.csv", "text/csv", showToast);', 1],
+    ['saveAppFile(csv, `call-schedule-running-totals-${fmt(new Date())}.csv`, "text/csv", showToast);', 1],
+    ['saveAppFile(csv, `monthly-call-summary-${startYear}.csv`, "text/csv", showToast);', 1],
+    ['saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html", "text/html", showToast);', 1],
+    ['saveAppFile(ics, `my-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);', 1],
+    ['saveAppFile(ics, `call-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);', 1],
+    ['saveAppFile(ics, "call-schedule-full.ics", "text/calendar;charset=utf-8", showToast);', 1],
+  ];
+  const off = SITES.filter(([n, k]) => cnt(n) !== k).map(([n]) => n.slice(0, 60));
+  const app0 = IS.indexOf('<script type="text/babel">'), appSrc = app0 < 0 ? "" : IS.slice(app0);
+  const shareA = appSrc.indexOf("const generateShareHTML = () => {"), dlCalAt = appSrc.indexOf("function dlCal(k){");
+  check("UE4 every file the app makes is saved through saveAppFile, with its type and the toast: the three CSV exports (prior totals, running totals, Stats → Monthly), the shareable page, and the three .ics files (Download My Calendar, each surgeon's, the full schedule); no createObjectURL and no a.download left in the app but saveAppFile's own fallback (the shareable page's dlCal runs in the downloaded file, outside the app)",
+    off.length === 0 && cnt("saveAppFile(") === 8 && cnt("downloadICS(ics") === 0 && (appSrc.split("createObjectURL").length - 1) === 1 + (dlCalAt > shareA ? 1 : 0) && (appSrc.split("a.download = ").length - 1) === 1,
+    J({ off, calls: cnt("saveAppFile("), urls: appSrc.split("createObjectURL").length - 1, downloads: appSrc.split("a.download = ").length - 1 }));
+})().catch(ex => check("UE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UF. UI review U16 / M118 (2026-12-05): the week editor behaves as a dialog ───
+// The day sheet and the date range sheets already did; the week editor (Manual Adjustments, a day's "Edit this week")
+// did not: Escape did nothing, Tab walked out onto the page behind it, and the page behind it scrolled under a finger.
+// UF1 the markup: the card is role="dialog", aria-modal, named by its title, focusable (-1); its onKeyDown sends Escape
+//     to closeEditor (which asks first while there are unsaved edits, as the ✕ and the backdrop do) and Tab to sheetTabTrap
+// UF2 executed — that onKeyDown: Escape → closeEditor once, and no further (stopPropagation); Tab → sheetTabTrap
+// UF3 executed — the open effect: the page behind stops scrolling, the focus moves into the card; on close the scroll and
+//     the focus come back (the focus only to an element still on the page); declared after what it reads (§P)
+console.log("\nUF. UI review U16 — the week editor is a dialog (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const OPEN = '<div ref={editWeekPanelRef} role="dialog" aria-modal="true" aria-labelledby="edit-week-title" tabIndex={-1}';
+  const KEY = (IS.match(/\n\s*onKeyDown=\{(\(e\)=>\{ if \(e\.key === "Escape"\) \{ e\.stopPropagation\(\); closeEditor\(\); \} else sheetTabTrap\(e\); \})\}\n\s*onClick=\{e=>e\.stopPropagation\(\)\} style=\{\{background:dk\?"#1a1f2a":"#fff",/) || [])[1];
+  check("UF1 the week editor's card is a dialog: role=\"dialog\", aria-modal, named by its title (id edit-week-title, once), focusable from code (tabIndex -1, no outline); its onKeyDown sends Escape to closeEditor and Tab to sheetTabTrap — right under the backdrop, as before",
+    cnt(OPEN) === 1 && cnt('<div id="edit-week-title" style={{fontSize:16,fontWeight:700,color:dk?"#e8e8f0":"#2c5a80"}}>✏️ Edit Week — {wkLabel}</div>') === 1 && cnt('id="edit-week-title"') === 1
+      && !!KEY && IS.indexOf(OPEN) > IS.indexOf('<div onClick={closeEditor} style={{position:"fixed",top:0,left:0,right:0,bottom:editWeekLift,') && /boxShadow:"0 10px 40px rgba\(0,0,0,0\.3\)",outline:"none"\}\}>/.test(IS),
+    J({ open: cnt(OPEN), key: !!KEY }));
+  let onKey = null; const calls = [];
+  try { onKey = KEY ? vm.runInContext(`(function (closeEditor, sheetTabTrap) { return ${KEY}; })`, sandbox)(() => calls.push("close"), (e) => calls.push("trap " + e.key)) : null; } catch (ex) { onKey = null; }
+  const ev = (key) => { const e = { key, stopped: 0, stopPropagation() { this.stopped++; } }; return e; };
+  let esc = null, tab = null, a = null;
+  if (onKey) { esc = ev("Escape"); onKey(esc); tab = ev("Tab"); onKey(tab); a = ev("a"); onKey(a); }
+  check("UF2 executed — the card's onKeyDown: Escape → closeEditor once (it asks first with unsaved edits), and the key goes no further; Tab → sheetTabTrap (the focus stays inside); any other key → sheetTabTrap too, which ignores it",
+    !!onKey && J(calls) === J(["close", "trap Tab", "trap a"]) && esc.stopped === 1 && tab.stopped === 0, J({ calls, esc: esc && esc.stopped }));
+  // UF3 — the effect, sliced and run
+  const F0 = IS.indexOf("  const editWeekPanelRef = useRef(null);\n"), F1 = F0 < 0 ? -1 : IS.indexOf("  }, [editWeekOpen]);\n", F0);
+  const fxSrc = F0 >= 0 && F1 > F0 ? IS.slice(F0 + "  const editWeekPanelRef = useRef(null);\n".length, F1 + "  }, [editWeekOpen]);".length) : null;
+  const iOpen = IS.indexOf("  const editWeekOpen = !!editWeekModal;"), iDeps2 = IS.indexOf("  }, [editWeekOpen, editWeekLift]);");
+  let fx = null;
+  try { fx = fxSrc ? vm.runInContext(`(function (env) { const { editWeekOpen, editWeekPanelRef, document, useEffect } = env;\n${fxSrc}\n })`, sandbox) : null; } catch (ex) { fx = null; }
+  const rig = (open, o) => {
+    const log = [];
+    const body = { style: { overflow: o.prev || "" } };
+    const opener = { isConnected: o.connected !== false, focus(op) { log.push("opener " + J(op)); } };
+    const panel = { focus(op) { log.push("panel " + J(op)); } };
+    const effects = [];
+    fx({ editWeekOpen: open, editWeekPanelRef: { current: panel }, document: { body, activeElement: o.noOpener ? body : opener }, useEffect: (fn, deps) => effects.push({ fn, deps }) });
+    const off = effects.length === 1 ? effects[0].fn() : "no effect";
+    const during = body.style.overflow;
+    if (typeof off === "function") off();
+    return { deps: effects[0] && effects[0].deps, during, after: body.style.overflow, log, off: typeof off };
+  };
+  const r1 = fx ? rig(true, { prev: "auto" }) : null, r2 = fx ? rig(true, { connected: false }) : null, r3 = fx ? rig(false, {}) : null, r4 = fx ? rig(true, { noOpener: true }) : null;
+  check("UF3 executed — the open effect (deps [editWeekOpen]: ← Prev / Next → keep it open and the focus where it is): opening stops the page behind from scrolling (overflow hidden) and moves the focus into the card (no scroll jump); closing puts the page's own overflow back (\"auto\" stays \"auto\") and the focus back on what had it — not when that is gone from the page, nor onto the page's body; closed, it does nothing; declared after editWeekOpen and the lift effects (§P)",
+    !!r1 && J(r1.deps) === J([true]) && r1.during === "hidden" && r1.after === "auto" && J(r1.log) === J(['panel {"preventScroll":true}', 'opener {"preventScroll":true}'])
+      && r2.during === "hidden" && J(r2.log) === J(['panel {"preventScroll":true}']) && r3.off === "undefined" && r3.during === "" && r3.log.length === 0
+      && J(r4.log) === J(['panel {"preventScroll":true}']) && iOpen > 0 && iDeps2 > iOpen && F0 > iDeps2,
+    J({ r1, r2: r2 && r2.log, r3: r3 && r3.off, r4: r4 && r4.log, order: [iOpen, iDeps2, F0] }));
+})().catch(ex => check("UF harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UG. UI review U6 / M106 (2026-12-05): an honest "Last updated" ───
+// The read-only view's header said "Last updated: <the setup row's save time>" — the roster's, not the schedule's: a
+// week published since read as older than it was. Now the newer of the setup's and the newest week's (the sync
+// engine's knownUpdatedAt, read-only).
+// UG1 executed — the engine's knownUpdatedAt: the newest updated_at of the weeks as last confirmed, by time (not by
+//     text: "+00:00" vs "Z"), a week without one skipped, null with none
+// UG2 executed — the header's lastUpdatedAt: the newer of the two; the setup's alone with an older cached engine (no
+//     getter) or a throwing one; the line still shows only once the setup is read ("Loading schedule…" before)
+console.log("\nUG. UI review U6 — an honest Last updated (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const KU = (IS.match(/\n    knownUpdatedAt: (\(\) => Object\.keys\(known\)\.reduce\([^\n]*\)),\n/) || [])[1];
+  let ku = null; try { ku = KU ? vm.runInContext(`(function (known) { return (${KU})(); })`, sandbox) : null; } catch (ex) { ku = null; }
+  const W = (u) => ({ data: {}, canon: "", version: 1, updated_at: u });
+  const g = ku ? [ku({ "2026-11-02": W("2026-12-04T10:00:00+00:00"), "2026-11-09": W("2026-12-05T09:30:00.123456+00:00"), "2026-11-16": W("2026-12-05T09:29:00Z") }),
+    ku({ a: W("2026-12-05T10:00:00+00:00"), b: W("2026-12-05T11:00:00+01:00") }), ku({ a: W(null), b: W("nonsense"), c: W("2026-12-01T00:00:00Z") }), ku({}), ku({ a: W(null) })] : null;
+  check("UG1 executed — the engine's knownUpdatedAt: the newest updated_at of the weeks as last confirmed, compared as times (\"10:00+00:00\" is newer than \"11:00+01:00\", which a text compare gets wrong), a week without a time (or a bad one) skipped, null with none; it only reads",
+    !!g && J(g) === J(["2026-12-05T09:30:00.123456+00:00", "2026-12-05T10:00:00+00:00", "2026-12-01T00:00:00Z", null, null]) && !/known\[k\] *=|delete known/.test(KU), J({ found: !!KU, g }));
+  const LU = (IS.match(/\n  const lastUpdatedAt = \(\(\) => \{\n([\s\S]*?)\n  \}\)\(\);\n/) || [])[1];
+  let lu = null; try { lu = LU ? vm.runInContext(`(function (schedSyncRef, lastSyncRef) { ${LU} })`, sandbox) : null; } catch (ex) { lu = null; }
+  const eng = (v) => ({ current: { knownUpdatedAt: () => v } });
+  const cases = lu ? [
+    lu(eng("2026-12-05T09:30:00+00:00"), { current: "2026-12-05T08:00:00+00:00" }),   // a week published after the setup's save
+    lu(eng("2026-12-01T09:30:00+00:00"), { current: "2026-12-05T08:00:00+00:00" }),   // the setup newer
+    lu({ current: {} }, { current: "2026-12-05T08:00:00+00:00" }),                    // an older cached engine: no getter
+    lu({ current: { knownUpdatedAt: () => { throw new Error("x"); } } }, { current: "2026-12-05T08:00:00+00:00" }),
+    lu({ current: null }, { current: "2026-12-05T08:00:00+00:00" }),
+    lu(eng("2026-12-05T09:30:00+00:00"), { current: null }),
+  ] : null;
+  check("UG2 executed — the read-only header's lastUpdatedAt: the newer of the setup's save and the newest week (a week published after the setup's save is the time shown — it showed the setup's); the setup's alone with an older cached engine (no knownUpdatedAt), a throwing one or none; the line still waits for the setup's read (\"Loading schedule…\" before) and keeps its format",
+    !!cases && J(cases) === J(["2026-12-05T09:30:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T09:30:00+00:00"])
+      && cnt('{lastSyncRef.current && <> · Last updated: {new Date(lastUpdatedAt).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}') === 1
+      && cnt("{!lastSyncRef.current && <> · Loading schedule…</>}") === 1 && cnt("Last updated: {new Date(lastSyncRef.current)") === 0
+      && IS.indexOf("  const lastUpdatedAt = (() => {") > IS.indexOf("  const schedSyncRef = useRef(null);")
+      // (changed ON PURPOSE 2026-12-06, release 06b: it was declared inside the sync line's decision block — from
+      // "const reloadToResync" to "// The amber", which SE-A, SE-C and SE-H run whole without the refs — and the save
+      // status block after it (SCHED_LINE_RED … saveStatusShown, which SE-X13 and SE-X17 run whole); it sits just before
+      // the render now, outside both)
+      && [["  const reloadToResync = ", "\n  // The amber"], ["  const SCHED_LINE_RED = ", "\n  // Clear / factory reset / restore: an authoritative"]].every(([s, e]) => { const a = IS.indexOf(s), b = a < 0 ? -1 : IS.indexOf(e, a); return a >= 0 && b > a && !IS.slice(a, b).includes("lastUpdatedAt"); })
+      && IS.indexOf("  const lastUpdatedAt = (() => {") < IS.indexOf("\n  return (\n    <div style={{...css.root,background:dkBg,color:dkText}}>"),
+    J({ found: !!LU, cases }));
+})().catch(ex => check("UG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UH. UI review U5 (2026-12-05): jump to a month ───
+// Davenport had only ◀ ▶ and Today; the Silvis app's month row has a month select and a year field (on a phone, behind
+// its title). Ported in Silvis's pattern so the two apps match: a wider screen shows the pickers in the month row; on a
+// phone the title (with a caret) is a 44 px button that opens them on a row of their own and closes them again.
+// UH1 the markup and the page CSS: the title, its caret and its button (aria-controls / aria-expanded / a label); the
+//     pickers' wrapper (id cal-picks, open class); wide: display contents; phone: the title a tap target, the pickers a
+//     row of 44 px controls only while open; the title's own span (data-cal-month, focused by the jumps) unchanged
+// UH2 executed — the pickers' handlers: a month picked moves the calendar; a year moves it only when four digits in
+//     2020–2100 (the text kept as typed meanwhile); Enter and leaving the field show the calendar's year again
+// UH3 executed — the field follows the calendar's year (◀ ▶, Today, a jump): one effect, deps [calYear]
+console.log("\nUH. UI review U5 — jump to a month (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const css = (IS.match(/\n  <style>\n([\s\S]*?)\n  <\/style>/) || [])[1] || "";
+  const TITLE = '<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>';
+  const BTN = '<button type="button" className="cal-title-btn" aria-controls="cal-picks" aria-expanded={calPickOpen} aria-label={`${MO[calMonth]} ${calYear} — choose a month and year`} onClick={()=>setCalPickOpen(o=>!o)}/>';
+  const iTitle = IS.indexOf('<span className="cal-title">'), iNext = IS.indexOf('<button aria-label="Next month"'), iPicks = IS.indexOf('<div id="cal-picks" className={"cal-picks" + (calPickOpen ? " cal-picks-open" : "")}>'), iToday = IS.indexOf('>Today</button>; })()}');
+  check("UH1 the month row: the title (its span as before, focused by the jumps), a caret and a button over it (aria-controls cal-picks, aria-expanded, \"December 2026 — choose a month and year\") between ◀ and ▶; the month select and the year field after Today, in #cal-picks; the page CSS shows them in the row on a wider screen and, at 600 px and under, makes the title a 44 px tap target and the pickers a row of 44 px controls only while open",
+    cnt(TITLE) === 1 && cnt(BTN) === 1 && iTitle > 0 && iTitle < IS.indexOf(TITLE) && IS.indexOf(BTN) < iNext && iToday > 0 && iPicks > iToday
+      && css.includes("    .cal-title, .cal-picks { display: contents; }\n    .cal-title-btn, .cal-caret { display: none; }\n")
+      && /@media \(max-width: 600px\) \{\n      \.cal-title \{ display: flex; position: relative;[^\n]*min-height: 44px; \}\n      \.cal-caret \{ display: inline-block;[^\n]*\n      \.cal-title-btn \{ display: block; position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%;[^\n]*\n      \.cal-picks \{ display: none; \}\n      \.cal-picks\.cal-picks-open \{ display: flex; flex: 1 1 100%;[^\n]*\n      \.cal-picks-open > select \{ flex: 1 1 auto; min-height: 44px; \}\n      \.cal-picks-open > input \{ min-height: 44px; font-size: 16px !important;/.test(css),
+    J({ title: cnt(TITLE), btn: cnt(BTN), order: [iTitle, iNext, iToday, iPicks] }));
+  // UH2 — the handlers, run
+  const pick = IS.slice(iPicks, IS.indexOf("\n              </div>", iPicks));
+  const MON = (pick.match(/<select aria-label="Month" value=\{calMonth\} onChange=\{(e=>setCalMonth\(Number\(e\.target\.value\)\))\}/) || [])[1];
+  const YC = (pick.match(/\n\s*onChange=\{(e=>\{ const t = e\.target\.value; setCalYearText\(t\); const y = Number\(t\); if \(\/\^\\d\{4\}\$\/\.test\(t\) && y >= 2020 && y <= 2100\) setCalYear\(y\); \})\}\n/) || [])[1];
+  const YB = (pick.match(/\n\s*onBlur=\{(\(\)=>setCalYearText\(String\(calYear\)\))\}\n/) || [])[1];
+  const YK = (pick.match(/\n\s*onKeyDown=\{(e=>\{ if \(e\.key === "Enter"\) \{ e\.preventDefault\(\); setCalYearText\(String\(calYear\)\); e\.currentTarget\.blur\(\); \} \})\}\n/) || [])[1];
+  const log = [];
+  let fns = null;
+  try { fns = MON && YC && YB && YK ? vm.runInContext(`(function (setCalMonth, setCalYear, setCalYearText, calYear) { return [${MON}, ${YC}, ${YB}, ${YK}]; })`, sandbox)((m) => log.push("month " + m), (y) => log.push("year " + y), (t) => log.push("text " + t), 2026) : null; } catch (ex) { fns = null; }
+  const run = (i, ev) => { log.length = 0; fns[i](ev); return log.slice(); };
+  const ys = fns ? ["2027", "20", "1999", "2101", "202a", ""].map((t) => run(1, { target: { value: t } })) : null;
+  let blurred = 0, prevented = 0;
+  const ent = fns ? run(3, { key: "Enter", preventDefault() { prevented++; }, currentTarget: { blur() { blurred++; } } }) : null;
+  const oth = fns ? run(3, { key: "a", preventDefault() { prevented++; }, currentTarget: { blur() { blurred++; } } }) : null;
+  check("UH2 executed — the pickers' handlers: a month picked (\"6\") moves the calendar to July; a year typed moves it only at four digits in 2020–2100 (\"2027\"), the field keeping what is typed meanwhile (\"20\", \"1999\", \"2101\", \"202a\", \"\" move nothing); Enter shows the calendar's year again and leaves the field (no form submit); leaving it the same; any other key nothing",
+    !!fns && J(run(0, { target: { value: "6" } })) === J(["month 6"]) && J(ys) === J([["text 2027", "year 2027"], ["text 20"], ["text 1999"], ["text 2101"], ["text 202a"], ["text "]])
+      && J(run(2, {})) === J(["text 2026"]) && J(ent) === J(["text 2026"]) && prevented === 1 && blurred === 1 && oth.length === 0,
+    J({ found: [!!MON, !!YC, !!YB, !!YK], ys, ent, oth }));
+  // UH3 — the field follows the calendar's year
+  const st = IS.indexOf("  const [calPickOpen, setCalPickOpen] = useState(false);\n"), eff = IS.indexOf("  useEffect(() => { setCalYearText(String(calYear)); }, [calYear]);\n"), cy = IS.indexOf("  const [calYear, setCalYear] = useState(");
+  check("UH3 the year field follows the calendar's year (◀ ▶ past December, Today, a notice's jump): one effect, deps [calYear], declared after calYear and the field's own state (§P); the field starts at this year",
+    st > cy && cy > 0 && eff > st && cnt("useEffect(() => { setCalYearText(String(calYear)); }, [calYear]);") === 1
+      && cnt("  const [calYearText, setCalYearText] = useState(() => String(new Date().getFullYear()));") === 1 && IS.indexOf("const [calYearText, setCalYearText]") < eff,
+    J({ cy, st, eff }));
+})().catch(ex => check("UH harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
 
 // ─── Verdict ───
 verdictReached = true;
