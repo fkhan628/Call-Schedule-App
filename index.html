@@ -52,7 +52,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05c";
+    var APP_VERSION = "2026.12.05d";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -669,6 +669,14 @@ function CallSchedule() {
   const lastSyncRef = useRef(null);
   const setupReadRef = useRef(false);
   const setupBaseRef = useRef(null);
+  const setupSyncRef = useRef({
+    chain: Promise.resolve(),
+    force: null,
+    fails: 0,
+    retry: null,
+    loadFail: false,
+    adopt: null
+  });
   const sessionEpochRef = useRef(0);
   const loadedAtRef = useRef(null);
   const pendingSaveRef = useRef(null);
@@ -1902,6 +1910,11 @@ function CallSchedule() {
           data: row
         } = await supabase.from("call_schedule_data").select("data,updated_at").eq("id", "main").single();
         setupReadRef.current = true;
+        if (setupSyncRef.current.loadFail) {
+          setupSyncRef.current.loadFail = false;
+          setSaveError(false);
+          setSaveStatus(s => s === "⚠ Not saving — schedule failed to load" ? "" : s);
+        }
         if (row !== null && row !== void 0 && row.data) {
           const d = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
           if (row.updated_at) lastSyncRef.current = row.updated_at;
@@ -1914,8 +1927,8 @@ function CallSchedule() {
           if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
           if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
           if (d.appShifts) setAppShifts(d.appShifts);
-          if (d.priorCounts && Object.values(d.priorCounts).some(c => Object.values(c).some(v => v > 0))) setPriorCounts(d.priorCounts);
-          if (d.year1Counts && Object.values(d.year1Counts).some(c => Object.values(c).some(v => v > 0))) setYear1Counts(d.year1Counts);
+          if (d.priorCounts && typeof d.priorCounts === "object") setPriorCounts(d.priorCounts);
+          if (d.year1Counts && typeof d.year1Counts === "object") setYear1Counts(d.year1Counts);
           if (d.startMonth !== undefined) setStartMonth(d.startMonth);
           if (d.startYear !== undefined) setStartYear(d.startYear);
           if (d.numWeeks) setNumWeeks(d.numWeeks);
@@ -2004,37 +2017,47 @@ function CallSchedule() {
           data: row
         } = await supabase.from("call_schedule_data").select("data,updated_at").eq("id", "main").single();
         loadFailedRef.current = false;
+        if (setupSyncRef.current.loadFail) {
+          setupSyncRef.current.loadFail = false;
+          setSaveError(false);
+          setSaveStatus(s => s === "⚠ Not saving — schedule failed to load" ? "" : s);
+        }
         if (!(row !== null && row !== void 0 && row.data)) return;
         if (setupWritesRef.current.n || setupWritesRef.current.seq !== seq0) return;
         if (row.updated_at === lastSyncRef.current) return;
-        lastSyncRef.current = row.updated_at;
         const d = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
+        if (setupReadRef.current && setupBaseRef.current && setupSig(stateBundleRef.current()) !== setupBaseRef.current.sig) return;
+        adoptSetupRow(d);
+        lastSyncRef.current = row.updated_at;
         setupReadRef.current = true;
-        if (d.surgeons) setSurgeons(d.surgeons);
-        if (d.apps) setApps(d.apps);
-        if (!USE_TIME_OFF) {
-          if (d.vacations) setVacations(d.vacations);
-          if (d.noCallDays) setNoCallDays(d.noCallDays);
-        }
-        if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
-        if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
-        if (d.priorCounts && Object.values(d.priorCounts).some(c => Object.values(c).some(v => v > 0))) setPriorCounts(d.priorCounts);
-        if (d.year1Counts && Object.values(d.year1Counts).some(c => Object.values(c).some(v => v > 0))) setYear1Counts(d.year1Counts);
-        if (d.startMonth !== undefined) setStartMonth(d.startMonth);
-        if (d.startYear !== undefined) setStartYear(d.startYear);
-        if (d.numWeeks) setNumWeeks(d.numWeeks);
-        if (d.startMondayOverride !== undefined) setStartMondayOverride(d.startMondayOverride || "");
-        if (d.holidayAssignments) setHolidayAssignments(d.holidayAssignments);
-        if (Array.isArray(d.pendingLocks)) setPendingLocks(d.pendingLocks);
-        if (d.silvisRule) setSilvisRule(sfRule(d.silvisRule));
-        if (Array.isArray(d.dismissedWarnings)) setDismissedWarnings(d.dismissedWarnings);
-        if (d.schedule && Object.keys(d.schedule).length || d.vacations && Object.keys(d.vacations).length || d.appShifts && Object.keys(d.appShifts).length) {
-          everHadRealDataRef.current = true;
-        }
       } catch (e) {
         console.warn("Background schedule refresh failed:", e);
       }
     };
+    const adoptSetupRow = d => {
+      if (d.surgeons) setSurgeons(d.surgeons);
+      if (d.apps) setApps(d.apps);
+      if (!USE_TIME_OFF) {
+        if (d.vacations) setVacations(d.vacations);
+        if (d.noCallDays) setNoCallDays(d.noCallDays);
+      }
+      if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
+      if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
+      if (d.priorCounts && typeof d.priorCounts === "object") setPriorCounts(d.priorCounts);
+      if (d.year1Counts && typeof d.year1Counts === "object") setYear1Counts(d.year1Counts);
+      if (d.startMonth !== undefined) setStartMonth(d.startMonth);
+      if (d.startYear !== undefined) setStartYear(d.startYear);
+      if (d.numWeeks) setNumWeeks(d.numWeeks);
+      if (d.startMondayOverride !== undefined) setStartMondayOverride(d.startMondayOverride || "");
+      if (d.holidayAssignments) setHolidayAssignments(d.holidayAssignments);
+      if (Array.isArray(d.pendingLocks)) setPendingLocks(d.pendingLocks);
+      if (d.silvisRule) setSilvisRule(sfRule(d.silvisRule));
+      if (Array.isArray(d.dismissedWarnings)) setDismissedWarnings(d.dismissedWarnings);
+      if (d.schedule && Object.keys(d.schedule).length || d.vacations && Object.keys(d.vacations).length || d.appShifts && Object.keys(d.appShifts).length) {
+        everHadRealDataRef.current = true;
+      }
+    };
+    setupSyncRef.current.adopt = adoptSetupRow;
     const refreshConfigRow = async () => {
       try {
         const {
@@ -2468,25 +2491,39 @@ function CallSchedule() {
     });
     return JSON.stringify(b, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, kk) => (o[kk] = v[kk], o), {}) : v);
   };
+  const setupKeySigs = sig => {
+    const o = JSON.parse(sig || "{}"),
+      k = {};
+    Object.keys(o).forEach(x => {
+      k[x] = JSON.stringify(o[x]);
+    });
+    return k;
+  };
   const canWriteBlob = isScheduler;
   useEffect(() => {
     const payload = buildStateBundle(),
       payloadSig = setupSig(payload);
     if (!setupBaseRef.current || setupBaseRef.current.at !== lastSyncRef.current) setupBaseRef.current = {
       at: lastSyncRef.current,
-      sig: payloadSig
+      sig: payloadSig,
+      keys: setupKeySigs(payloadSig)
     };
     if (!loaded) return;
     if (isPublicMode) return;
     if (loadedAtRef.current && Date.now() - loadedAtRef.current < 3000) return;
     if (loadFailedRef.current) {
-      setSaveError(true);
-      setSaveStatus("⚠ Not saving — schedule failed to load");
+      if (canWriteBlob) {
+        setSaveError(true);
+        setSaveStatus("⚠ Not saving — schedule failed to load");
+        setupSyncRef.current.loadFail = true;
+      }
       return;
     }
     if (!setupReadRef.current) return;
     const setupChanged = payloadSig !== setupBaseRef.current.sig;
-    if (setupChanged || auth.getSession()) pendingSaveRef.current = payload;
+    const forced = setupSyncRef.current.force !== null && setupSyncRef.current.force === sessionEpochRef.current;
+    const payloadAt = lastSyncRef.current;
+    pendingSaveRef.current = setupChanged || forced ? payload : null;
     const signedOut = () => {
       if (canWriteBlob) {
         setSaveError(true);
@@ -2499,6 +2536,7 @@ function CallSchedule() {
       return;
     }
     if (!payloadLooksWiped(payload)) everHadRealDataRef.current = true;
+    if (!setupChanged && !forced) return;
     const timer = setTimeout(async () => {
       if (resetBusyRef.current) return;
       if (!setupReadRef.current) return;
@@ -2514,26 +2552,126 @@ function CallSchedule() {
       }
       allowWipeSaveRef.current = false;
       if (!canWriteBlob) return;
+      const ss = setupSyncRef.current,
+        ep0 = sessionEpochRef.current;
+      if (ss.retry) {
+        clearTimeout(ss.retry);
+        ss.retry = null;
+      }
       try {
-        const ts = new Date().toISOString();
         const blobData = _objectSpread({}, payload);
         delete blobData.schedule;
         delete blobData.vacations;
         delete blobData.noCallDays;
-        const {
-          error: saveErr
-        } = await supabase.from("call_schedule_data").upsert({
-          id: "main",
-          data: blobData,
-          updated_at: ts
+        const run = ss.chain.then(async () => {
+          if (!forced && lastSyncRef.current && setupBaseRef.current && setupBaseRef.current.at === lastSyncRef.current && setupBaseRef.current.sig === payloadSig) return {
+            at: lastSyncRef.current
+          };
+          let data = blobData,
+            took = null,
+            at = payloadAt;
+          for (let n = 0; n < 4; n++) {
+            if (sessionEpochRef.current !== ep0) return {
+              skipped: true
+            };
+            const ts = new Date().toISOString();
+            const {
+              error: saveErr,
+              rows
+            } = await supabase.from("call_schedule_data").upsert({
+              id: "main",
+              data,
+              updated_at: ts
+            }, {
+              ifStamp: at
+            });
+            if (saveErr) throw new Error(`blob save failed: ${String(saveErr).slice(0, 200)}`);
+            if (!Array.isArray(rows)) return {
+              at: ts
+            };
+            if (rows.length) return {
+              at: rows[0].updated_at || ts,
+              took
+            };
+            const {
+              data: row
+            } = await supabase.from("call_schedule_data").select("data,updated_at").eq("id", "main").single();
+            if (!row || !row.data) throw new Error("blob save failed: the setup row couldn't be read back");
+            if (sessionEpochRef.current !== ep0) return {
+              skipped: true
+            };
+            if (row.updated_at === at || !!at && Date.parse(row.updated_at) === Date.parse(at)) throw new Error("blob save failed: 42501 row-level security — the row is unchanged, yet not updated");
+            const d = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
+            at = row.updated_at;
+            lastSyncRef.current = row.updated_at;
+            if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, {
+              at: row.updated_at
+            });
+            if (setupSig(d) === setupSig(data)) return {
+              at: row.updated_at,
+              took
+            };
+            if (forced) continue;
+            if (d._intentionalClear && !d.surgeons) return {
+              at: row.updated_at,
+              cleared: true
+            };
+            const mine = setupKeySigs(payloadSig),
+              base = setupBaseRef.current && setupBaseRef.current.keys || {};
+            const ours = Object.keys(mine).filter(k => mine[k] !== base[k]);
+            data = Object.assign({}, d);
+            ["schedule", "vacations", "noCallDays", "_intentionalClear"].forEach(k => {
+              delete data[k];
+            });
+            ours.forEach(k => {
+              data[k] = blobData[k];
+            });
+            took = {
+              row: d,
+              ours
+            };
+          }
+          throw new Error("blob save failed: the setup kept changing on another device");
         });
-        if (saveErr) throw new Error(`blob save failed: ${String(saveErr).slice(0, 200)}`);
+        ss.chain = run.then(() => {}, () => {});
+        const r = await run;
+        if (r.skipped || sessionEpochRef.current !== ep0) return;
+        if (r.cleared) {
+          pendingSaveRef.current = null;
+          setupBaseRef.current = {
+            at: lastSyncRef.current,
+            sig: payloadSig,
+            keys: setupKeySigs(payloadSig)
+          };
+          setSaveError(true);
+          setSaveStatus("⚠ Not saved — the setup was reset elsewhere");
+          showToast("The setup was just reset on another device — your last setup change wasn't saved.", "error");
+          return;
+        }
+        const ts = r.at;
         lastSyncRef.current = ts;
         pendingSaveRef.current = null;
         setupBaseRef.current = {
           at: ts,
           sig: payloadSig
         };
+        setupBaseRef.current.keys = setupKeySigs(payloadSig);
+        if (r.took && ss.adopt) {
+          const theirs = {};
+          Object.keys(r.took.row).forEach(k => {
+            if (!r.took.ours.includes(k)) theirs[k] = r.took.row[k];
+          });
+          if (Object.keys(theirs).length) {
+            setupBaseRef.current = {
+              at: null,
+              sig: payloadSig,
+              keys: setupKeySigs(payloadSig)
+            };
+            ss.adopt(theirs);
+          }
+        }
+        if (ss.force === ep0) ss.force = null;
+        ss.fails = 0;
         setSaveError(false);
         setSaveStatus("Saved");
         setTimeout(() => setSaveStatus(""), 2000);
@@ -2542,8 +2680,17 @@ function CallSchedule() {
         setSaveError(true);
         const failMsg = String((e === null || e === void 0 ? void 0 : e.message) || e);
         const denied = /42501|row-level security|\b403\b/i.test(failMsg);
-        setSaveStatus(denied ? "⚠ Not saved — no permission" : "Save failed — retrying…");
-        showToast(denied ? "Couldn't save the shared setup — your account doesn't have permission. Ask the scheduler." : /401|JWT|expired/i.test(failMsg) ? "Changes aren't saving — your session expired. Reload or sign in again." : "Changes aren't saving — check your connection.", "error");
+        const expired = !denied && /401|JWT|expired/i.test(failMsg);
+        setSaveStatus(denied ? "⚠ Not saved — no permission" : expired ? "⚠ Not saved — sign in again" : "Save failed — retrying…");
+        if (!ss.fails || denied || expired) showToast(denied ? "Couldn't save the shared setup — your account doesn't have permission. Ask the scheduler." : expired ? "Changes aren't saving — your session expired. Reload or sign in again." : "Changes aren't saving — check your connection.", "error");
+        if (denied && ss.force === ep0) ss.force = null;
+        if (!denied && !expired && sessionEpochRef.current === ep0) {
+          ss.fails++;
+          ss.retry = setTimeout(() => {
+            ss.retry = null;
+            setSetupSaveNudge(n => n + 1);
+          }, Math.min(60000, 15000 * ss.fails));
+        }
       }
     }, 800);
     return () => clearTimeout(timer);
@@ -2699,14 +2846,14 @@ function CallSchedule() {
         setTimeout(() => setSaveStatus(""), 2000);
         return;
       }
-      logAudit("system.factory_reset", "⚠ FACTORY RESET — wiped all schedule data back to defaults");
       allowWipeSaveRef.current = true;
       everHadRealDataRef.current = false;
       const unarm = () => {
         resetBusyRef.current = false;
         allowWipeSaveRef.current = false;
         everHadRealDataRef.current = true;
-        if (pendingSaveRef.current) setSetupSaveNudge(n => n + 1);
+        setupSyncRef.current.force = ep;
+        setSetupSaveNudge(n => n + 1);
       };
       const resetSetupHere = () => {
         setSurgeons(INIT_SURGEONS);
@@ -2719,19 +2866,21 @@ function CallSchedule() {
         setStartYear(2026);
       };
       const clearRow = async (table, data) => {
+        const ts = new Date().toISOString();
         try {
           const {
             error
           } = await supabase.from(table).upsert({
             id: "main",
             data,
-            updated_at: new Date().toISOString()
+            updated_at: ts
           });
           return error ? {
             ok: false,
             error
           } : {
-            ok: true
+            ok: true,
+            ts
           };
         } catch (e) {
           return {
@@ -2759,7 +2908,10 @@ function CallSchedule() {
           });
         }, CLEAR_WAIT_MS))]);
       };
-      const lateBlob = () => setSetupSaveNudge(n => n + 1),
+      const lateBlob = () => {
+          setupSyncRef.current.force = ep;
+          setSetupSaveNudge(n => n + 1);
+        },
         lateTimeOff = () => {
           everHadRealDataRef.current = false;
         };
@@ -2770,6 +2922,13 @@ function CallSchedule() {
       if (sessionEpochRef.current !== ep) {
         unarm();
         return;
+      }
+      if (blobClear.ok) {
+        lastSyncRef.current = blobClear.ts;
+        if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, {
+          at: blobClear.ts
+        });
+        logAudit("system.factory_reset", "⚠ FACTORY RESET — wiped all schedule data back to defaults");
       }
       const appClear = blobClear.ok ? await bounded(clearRow("app_shifts_data", {})) : null;
       if (sessionEpochRef.current !== ep) {
@@ -2808,6 +2967,7 @@ function CallSchedule() {
       }
       resetBusyRef.current = false;
       everHadRealDataRef.current = false;
+      setupSyncRef.current.force = ep;
       resetSetupHere();
       setAppShifts({});
       const weeksNotCleared = r => {
@@ -2855,11 +3015,17 @@ function CallSchedule() {
         body.targetIds = targetIds;
       }
       if (deepLinkUrl) body.url = deepLinkUrl;
-      await fetch(pushUrl, {
+      const res = await fetch(pushUrl, {
         method: "POST",
         headers: dbAuthHeaders(),
         body: JSON.stringify(body)
       });
+      const st = res && typeof res.status === "number" ? res.status : 200;
+      if (st === 401 || st === 403) {
+        if (sessionEpochRef.current === ep) showToast("The push notification wasn't sent — sign in again, then retry.", "error");
+      } else if (st === 503) {
+        if (sessionEpochRef.current === ep) showToast("The push notification wasn't sent — try again in a minute.", "error");
+      } else if (st >= 300) console.warn(`Push notification not sent: HTTP ${st}`);
     } catch (e) {
       console.error("Push notification error:", e);
       if (sessionEpochRef.current === ep) showToast("Couldn't send the push notification — check your connection.", "error");
@@ -5593,9 +5759,11 @@ function CallSchedule() {
     setPreviewSchedule(null);
     setShowPreview(false);
     setSaveStatus("");
+    const sw = setupWritesRef.current;
+    sw.seq++;
+    sw.n++;
     try {
       const ts = new Date().toISOString();
-      lastSyncRef.current = ts;
       const blobData = buildStateBundle({
         schedule: merged,
         priorCounts: prior,
@@ -5605,16 +5773,28 @@ function CallSchedule() {
       delete blobData.vacations;
       delete blobData.noCallDays;
       const {
-        error: regenErr
+        error: regenErr,
+        rows
       } = await supabase.from("call_schedule_data").upsert({
         id: "main",
         data: blobData,
         updated_at: ts
+      }, {
+        ifStamp: lastSyncRef.current
       });
       if (regenErr) throw new Error(`regenerate blob save failed: ${String(regenErr).slice(0, 200)}`);
+      if (sessionEpochRef.current === ep && (!Array.isArray(rows) || rows.length)) {
+        lastSyncRef.current = rows && rows[0] && rows[0].updated_at || ts;
+        if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, {
+          at: lastSyncRef.current
+        });
+      }
     } catch (e) {
       console.error("Immediate save failed:", e);
       if (sessionEpochRef.current === ep) showToast("Couldn't save the regenerated schedule — check your connection.", "error");
+    } finally {
+      sw.n--;
+      sw.seq++;
     }
     const prJob = await job;
     const pr = prJob && !prJob.undone && publishUndoneRef.current !== undone0 ? Object.assign({}, prJob, {
@@ -5672,14 +5852,12 @@ function CallSchedule() {
       return off;
     };
     const saveCleared = off => (async () => {
+      if (!setupReadRef.current || !auth.getSession()) return;
+      const sw = setupWritesRef.current;
+      sw.seq++;
+      sw.n++;
       try {
-        if (!setupReadRef.current || !auth.getSession()) return;
         const ts = new Date().toISOString();
-        lastSyncRef.current = ts;
-        if (setupBaseRef.current) setupBaseRef.current = {
-          at: ts,
-          sig: setupBaseRef.current.sig
-        };
         const blobData = stateBundleRef.current(Object.assign({
           schedule: {},
           _intentionalClear: true
@@ -5691,16 +5869,28 @@ function CallSchedule() {
         delete blobData.vacations;
         delete blobData.noCallDays;
         const {
-          error: clearErr
+          error: clearErr,
+          rows
         } = await supabase.from("call_schedule_data").upsert({
           id: "main",
           data: blobData,
           updated_at: ts
+        }, {
+          ifStamp: lastSyncRef.current
         });
         if (clearErr) throw new Error(`clear-schedule blob save failed: ${String(clearErr).slice(0, 200)}`);
+        if (sessionEpochRef.current === ep && (!Array.isArray(rows) || rows.length)) {
+          lastSyncRef.current = rows && rows[0] && rows[0].updated_at || ts;
+          if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, {
+            at: lastSyncRef.current
+          });
+        }
       } catch (e) {
         console.error("Immediate save failed:", e);
         if (sessionEpochRef.current === ep) showToast("Couldn't save the cleared state — check your connection.", "error");
+      } finally {
+        sw.n--;
+        sw.seq++;
       }
     })();
     const cr = await runAuthoritativeSchedule({}, "clear", undoStep, before, r => {
@@ -5786,6 +5976,30 @@ function CallSchedule() {
       const whyNot = ar.error && String(ar.error).replace(/ — nothing was changed\./, ".").replace(/ Nothing was changed\./, "");
       return whyNot ? `Restore: the roster and setup were restored, but the schedule weeks were NOT restored: ${whyNot} Try the restore again.` : `Restore: the roster and setup were restored, but not every schedule week is saved yet: ${ar.notice || `${schedSyncRef.current.pending().length} week(s) of the schedule aren't saved yet — they retry automatically.`}`;
     };
+    let adopted = false;
+    const at0 = lastSyncRef.current;
+    const adoptRestored = (d, ts, atWrite) => {
+      if (adopted || sessionEpochRef.current !== ep) return;
+      adopted = true;
+      if (d.surgeons) setSurgeons(d.surgeons);
+      if (d.apps) setApps(d.apps);
+      if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
+      if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
+      if (d.appShifts) setAppShifts(d.appShifts);
+      if (d.priorCounts) setPriorCounts(d.priorCounts);
+      if (d.year1Counts) setYear1Counts(d.year1Counts);
+      if (d.startMonth !== undefined) setStartMonth(d.startMonth);
+      if (d.startYear !== undefined) setStartYear(d.startYear);
+      if (d.numWeeks) setNumWeeks(d.numWeeks);
+      if (d.startMondayOverride !== undefined) setStartMondayOverride(d.startMondayOverride || "");
+      if (d.holidayAssignments) setHolidayAssignments(d.holidayAssignments);
+      if (Array.isArray(d.pendingLocks)) setPendingLocks(d.pendingLocks);
+      setSilvisRule(d.silvisRule ? sfRule(d.silvisRule) : SF_RULE_DEFAULT);
+      setDismissedWarnings(Array.isArray(d.dismissedWarnings) ? d.dismissedWarnings : []);
+      if (atWrite) setupWritesRef.current.seq++;
+      if (atWrite || lastSyncRef.current === at0) lastSyncRef.current = ts;
+      everHadRealDataRef.current = true;
+    };
     let r;
     try {
       r = await snapshots.restore(snap.id, async sched => {
@@ -5834,7 +6048,8 @@ function CallSchedule() {
           if (yes) setSaveStatus("Restoring snapshot…");
           return yes;
         },
-        proceed: () => sessionEpochRef.current === ep
+        proceed: () => sessionEpochRef.current === ep,
+        onBlobWritten: (blob, ts) => adoptRestored(blob || {}, ts, true)
       });
     } finally {
       setRestoreBusyId(null);
@@ -5857,24 +6072,7 @@ function CallSchedule() {
       setSaveStatus("");
       return;
     }
-    const d = r.blob || {};
-    if (d.surgeons) setSurgeons(d.surgeons);
-    if (d.apps) setApps(d.apps);
-    if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
-    if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
-    if (d.appShifts) setAppShifts(d.appShifts);
-    if (d.priorCounts) setPriorCounts(d.priorCounts);
-    if (d.year1Counts) setYear1Counts(d.year1Counts);
-    if (d.startMonth !== undefined) setStartMonth(d.startMonth);
-    if (d.startYear !== undefined) setStartYear(d.startYear);
-    if (d.numWeeks) setNumWeeks(d.numWeeks);
-    if (d.startMondayOverride !== undefined) setStartMondayOverride(d.startMondayOverride || "");
-    if (d.holidayAssignments) setHolidayAssignments(d.holidayAssignments);
-    if (Array.isArray(d.pendingLocks)) setPendingLocks(d.pendingLocks);
-    setSilvisRule(d.silvisRule ? sfRule(d.silvisRule) : SF_RULE_DEFAULT);
-    setDismissedWarnings(Array.isArray(d.dismissedWarnings) ? d.dismissedWarnings : []);
-    lastSyncRef.current = r.ts;
-    everHadRealDataRef.current = true;
+    adoptRestored(r.blob || {}, r.ts, false);
     logAudit("system.restore_snapshot", `Restored snapshot "${snapshotReasonLabel(snap.reason)}" from ${when}`, {
       snapshot_id: snap.id,
       reason: snap.reason,
@@ -6146,25 +6344,28 @@ function CallSchedule() {
       delete blobData.vacations;
       delete blobData.noCallDays;
       const {
-        error: flipErr
+        error: flipErr,
+        rows
       } = await supabase.from("call_schedule_data").upsert({
         id: "main",
         data: blobData,
         updated_at: ts
+      }, {
+        ifStamp: lastSyncRef.current
       });
       if (flipErr) throw new Error(`backup-flip counts save failed: ${String(flipErr && flipErr.message || flipErr).slice(0, 200)}`);
-      if (sessionEpochRef.current === ep) {
-        lastSyncRef.current = ts;
-        if (setupBaseRef.current) setupBaseRef.current = {
-          at: ts,
-          sig: setupBaseRef.current.sig
-        };
+      if (sessionEpochRef.current === ep && (!Array.isArray(rows) || rows.length)) {
+        lastSyncRef.current = rows && rows[0] && rows[0].updated_at || ts;
+        if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, {
+          at: lastSyncRef.current
+        });
       }
     } catch (e) {
       console.error("Immediate save failed:", e);
       if (sessionEpochRef.current === ep) showToast("Couldn't save the counts the Backup change moved — check your connection.", "error");
     } finally {
       w.n--;
+      w.seq++;
       delete flipSavesRef.current[id];
     }
   })();
