@@ -45,9 +45,14 @@ param matches the code against `name` (or id).
 - **NEVER hand-edit `index.html` or `APP_VERSION`** — CI transpiles and bumps on
   push to main, commits back with `[skip ci]`, Pages redeploys.
 - Before ANY push: `node build.js` locally; all gates must pass (one babel block,
-  classic React runtime, zero injected imports, no jsx-runtime artifacts). It
-  writes `index.html` locally as a byproduct — `git restore index.html` before
-  committing (CI owns it).
+  classic React runtime, zero injected imports, no jsx-runtime artifacts, the
+  CSP marker filled). It writes `index.html` locally as a byproduct — `git
+  restore index.html` before committing (CI owns it).
+- The page carries a Content-Security-Policy that `build.js` writes (inline
+  scripts by sha256; hosts in its `CSP_HOSTS`). A new external script, style,
+  font or connection host goes there first, then onto a local serve — the
+  browser refuses anything not named. React is vendored in `vendor/` (pinned
+  by SRI): a new version is a new file name and new hashes.
 - Branch + PR for anything touching destructive paths, sync/state, or many call
   sites; trivial/cosmetic changes may go straight to main. **A push to main is a
   live deploy to 7 users.**

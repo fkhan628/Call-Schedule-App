@@ -134,7 +134,53 @@ if (code.includes("react/jsx-runtime") || code.includes("_jsxRuntime") || /\b_js
   fail("automatic runtime artifacts present (jsx-runtime/_jsx).");
 }
 
-const out = before + '<script type="text/javascript">\n' + code + "\n  </script>" + after;
+const built = before + '<script type="text/javascript">\n' + code + "\n  </script>" + after;
+
+// ── Content-Security-Policy (security review 2026-12-05, release E, M30) ──
+// The page's <meta http-equiv="Content-Security-Policy"> is written here, in place of index-source.html's marker, so
+// each inline script is allowed by its own sha256 — hashed on the page AS BUILT (after CI's APP_VERSION bump). An
+// inline script that changes without a rebuild is then not run at all, never run by a stale allowance. Everything
+// else a script, a style, a font or a connection may come from is named below; anything not named is refused by the
+// browser (a meta CSP cannot be report-only). A host the app starts to need goes here, then onto a local serve.
+const CSP_MARK = "__CSP_BUILT_BY_BUILD_JS__";
+const CSP_HOSTS = {
+  // push: OneSignal's SDK (cdn) and its app-config sync, a JSONP script from api.onesignal.com (seen at the real origin);
+  // SheetJS: the Excel import's import()
+  script: ["https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com", "https://cdn.sheetjs.com"],
+  style: ["https://fonts.googleapis.com", "https://cdn.onesignal.com", "https://onesignal.com"], // the app's fonts; OneSignal's prompt
+  font: ["https://fonts.gstatic.com"],
+  connect: ["https://xqongyahdnkozqunpwmu.supabase.co", "https://onesignal.com", "https://*.onesignal.com"], // this project's API and edge functions; OneSignal
+  frame: ["https://onesignal.com", "https://*.onesignal.com"],
+};
+const markAt = built.indexOf(CSP_MARK);
+if (markAt === -1 || built.indexOf(CSP_MARK, markAt + 1) !== -1) fail("the CSP marker must appear exactly once in " + SRC + " (" + CSP_MARK + ").");
+const firstScript = built.search(/<script[\s>]/i);
+if (firstScript !== -1 && firstScript < markAt) fail("the CSP meta must come before the first <script> (a script above it runs unguarded).");
+const inlineHashes = [];
+built.replace(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi, (m, attrs, body) => {
+  if (attrs && /\ssrc\s*=/i.test(attrs)) return m; // a src script is allowed by its host ('self' for ours)
+  // (the HTML parser turns CR LF and a lone CR into LF before a script's text exists: hash what it will run)
+  inlineHashes.push("'sha256-" + require("crypto").createHash("sha256").update(body.replace(/\r\n?/g, "\n"), "utf8").digest("base64") + "'");
+  return m;
+});
+if (inlineHashes.length < 3) fail("expected at least 3 inline scripts (the version reset, the module loader, the app) — found " + inlineHashes.length + ".");
+const CSP = [
+  "default-src 'self'",
+  ["script-src", "'self'", ...inlineHashes, ...CSP_HOSTS.script].join(" "),
+  ["style-src", "'self'", "'unsafe-inline'", ...CSP_HOSTS.style].join(" "), // React's style attributes and the dark sheet
+  ["font-src", "'self'", "data:", ...CSP_HOSTS.font].join(" "),
+  "img-src 'self' data: blob: https:",
+  ["connect-src", "'self'", ...CSP_HOSTS.connect].join(" "),
+  "worker-src 'self'",
+  ["frame-src", ...CSP_HOSTS.frame].join(" "),
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+if (/["<>]/.test(CSP)) fail("the CSP text must not hold a double quote or an angle bracket (it sits in an HTML attribute).");
+const out = built.slice(0, markAt) + CSP + built.slice(markAt + CSP_MARK.length);
+if (out.includes(CSP_MARK)) fail("the CSP marker is still in the output.");
 fs.writeFileSync(OUT, out, "utf8");
 
 const ver = (html.match(/var APP_VERSION = "([^"]+)"/) || [])[1] || "unknown";
@@ -143,4 +189,5 @@ console.log("OK  build complete");
 console.log("    APP_VERSION         : " + ver);
 console.log("    createElement calls : " + ceCount);
 console.log("    injected imports    : 0");
+console.log("    CSP inline hashes   : " + inlineHashes.length);
 console.log("    " + SRC + " -> " + OUT + "  (" + out.length.toLocaleString() + " bytes)");
