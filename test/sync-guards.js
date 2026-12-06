@@ -19675,7 +19675,8 @@ await (async () => {
   // ── DD7 / DD8 — Edit this week, rendered ──
   {
     const EA = "{editWeekModal && (()=>{\n            const { mondayStr, draft } = editWeekModal;", EI = nsrcD.indexOf(EA), EJ = EI < 0 ? -1 : nsrcD.indexOf("\n          })()}", EI);
-    const EN = "h, editWeekModal, MO, parse, addD, fmt, surgeons, apps, setEditWeekModal, schedule, confirm, openWeekEditor, mergeEditorEdits, schedSyncRef, editWeekLift, dk, css, font, slotLabel, React, editWeekFootRef, saveWeekEdits";
+    // (changed ON PURPOSE 2026-12-05, U16 / M118: the card is a dialog — its ref and Tab trap are names it reads now; UF runs them)
+    const EN = "h, editWeekModal, MO, parse, addD, fmt, surgeons, apps, setEditWeekModal, schedule, confirm, openWeekEditor, mergeEditorEdits, schedSyncRef, editWeekLift, dk, css, font, slotLabel, React, editWeekFootRef, saveWeekEdits, editWeekPanelRef, sheetTabTrap";
     let eF = null, why = "";
     // (an apostrophe inside a word — the APP rows' "hadn't" — would read as a string to CJ's compiler: typographic here)
     try { eF = EI > 0 && EJ > EI ? compileD(EN, jsxD(stripD(nsrcD.slice(EI + "{editWeekModal && ".length, EJ)).replace(/(\w)'(\w)/g, "$1’$2") + "\n          })()"), "dd-editor.js") : null; } catch (ex) { why = String(ex).slice(0, 160); }
@@ -19690,7 +19691,7 @@ await (async () => {
         const r = { asked: [], sets: [], opened: [], saved: [] };
         r.tree = eF({ h: hD, editWeekModal: modal, MO: vm.runInContext("MO", sandbox), parse: vm.runInContext("parse", sandbox), addD: vm.runInContext("addD", sandbox), fmt: vm.runInContext("fmt", sandbox), surgeons: S7D, apps: APPSD,
           setEditWeekModal: (v) => r.sets.push(v), schedule: SCHED, confirm: (q) => { r.asked.push(q); return answer !== false; }, openWeekEditor: (m) => r.opened.push(m), mergeEditorEdits: () => ({ ok: true }),
-          schedSyncRef: { current: { epochOf: () => 0 } }, editWeekLift: 0, dk: false, css: cssD, font: "font", slotLabel: vm.runInContext("slotLabel", sandbox), React: { Fragment: "#frag" }, editWeekFootRef: { current: null },
+          schedSyncRef: { current: { epochOf: () => 0 } }, editWeekLift: 0, dk: false, css: cssD, font: "font", slotLabel: vm.runInContext("slotLabel", sandbox), React: { Fragment: "#frag" }, editWeekFootRef: { current: null }, editWeekPanelRef: { current: null }, sheetTabTrap: () => {},
           saveWeekEdits: (n) => r.saved.push(n === undefined ? "save" : n) });
         const all = allD(r.tree);
         r.x = all.find((n) => n.tag === "button" && n.props["aria-label"] === "Close") || null;
