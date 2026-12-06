@@ -156,8 +156,12 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   re-ported. Never route Billing or the card back through it: it credits a
   month-end weekend, a Saturday holiday, a Saturday override and a Sunday
   handoff to the wrong surgeon.)
-- Failures across the app are mostly console-only (~28 empty catch blocks) —
-  systemic fix planned: REMAINING-WORK N2.
+- Failures surface to the user since N2 (2026-07, PR #4). The catches still
+  without a toast are commented on purpose (focus, storage, logging).
+- The app refuses to run inside a frame (2026-12-06, the clickjacking guard):
+  the head's version script sets `DSG_FRAMED` and hides the page, and the mount
+  is skipped (sync-guards FG). An embed (a Teams tab, an intranet iframe) shows
+  a blank page by design — open the app directly.
 
 ## Session ground rules (non-negotiable)
 

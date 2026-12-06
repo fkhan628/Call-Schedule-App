@@ -27839,6 +27839,82 @@ await (async () => {
     J({ notRead, row, empty, refused }));
 })().catch(ex => check("RC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
+// ─── FG. The framing guard (clickjacking — 2026-12-06, SEC on Faraz's go at 10:53 CT) ───
+// GitHub Pages sends no X-Frame-Options / frame-ancestors header and a <meta> CSP ignores frame-ancestors, so the page
+// guards itself. In the head's version script, right after APP_VERSION and before the update reset (SR4's anchor is
+// untouched): DSG_FRAMED = "this window is not the top" (a throw reading window.top counts as framed). Framed, it hides
+// the whole document (display none !important), warns once, and asks to replace the top page with itself (a refusal is
+// caught: the page stays hidden). The app's mount runs only when not framed, so a framed page reads nothing, starts no
+// OneSignal and shows nothing.
+//   FG1 source pins: the guard sits between APP_VERSION and the update reset, once; the mount is inside
+//       `if (!window.DSG_FRAMED) {`, and createRoot appears once.
+//   FG2 the REAL guard, run in a fresh context: top === self acts on nothing; a frame whose top refuses navigation is
+//       hidden, warned once and asked once; a frame whose top allows it is asked with this page's address; a throwing
+//       window.top counts as framed.
+//   FG3 the REAL mount block: framed, nothing is created or rendered; not framed, one root on #root renders once.
+console.log("\nFG. The framing guard (2026-12-06)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const J = JSON.stringify;
+  const cnt = (n) => IS.split(n).length - 1;
+  const VER = IS.search(/\n    var APP_VERSION = "[^"]+";\n/);
+  const G0 = "    var DSG_FRAMED = (function() { try { return window.top !== window.self; } catch (e) { return true; } })();\n";
+  const G1 = "      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the page stays hidden */ }\n    }\n";
+  const g0 = IS.indexOf(G0), g1 = g0 < 0 ? -1 : IS.indexOf(G1, g0);
+  const RESET = IS.indexOf("    (function() {\n      var stored = localStorage.getItem(\"dsg_app_version\");");
+  const M0 = "    if (!window.DSG_FRAMED) {\n      const root = ReactDOM.createRoot(document.getElementById('root'));\n      root.render(React.createElement(ErrorBoundary, null, React.createElement(CallSchedule)));\n    }\n";
+  check("FG1 the framing guard sits in the head's version script once, after APP_VERSION and before the update reset (SR4's anchor unchanged); the app mounts only inside `if (!window.DSG_FRAMED) {`, and createRoot appears once",
+    VER > 0 && g0 > VER && g1 > g0 && RESET > g1 && cnt(G0) === 1 && cnt(G1) === 1
+      && IS.slice(g0, g1).includes("document.documentElement.style.setProperty(\"display\", \"none\", \"important\");")
+      && cnt(M0) === 1 && cnt("ReactDOM.createRoot(") === 1 && IS.indexOf(M0) > IS.lastIndexOf("class ErrorBoundary"),
+    J({ VER, g0, g1, RESET, guard: cnt(G0), mount: cnt(M0), createRoot: cnt("ReactDOM.createRoot(") }));
+  if (!(g0 > 0 && g1 > g0)) return;
+  const GUARD = IS.slice(g0, g1 + G1.length);
+
+  // ── FG2 the REAL guard ──
+  const runGuard = (mode) => {
+    const log = { display: null, important: null, warns: [], replaced: [] };
+    const doc = { documentElement: { style: { setProperty: (k, v, p) => { if (k === "display") { log.display = v; log.important = p; } } } } };
+    const win = { location: { href: "https://fkhan628.github.io/Call-Schedule-App/?public=1" } };
+    win.self = win;
+    const topWin = { location: { replace: (u) => { log.replaced.push(u); if (mode === "refuses") throw new Error("SecurityError: top navigation blocked"); } } };
+    if (mode === "top") win.top = win;
+    else if (mode === "throws") Object.defineProperty(win, "top", { get() { throw new Error("cross-origin read refused"); } });
+    else win.top = topWin;
+    const ctx = vm.createContext({ window: win, document: doc, console: { warn: (m) => log.warns.push(String(m)), log() {}, error() {} } });
+    let threw = null;
+    try { vm.runInContext(GUARD, ctx, { filename: "fg-guard.js" }); } catch (ex) { threw = String(ex); }
+    return { framed: ctx.DSG_FRAMED, threw, ...log };
+  };
+  const top = runGuard("top"), refuses = runGuard("refuses"), allows = runGuard("allows"), throws = runGuard("throws");
+  const HERE = "https://fkhan628.github.io/Call-Schedule-App/?public=1";
+  check("FG2 the REAL guard: opened directly it acts on nothing; in a frame whose top refuses navigation it hides the document (display none !important), warns once, asks once and throws nothing; in a frame whose top allows it, it asks with this page's address; a throwing window.top counts as framed",
+    top.framed === false && top.display === null && top.warns.length === 0 && top.replaced.length === 0 && top.threw === null
+      && refuses.framed === true && refuses.display === "none" && refuses.important === "important" && refuses.warns.length === 1
+      && /does not run inside a frame/.test(refuses.warns[0]) && J(refuses.replaced) === J([HERE]) && refuses.threw === null
+      && allows.framed === true && allows.display === "none" && J(allows.replaced) === J([HERE]) && allows.threw === null
+      && throws.framed === true && throws.display === "none" && throws.warns.length === 1 && throws.threw === null,
+    J({ top, refuses, allows, throws }));
+
+  // ── FG3 the REAL mount block ──
+  const runMount = (framed) => {
+    const log = { created: [], rendered: 0 };
+    const rootEl = { id: "root" };
+    const ctx = vm.createContext({
+      window: { DSG_FRAMED: framed },
+      document: { getElementById: (id) => (id === "root" ? rootEl : null) },
+      ReactDOM: { createRoot: (el) => { log.created.push(el && el.id); return { render: () => { log.rendered++; } }; } },
+      React: { createElement: () => ({}) }, ErrorBoundary: function () {}, CallSchedule: function () {},
+    });
+    vm.runInContext(M0, ctx, { filename: "fg-mount.js" });
+    return log;
+  };
+  const framedMount = runMount(true), directMount = runMount(undefined);
+  check("FG3 the REAL mount block: framed, no root is created and nothing renders; opened directly, one root on #root renders once",
+    framedMount.created.length === 0 && framedMount.rendered === 0 && J(directMount.created) === J(["root"]) && directMount.rendered === 1,
+    J({ framedMount, directMount }));
+})().catch(ex => check("FG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);

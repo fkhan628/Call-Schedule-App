@@ -88,6 +88,20 @@
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
     var APP_VERSION = "2026.12.06d";
+    // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
+    // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
+    // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
+    // document before anything renders, asks to replace the top page with itself (a browser usually refuses that to a
+    // framed page without a tap; then it simply stays hidden), and the app below never mounts (window.DSG_FRAMED): no
+    // reads, no OneSignal, no screen. So an invisible frame laid over a decoy button can't land a tap in the app. Opened
+    // directly — a tab, the installed app, a notification, a link — the top is this window and nothing here acts. Should
+    // reading window.top ever throw, the page counts as framed.
+    var DSG_FRAMED = (function() { try { return window.top !== window.self; } catch (e) { return true; } })();
+    if (DSG_FRAMED) {
+      document.documentElement.style.setProperty("display", "none", "important");
+      console.warn("DSG Call Schedule does not run inside a frame (clickjacking guard) — open it in its own tab.");
+      try { window.top.location.replace(window.location.href); } catch (e) { /* refused: the page stays hidden */ }
+    }
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -18013,8 +18027,11 @@ class ErrorBoundary extends React.Component {
   }
 }
 
-    const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(React.createElement(ErrorBoundary, null, React.createElement(CallSchedule)));
+    // Framed (the head script's DSG_FRAMED — the clickjacking guard): nothing mounts. The page stays hidden and runs no app.
+    if (!window.DSG_FRAMED) {
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(React.createElement(ErrorBoundary, null, React.createElement(CallSchedule)));
+    }
   </script>
 </body>
 </html>
