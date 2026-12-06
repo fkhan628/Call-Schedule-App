@@ -304,6 +304,14 @@ const PORTED = {
   weekHolders: '778c52c5895e1547d964d88fff565a4e3310957970cadc0ea7856e7f1a97968c',
 };
 const PORTED_NIGHT_KEYS = ['mon', 'tue', 'wed', 'thu'];
+// The copied block also calls three date helpers it does not carry: each app supplies its own fmt, parse and addD
+// (helpers.js 4-6 here). They are never re-ported, but they must keep meaning the same in both apps (SIL 1624): a change
+// here is a prompt to look at Silvis's own three, and these digests move with that look.
+const PORTED_HELPERS = {
+  fmt: '7587911297466947996895e39ace65b95c8b3d48dd782c3e7c3fe5ccde26449f',
+  parse: 'cda83e317f3def71daa6de7569af9d36f08f7ee730b83995cb0c6587d085a9de',
+  addD: 'ddc3137ff388443be8da8d61522b014c22ce003cabce3de083409aa189081da4',
+};
 function pinPortedCounter(src) {
   const crypto = require('crypto');
   const sb = { console: { log() {}, warn() {}, error() {}, info() {} }, window: {}, document: undefined };
@@ -313,15 +321,19 @@ function pinPortedCounter(src) {
     vm.runInContext(src['helpers.js'], sb, { filename: 'helpers.js' });
     vm.runInContext(src['config.js'], sb, { filename: 'config.js' });
   } catch (e) { return { ok: false, why: 'helpers.js + config.js would not load: ' + String(e).slice(0, 160) }; }
-  const moved = Object.keys(PORTED).filter((n) => {
+  const digestMoved = (table) => Object.keys(table).filter((n) => {
     const fn = vm.runInContext(`typeof ${n} === 'function' ? ${n} : null`, sb);
     const got = fn ? crypto.createHash('sha256').update(fn.toString().replace(/\r\n/g, '\n')).digest('hex') : 'missing';
-    return got !== PORTED[n];
+    return got !== table[n];
   });
+  const moved = digestMoved(PORTED);
+  const helpersMoved = digestMoved(PORTED_HELPERS);
   const nk = vm.runInContext("typeof NIGHT_KEYS !== 'undefined' ? NIGHT_KEYS : null", sb);
   const nkOk = J(nk) === J(PORTED_NIGHT_KEYS);
-  const ok = moved.length === 0 && nkOk;
-  return { ok, why: ok ? '' : `changed since ${PORTED_AT}: ${J(moved)}${nkOk ? '' : ' and NIGHT_KEYS ' + J(nk)}. That is a re-port of Silvis's call-totals.js: agree it with the Silvis side first, then move these digests` };
+  const why = [];
+  if (moved.length || !nkOk) why.push(`changed since ${PORTED_AT}: ${J(moved)}${nkOk ? '' : ' and NIGHT_KEYS ' + J(nk)}. That is a re-port of Silvis's call-totals.js: agree it with the Silvis side first, then move these digests`);
+  if (helpersMoved.length) why.push(`the date helpers ${J(helpersMoved)} changed: Silvis's call-totals.js calls its OWN copies, so check they still mean the same (no re-port unless the meaning changed), then move these digests`);
+  return { ok: why.length === 0, why: why.join(' | ') };
 }
 
 const PINS = [
@@ -334,7 +346,7 @@ const PINS = [
   ['XA7 this client never calls the Silvis project: its ref is in no client file, and the only Supabase host in build.js is this project\'s', pinNoSilvis],
   ['XA9 the code east-forecast runs: helpers.js, config.js and generator.js load in that order and give generate, getHolidays, fmt, parse, addD, monOf, getMondays, INIT_SURGEONS, COUNTS_1YR and COUNTS_MULTIYEAR; generate\'s first twelve parameters keep their order', pinCode],
   ['XA10 handoffs {date: {to, from, at "HH:00"}}: the REAL handoffOn reads the live record and refuses a bad hour, a number or no "to"; the REAL week-editor merge keeps a week\'s handoffs through a save', pinHandoffs],
-  ['XA11 the counter Silvis copied verbatim: weekBillingUnits, weekBillingDetail, callTotalPeriods, callTotalsFor, handoffOn and weekHolders still hash to their ' + PORTED_AT + ' source, and NIGHT_KEYS is still mon-thu', pinPortedCounter],
+  ['XA11 the counter Silvis copied verbatim: weekBillingUnits, weekBillingDetail, callTotalPeriods, callTotalsFor, handoffOn and weekHolders still hash to their ' + PORTED_AT + ' source, and NIGHT_KEYS is still mon-thu; the three date helpers it calls (fmt, parse, addD) are a tripwire too', pinPortedCounter],
 ];
 
 console.log('XA. The cross-app contract, Davenport\'s side (2026-12-06)');
@@ -367,6 +379,7 @@ const MUTANTS = [
   ['XA11', 'helpers.js', '    add(day.ds, day.sat, "dc", 2);', '    add(day.ds, day.sat, "dc", 3);', 'the copied counter credits the service Saturday 3 units'],
   ['XA11', 'helpers.js', 'counts from the day the Date reading of it gives, if any (2026-13-40: Tue 2/9/2027)', 'counts from the day the Date reading of it gives, if one (2026-13-40: Tue 2/9/2027)', 'a comment inside the copied counter reworded (the copy is verbatim)'],
   ['XA11', 'config.js', 'const NIGHT_KEYS = ["mon","tue","wed","thu"];', 'const NIGHT_KEYS = ["mon","tue","wed","thu","fri"];', 'NIGHT_KEYS gains a night'],
+  ['XA11', 'helpers.js', 'const addD = (d,n) => { const r=new Date(d); r.setDate(r.getDate()+n); return r; };', 'const addD = (d,n) => { const r=new Date(d); r.setUTCDate(r.getUTCDate()+n); return r; };', 'addD, a date helper the copied block calls, changes its meaning'],
 ];
 const BY_ID = {};
 PINS.forEach(([name, fn]) => { BY_ID[name.split(' ')[0]] = fn; });
