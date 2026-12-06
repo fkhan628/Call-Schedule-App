@@ -23601,7 +23601,7 @@ await (async () => {
     let soFn = null;
     // (changed ON PURPOSE 2026-11-02, the second review of the quick wins: each only while it is still this tab's person —
     // userProfile / mySurgeon against OneSignal's external id and the stored name: another tab's account keeps its own)
-    try { soFn = so ? vm.runInContext(`(function (env) { const { schedSyncRef, confirm, sessionBoundary, auth, biometric, window, localStorage, setAuthUser, setUserProfile, setNeedsProfile, setMySurgeon, setBiometricEnrolled, setBiometricPending, console, userProfile, mySurgeon } = env;\n${so.replace(/^  const handleSignOut = /, "return ")}; })`, sandbox, { filename: "dg5-signout.js" }) : null; } catch (ex) { soFn = null; }
+    try { soFn = so ? vm.runInContext(`(function (env) { const { schedSyncRef, confirm, sessionBoundary, auth, biometric, window, localStorage, setAuthUser, setUserProfile, setNeedsProfile, setMySurgeon, setBiometricEnrolled, setBiometricPending, console, userProfile, mySurgeon, sessionEpochRef = { current: 0 }, setVacRequests = () => {}, setTradeRequests = () => {}, setNotifications = () => {} } = env;\n${so.replace(/^  const handleSignOut = /, "return ")}; })`, sandbox, { filename: "dg5-signout.js" }) : null; } catch (ex) { soFn = null; }
     const signOut = async (o) => {
       const log = [], rec = (n) => (v) => log.push(n + ":" + JG(v));
       const ext = "ext" in o ? o.ext : "s3", stored = "stored" in o ? o.stored : "s3";
@@ -24211,7 +24211,7 @@ await (async () => {
   const sbFn = sbSrc && fnR("searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, sessionEpochRef, forgetDayOffs, setJustPublished, setVacRequests = () => {}, setTradeRequests = () => {}, setNotifications = () => {}", sbSrc + "\n  }"); // (23/n: + the day-off forget — review r6 fix-3; 2026-10-20: + the Calendar's "Published" banner, cleared — sync-guards CD)
   // (+ userProfile, mySurgeon: changed ON PURPOSE 2026-11-02, review of the quick wins — sign-out drops this browser's
   // push identity and remembered name only while they are this tab's person; here no profile: nothing of OneSignal's)
-  const soFn = soSrc && fnR("schedSyncRef, confirm, sessionBoundary, auth, biometric, setAuthUser, setUserProfile, setNeedsProfile, setMySurgeon, setBiometricEnrolled, setBiometricPending, userProfile, mySurgeon", soSrc + "\n  }");
+  const soFn = soSrc && fnR("schedSyncRef, confirm, sessionBoundary, auth, biometric, setAuthUser, setUserProfile, setNeedsProfile, setMySurgeon, setBiometricEnrolled, setBiometricPending, userProfile, mySurgeon, sessionEpochRef = { current: 0 }, setVacRequests = () => {}, setTradeRequests = () => {}, setNotifications = () => {}", soSrc + "\n  }"); // (+ the session ref and the three list setters: changed ON PURPOSE 2026-12-06, DAV's list epoch — handleSignOut moves the session again with the lists' clears after the logout)
   const rlFn = rlSrc && fnR("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, handleSignOut, auth, pendingSaveRef, setSetupSaveNudge, refreshListsRef = { current: null }, refreshPrefsRef = { current: null }", rlSrc + "\n  }");
   const raFn = raSrc && fnR("reauthBusy, setReauthBusy, auth, authUser, reauthLanded, setReauthPassword, setReauthError, setReauthSheet", raSrc + "\n  }");
   const smFn = smSrc && fnR("reauthBusy, setReauthBusy, authUser, reauthPassword, setReauthError, auth, setReauthSheet, setReauthPassword, reauthLanded", smSrc + "\n  }");
@@ -26107,7 +26107,7 @@ await (async () => {
 
   // SZ2 — the load effect: its first pass and the minute's refresh keep the lists when the read isn't sent
   const L0 = "  // ─── Supabase: Load on mount + real-time sync ───\n  useEffect(() => {", lBody = between(L0, "\n  }, [reloadTrigger]);");
-  const LOAD_NAMES = "loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, refreshListsRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval";
+  const LOAD_NAMES = "loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, refreshListsRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval, sessionEpochRef = { current: 0 }"; // (+ sessionEpochRef: changed ON PURPOSE 2026-12-06, DAV's list epoch — the six list reads take the session)
   let mkLoad = null;
   try { mkLoad = lBody && vm.runInContext(`(function (env) { const { ${LOAD_NAMES} } = env; return () => {${lBody}\n  }; })`, sandbox, { filename: "sz-load.js" }); } catch (ex) { mkLoad = null; }
   check("SZ2 the load effect is extractable", typeof mkLoad === "function");
@@ -27698,6 +27698,94 @@ await (async () => {
     cnt("/rest/v1/silvis_feed?select=day,primary_code,backup_code,cover_code,cover_start,cover_end,fetched_at&order=day.asc", SFS) === 1
       && ["sfCoverHit", "sfCoverConflict", "sfCoverBlockedSlots", "sfHolidayBusy", "sfCoverOverlaps", "sfSlotSpans", "sfCoverHours"].every(n => typeof sf[n] === "function"));
 })().catch(ex => check("DV harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── LE. The three signed-in lists take the session (2026-12-06, DAV) ───
+// Vacation requests, trades and the bell are read with this tab's own token (readSignedIn) at the load and every minute.
+// A read out across a sign-out or an account switch went out with the previous account's token: landing after the
+// boundary's clears, it put that account's rows back, and signed out nothing reads them again (the next person on a
+// shared device saw them until their own first read). Silvis closed the same gap in its R1b (Silvis PR 10, DAV's review).
+// Now each read takes sessionEpochRef when it leaves and sets nothing once it has moved; and handleSignOut moves it again,
+// with the lists' clears, after auth.signOut — whose logout POST keeps the token stored until it answers, so a read could
+// still leave during it with sessionBoundary's epoch.
+//   LE1 source pins: the six reads take the session before their await and check it before their set; the second move
+//       and the three clears are one statement after auth.signOut and the unbind, with no await between.
+//   LE2 the REAL minute's refreshers, executed with a controllable readSignedIn: an answer that lands after a move sets
+//       nothing (a failure says so in the console only); the same session's answer lands; a read that left after the
+//       move (the next account's) lands.
+//   LE3 the REAL handleSignOut with the REAL refreshers: a read that leaves during the logout takes the first move's
+//       epoch, the clears run at the second, and that read — landing after the sign-out — sets nothing.
+console.log("\nLE. The three signed-in lists take the session (2026-12-06)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const J = JSON.stringify;
+  const cnt = (n) => IS.split(n).length - 1;
+  const ticks = async (n) => { for (let i = 0; i < (n || 8); i++) await null; };
+  const noComments = (src) => src.split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
+
+  // ── LE1 source pins ──
+  const READS = [["vacation_requests", "reqs", "setVacRequests"], ["shift_trade_requests", "trades", "setTradeRequests"], ["notifications", "notifs", "setNotifications"]];
+  const shapes = READS.map(([t, v, set]) => (IS.match(new RegExp("const ep = sessionEpochRef\\.current;\\n\\s*const " + v + " = await readSignedIn\\(\"" + t + "\", [^\\n]*\\);\\n\\s*if \\(ep === sessionEpochRef\\.current && Array\\.isArray\\(" + v + "\\)\\) " + set + "\\(" + v + "\\);", "g")) || []).length);
+  const reads = READS.map(([t]) => cnt("await readSignedIn(\"" + t + "\""));
+  check("LE1 each of the six signed-in list reads (the load's three, the minute's three) takes the session when it leaves and sets its list only while it has not moved — and there is no other read of them",
+    J(shapes) === J([2, 2, 2]) && J(reads) === J([2, 2, 2]), J({ shapes, reads }));
+  const so = (IS.match(/\n  const handleSignOut = async \(\) => \{[\s\S]*?\n  \};\n/) || [""])[0];
+  const SECOND = "sessionEpochRef.current++; setVacRequests([]); setTradeRequests([]); setNotifications([]);";
+  const iB = so.indexOf("sessionBoundary();"), iS = so.indexOf("await auth.signOut();"), iU = so.indexOf("auth.bindUser(null);"), iE = so.indexOf(SECOND);
+  check("LE1 handleSignOut moves the session again with the three lists' clears — one statement, after auth.signOut and the unbind, no await between — and the first move (sessionBoundary's) stays before the logout",
+    iB > 0 && iS > iB && iU > iS && iE > iU && so.split("sessionEpochRef.current++").length - 1 === 1 && !/\bawait\b/.test(noComments(so.slice(iU, iE))) && cnt(SECOND) === 1, J({ iB, iS, iU, iE }));
+
+  // ── the REAL minute's refreshers ──
+  const rfSrc = (() => { const a = IS.indexOf("    const refreshVacReqs = async () => {"), b = IS.indexOf("\n    // \"Sign in again\" landing on this same account re-reads them at once", a); return a > 0 && b > a ? IS.slice(a, b) : null; })();
+  let mkRefresh = null;
+  try { mkRefresh = rfSrc && vm.runInContext(`(function (env) { const { sessionEpochRef, readSignedIn, setVacRequests, setTradeRequests, setNotifications, console } = env;\n${rfSrc}\n  return { refreshVacReqs, refreshTradeReqs, refreshNotifs }; })`, sandbox, { filename: "le-refresh.js" }); } catch (ex) { mkRefresh = null; }
+  const world = () => {
+    const w = { ep: { current: 0 }, out: [], sets: [], warns: 0 };
+    w.env = { sessionEpochRef: w.ep, readSignedIn: (t) => new Promise((res, rej) => { w.out.push({ t, at: w.ep.current, res, rej }); }),
+      setVacRequests: (v) => w.sets.push(["vac", w.ep.current, v]), setTradeRequests: (v) => w.sets.push(["trades", w.ep.current, v]), setNotifications: (v) => w.sets.push(["bell", w.ep.current, v]),
+      console: { warn: () => { w.warns++; }, error: () => { w.warns++; }, log() {} } };
+    w.rf = mkRefresh ? mkRefresh(w.env) : null;
+    return w;
+  };
+  if (!mkRefresh) check("LE2 the minute's three refreshers are extractable", false, String(rfSrc && rfSrc.slice(0, 80)));
+  else {
+    // ── LE2 ──
+    const a = world();
+    const pA = a.rf.refreshVacReqs(); a.out[0].res([{ id: "same" }]); await pA;                        // the same session: lands
+    const pB = a.rf.refreshTradeReqs(); a.ep.current++; a.out[1].res([{ id: "old" }]); await pB;       // out across a move: dropped
+    const pC = a.rf.refreshNotifs(); a.ep.current++; a.out[2].rej(new Error("503")); await pC;         // a failure after a move: console only
+    const pD = a.rf.refreshNotifs(); a.out[3].res([{ id: "next" }]); await pD;                         // left after the move (the next account's): lands
+    check("LE2 the REAL refreshers: the same session's answer is set; an answer that lands after the session moved sets nothing; a failure after a move only says so in the console; a read that left after the move (the next account's) is set",
+      J(a.sets) === J([["vac", 0, [{ id: "same" }]], ["bell", 2, [{ id: "next" }]]]) && a.warns === 1, J({ sets: a.sets, warns: a.warns }));
+
+    // ── LE3 the REAL handleSignOut, with a read leaving during the logout ──
+    const soBody = so.replace(/^\n/, "");
+    let mkSO = null;
+    try { mkSO = vm.runInContext(`(function (env) { const { schedSyncRef, confirm, sessionBoundary, auth, biometric, window, localStorage, setAuthUser, setUserProfile, setNeedsProfile, setMySurgeon, setBiometricEnrolled, setBiometricPending, console, userProfile, mySurgeon, sessionEpochRef, setVacRequests, setTradeRequests, setNotifications } = env;\n${soBody.replace(/^  const handleSignOut = /, "return ").replace(/;\n$/, "")}; })`, sandbox, { filename: "le-signout.js" }); } catch (ex) { mkSO = null; }
+    if (!mkSO) check("LE3 handleSignOut is extractable", false);
+    else {
+      const b = world(), noop = () => {}, log = [];
+      let during = null;
+      const env = Object.assign({}, b.env, {
+        schedSyncRef: { current: { pending: () => [] } }, confirm: () => true,
+        sessionBoundary: () => { b.ep.current++; log.push("boundary@" + b.ep.current); b.env.setVacRequests([]); b.env.setTradeRequests([]); b.env.setNotifications([]); },
+        auth: { signOut: async () => { log.push("logout@" + b.ep.current); during = b.rf.refreshNotifs(); await ticks(2); }, bindUser: (v) => log.push("bind:" + J(v)) },
+        biometric: { unenroll: noop }, window: {}, localStorage: { getItem: () => null, removeItem: noop },
+        setAuthUser: noop, setUserProfile: noop, setNeedsProfile: noop, setMySurgeon: noop, setBiometricEnrolled: noop, setBiometricPending: noop,
+        userProfile: { person_id: "s3" }, mySurgeon: "s3" });
+      let threw = null;
+      try { await mkSO(env)(); } catch (ex) { threw = String(ex); }
+      const leftAt = b.out.length === 1 && b.out[0].t === "notifications" ? b.out[0].at : null; // the bell read that left during the logout, and the epoch it left at
+      const clears = b.sets.map((x) => x.slice(0, 2));
+      if (b.out[0]) b.out[0].res([{ id: "signed-out account's row" }]);
+      if (during) await during; await ticks();
+      const after = b.sets.filter((x) => x[2] && x[2].length);
+      check("LE3 the REAL handleSignOut: a bell read that leaves during the logout (the token still stored) goes out at the first move's epoch; the second move and the three clears run after the logout; that read, landing after the sign-out, sets nothing — the signed-out page keeps empty lists",
+        !threw && leftAt === 1 && J(log) === J(["boundary@1", "logout@1", "bind:null"]) && b.ep.current === 2
+          && J(clears) === J([["vac", 1], ["trades", 1], ["bell", 1], ["vac", 2], ["trades", 2], ["bell", 2]]) && after.length === 0,
+        J({ threw, log, ep: b.ep.current, clears, after }));
+    }
+  }
+})().catch(ex => check("LE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;
