@@ -27466,6 +27466,56 @@ await (async () => {
     J({ found: !!LU, cases }));
 })().catch(ex => check("UG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
+// ─── UH. UI review U5 (2026-12-05): jump to a month ───
+// Davenport had only ◀ ▶ and Today; the Silvis app's month row has a month select and a year field (on a phone, behind
+// its title). Ported in Silvis's pattern so the two apps match: a wider screen shows the pickers in the month row; on a
+// phone the title (with a caret) is a 44 px button that opens them on a row of their own and closes them again.
+// UH1 the markup and the page CSS: the title, its caret and its button (aria-controls / aria-expanded / a label); the
+//     pickers' wrapper (id cal-picks, open class); wide: display contents; phone: the title a tap target, the pickers a
+//     row of 44 px controls only while open; the title's own span (data-cal-month, focused by the jumps) unchanged
+// UH2 executed — the pickers' handlers: a month picked moves the calendar; a year moves it only when four digits in
+//     2020–2100 (the text kept as typed meanwhile); Enter and leaving the field show the calendar's year again
+// UH3 executed — the field follows the calendar's year (◀ ▶, Today, a jump): one effect, deps [calYear]
+console.log("\nUH. UI review U5 — jump to a month (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const css = (IS.match(/\n  <style>\n([\s\S]*?)\n  <\/style>/) || [])[1] || "";
+  const TITLE = '<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>';
+  const BTN = '<button type="button" className="cal-title-btn" aria-controls="cal-picks" aria-expanded={calPickOpen} aria-label={`${MO[calMonth]} ${calYear} — choose a month and year`} onClick={()=>setCalPickOpen(o=>!o)}/>';
+  const iTitle = IS.indexOf('<span className="cal-title">'), iNext = IS.indexOf('<button aria-label="Next month"'), iPicks = IS.indexOf('<div id="cal-picks" className={"cal-picks" + (calPickOpen ? " cal-picks-open" : "")}>'), iToday = IS.indexOf('>Today</button>; })()}');
+  check("UH1 the month row: the title (its span as before, focused by the jumps), a caret and a button over it (aria-controls cal-picks, aria-expanded, \"December 2026 — choose a month and year\") between ◀ and ▶; the month select and the year field after Today, in #cal-picks; the page CSS shows them in the row on a wider screen and, at 600 px and under, makes the title a 44 px tap target and the pickers a row of 44 px controls only while open",
+    cnt(TITLE) === 1 && cnt(BTN) === 1 && iTitle > 0 && iTitle < IS.indexOf(TITLE) && IS.indexOf(BTN) < iNext && iToday > 0 && iPicks > iToday
+      && css.includes("    .cal-title, .cal-picks { display: contents; }\n    .cal-title-btn, .cal-caret { display: none; }\n")
+      && /@media \(max-width: 600px\) \{\n      \.cal-title \{ display: flex; position: relative;[^\n]*min-height: 44px; \}\n      \.cal-caret \{ display: inline-block;[^\n]*\n      \.cal-title-btn \{ display: block; position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%;[^\n]*\n      \.cal-picks \{ display: none; \}\n      \.cal-picks\.cal-picks-open \{ display: flex; flex: 1 1 100%;[^\n]*\n      \.cal-picks-open > select \{ flex: 1 1 auto; min-height: 44px; \}\n      \.cal-picks-open > input \{ min-height: 44px; font-size: 16px !important;/.test(css),
+    J({ title: cnt(TITLE), btn: cnt(BTN), order: [iTitle, iNext, iToday, iPicks] }));
+  // UH2 — the handlers, run
+  const pick = IS.slice(iPicks, IS.indexOf("\n              </div>", iPicks));
+  const MON = (pick.match(/<select aria-label="Month" value=\{calMonth\} onChange=\{(e=>setCalMonth\(Number\(e\.target\.value\)\))\}/) || [])[1];
+  const YC = (pick.match(/\n\s*onChange=\{(e=>\{ const t = e\.target\.value; setCalYearText\(t\); const y = Number\(t\); if \(\/\^\\d\{4\}\$\/\.test\(t\) && y >= 2020 && y <= 2100\) setCalYear\(y\); \})\}\n/) || [])[1];
+  const YB = (pick.match(/\n\s*onBlur=\{(\(\)=>setCalYearText\(String\(calYear\)\))\}\n/) || [])[1];
+  const YK = (pick.match(/\n\s*onKeyDown=\{(e=>\{ if \(e\.key === "Enter"\) \{ e\.preventDefault\(\); setCalYearText\(String\(calYear\)\); e\.currentTarget\.blur\(\); \} \})\}\n/) || [])[1];
+  const log = [];
+  let fns = null;
+  try { fns = MON && YC && YB && YK ? vm.runInContext(`(function (setCalMonth, setCalYear, setCalYearText, calYear) { return [${MON}, ${YC}, ${YB}, ${YK}]; })`, sandbox)((m) => log.push("month " + m), (y) => log.push("year " + y), (t) => log.push("text " + t), 2026) : null; } catch (ex) { fns = null; }
+  const run = (i, ev) => { log.length = 0; fns[i](ev); return log.slice(); };
+  const ys = fns ? ["2027", "20", "1999", "2101", "202a", ""].map((t) => run(1, { target: { value: t } })) : null;
+  let blurred = 0, prevented = 0;
+  const ent = fns ? run(3, { key: "Enter", preventDefault() { prevented++; }, currentTarget: { blur() { blurred++; } } }) : null;
+  const oth = fns ? run(3, { key: "a", preventDefault() { prevented++; }, currentTarget: { blur() { blurred++; } } }) : null;
+  check("UH2 executed — the pickers' handlers: a month picked (\"6\") moves the calendar to July; a year typed moves it only at four digits in 2020–2100 (\"2027\"), the field keeping what is typed meanwhile (\"20\", \"1999\", \"2101\", \"202a\", \"\" move nothing); Enter shows the calendar's year again and leaves the field (no form submit); leaving it the same; any other key nothing",
+    !!fns && J(run(0, { target: { value: "6" } })) === J(["month 6"]) && J(ys) === J([["text 2027", "year 2027"], ["text 20"], ["text 1999"], ["text 2101"], ["text 202a"], ["text "]])
+      && J(run(2, {})) === J(["text 2026"]) && J(ent) === J(["text 2026"]) && prevented === 1 && blurred === 1 && oth.length === 0,
+    J({ found: [!!MON, !!YC, !!YB, !!YK], ys, ent, oth }));
+  // UH3 — the field follows the calendar's year
+  const st = IS.indexOf("  const [calPickOpen, setCalPickOpen] = useState(false);\n"), eff = IS.indexOf("  useEffect(() => { setCalYearText(String(calYear)); }, [calYear]);\n"), cy = IS.indexOf("  const [calYear, setCalYear] = useState(");
+  check("UH3 the year field follows the calendar's year (◀ ▶ past December, Today, a notice's jump): one effect, deps [calYear], declared after calYear and the field's own state (§P); the field starts at this year",
+    st > cy && cy > 0 && eff > st && cnt("useEffect(() => { setCalYearText(String(calYear)); }, [calYear]);") === 1
+      && cnt("  const [calYearText, setCalYearText] = useState(() => String(new Date().getFullYear()));") === 1 && IS.indexOf("const [calYearText, setCalYearText]") < eff,
+    J({ cy, st, eff }));
+})().catch(ex => check("UH harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
 
 // ─── Verdict ───
 verdictReached = true;
