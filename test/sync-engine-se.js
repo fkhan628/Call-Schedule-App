@@ -855,7 +855,8 @@ const MUTANTS = [
   { id: "H6c", app: true, what: "H6: the reset's time-off clear isn't quiet (deleteTimeOff's generic toast beside the reset's one message)",
     from: "    const toClear = await bounded(toClearAll(undefined, { quiet: true }), lateTimeOff);\n", to: "    const toClear = await bounded(toClearAll(undefined), lateTimeOff);\n" },
   { id: "H6d", app: true, what: "H6: deleteTimeOff's failure toast isn't fenced by the session (said on the next session's screen)",
-    from: "if (!quiet && sessionEpochRef.current === ep) showToast(", to: "if (!quiet) showToast(" },
+    // (re-anchored 2026-12-05, review M65: its tell says an expired sign-in apart — the same mutation)
+    from: "if (quiet || sessionEpochRef.current !== ep) return; if (lapsed)", to: "if (quiet) return; if (lapsed)" },
   { id: "H6e", app: true, what: "H6: the reset goes on after its time-off clear though the session changed (its weeks job as the next account, its message on the next screen)",
     from: "    if (sessionEpochRef.current !== ep) { unarm(); return; } // another session now: no weeks job as the next account, nothing said\n", to: "" },
   { id: "H6f", app: true, what: "H6: toClearAll clears the screen before the DELETE has landed (a failed one leaves the vacations off screen though the server keeps them)",
@@ -915,7 +916,9 @@ const MUTANTS = [
   { id: "I4g", app: true, what: "I4: toEdit's no-id fallback inserts the new dates with the headers of NOW after a session change between its two writes (as B, or refused as anon: the vacation lost)",
     from: "        if (sessionEpochRef.current === ep) await db.insert(\"time_off\", row);", to: "        if (true) await db.insert(\"time_off\", row);" },
   { id: "I4h", app: true, what: "I4: toAdd's failure toast isn't fenced by the session (said on the next session's screen)",
-    from: "    const tell = () => { if (sessionEpochRef.current === ep) showToast(\"Couldn't save that — check", to: "    const tell = () => { showToast(\"Couldn't save that — check" },
+    // (re-anchored 2026-12-05, review M65: its tell says an expired sign-in apart — the same mutation, both of its messages)
+    edits: [["    const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast(\"Not saved — your sign-in has expired. Tap \\\"Sign in again\\\", then make the change again.\", \"error\"); } else showToast(\"Couldn't save that — check",
+      "    const tell = (lapsed) => { if (lapsed) { setReauthNeeded(true); showToast(\"Not saved — your sign-in has expired. Tap \\\"Sign in again\\\", then make the change again.\", \"error\"); } else showToast(\"Couldn't save that — check"]] },
   // I4's audit — every other user action with an await before a write or a notice — SE-X24.
   { id: "I4i", app: true, what: "I4 audit: the vacation submit goes on after its insert though the session changed (the list, the form, its toast, the notice and e-mail in the next session)",
     from: "      if (!live()) { if (!inserted) console.error(\"vacation request insert failed:\", insertErr); return; } // (review r5 fix-1) another session now\n", to: "" },
