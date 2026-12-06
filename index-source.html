@@ -2961,6 +2961,16 @@ function CallSchedule() {
   const schedStaleShown = schedLineKind === "stale";
   const schedStalledShown = schedLineKind === "stalled";
   const schedSyncedShown = schedLineKind === "synced";
+  // The read-only header's "Last updated" (UI review U6 / M106, 2026-12-05): it showed the SETUP's save time (the
+  // roster row's updated_at), not the schedule's — a week published since read as older. Now the newer of the two:
+  // the setup's, and the newest week the engine holds as confirmed (knownUpdatedAt; an older cached engine has none:
+  // the setup's alone, as before).
+  const lastUpdatedAt = (() => {
+    let w = null;
+    try { const f = schedSyncRef.current && schedSyncRef.current.knownUpdatedAt; w = typeof f === "function" ? f() : null; } catch (e) { w = null; }
+    const s0 = lastSyncRef.current;
+    return !w ? s0 : !s0 ? w : (Date.parse(w) > Date.parse(s0) ? w : s0);
+  })();
   // The amber "Sign in again" (A7(3)) — never beside the red one.
   const staleTokenShown = !isPublicMode && !!authUser && staleTokenWarn && !(schedSync.authNeeded || reauthNeeded);
   // The setup autosave's own "☁ Saved" never renders beside a RED schedule
@@ -10249,7 +10259,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               {isPublicMode ? (
                 <>
                   <span>{isOrView ? "OR board · read-only" : "Read-only view"}</span>
-                  {lastSyncRef.current && <> · Last updated: {new Date(lastSyncRef.current).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}
+                  {lastSyncRef.current && <> · Last updated: {new Date(lastUpdatedAt).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}
                   {!lastSyncRef.current && <> · Loading schedule…</>}
                   {schedLineKind === "loadFailed" && <span style={{color:"#c04040",fontWeight:700}}> · ⚠ The schedule didn't load — retrying. What's shown may be incomplete.</span>}
                   {schedStaleShown && <span role="status" style={{color:"#8a5a10",fontWeight:700}}> · ⚠ The schedule on the server has fewer weeks than this screen — reload to resync <button onClick={reloadToResync} style={{marginLeft:4,background:"#fdf0e0",border:"1px solid #e0b070",color:"#8a5a10",borderRadius:5,padding:"1px 8px",fontSize:10.5,fontWeight:700,cursor:"pointer",fontFamily:font}}>Reload</button></span>}
@@ -17311,6 +17321,9 @@ function createSchedSync(deps) {
     // What the table holds, as last confirmed — for putting the screen back
     // when a clear / restore could write nothing.
     knownSchedule: () => Object.keys(known).sort().reduce((o, k) => (o[k] = clone(known[k].data), o), {}),
+    // When the schedule last changed: the newest updated_at of the weeks as last confirmed (null with none) — the
+    // read-only header's "Last updated" (UI review U6 / M106, 2026-12-05). Read-only: it changes nothing.
+    knownUpdatedAt: () => Object.keys(known).reduce((m, k) => { const u = known[k] && known[k].updated_at; return u && !isNaN(Date.parse(u)) && (!m || Date.parse(u) > Date.parse(m)) ? u : m; }, null),
     keepaliveRequests,
     idle: () => chain,
   };

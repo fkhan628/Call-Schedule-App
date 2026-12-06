@@ -27427,6 +27427,45 @@ await (async () => {
     J({ r1, r2: r2 && r2.log, r3: r3 && r3.off, r4: r4 && r4.log, order: [iOpen, iDeps2, F0] }));
 })().catch(ex => check("UF harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
+// ─── UG. UI review U6 / M106 (2026-12-05): an honest "Last updated" ───
+// The read-only view's header said "Last updated: <the setup row's save time>" — the roster's, not the schedule's: a
+// week published since read as older than it was. Now the newer of the setup's and the newest week's (the sync
+// engine's knownUpdatedAt, read-only).
+// UG1 executed — the engine's knownUpdatedAt: the newest updated_at of the weeks as last confirmed, by time (not by
+//     text: "+00:00" vs "Z"), a week without one skipped, null with none
+// UG2 executed — the header's lastUpdatedAt: the newer of the two; the setup's alone with an older cached engine (no
+//     getter) or a throwing one; the line still shows only once the setup is read ("Loading schedule…" before)
+console.log("\nUG. UI review U6 — an honest Last updated (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const KU = (IS.match(/\n    knownUpdatedAt: (\(\) => Object\.keys\(known\)\.reduce\([^\n]*\)),\n/) || [])[1];
+  let ku = null; try { ku = KU ? vm.runInContext(`(function (known) { return (${KU})(); })`, sandbox) : null; } catch (ex) { ku = null; }
+  const W = (u) => ({ data: {}, canon: "", version: 1, updated_at: u });
+  const g = ku ? [ku({ "2026-11-02": W("2026-12-04T10:00:00+00:00"), "2026-11-09": W("2026-12-05T09:30:00.123456+00:00"), "2026-11-16": W("2026-12-05T09:29:00Z") }),
+    ku({ a: W("2026-12-05T10:00:00+00:00"), b: W("2026-12-05T11:00:00+01:00") }), ku({ a: W(null), b: W("nonsense"), c: W("2026-12-01T00:00:00Z") }), ku({}), ku({ a: W(null) })] : null;
+  check("UG1 executed — the engine's knownUpdatedAt: the newest updated_at of the weeks as last confirmed, compared as times (\"10:00+00:00\" is newer than \"11:00+01:00\", which a text compare gets wrong), a week without a time (or a bad one) skipped, null with none; it only reads",
+    !!g && J(g) === J(["2026-12-05T09:30:00.123456+00:00", "2026-12-05T10:00:00+00:00", "2026-12-01T00:00:00Z", null, null]) && !/known\[k\] *=|delete known/.test(KU), J({ found: !!KU, g }));
+  const LU = (IS.match(/\n  const lastUpdatedAt = \(\(\) => \{\n([\s\S]*?)\n  \}\)\(\);\n/) || [])[1];
+  let lu = null; try { lu = LU ? vm.runInContext(`(function (schedSyncRef, lastSyncRef) { ${LU} })`, sandbox) : null; } catch (ex) { lu = null; }
+  const eng = (v) => ({ current: { knownUpdatedAt: () => v } });
+  const cases = lu ? [
+    lu(eng("2026-12-05T09:30:00+00:00"), { current: "2026-12-05T08:00:00+00:00" }),   // a week published after the setup's save
+    lu(eng("2026-12-01T09:30:00+00:00"), { current: "2026-12-05T08:00:00+00:00" }),   // the setup newer
+    lu({ current: {} }, { current: "2026-12-05T08:00:00+00:00" }),                    // an older cached engine: no getter
+    lu({ current: { knownUpdatedAt: () => { throw new Error("x"); } } }, { current: "2026-12-05T08:00:00+00:00" }),
+    lu({ current: null }, { current: "2026-12-05T08:00:00+00:00" }),
+    lu(eng("2026-12-05T09:30:00+00:00"), { current: null }),
+  ] : null;
+  check("UG2 executed — the read-only header's lastUpdatedAt: the newer of the setup's save and the newest week (a week published after the setup's save is the time shown — it showed the setup's); the setup's alone with an older cached engine (no knownUpdatedAt), a throwing one or none; the line still waits for the setup's read (\"Loading schedule…\" before) and keeps its format",
+    !!cases && J(cases) === J(["2026-12-05T09:30:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T09:30:00+00:00"])
+      && cnt('{lastSyncRef.current && <> · Last updated: {new Date(lastUpdatedAt).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}') === 1
+      && cnt("{!lastSyncRef.current && <> · Loading schedule…</>}") === 1 && cnt("Last updated: {new Date(lastSyncRef.current)") === 0
+      && IS.indexOf("  const lastUpdatedAt = (() => {") > IS.indexOf("  const schedSyncRef = useRef(null);"),
+    J({ found: !!LU, cases }));
+})().catch(ex => check("UG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
 
 // ─── Verdict ───
 verdictReached = true;
