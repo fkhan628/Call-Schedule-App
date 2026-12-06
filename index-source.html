@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- Pinch-zoom allowed (Faraz 2026-12-06 14:52, "5 yes": WCAG 1.4.4). Form text stays 16 px on phones (the mobile rule
+       below) so an iPhone doesn't zoom in on focus now that maximum-scale is gone. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- Content-Security-Policy (security review 2026-12-05, release E, M30). build.js writes it in place of the marker:
-       each inline script by its sha256 (so CI's APP_VERSION bump is hashed as built), this folder, OneSignal and SheetJS
-       for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
+       each inline script by its sha256 (so CI's APP_VERSION bump is hashed as built), this folder and OneSignal for
+       scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
   <meta http-equiv="Content-Security-Policy" content="__CSP_BUILT_BY_BUILD_JS__">
@@ -40,7 +42,10 @@
     }
     /* Mobile improvements */
     @media (max-width: 600px) {
-      select, input[type="date"], input[type="text"], input[type="password"], input[type="email"] { font-size: 16px !important; min-height: 38px; }
+      /* Every field a phone types into: 16 px keeps iOS from zooming in on focus (zoom is allowed since 2026-12-06).
+         Untyped inputs are text inputs too ([type="text"] alone missed them); number and textarea joined then. */
+      select, textarea, input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"],
+      input[type="date"], input[type="time"], input[type="search"], input[type="tel"], input[type="url"] { font-size: 16px !important; min-height: 38px; }
       button { min-height: 36px; }
     }
     /* The Calendar on a phone (UI review, 2026-12-05). U9: the filter bar folds behind one Filters button (shown only
@@ -5765,7 +5770,11 @@ function CallSchedule() {
 
       if (["xlsx","xls"].includes(ext)) {
         // Excel: parse with SheetJS
-        const XLSX = await import("https://cdn.sheetjs.com/xlsx-0.20.0/package/xlsx.mjs");
+        // SheetJS CE 0.20.3, served from this app's own folder (release G, 2026-12-06): the CDN copy was 0.20.0, which
+        // CVE-2024-22363 (a ReDoS, fixed in 0.20.2) affects, and the CDN was the last third-party script host apart
+        // from OneSignal. vendor/README.md has the file's sha384; sync-guards XG pins it. A relative specifier in an
+        // inline script resolves against the page, so this is .../Call-Schedule-App/vendor/xlsx-0.20.3.mjs.
+        const XLSX = await import("./vendor/xlsx-0.20.3.mjs");
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, {type:"array"});
         const ws = wb.Sheets[wb.SheetNames[0]];
@@ -12253,7 +12262,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               {key:"night",label:"Nights",color:"#6850a0",icon:"N"},
               {key:"wknd",label:"Weekends",color:"#908050",icon:"W"},
               {key:"app",label:"APPs",color:"#985020",icon:"A"},
-              {key:"fierce",label:"Fierce",color:"#8a6a10",icon:"⚡"},
+              {key:"fierce",label:"Fierce",color:"#83650f",icon:"⚡"}, // a step darker than #8a6a10 (4.48:1 on its tint; now 4.85) — release G
               {key:"vac",label:"Vacations",color:"#5a6a78",icon:"🏖"},
               // FAK's Silvis (trauma) days — ON DEMAND, in every view including
               // ?public=1 and the OR board (owner decision 2026-09-24: viewers
@@ -12290,20 +12299,20 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </button>
               );
             })()}
-            <select value={calSurgeonFilter} onChange={e=>{setCalSurgeonFilter(e.target.value);if(e.target.value)setCalDeptFilter("");}}
+            <select aria-label="Filter by surgeon" value={calSurgeonFilter} onChange={e=>{setCalSurgeonFilter(e.target.value);if(e.target.value)setCalDeptFilter("");}}
               style={{...css.inp,padding:"3px 6px",fontSize:10,width:100,...dkInp}}>
               <option value="">All Surgeons</option>
               {surgeons
                 .filter(s => !calDeptFilter || (SURGEON_DEPTS[s.name]||[]).includes(calDeptFilter))
                 .map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <select value={calAppFilter} onChange={e=>setCalAppFilter(e.target.value)}
+            <select aria-label="Filter by APP" value={calAppFilter} onChange={e=>setCalAppFilter(e.target.value)}
               style={{...css.inp,padding:"3px 6px",fontSize:10,width:90,...dkInp}}>
               <option value="all">All APPs</option>
               <option value="none">No APPs</option>
               {apps.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
-            <select value={calDeptFilter} onChange={e=>{setCalDeptFilter(e.target.value);if(e.target.value)setCalSurgeonFilter("");}}
+            <select aria-label="Filter by department" value={calDeptFilter} onChange={e=>{setCalDeptFilter(e.target.value);if(e.target.value)setCalSurgeonFilter("");}}
               style={{...css.inp,padding:"3px 6px",fontSize:10,width:100,...dkInp}}>
               <option value="">All Depts</option>
               {Object.entries(DEPT_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}
@@ -12604,14 +12613,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   border: cellBorder,
                   minHeight:82, padding:"3px 4px", borderRadius:2,
                   display:"flex", flexDirection:"column", minWidth:0, cursor:"pointer",
-                  ...(outM ? { opacity: 0.5 } : {}),
+                  ...(outM ? { opacity: 0.7 } : {}),
                 }}>
                   <span style={SR_ONLY}>{`${dayMonthLabel(ds)}${isToday ? ", today" : ""}: `}</span>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:holLbl?"wrap":"nowrap",marginBottom:2}}>
                     {isToday ? (
                       <span aria-hidden="true" style={{fontSize:11,fontWeight:700,color:"#ffffff",fontFamily:mono,background:"#1a6fa8",borderRadius:"50%",width:20,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>{dayN}</span>
                     ) : (
-                      <span aria-hidden="true" style={{fontSize:11,fontWeight:600,color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd?"#5a7090":"#4a5868"),fontFamily:mono}}>{dayN}</span>
+                      <span aria-hidden="true" style={{fontSize:11,fontWeight:600,color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd?"#566a89":"#4a5868"),fontFamily:mono}}>{dayN}</span>
                     )}
                     {holLbl && <span className="cal-hol" data-cal-hol={ds} title={holLbl.name} style={{flex:"1 1 0",minWidth:0,paddingLeft:4,fontSize:9,fontWeight:700,color:dk?CAL_DK.hol:"#9a4a12",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{holLbl.name}</span>}
                     {calFilters.fierce && hasFierce && <span style={{fontSize:8,fontWeight:700,color:dk?CAL_DK.bkp.ink:"#8a6a10",background:dk?CAL_DK.bkp.bg:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}

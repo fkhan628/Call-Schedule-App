@@ -15465,7 +15465,8 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
 
   // AX7 — 👤 Me
   const ME = "{!isPublicMode && (sMap[mySurgeon] || aMap[mySurgeon]) && (() => {";
-  const iMe = src.indexOf(ME), iBar = src.indexOf('<span style={{margin:"0 4px",color:dkSubtext}}>|</span>'), iSel = src.indexOf("<select value={calSurgeonFilter}"), iShow = src.indexOf(">Show:</span>");
+  // (re-pinned ON PURPOSE 2026-12-06, release G: the surgeon filter carries its name now — aria-label first; XG4)
+  const iMe = src.indexOf(ME), iBar = src.indexOf('<span style={{margin:"0 4px",color:dkSubtext}}>|</span>'), iSel = src.indexOf('<select aria-label="Filter by surgeon" value={calSurgeonFilter}'), iShow = src.indexOf(">Show:</span>");
   check("AX7 one 👤 Me button, in the Show bar right after the \"|\" and before the surgeon filter; signed-in roster members only (never the public link)",
     count(ME) === 1 && (src.match(/>\s*👤 Me\s*<\/button>/g) || []).length === 1 && iShow >= 0 && iShow < iBar && iBar < iMe && iMe < iSel && iSel - iMe < 2400);
   const meGate = iMe < 0 ? null : vm.runInContext(`(function (isPublicMode, mySurgeon, sMap, aMap) { return !!(${ME.slice(1, ME.indexOf(" && (() => {"))}); })`, axsb);
@@ -26792,8 +26793,10 @@ await (async () => {
       J({ dec, aug: aug && aug.outs, feb: feb && feb.n }));
     const tagA = IS.indexOf("<div key={ds} data-cal-today="), tag = tagA < 0 ? "" : IS.slice(tagA, IS.indexOf("}}>", tagA) + 3);
     const gA = IS.indexOf("              return calGrid.map((day,i)=>{\n"), grid = gA < 0 ? "" : IS.slice(gA, IS.indexOf("{calDayOpen && (() => {", gA)); // (Generate's preview grid keeps its blanks)
-    check("UB1 (U4) such a cell is the same cell, faded: its tag marks it (data-cal-out) and its style adds opacity 0.5 — the same chips, filters and vacation bar, and a tap opens its own day's sheet (openCalDay(ds)); the blank div it replaced is gone, and calGrid keeps its blanks (BK2)",
-      tag.includes('data-cal-out={outM ? "1" : undefined}') && tag.includes("...(outM ? { opacity: 0.5 } : {}),") && tag.includes("onClick={e=>openCalDay(ds, e.currentTarget)}")
+    // (changed ON PURPOSE 2026-12-06, release G: 0.5 -> 0.7, Faraz 14:52 "make a little darker" — measured live with axe:
+    // the faded texts' median contrast 2.10 -> 3.01 light, 3.05 -> 4.60 dark; still clearly faded; XG5)
+    check("UB1 (U4) such a cell is the same cell, faded: its tag marks it (data-cal-out) and its style adds opacity 0.7 — the same chips, filters and vacation bar, and a tap opens its own day's sheet (openCalDay(ds)); the blank div it replaced is gone, and calGrid keeps its blanks (BK2)",
+      tag.includes('data-cal-out={outM ? "1" : undefined}') && tag.includes("...(outM ? { opacity: 0.7 } : {}),") && tag.includes("onClick={e=>openCalDay(ds, e.currentTarget)}")
         && !!grid && !grid.includes("<div key={`e${i}`}") && !grid.includes("if(!day) return") && cnt("{dayN}</span>") === 2 && cnt("{day}</span>") === 0,
       tag.slice(0, 200));
   }
@@ -26978,7 +26981,8 @@ await (async () => {
     // fkhan628.github.io origin, Faraz's other Pages sites included — and OneSignal's worker by its exact path; XF)
     const want = {
       "default-src": ["'self'"],
-      "script-src": ["https://fkhan628.github.io/Call-Schedule-App/", ...inline, "https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com", "https://cdn.sheetjs.com"],
+      // (changed ON PURPOSE 2026-12-06, release G: SheetJS is vendored — cdn.sheetjs.com leaves script-src; XG pins the file)
+      "script-src": ["https://fkhan628.github.io/Call-Schedule-App/", ...inline, "https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com"],
       "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.onesignal.com", "https://onesignal.com"],
       "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
       "img-src": ["'self'", "data:", "blob:", "https:"],
@@ -26986,7 +26990,7 @@ await (async () => {
       "worker-src": ["https://fkhan628.github.io/Call-Schedule-App/", "https://fkhan628.github.io/OneSignalSDKWorker.js"], "frame-src": ["https://onesignal.com", "https://*.onesignal.com"], "manifest-src": ["'self'"],
       "object-src": ["'none'"], "base-uri": ["'self'"], "form-action": ["'self'"],
     };
-    check("XE2 the policy names exactly what the app uses (each host seen at the real origin): scripts from this folder, OneSignal (its SDK and its app-config sync) and SheetJS (the Excel import's import()); connections to this project's Supabase and OneSignal only — never the service-role key's or any other project; styles may be inline (React's style attributes) but come from here, Google Fonts or OneSignal; object-src 'none', base-uri and form-action 'self'",
+    check("XE2 the policy names exactly what the app uses (each host seen at the real origin): scripts from this folder (SheetJS's import() included, vendored since release G) and OneSignal (its SDK and its app-config sync); connections to this project's Supabase and OneSignal only — never the service-role key's or any other project; styles may be inline (React's style attributes) but come from here, Google Fonts or OneSignal; object-src 'none', base-uri and form-action 'self'",
       !!meta && J(dirs) === J(want), J({ dirs, want }).slice(0, 900));
     // a build without the marker fails (the gate), with nothing written
     const noMark = path.join(os.tmpdir(), `xe-nomark-${process.pid}.html`), noOut = path.join(os.tmpdir(), `xe-nomark-out-${process.pid}.html`);
@@ -27089,7 +27093,9 @@ await (async () => {
     ['cellBg = dk ? CAL_DK.cell.fierceP : "#fef3d0";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.borderP : "#e0c870"}`;', 1],
     ['cellBg = dk ? CAL_DK.cell.fierceB : "#e8f0fc";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.borderB : "#c8d8ec"}`;', 1],
     ['cellBg = dk ? CAL_DK.cell.wknd : "#edf0f4";', 1], ['cellBg = dk ? CAL_DK.cell.wkday : "#f8f9fb";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;', 2],
-    ['color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd?"#5a7090":"#4a5868"),fontFamily:mono}}>{dayN}</span>', 1],
+    // (changed ON PURPOSE 2026-12-06, release G: the light weekend day number #5a7090 (4.40-4.42:1, axe) -> #566a89, a step
+    // darker in the same hue (4.79-4.81:1); XG5 measures it)
+    ['color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd?"#566a89":"#4a5868"),fontFamily:mono}}>{dayN}</span>', 1],
     ['color:dk?CAL_DK.hol:"#9a4a12",whiteSpace:"nowrap"', 1],
     ['color:dk?CAL_DK.bkp.ink:"#8a6a10",background:dk?CAL_DK.bkp.bg:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}', 1],
     ['color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}', 1],
@@ -27995,6 +28001,9 @@ await (async () => {
     ["the notice left hidden", SHOW_LINE, ""],
     ["shown before the notice is in", "        var body = document.body;\n", SHOW_LINE + "        var body = document.body;\n"],
     ["the notice waits for load, not DOMContentLoaded", "document.addEventListener(\"DOMContentLoaded\", function() {", "document.addEventListener(\"load\", function() {"],
+    // the 20th (DAV's 1329 nit, as SIL added in 61934ca): shown at once, at the top level, before DOMContentLoaded
+    ["un-hidden at once (before DOMContentLoaded)", "      document.addEventListener(\"DOMContentLoaded\", function() {\n",
+      SHOW_LINE.replace("        ", "      ") + "      document.addEventListener(\"DOMContentLoaded\", function() {\n"],
   ];
   const unanchored = [], invalid = [], survived = [], killed = [];
   for (const [name, from, to] of MUTANTS) {
@@ -28007,6 +28016,87 @@ await (async () => {
     unanchored.length === 0 && invalid.length === 0 && survived.length === 0 && killed.length === MUTANTS.length,
     J({ unanchored, invalid, survived, killed: killed.length }));
 })().catch(ex => check("FG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── XG. Release G (2026-12-06, SEC; the improvement round, Faraz 14:52 "5 yes to all - c make a little darker") ───
+//   XG1 SheetJS is served from vendor/: the import names ./vendor/xlsx-0.20.3.mjs, once; no file names cdn.sheetjs.com; the
+//       vendored bytes hash to the sha384 below (0.20.3 as the SheetJS CDN serves it; 0.20.0 had CVE-2024-22363, a ReDoS);
+//       its Apache-2.0 license sits beside it; the module imports nothing, so script-src needs nothing more.
+//   XG2 the vendored module, executed on the app's own path (read an xlsx -> the first sheet -> sheet_to_json {defval:0}):
+//       a template workbook it writes itself reads back row for row, blanks as 0.
+//   XG3 zoom is allowed (no maximum-scale, no user-scalable=no) and the phone rule keeps every field the app types into at
+//       16 px — each input type the source uses, an untyped input and textarea — so iOS doesn't zoom in on focus.
+//   XG4 the Calendar's three filter selects carry names (axe select-name, critical).
+//   XG5 the near-misses, measured (WCAG 2.x): the light weekend day number on both weekend fills, and the Fierce filter
+//       chip on its own tint, each >= 4.5:1; the neighbouring months' days at opacity 0.7.
+console.log("\nXG. Release G (2026-12-06)");
+await (async () => {
+  const J = JSON.stringify;
+  const crypto = require("crypto"), url = require("url");
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const BJ = fs.readFileSync(path.join(ROOT, "build.js"), "utf8");
+  const cnt = (s, n) => s.split(n).length - 1;
+  const VEND = path.join(ROOT, "vendor", "xlsx-0.20.3.mjs"), LIC = path.join(ROOT, "vendor", "LICENSE-sheetjs.txt");
+  const SHA384 = "Z4EKe5a5DXkOl0inZS9gbLhWC3oWGsUGEe39GJ62+77NMKyfNjPWtP1Ilgb1Jzzy";
+  const bytes = fs.existsSync(VEND) ? fs.readFileSync(VEND) : null;
+  const got = bytes ? crypto.createHash("sha384").update(bytes).digest("base64") : null;
+  const src = bytes ? bytes.toString("utf8") : "";
+  const lic = fs.existsSync(LIC) ? fs.readFileSync(LIC, "utf8") : "";
+  check("XG1 SheetJS is served from this app's folder: the Excel import's import() names ./vendor/xlsx-0.20.3.mjs, once; neither index-source.html nor build.js names cdn.sheetjs.com; the vendored file hashes to its pinned sha384 (0.20.3 as served by the SheetJS CDN), its Apache-2.0 license sits beside it, and it imports nothing (script-src needs only this folder)",
+    cnt(IS, 'await import("./vendor/xlsx-0.20.3.mjs")') === 1 && cnt(IS, "import(") === 1 && !/cdn\.sheetjs\.com/.test(IS) && !/cdn\.sheetjs\.com/.test(BJ)
+      && got === SHA384 && /Apache License\s+Version 2\.0/.test(lic) && !/^\s*import\s|^\s*export\s.*\sfrom\s/m.test(src) && /XLSX\.version\s*=\s*['"]0\.20\.3['"]|version\s*=\s*['"]0\.20\.3['"]/.test(src),
+    J({ imports: cnt(IS, "import("), vendored: cnt(IS, 'await import("./vendor/xlsx-0.20.3.mjs")'), got, lic: lic.slice(0, 40) }));
+
+  // ── XG2 the vendored module on the app's own path ──
+  let XG2 = { ok: false };
+  try {
+    const X = await import(url.pathToFileURL(VEND).href);
+    const header = ["Surgeon", "DC (day call)", "Nights", "Weekends", "DC backup", "Nights backup", "Weekends backup"];
+    const wb = X.utils.book_new();
+    // null = an empty cell, as Excel saves one (defval fills it with 0; a cell holding "" would stay "", in 0.20.0 too)
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([header, ["DJA", 12, 30, 8, 1, 2, 0], ["MCC", 11, null, 9, 0, 1, 1]]), "Sheet1");
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["ignored"]]), "Second");
+    const buf = X.write(wb, { type: "array", bookType: "xlsx" });
+    const back = X.read(buf, { type: "array" });                                   // the app's three lines
+    const rows = X.utils.sheet_to_json(back.Sheets[back.SheetNames[0]], { defval: 0 });
+    XG2 = { ok: true, version: X.version, rows };
+  } catch (ex) { XG2 = { ok: false, err: String(ex).slice(0, 160) }; }
+  check("XG2 the vendored SheetJS, executed on the Excel import's own path (XLSX.read of an xlsx -> the first sheet -> sheet_to_json {defval:0}): version 0.20.3; a template workbook reads back row for row from the first sheet, a blank cell as 0",
+    XG2.ok && XG2.version === "0.20.3" && XG2.rows.length === 2 && XG2.rows[0].Surgeon === "DJA" && XG2.rows[0]["DC (day call)"] === 12 && XG2.rows[0]["Weekends backup"] === 0
+      && XG2.rows[1].Surgeon === "MCC" && XG2.rows[1].Nights === 0 && XG2.rows[1]["Weekends backup"] === 1,
+    J(XG2).slice(0, 400));
+
+  // ── XG3 zoom allowed; every field the app types into stays 16 px on a phone ──
+  const vp = (IS.match(/<meta name="viewport" content="([^"]*)">/) || [])[1] || "";
+  const phone = (IS.match(/\/\* Every field a phone types into[\s\S]*?\*\/\s*([^{]+)\{ font-size: 16px !important; min-height: 38px; \}/) || [])[1] || "";
+  const sel = phone.split(",").map((s) => s.trim()).filter(Boolean);
+  const used = Array.from(new Set(Array.from(IS.matchAll(/<input\b[^>]*?\btype="([a-z-]+)"/g)).map((m) => m[1])))
+    .filter((t) => !["checkbox", "radio", "file", "hidden", "range", "color", "button", "submit", "reset", "image"].includes(t)).sort();
+  const untyped = Array.from(IS.matchAll(/<input\b(?![^>]*\btype=)[^>]*>/g)).length, areas = cnt(IS, "<textarea");
+  const covered = used.every((t) => sel.includes(`input[type="${t}"]`)) && (untyped === 0 || sel.includes("input:not([type])")) && (areas === 0 || sel.includes("textarea")) && sel.includes("select");
+  check("XG3 pinch-zoom is allowed (the viewport meta has neither maximum-scale nor user-scalable=no), and the phone rule keeps every field the app types into at 16 px: each input type the source uses (" + used.join(", ") + "), an untyped input and textarea, and select — so an iPhone doesn't zoom in on focus",
+    /width=device-width/.test(vp) && !/maximum-scale|user-scalable/.test(vp) && covered && used.length >= 4,
+    J({ vp, sel, used, untyped, areas }));
+
+  // ── XG4 the filter selects carry names ──
+  const named = ["Filter by surgeon", "Filter by APP", "Filter by department"].map((n) => cnt(IS, `<select aria-label="${n}" value={cal`));
+  check("XG4 the Calendar's three filter selects carry names (axe select-name, critical): Filter by surgeon / by APP / by department, each once",
+    J(named) === J([1, 1, 1]), J(named));
+
+  // ── XG5 the near-misses, measured ──
+  const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const over = (fg, alpha, bg) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * alpha + parseInt(bg.slice(i, i + 2), 16) * (1 - alpha)).toString(16).padStart(2, "0")).join("");
+  const wkDay = (IS.match(/:\(isWknd\?"(#[0-9a-f]{6})":"#4a5868"\),fontFamily:mono\}\}>\{dayN\}<\/span>/) || [])[1] || "";
+  const fierce = (IS.match(/\{key:"fierce",label:"Fierce",color:"(#[0-9a-f]{6})"/) || [])[1] || "";
+  const opac = (IS.match(/\.\.\.\(outM \? \{ opacity: ([0-9.]+) \} : \{\}\),/) || [])[1] || "";
+  const r = {
+    wkDayOnWknd: wkDay && ratio(wkDay, "#edf0f4"), wkDayOnFierceB: wkDay && ratio(wkDay, "#e8f0fc"),
+    fierceChip: fierce && ratio(fierce, over(fierce, 0x18 / 255, "#ffffff")),
+  };
+  check("XG5 the near-misses, measured (WCAG 2.x): the light weekend day number on the weekend and backup-Fierce fills, and the Fierce filter chip on its own tint, each >= 4.5:1 (axe had 4.40 / 4.42 / 4.48); the neighbouring months' days at opacity 0.7 (Faraz: a little darker)",
+    r.wkDayOnWknd >= 4.5 && r.wkDayOnFierceB >= 4.5 && r.fierceChip >= 4.5 && opac === "0.7",
+    J({ wkDay, fierce, opac, r }));
+})().catch(ex => check("XG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

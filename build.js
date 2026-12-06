@@ -144,9 +144,10 @@ const built = before + '<script type="text/javascript">\n' + code + "\n  </scrip
 // browser (a meta CSP cannot be report-only). A host the app starts to need goes here, then onto a local serve.
 const CSP_MARK = "__CSP_BUILT_BY_BUILD_JS__";
 const CSP_HOSTS = {
-  // push: OneSignal's SDK (cdn) and its app-config sync, a JSONP script from api.onesignal.com (seen at the real origin);
-  // SheetJS: the Excel import's import()
-  script: ["https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com", "https://cdn.sheetjs.com"],
+  // push: OneSignal's SDK (cdn) and its app-config sync, a JSONP script from api.onesignal.com (seen at the real origin).
+  // SheetJS (the Excel import's import()) is served from this app's folder since release G (vendor/xlsx-0.20.3.mjs), so
+  // SheetJS's CDN host is no longer named: OneSignal is the only third-party script host left (sync-guards XG1).
+  script: ["https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com"],
   style: ["https://fonts.googleapis.com", "https://cdn.onesignal.com", "https://onesignal.com"], // the app's fonts; OneSignal's prompt
   font: ["https://fonts.gstatic.com"],
   connect: ["https://xqongyahdnkozqunpwmu.supabase.co", "https://onesignal.com", "https://*.onesignal.com"], // this project's API and edge functions; OneSignal
