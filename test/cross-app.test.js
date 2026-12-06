@@ -19,8 +19,12 @@
 //   scripts/east-forecast.js (hand-run, the east_forecast rows; SIL 1212): all three reads, wider, AND this app's code.
 //   1. schedule_weeks: select=week_monday,data. In data:
 //        dayCall (a roster id), dayCallOverrides {"YYYY-MM-DD": roster id} (absent when none),
-//        nights.{mon,tue,wed,thu,wknd} (roster ids), holidayCoverage["YYYY-MM-DD"].surgeonId,
-//        isBackup and isFierceBackup (booleans).
+//        nights.{mon,tue,wed,thu,wknd} (roster ids), holidayCoverage["YYYY-MM-DD"].surgeonId (and .name, for wording),
+//        isBackup and isFierceBackup (booleans), and handoffs {"YYYY-MM-DD": {to, from, at}} (a Sunday handed off at
+//        a whole hour: to/from roster ids, at "HH:00" with the hour 8-23; written by hand in SQL, never by this app,
+//        which reads it with helpers.js handoffOn and must keep it through every save). The East feed caches each
+//        week's data whole (east_feed); Silvis's call-totals.js, the verbatim port of this app's counter, reads
+//        handoffs and holidayCoverage back from that cache (SIL 1231).
 //   2. call_schedule_data id=main, select=data (east-forecast: data,updated_at). In data:
 //        surgeons[] {id, name}: name IS the code (Silvis matches it case-insensitively);
 //        backupMondays and fierceBackup: arrays of "YYYY-MM-DD" Mondays;
@@ -167,7 +171,7 @@ function pinWeeks(src) {
   try { shaped = m.shapeScheduleWeeks({ '2026-05-25': { dayCall: 's3', nights: {} } }, m.INIT_SURGEONS, new Set(), new Set(), hol); } catch (e) { return { ok: false, why: 'shapeScheduleWeeks threw: ' + e }; }
   const sw = shaped && shaped['2026-05-25'];
   const hc = sw && sw.holidayCoverage;
-  const holOk = !!(hc && hc['2026-05-25'] && ids.includes(hc['2026-05-25'].surgeonId));
+  const holOk = !!(hc && hc['2026-05-25'] && ids.includes(hc['2026-05-25'].surgeonId) && typeof hc['2026-05-25'].name === 'string' && hc['2026-05-25'].name);
   if (!holOk) bad.push('holidayCoverage[2026-05-25].surgeonId ' + J(hc));
   // the shaper (the JSON loader's path) stores the same week: the five nights, the two flags
   if (!sw || !sw.nights || J(Object.keys(sw.nights).sort()) !== J(NIGHT_KEYS.slice().sort())) bad.push('shapeScheduleWeeks nights keys ' + J(sw && sw.nights && Object.keys(sw.nights)));
@@ -247,15 +251,53 @@ function pinCode(src) {
   return { ok: fns.length === 0 && data && orderOk, why: J({ notFunctions: fns, data, params: params.slice(0, 12) }) };
 }
 
+// ── XA10 handoffs: the shape both counters read (helpers.js handoffOn, ported verbatim to Silvis's call-totals.js), as
+//         stored live, and kept through the REAL week-editor merge ──
+function pinHandoffs(src) {
+  const sb = { console: { log() {}, warn() {}, error() {} }, window: {}, document: undefined };
+  sb.globalThis = sb;
+  vm.createContext(sb);
+  let handoffOn;
+  try { vm.runInContext(src['helpers.js'], sb, { filename: 'helpers.js' }); handoffOn = vm.runInContext('handoffOn', sb); }
+  catch (e) { return { ok: false, why: 'helpers.js / handoffOn: ' + String(e).slice(0, 160) }; }
+  const D = '2026-11-08';
+  const live = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/billing-live-weeks-2026-12-04.json'), 'utf8'));
+  const stored = [];
+  JSON.stringify(live, (k, v) => { if (k === 'handoffs' && v && typeof v === 'object') stored.push(v); return v; });
+  const rec = stored.length ? stored[0][D] : null;
+  const got = rec ? handoffOn({ handoffs: { [D]: rec } }, D) : null;
+  const liveOk = !!(rec && J(Object.keys(rec).sort()) === J(['at', 'from', 'to']) && got && got.to === rec.to && got.from === rec.from
+    && got.at === rec.at && got.hour === Number(rec.at.slice(0, 2)));
+  const one = (h) => handoffOn({ handoffs: { [D]: h } }, D);
+  const shapeOk = J(one({ to: 's1', from: 's4', at: '12:00' })) === J({ to: 's1', from: 's4', at: '12:00', hour: 12 })
+    && one({ to: 's1', at: '07:00' }) === null && one({ to: 's1', at: '24:00' }) === null && one({ to: 's1', at: 12 }) === null
+    && one({ from: 's4', at: '12:00' }) === null && J(one({ to: 's1', at: '23:00' })) === J({ to: 's1', from: null, at: '23:00', hour: 23 });
+  // an editor save of the week (a night changed) keeps its handoffs
+  const block = cut(src['index-source.html'], 'function mergeEditorEdits(openCopy, draft, latest, openEpoch, adoptEpochOfWeek, opts) {', '\n  return { ok: true, week: wk, creating, appEdits };\n}');
+  let keptOk = false;
+  if (block) {
+    try {
+      const merge = vm.runInContext('(' + block + ')', vm.createContext({}));
+      const nights = { mon: 's2', tue: 's3', wed: 's4', thu: 's5', wknd: 's4' };
+      const ho = { [D]: { from: 's4', to: 's1', at: '17:00' } };
+      const was = { dayCall: 's1', nights, handoffs: ho };
+      const r = merge({ week: was, apps: {} }, { dayCall: 's1', nights: Object.assign({}, nights, { mon: 's7' }), apps: {} }, was, 0, 0, { surgeonIds: ['s1', 's2', 's3', 's4', 's5', 's7'] });
+      keptOk = !!(r && r.ok && J(r.week.handoffs) === J(ho) && r.week.nights.mon === 's7');
+    } catch (e) { keptOk = false; }
+  }
+  return { ok: liveOk && shapeOk && keptOk, why: J({ liveOk, shapeOk, keptOk, rec }) };
+}
+
 const PINS = [
   ['XA1 the blob (call_schedule_data main): the REAL buildStateBundle carries surgeons, backupMondays, fierceBackup and east-forecast\'s keys (priorCounts, year1Counts, numWeeks, startMondayOverride, holidayAssignments, pendingLocks); every blob write stamps updated_at and drops only schedule, vacations and noCallDays', pinBlob],
   ['XA2 the roster: entries are {id, name} with name the 2-4 letter code (FAK among them), the editor adds and renames that shape, and the Silvis rule watches the code FAK', pinRoster],
-  ['XA3 the weeks the REAL generator stores: dayCall, the five nights, isBackup / isFierceBackup from the Monday sets, and holidayCoverage[date].surgeonId from a real holiday card', pinWeeks],
+  ['XA3 the weeks the REAL generator stores: dayCall, the five nights, isBackup / isFierceBackup from the Monday sets, and holidayCoverage[date].surgeonId and .name from a real holiday card', pinWeeks],
   ['XA4 the REAL week-editor merge: an override lands as dayCallOverrides {date: id}, and a week the save creates takes its isBackup / isFierceBackup flags', pinOverrides],
   ['XA5 the week rows: schedule_weeks, written with week_monday + data (POST) and data (PATCH, keepalive), read with week_monday,data', pinWeekRows],
   ['XA6 time_off: inserted with person_id, kind, start_date, end_date; kind is "vacation" or "nocall"; read with those columns', pinTimeOff],
   ['XA7 this client never calls the Silvis project: its ref is in no client file, and the only Supabase host in build.js is this project\'s', pinNoSilvis],
   ['XA9 the code east-forecast runs: helpers.js, config.js and generator.js load in that order and give generate, getHolidays, fmt, parse, addD, monOf, getMondays, INIT_SURGEONS, COUNTS_1YR and COUNTS_MULTIYEAR; generate\'s first twelve parameters keep their order', pinCode],
+  ['XA10 handoffs {date: {to, from, at "HH:00"}}: the REAL handoffOn reads the live record and refuses a bad hour, a number or no "to"; the REAL week-editor merge keeps a week\'s handoffs through a save', pinHandoffs],
 ];
 
 console.log('XA. The cross-app contract, Davenport\'s side (2026-12-06)');
@@ -282,9 +324,12 @@ const MUTANTS = [
   ['XA1', 'index-source.html', '.upsert({ id: "main", data, updated_at: ts }, { ifStamp: at });', '.upsert({ id: "main", data }, { ifStamp: at });', 'the autosave stops stamping updated_at (east-forecast reads it)'],
   ['XA9', 'helpers.js', 'function getMondays(yr,mo,numWeeks) {', 'function mondaysOf(yr,mo,numWeeks) {', 'getMondays renamed'],
   ['XA9', 'generator.js', 'function generate(surgeons, mondays, vac, backupMondays, priorCounts, preferences, fierceBackupMondays, holAssignments,', 'function generate(surgeons, mondays, vac, fierceBackupMondays, priorCounts, preferences, backupMondays, holAssignments,', 'generate\'s parameters reordered'],
+  ['XA10', 'helpers.js', 'const m = /^(\\d{2}):00$/.exec(String(h.at || ""));', 'const m = /^(\\d{2}):00$/.exec(String(h.time || ""));', 'handoffOn reads the hour from another key'],
+  ['XA10', 'index-source.html', '  const wk = Object.assign({}, lt || {});\n', '  const wk = Object.assign({}, lt || {}); delete wk.handoffs;\n', 'an editor save drops the week\'s handoffs'],
+  ['XA3', 'generator.js', 'holCoverage[c.date] = { surgeonId: c.surgeon, role: "holiday_24h", hours: "7a–7a", name: c.label,', 'holCoverage[c.date] = { surgeonId: c.surgeon, role: "holiday_24h", hours: "7a–7a", label: c.label,', 'holiday coverage stores its name under another key'],
 ];
 const BY_ID = {};
-PINS.forEach(([name, fn]) => { BY_ID[name.slice(0, 3)] = fn; });
+PINS.forEach(([name, fn]) => { BY_ID[name.split(' ')[0]] = fn; });
 MUTANTS.forEach(([id, file, from, to, what]) => {
   const text = SRC[file];
   const n = text.split(from).length - 1;
