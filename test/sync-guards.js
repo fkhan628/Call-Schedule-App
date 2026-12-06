@@ -26861,6 +26861,109 @@ await (async () => {
   }
 })().catch(ex => check("UB harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
+// ─── XE. Release E (2026-12-05): React from the app's own folder, a Content-Security-Policy, Realtime removed ───
+// C8 part 2 / M30 of the 2026-12-05 security review:
+// XE1 React 18.3.1 is served from vendor/ — the same bytes as the unpkg pin (the integrity attributes are the files' own
+//     sha384) — and no script comes from unpkg any more
+// XE2 build.js writes the page's CSP: each inline script of the BUILT page by its sha256 (so CI's APP_VERSION bump is
+//     hashed as built), 'self' and the named hosts for scripts, no 'unsafe-inline' / 'unsafe-eval' for scripts, object-src
+//     'none', base-uri 'self'; the meta stands before the first script; a missing marker fails the build
+// XE3 the printed calendar (about:blank, under the same CSP) gets its Print / Close as listeners: wirePrintWindow, executed
+// XE4 the dead Realtime code (it waited for an SDK removed that morning) is gone; the 60-s poll is the refresher
+console.log("\nXE. Release E (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const crypto = require("crypto");
+
+  // ── XE1 the vendored React ──
+  {
+    const tags = [...IS.matchAll(/<script src="(vendor\/[^"]+)" integrity="(sha384-[^"]+)"><\/script>/g)].map((m) => ({ src: m[1], want: m[2] }));
+    const got = tags.map((t) => { const f = path.join(ROOT, t.src); return { src: t.src, ok: fs.existsSync(f) && "sha384-" + crypto.createHash("sha384").update(fs.readFileSync(f)).digest("base64") === t.want }; });
+    check("XE1 React and ReactDOM 18.3.1 load from vendor/ with Subresource Integrity, each file's own sha384 equal to its tag's (the same bytes the unpkg pin held: sha384-DGyLx… and sha384-gTGxh…); no script, link or import names unpkg; React's MIT license sits beside them",
+      J(tags.map((t) => t.src)) === J(["vendor/react-18.3.1.production.min.js", "vendor/react-dom-18.3.1.production.min.js"]) && got.every((g) => g.ok)
+        && tags[0].want === "sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" && tags[1].want === "sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1"
+        && !/unpkg\.com/.test(IS) && fs.existsSync(path.join(ROOT, "vendor/LICENSE-react.txt")) && /MIT License/.test(fs.readFileSync(path.join(ROOT, "vendor/LICENSE-react.txt"), "utf8")),
+      J({ tags, got }));
+  }
+
+  // ── XE2 the CSP, from a real build (build.js run into a temp file) ──
+  {
+    const os = require("os"), cp = require("child_process");
+    const tmpOut = path.join(os.tmpdir(), `xe-build-${process.pid}.html`);
+    let built = null, buildErr = null;
+    try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), path.join(ROOT, "index-source.html"), tmpOut], { cwd: ROOT, stdio: "pipe" }); built = fs.readFileSync(tmpOut, "utf8"); }
+    catch (ex) { buildErr = String(ex.stderr || ex).slice(0, 300); }
+    try { fs.unlinkSync(tmpOut); } catch (e) { /* none */ }
+    const meta = built ? (built.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/) || [])[1] : null;
+    const dirs = {};
+    (meta || "").split(";").map((x) => x.trim()).filter(Boolean).forEach((d) => { const [k, ...v] = d.split(/\s+/); dirs[k] = v; });
+    const inline = built ? [...built.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)].filter((m) => !(m[1] && /\ssrc\s*=/i.test(m[1]))).map((m) => "'sha256-" + crypto.createHash("sha256").update(m[2].replace(/\r\n?/g, "\n"), "utf8").digest("base64") + "'") : [];
+    const script = dirs["script-src"] || [];
+    const before = built ? built.indexOf('<meta http-equiv="Content-Security-Policy"') < built.search(/<script[\s>]/i) : false;
+    check("XE2 build.js writes the page's Content-Security-Policy (executed: a real build into a temp file): every inline script of the BUILT page — the version reset, the module loader, the app — is in script-src by its own sha256, and nothing else inline: no 'unsafe-inline', 'unsafe-eval' or 'strict-dynamic' for scripts; the meta stands before the first <script>; no marker is left",
+      !!built && !!meta && inline.length === 3 && inline.every((h) => script.includes(h)) && script.filter((x) => /^'sha256-/.test(x)).length === 3
+        && !script.some((x) => /unsafe|strict-dynamic|\*$|^https:$|^data:/.test(x)) && before && !built.includes("__CSP_BUILT_BY_BUILD_JS__"),
+      J({ buildErr, meta: meta && meta.slice(0, 220), inline: inline.length, before }));
+    const want = {
+      "default-src": ["'self'"],
+      "script-src": ["'self'", ...inline, "https://cdn.onesignal.com", "https://api.onesignal.com", "https://onesignal.com", "https://cdn.sheetjs.com"],
+      "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.onesignal.com", "https://onesignal.com"],
+      "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
+      "img-src": ["'self'", "data:", "blob:", "https:"],
+      "connect-src": ["'self'", "https://xqongyahdnkozqunpwmu.supabase.co", "https://onesignal.com", "https://*.onesignal.com"],
+      "worker-src": ["'self'"], "frame-src": ["https://onesignal.com", "https://*.onesignal.com"], "manifest-src": ["'self'"],
+      "object-src": ["'none'"], "base-uri": ["'self'"], "form-action": ["'self'"],
+    };
+    check("XE2 the policy names exactly what the app uses (each host seen at the real origin): scripts from this folder, OneSignal (its SDK and its app-config sync) and SheetJS (the Excel import's import()); connections to this project's Supabase and OneSignal only — never the service-role key's or any other project; styles may be inline (React's style attributes) but come from here, Google Fonts or OneSignal; object-src 'none', base-uri and form-action 'self'",
+      !!meta && J(dirs) === J(want), J({ dirs, want }).slice(0, 900));
+    // a build without the marker fails (the gate), with nothing written
+    const noMark = path.join(os.tmpdir(), `xe-nomark-${process.pid}.html`), noOut = path.join(os.tmpdir(), `xe-nomark-out-${process.pid}.html`);
+    let failedRight = false;
+    try {
+      fs.writeFileSync(noMark, IS.replace("__CSP_BUILT_BY_BUILD_JS__", "default-src *"));
+      try { cp.execFileSync(process.execPath, [path.join(ROOT, "build.js"), noMark, noOut], { cwd: ROOT, stdio: "pipe" }); } catch (ex) { failedRight = /CSP marker must appear exactly once/.test(String(ex.stderr || "")) && !fs.existsSync(noOut); }
+    } finally { [noMark, noOut].forEach((f) => { try { fs.unlinkSync(f); } catch (e) { /* none */ } }); }
+    check("XE2 a source without the CSP marker (or with two) fails the build and writes no index.html — a page can never ship without its policy", failedRight);
+  }
+
+  // ── XE3 the printed calendar's buttons ──
+  {
+    const W0 = IS.indexOf("function wirePrintWindow(w) {"), W1 = W0 < 0 ? -1 : IS.indexOf("\n}\n", W0);
+    let wire = null; try { wire = W0 >= 0 && W1 > W0 ? vm.runInContext(`(${IS.slice(W0, W1 + 2)})`, sandbox) : null; } catch (ex) { wire = null; }
+    const mkWin = () => {
+      const w = { printed: 0, closed: false, body: { innerHTML: "TOOLBAR" }, timers: [], closeOk: false };
+      const btn = (onclick, text) => ({ text, attrs: { onclick }, listeners: [], getAttribute(k) { return this.attrs[k]; }, removeAttribute(k) { delete this.attrs[k]; }, hasAttribute(k) { return k in this.attrs; }, addEventListener(t, f) { this.listeners.push(f); }, click() { this.listeners.forEach((f) => f()); } });
+      w.btns = [btn("window.print()", "🖨 Print"), btn("\n    try { window.close(); } catch(e) {}\n    setTimeout(function() {}, 100);\n  ", "✕ Close")];
+      w.document = { querySelectorAll: (sel) => (sel === "button[onclick]" ? w.btns.filter((b) => b.hasAttribute("onclick")) : []), body: w.body };
+      w.print = () => { w.printed++; };
+      w.close = () => { if (w.closeOk) w.closed = true; };
+      return w;
+    };
+    const realSetTimeout = sandbox.setTimeout;
+    const a = mkWin(), b = mkWin(); b.closeOk = true;
+    const timers = [];
+    sandbox.setTimeout = (f) => { timers.push(f); return timers.length; };
+    try { if (wire) { wire(a); wire(b); a.btns[0].click(); a.btns[1].click(); b.btns[1].click(); timers.forEach((f) => f()); } } finally { sandbox.setTimeout = realSetTimeout; }
+    const helperBar = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8");
+    check("XE3 wirePrintWindow, executed on the printed calendar's toolbar: each button's inline handler is removed (nothing left for the CSP to refuse) and given as a listener — Print prints; Close closes the tab, and where the browser keeps it, says \"You can close this tab now.\"; both openers call it after writing the page; helpers.js's toolbar still writes the two handlers it reads (window.print() / window.close())",
+      !!wire && a.btns.every((x) => !x.hasAttribute("onclick")) && a.printed === 1 && /You can close this tab now\./.test(a.body.innerHTML) && b.closed === true && b.body.innerHTML === "TOOLBAR"
+        && cnt("wirePrintWindow(w); // (release E: under the CSP its toolbar's inline handlers don't run)") === 2 && /<button onclick="window\.print\(\)">/.test(helperBar) && /try \{ window\.close\(\); \} catch\(e\) \{\}/.test(helperBar),
+      J({ wire: !!wire, a: { printed: a.printed, body: a.body.innerHTML.slice(0, 60), left: a.btns.map((x) => x.hasAttribute("onclick")) }, b: { closed: b.closed, body: b.body.innerHTML } }));
+  }
+
+  // ── XE4 Realtime removed ──
+  {
+    const effA = IS.indexOf("    // (Realtime removed, release E 2026-12-05"), effB = effA < 0 ? -1 : IS.indexOf("  }, [reloadTrigger]);", effA);
+    const eff = effA >= 0 && effB > effA ? IS.slice(effA, effB) : "";
+    check("XE4 the dead Realtime code is gone (setupRealtime, its channel, getSupabaseRT, the \"supabase-sdk-ready\" wait); the 60-s poll stays the refresher and its cleanup clears it",
+      cnt("setupRealtime") === 0 && cnt("rtChannel") === 0 && cnt("supabase-sdk-ready") === 0 && cnt('getSupabaseRT()') === 0 && cnt(".channel(\"dsg-schedule-sync\")") === 0
+        && eff.includes("const pollInterval = setInterval(refreshAll, 60000);") && eff.includes("clearInterval(pollInterval);"),
+      eff.slice(0, 200));
+  }
+})().catch(ex => check("XE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);

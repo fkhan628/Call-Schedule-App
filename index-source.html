@@ -3,6 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- Content-Security-Policy (security review 2026-12-05, release E, M30). build.js writes it in place of the marker:
+       each inline script by its sha256 (so CI's APP_VERSION bump is hashed as built), this folder, OneSignal and SheetJS
+       for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
+       sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
+       be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
+  <meta http-equiv="Content-Security-Policy" content="__CSP_BUILT_BY_BUILD_JS__">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -52,15 +58,15 @@
       .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     }
   </style>
-  <!-- React 18.3.1, pinned with Subresource Integrity (security review 2026-12-05, C8 part 1): "@18" floated,
-       so a new upstream file would have run on this origin, with both apps' sign-ins. 18.3.1 is what "@18"
-       served that day, byte for byte (checked against the npm tarballs). A new version means a new pin AND
-       new hashes (openssl dgst -sha384 -binary FILE | openssl base64 -A), checked on a local serve first:
-       a wrong hash stops React loading, for everyone.
-       The unused supabase-js module that stood below (floating, from jsDelivr; nothing called it: Realtime
-       never started, see setupRealtime) was removed the same day. Reviving Realtime means adding a pinned SDK. -->
-  <script crossorigin="anonymous" src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z"></script>
-  <script crossorigin="anonymous" src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1"></script>
+  <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
+       Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
+       for it). The files are the npm tarballs' umd builds, byte for byte (the same sha384 as the unpkg pin; React's
+       MIT license beside them). A new version means new files under a new name AND new hashes (openssl dgst -sha384
+       -binary FILE | openssl base64 -A), checked on a local serve first: a wrong hash stops React loading, for everyone.
+       The unused supabase-js module (floating, from jsDelivr) was removed the same day, and with release E the
+       Realtime code that waited for it. Reviving Realtime means a pinned SDK, under the CSP above. -->
+  <script src="vendor/react-18.3.1.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z"></script>
+  <script src="vendor/react-dom-18.3.1.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
     // ─── Auto-update: bump this version string each deploy ───
@@ -236,6 +242,23 @@
 // remembered choice — silvis-feed.js sfResolveToggle).
 const CAL_FILTER_DEFAULTS = Object.freeze({ svc: true, night: true, wknd: true, app: true, fierce: true, vac: true, appOff: true, silvis: false });
 const CAL_SILVIS_STORE_KEY = "dsg-cal-silvis";
+// The printed calendar's own buttons (release E, M30): the popup is about:blank written by this page, so it runs under
+// this page's Content-Security-Policy, which runs no inline handler — helpers.js's toolbar (any version) writes Print
+// and Close as onclick text. This gives each its listener and drops the text (nothing left for the CSP to refuse):
+// Print prints; Close closes the tab, or says it can be closed when the browser won't (a tab the script didn't open).
+function wirePrintWindow(w) {
+  try {
+    w.document.querySelectorAll("button[onclick]").forEach((b) => {
+      const code = b.getAttribute("onclick") || "";
+      b.removeAttribute("onclick");
+      if (/window\.print\(\)/.test(code)) b.addEventListener("click", () => w.print());
+      else if (/window\.close\(\)/.test(code)) b.addEventListener("click", () => {
+        try { w.close(); } catch (e) { /* the browser keeps it */ }
+        setTimeout(() => { if (!w.closed) w.document.body.innerHTML = '<div style="text-align:center;padding:60px 20px;font-family:Arial,Helvetica,sans-serif;color:#5a6a78">You can close this tab now.</div>'; }, 100);
+      });
+    });
+  } catch (e) { console.warn("The printed calendar's buttons couldn't be wired (the browser's own Print still works):", e); }
+}
 
 function CallSchedule() {
   // ─── Public mode detection ───
@@ -2614,48 +2637,16 @@ function CallSchedule() {
       ]);
     };
 
-    // Wire up Realtime subscriptions if the SDK is available.
-    // The SDK loads via ES module (async), so we wait for it if needed.
-    let rtChannel = null;
-    let rtClient = null;
-    const setupRealtime = () => {
-      try {
-        rtClient = (typeof getSupabaseRT === "function") ? getSupabaseRT() : null;
-        if (!rtClient) return false;
-        rtChannel = rtClient.channel("dsg-schedule-sync")
-          .on("postgres_changes", { event: "*", schema: "public", table: "call_schedule_data" }, refreshScheduleRow)
-          .on("postgres_changes", { event: "*", schema: "public", table: "call_schedule_config" }, refreshConfigRow)
-          .on("postgres_changes", { event: "*", schema: "public", table: "app_shifts_data" }, refreshAppShifts)
-          .on("postgres_changes", { event: "*", schema: "public", table: "vacation_requests" }, refreshVacReqs)
-          .on("postgres_changes", { event: "*", schema: "public", table: "time_off" }, () => { if (USE_TIME_OFF) loadTimeOff(); })
-          // (schedule_weeks has no realtime handler: the sync engine's pull is
-          // the one adopter, so adoption can't race a save. Revival = D1.)
-          .on("postgres_changes", { event: "*", schema: "public", table: "shift_trade_requests" }, refreshTradeReqs)
-          .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, refreshNotifs)
-          .subscribe((status) => {
-            // On (re)connect, do one immediate fetch to catch anything we missed
-            if (status === "SUBSCRIBED") refreshAll();
-          });
-        return true;
-      } catch(e) { console.warn("Realtime subscribe failed, falling back to poll:", e); return false; }
-    };
+    // (Realtime removed, release E 2026-12-05: its SDK — the floating supabase-js module — was taken out that
+    // morning, so getSupabaseRT never existed and nothing subscribed; the poll below has been the only refresher.
+    // Reviving Realtime means a pinned SDK under the CSP, with schedule_weeks still read only by the sync engine.)
 
-    // Try immediately; if SDK not ready yet, wait for the ready event (up to 5s)
-    if (!setupRealtime()) {
-      const onReady = () => { window.removeEventListener("supabase-sdk-ready", onReady); setupRealtime(); };
-      window.addEventListener("supabase-sdk-ready", onReady);
-      setTimeout(() => { window.removeEventListener("supabase-sdk-ready", onReady); if (!rtChannel) setupRealtime(); }, 5000);
-    }
-
-    // Safety-net poll: every 60 seconds, do a full refresh. Runs regardless
-    // of Realtime state — if Realtime is working, nothing will actually change
-    // state (updated_at check prevents it). If Realtime is broken, this keeps
-    // the app usable at 60s latency instead of frozen.
+    // The poll: every 60 seconds, a full refresh (the updated_at checks keep an unchanged row from being adopted
+    // again) — the app's only refresher since Realtime never started.
     const pollInterval = setInterval(refreshAll, 60000);
 
     return () => {
       clearInterval(pollInterval);
-      if (rtChannel && rtClient) { try { rtClient.removeChannel(rtChannel); } catch(e) { console.warn("Realtime channel cleanup failed:", e); } }
     };
   }, [reloadTrigger]);
 
@@ -11531,6 +11522,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         const w = window.open("", "_blank");
                         if (!w) { alert("Popup blocked. Please allow popups."); return; }
                         w.document.write(html); w.document.close();
+                        wirePrintWindow(w); // (release E: under the CSP its toolbar's inline handlers don't run)
                       } catch(e) { alert("Print failed: " + (e?.message||e)); }
                     }} style={{...css.btn(false),padding:"6px 14px",fontSize:12,background:"#fef3e6",borderColor:"#e8c89a",color:"#8a5020"}}>🖨 Print Calendar</button>
                     <button onClick={acceptPreview} disabled={publishing || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)} title={previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items below first" : undefined} style={{...css.btn(true),padding:"6px 14px",fontSize:12,background:"linear-gradient(135deg,#1a8040,#30a060)",borderColor:"#1a8040",opacity:previewNeedsOk.items.length > 0 && !previewAck ? 0.45 : 1,cursor:previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"}}>✓ Accept & Publish</button>
@@ -13031,6 +13023,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     w.document.open();
                     w.document.write(html);
                     w.document.close();
+                    wirePrintWindow(w); // (release E: under the CSP its toolbar's inline handlers don't run)
                   } catch (err) {
                     console.error("Print generation failed:", err);
                     alert("Failed to generate printable calendar: " + (err.message || err));
