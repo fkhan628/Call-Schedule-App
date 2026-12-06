@@ -7846,6 +7846,11 @@ function CallSchedule() {
     // `skip` (the leg they give away). An old cached generator.js has none of these names: the checks below, as before.
     const genRules = typeof slotFloorOk === "function" && typeof sameWeekBendKey === "function" && typeof crossWeekBendKey === "function" && typeof HARD_BEND_KEYS !== "undefined" && Array.isArray(HARD_BEND_KEYS);
     const genAvail = genRules ? buildGenAvailability() : null;
+    // Rule 2 itself is read off the calendar where helpers.js can (overnightClashes, release D2, DAV's review of D): the
+    // schedule as the swap would leave it — id on slot k of week m, the leg they give away (skip) no longer theirs — and
+    // id's overnights next to the slot's own, holiday 24h rows included (the slot-level pairs can't see those). Without
+    // it (an old cached helpers.js): the slot-level hard pairs, as D shipped them.
+    const setSlot = (s, w, kk, v) => { const wk = s[w]; if (wk) s[w] = kk === "dayCall" ? Object.assign({}, wk, { dayCall: v }) : Object.assign({}, wk, { nights: Object.assign({}, wk.nights, { [kk]: v }) }); };
     const judge = (id, m, k, skip) => {
       if (!genRules) return { ok: true, bends: [] };
       if (!slotFloorOk(id, m, k, genAvail, vacations)) return { ok: false, bends: [] };
@@ -7861,7 +7866,13 @@ function CallSchedule() {
         });
       });
       const said = (key) => (typeof BEND_TEXT !== "undefined" && BEND_TEXT && BEND_TEXT[key]) || key;
-      return { ok: !keys.some(key => HARD_BEND_KEYS.includes(key)), bends: keys.map(said) };
+      if (typeof overnightClashes !== "function") return { ok: !keys.some(key => HARD_BEND_KEYS.includes(key)), bends: keys.map(said) };
+      const after = Object.assign({}, schedule); setSlot(after, m, k, id); if (skip) setSlot(after, skip.m, skip.k, "");
+      if (overnightClashes(after, id, m, k).length) return { ok: false, bends: [] };
+      // no two overnights in a row on the calendar: a slot-level "hard" pair here is a holiday 24h row in between —
+      // the service week + that weekend with someone else's row on the Saturday is the generator's svcWkndSplit, a bend;
+      // the others hold no real pair (the row took the night) and are not said
+      return { ok: true, bends: keys.map(key => key === "svcWknd" ? "svcWkndSplit" : key).filter(key => !HARD_BEND_KEYS.includes(key)).map(said) };
     };
 
     // Check each candidate
@@ -7967,7 +7978,7 @@ function CallSchedule() {
           let canDo = true;
           for (let i = 0; i < 6; i++) { if (onVac(currentSurgeonId, fmt(addD(otherMonDate, i)), vacations)) { canDo = false; break; } }
           const bends = canDo && otherMon >= rsTodayStr && !silvisRet(otherMon, "dayCall") ? retBends(otherMon, "dayCall") : null;
-          if (bends) returnSwaps.push({ mondayStr: otherMon, shift: "dayCall", label: slotLabel(otherMon, "dayCall"), bends });
+          if (bends) returnSwaps.push({ mondayStr: otherMon, shift: "dayCall", label: slotLabel(otherMon, "dayCall"), bends, covered: typeof slotCoveredDates === "function" ? slotCoveredDates(otherMon, otherWk, "dayCall") : [] });
         }
         if (shiftType === "nights") {
           NIGHT_KEYS.forEach((sk, i) => {
@@ -7987,7 +7998,7 @@ function CallSchedule() {
           const f = fmt(addD(otherMonDate, 4)), su = fmt(addD(otherMonDate, 6)), nm = fmt(addD(otherMonDate, 7));
           const bends = f >= rsTodayStr && !onVac(currentSurgeonId, f, vacations) && !onVac(currentSurgeonId, su, vacations) && !onVac(currentSurgeonId, nm, vacations) && otherWk.dayCall !== currentSurgeonId && !silvisRet(otherMon, "wknd") ? retBends(otherMon, "wknd") : null;
           if (bends) {
-            returnSwaps.push({ mondayStr: otherMon, shift: "wknd", label: slotLabel(otherMon, "wknd"), bends });
+            returnSwaps.push({ mondayStr: otherMon, shift: "wknd", label: slotLabel(otherMon, "wknd"), bends, covered: typeof slotCoveredDates === "function" ? slotCoveredDates(otherMon, otherWk, "wknd") : [] });
           }
         }
       });
@@ -8000,7 +8011,10 @@ function CallSchedule() {
 
     // Sort by score descending (best first)
     candidates.sort((a, b) => b.score - a.score);
-    setSwapTarget({ mondayStr, shift, surgeonId: currentSurgeonId, surgeonName: currentName, periodSaid });
+    // The dates of this shift its holder doesn't work (a holiday 24h row, a single-day override — release D2, DAV's
+    // review of D): a swap moves less than its label says, so the options say which dates stay where they are.
+    const covered = typeof slotCoveredDates === "function" ? slotCoveredDates(mondayStr, schedule[mondayStr], shift) : [];
+    setSwapTarget({ mondayStr, shift, surgeonId: currentSurgeonId, surgeonName: currentName, periodSaid, covered });
     setSwapSuggestions(candidates);
   }, [schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays]);
 
@@ -8084,7 +8098,8 @@ function CallSchedule() {
   // bends from findSwapSuggestions) and who is told (helpers.js swapAskText; a plainer one under an old cached
   // helpers.js). It is asked here, not in executeTwoWaySwap, whose re-validation still runs after it.
   const askSwap = (s, rs) => confirm(typeof swapAskText === "function"
-    ? swapAskText({ targetMon: swapTarget.mondayStr, targetShift: swapTarget.shift, oldName: swapTarget.surgeonName, newName: s.candidateName, returnMon: rs.mondayStr, returnShift: rs.shift, bends: rs.bends, member: !isScheduler })
+    ? swapAskText({ targetMon: swapTarget.mondayStr, targetShift: swapTarget.shift, oldName: swapTarget.surgeonName, newName: s.candidateName, returnMon: rs.mondayStr, returnShift: rs.shift, bends: rs.bends, member: !isScheduler,
+        notes: typeof coveredSaid === "function" ? [coveredSaid(swapTarget.covered, nameOf), coveredSaid(rs.covered, nameOf)] : [] })
     : `Make this swap? ${s.candidateName} takes this shift; ${swapTarget.surgeonName} takes ${rs.label}. Both, and the scheduler, are told.`);
 
   // ─── Manual Weekly Edit (scheduler/admin) ───
@@ -12796,6 +12811,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       “This period” = {swapTarget.periodSaid} (This Period on Stats) · “overall” = the multi-year Running Totals · both count 1st + 2nd call
                     </div>
                   )}
+                  {/* What this shift's holder doesn't work of it (release D2, DAV's review of D): a holiday 24h row's date or an
+                      override stays where it is, so a swap moves less than the label says — said once, above the options */}
+                  {swapTarget.covered && swapTarget.covered.length > 0 && typeof coveredSaid === "function" && (
+                    <div data-swap-covered="1" style={{fontSize:11,color:"#7a4e00",background:"#fff7e6",border:"1px solid #f0d8a8",borderRadius:6,padding:"5px 8px",margin:"0 0 8px",lineHeight:1.5}}>{coveredSaid(swapTarget.covered, nameOf)}</div>
+                  )}
                   {swapSuggestions.length === 0 ? (
                     <p style={{color:"#8a94a0",fontSize:13,padding:10}}>No eligible swap candidates found. All surgeons are either on vacation or have conflicts.</p>
                   ) : swapSuggestions.map((s,i) => (
@@ -12824,7 +12844,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             {s.returnSwaps.slice(0,8).map((rs,k) => (
                               <button key={k} onClick={()=>{ if (askSwap(s, rs)) executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift); }}
                                 style={{background:"#f0e8fc",border:"1px solid #c8b0e0",color:"#6030a0",borderRadius:5,padding:"4px 12px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:font}}>
-                                ↔ {rs.label}{rs.bends && rs.bends.length ? " ⚠" : ""}
+                                ↔ {rs.label}{(rs.bends && rs.bends.length) || (rs.covered && rs.covered.length) ? " ⚠" : ""}
                               </button>
                             ))}
                           </div>

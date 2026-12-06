@@ -26325,7 +26325,7 @@ ${fssSrc}
   // ── SW9 the "↔" chip asks first (D10): the REAL askSwap and the chip's own handler ──
   {
     const askSrc = span("  const askSwap = (s, rs) => confirm(", "\n\n  // ─── Manual Weekly Edit");
-    const mk = (ctx) => { try { return askSrc ? vm.runInContext(`(function (env) { const { confirm, swapTarget, isScheduler } = env; ${askSrc}\n return askSwap; })`, ctx, { filename: "sw-ask.js" }) : null; } catch (ex) { return null; } };
+    const mk = (ctx) => { try { return askSrc ? vm.runInContext(`(function (env) { const { confirm, swapTarget, isScheduler, nameOf = (x) => String(x).toUpperCase() } = env; ${askSrc}\n return askSwap; })`, ctx, { filename: "sw-ask.js" }) : null; } catch (ex) { return null; } };
     const aN = mk(NEW), aO = mk(OLD);
     const T = { mondayStr: W3, shift: "tue", surgeonId: "s1", surgeonName: "S1" };
     const S = { candidateId: "s5", candidateName: "S5" };
@@ -26345,8 +26345,66 @@ ${fssSrc}
     const tap = (answer) => { const calls = []; chipF({ askSwap: () => answer, executeTwoWaySwap: (...a) => calls.push(a), swapTarget: T, s: S, rs: RS })(); return calls; };
     check("SW9 …the '↔' chip's handler (once in the app): No → no swap; Yes → executeTwoWaySwap with the same six arguments as before (its re-validation runs after the question)",
       !!chipF && J(tap(false)) === J([]) && J(tap(true)) === J([[W3, "tue", "s1", "s5", W1, "mon"]]) && cnt("executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift)") === 1);
+    // (release D2: a leg with dates someone else holds shows ⚠ too — the question says which)
     check("SW9 …a leg with a bend shows ⚠ on its chip; the question stays out of executeTwoWaySwap",
-      cnt('↔ {rs.label}{rs.bends && rs.bends.length ? " ⚠" : ""}') === 1 && !/swapAskText|askSwap|confirm\(/.test(after("  const executeTwoWaySwap = useCallback(", "\n  }, [surgeons, sMap, addNotification, sendEmailNotif") || "confirm("));
+      cnt('↔ {rs.label}{(rs.bends && rs.bends.length) || (rs.covered && rs.covered.length) ? " ⚠" : ""}') === 1 && !/swapAskText|askSwap|confirm\(/.test(after("  const executeTwoWaySwap = useCallback(", "\n  }, [surgeons, sMap, addNotification, sendEmailNotif") || "confirm("));
+  }
+
+  // ── SW11–SW13 (release D2, DAV's review of release D): rule 2 read off the calendar; what a slot leaves where it is ──
+  {
+    // the live week of 2026-12-28, as schedule_weeks holds it (read-only, 2026-12-05): New Year's Eve and Day 24h rows
+    // and the holiday's Saturday on the 31st, 1st and 2nd
+    const NY = "2026-12-28", NYW = { dayCall: "s5", nights: { mon: "s4", tue: "s3", wed: "s1", thu: "s5", wknd: "s1" }, off: null,
+      holidayCoverage: { "2026-12-31": row("s5", "New Year's 24h"), "2027-01-01": row("s1", "New Year's Day 24h"), "2027-01-02": Object.assign(row("s5", "Sat 24h"), { holiday: "New Year's" }) } };
+    NYW.holidayCoverage["2026-12-31"].holiday = "New Year's"; NYW.holidayCoverage["2027-01-01"].holiday = "New Year's";
+    const Hx = vm.runInContext("({ slotOvernights: typeof slotOvernights === 'function' ? slotOvernights : null, overnightClashes: typeof overnightClashes === 'function' ? overnightClashes : null, slotCoveredDates: typeof slotCoveredDates === 'function' ? slotCoveredDates : null, coveredSaid: typeof coveredSaid === 'function' ? coveredSaid : null })", NEW);
+    const so = Hx.slotOvernights ? ["dayCall", "mon", "wed", "thu", "wknd"].map((k) => k + ":" + J(Hx.slotOvernights(NY, NYW, k))) : null;
+    check("SW11 (D2) helpers.js slotOvernights is the calendar's rule: in the New Year's week the service week's Saturday is the holiday's (none left to it), the weekend keeps only its Sunday (Friday is the New Year's Day 24h), a night its date, the hidden Thu 31st none",
+      J(so) === J(["dayCall:[]", "mon:[\"2026-12-28\"]", "wed:[\"2026-12-30\"]", "thu:[]", "wknd:[\"2027-01-03\"]"]), J(so));
+    // Presidents' Day: S3 works the Monday's 24h row and holds no slot of the week — taking the Tuesday night is two overnights in a row
+    const PD = "2027-02-15", PDW = { dayCall: "s7", nights: { mon: "s2", tue: "s4", wed: "s5", thu: "s6", wknd: "s1" }, off: null, holidayCoverage: { "2027-02-15": row("s3", "Presidents' Day 24h") } };
+    const after = (wk, k, id) => Object.assign({}, wk, { nights: Object.assign({}, wk.nights, { [k]: id }) });
+    const oc = Hx.overnightClashes ? [Hx.overnightClashes({ [PD]: after(PDW, "tue", "s3") }, "s3", PD, "tue"), Hx.overnightClashes({ [PD]: after(PDW, "wed", "s3") }, "s3", PD, "wed"),
+      Hx.overnightClashes({ [NY]: Object.assign({}, NYW, { nights: Object.assign({}, NYW.nights, { tue: "s5" }) }) }, "s5", NY, "tue")] : null;
+    check("SW11 (D2) helpers.js overnightClashes: S3's Presidents' Day 24h (Mon) then the Tue night → the Monday clashes; the Wed night → none; S5 taking Tue Dec 29 → none (S5's Wed is S1's; the 31st's row is a day later)",
+      J(oc) === J([["2027-02-15"], [], []]), J(oc));
+    const cd = Hx.slotCoveredDates ? { svc: Hx.slotCoveredDates(NY, NYW, "dayCall"), wknd: Hx.slotCoveredDates(NY, NYW, "wknd"), night: Hx.slotCoveredDates(NY, NYW, "wed"),
+      ovr: Hx.slotCoveredDates("2027-01-04", { dayCall: "s2", nights: {}, dayCallOverrides: { "2027-01-06": "s4" } }, "dayCall") } : null;
+    const nm = (id) => id.toUpperCase();
+    check("SW12 (D2) helpers.js slotCoveredDates and coveredSaid: the New Year's service week leaves its Thu, Fri and Sat to their 24h rows; the weekend its Friday — said 'Fri 1/1 is S1's New Year's Day 24h — not part of this swap.'; a single-day override is said as the overrider's service day; a night has none (a covered night is hidden whole)",
+      !!cd && J(cd.svc.map((c) => [c.ds, c.by, c.what])) === J([["2026-12-31", "s5", "New Year's 24h"], ["2027-01-01", "s1", "New Year's Day 24h"], ["2027-01-02", "s5", "Sat 24h (New Year's)"]])
+        && J(cd.wknd) === J([{ ds: "2027-01-01", by: "s1", what: "New Year's Day 24h" }]) && J(cd.night) === "[]" && J(cd.ovr) === J([{ ds: "2027-01-06", by: "s4", what: "service day" }])
+        && Hx.coveredSaid(cd.ovr, nm) === "Wed 1/6 is S4's service day — not part of this swap."
+        && Hx.coveredSaid(cd.wknd, nm) === "Fri 1/1 is S1's New Year's Day 24h — not part of this swap."
+        && Hx.coveredSaid(cd.svc, nm) === "Thu 12/31 is S5's New Year's 24h; Fri 1/1 is S1's New Year's Day 24h; Sat 1/2 is S5's Sat 24h (New Year's) — not part of this swap." && Hx.coveredSaid([], nm) === "",
+      J(cd));
+    // the REAL findSwapSuggestions on the Presidents' Day week: S4's Tue night; S3 (the Monday's 24h) is offered by D's slot pairs, not now
+    const D_CTX = mkCtx(false); vm.runInContext("overnightClashes = undefined;", D_CTX); // release D's helpers: the slot-level pairs alone
+    const fssD = mkFss(D_CTX);
+    const PSCHED = { "2027-02-08": wk("s1", ["s5", "s6", "s7", "s2", "s4"]), [PD]: PDW, "2027-02-22": wk("s2", ["s3", "s7", "s6", "s1", "s5"]) };
+    const ids = (r) => (r.list || []).map((c) => c.id);
+    const pNew = fssNew ? runF(fssNew, { m: PD, sh: "tue", who: "s4", env: { schedule: PSCHED, mondays: Object.keys(PSCHED).map(H.parse) } }) : null;
+    const pD = fssD ? runF(fssD, { m: PD, sh: "tue", who: "s4", env: { schedule: PSCHED, mondays: Object.keys(PSCHED).map(H.parse) } }) : null;
+    check("SW13 (D2) the real findSwapSuggestions reads rule 2 off the calendar: S3 — the Monday's Presidents' Day 24h — is not offered S4's Tue night (two overnights in a row); release D's slot pairs offered it (S3 holds no slot that week)",
+      !!pNew && !!pD && !ids(pNew).includes("s3") && ids(pD).includes("s3"), J({ now: ids(pNew), d: ids(pD) }));
+    // the weekend of the New Year's week: the options carry what stays where it is, and the question says it for each leg
+    const NSCHED = { "2026-12-21": wk("s4", ["s5", "s6", "s2", "s3", "s6"]), [NY]: NYW, "2027-01-04": wk("s2", ["s3", "s4", "s6", "s7", "s5"]) };
+    const nyNew = fssNew ? runF(fssNew, { m: NY, sh: "wknd", who: "s1", env: { schedule: NSCHED, mondays: Object.keys(NSCHED).map(H.parse) } }) : null;
+    const nyOut = (() => { try { return fssNew({ schedule: NSCHED, mondays: Object.keys(NSCHED).map(H.parse), surgeons: SURG.concat([{ id: "s7", name: "S7" }]), sMap: Object.assign({ s7: { id: "s7", name: "S7" } }, sMap), vacations: {}, noCallDays: {}, priorCounts: {},
+      silvisActive: false, silvisFakId: null, silvisDays: { primary: new Set() }, sfConflict: () => false, sfBusyRanges: () => [], Date: Dec5, showToast: () => {} })(NY, "wknd", "s1"); } catch (ex) { return { threw: String(ex) }; } })();
+    const askSrc2 = span("  const askSwap = (s, rs) => confirm(", "\n\n  // ─── Manual Weekly Edit");
+    let ask2 = null; try { ask2 = askSrc2 ? vm.runInContext(`(function (env) { const { confirm, swapTarget, isScheduler, nameOf } = env; ${askSrc2}\n return askSwap; })`, NEW) : null; } catch (ex) { ask2 = null; }
+    const asked = []; let legOk = false;
+    if (ask2 && nyOut && nyOut.target && Array.isArray(nyOut.list)) {
+      // S6 (no slot that week; S5 holds its service, S3 and S4 would bend or break rule 2) gives back the Christmas weekend
+      const c6 = nyOut.list.find((c) => c.candidateId === "s6"), leg = c6 && c6.returnSwaps.find((r) => r.mondayStr === "2026-12-21");
+      legOk = !!leg && J(leg.covered) === "[]";
+      if (leg) ask2({ confirm: (m) => { asked.push(m); return false; }, swapTarget: nyOut.target, isScheduler: true, nameOf: nm })(c6, leg);
+    }
+    check("SW13 (D2) S1's New Year's weekend: the options carry what stays where it is (Fri 1/1, S1's own New Year's Day 24h) and the chip's question says it, right under the decision line; a leg with nothing covered adds nothing",
+      !!nyOut && !!nyOut.target && J(nyOut.target.covered) === J([{ ds: "2027-01-01", by: "s1", what: "New Year's Day 24h" }]) && legOk
+        && J(asked) === J(["Swap? S6 takes Wknd — Fri Jan 1; S1 takes Wknd — Fri Dec 25.\n\nFri 1/1 is S1's New Year's Day 24h — not part of this swap.\n\nS1, S6 and the scheduler are told in the app, by push and by e-mail."]),
+      J({ covered: nyOut && nyOut.target && nyOut.target.covered, legOk, asked, ny: nyNew && nyNew.list }).slice(0, 900));
   }
 
   // ── SW10 the emergency one-way refuses a hidden shift at its call site (D8) — swapShift itself is untouched (record corrections) ──
