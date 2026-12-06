@@ -855,7 +855,8 @@ const MUTANTS = [
   { id: "H6c", app: true, what: "H6: the reset's time-off clear isn't quiet (deleteTimeOff's generic toast beside the reset's one message)",
     from: "    const toClear = await bounded(toClearAll(undefined, { quiet: true }), lateTimeOff);\n", to: "    const toClear = await bounded(toClearAll(undefined), lateTimeOff);\n" },
   { id: "H6d", app: true, what: "H6: deleteTimeOff's failure toast isn't fenced by the session (said on the next session's screen)",
-    from: "if (!quiet && sessionEpochRef.current === ep) showToast(", to: "if (!quiet) showToast(" },
+    // (re-anchored 2026-12-05, review M65: its tell says an expired sign-in apart — the same mutation)
+    from: "if (quiet || sessionEpochRef.current !== ep) return; if (lapsed)", to: "if (quiet) return; if (lapsed)" },
   { id: "H6e", app: true, what: "H6: the reset goes on after its time-off clear though the session changed (its weeks job as the next account, its message on the next screen)",
     from: "    if (sessionEpochRef.current !== ep) { unarm(); return; } // another session now: no weeks job as the next account, nothing said\n", to: "" },
   { id: "H6f", app: true, what: "H6: toClearAll clears the screen before the DELETE has landed (a failed one leaves the vacations off screen though the server keeps them)",
@@ -915,7 +916,9 @@ const MUTANTS = [
   { id: "I4g", app: true, what: "I4: toEdit's no-id fallback inserts the new dates with the headers of NOW after a session change between its two writes (as B, or refused as anon: the vacation lost)",
     from: "        if (sessionEpochRef.current === ep) await db.insert(\"time_off\", row);", to: "        if (true) await db.insert(\"time_off\", row);" },
   { id: "I4h", app: true, what: "I4: toAdd's failure toast isn't fenced by the session (said on the next session's screen)",
-    from: "    const tell = () => { if (sessionEpochRef.current === ep) showToast(\"Couldn't save that — check", to: "    const tell = () => { showToast(\"Couldn't save that — check" },
+    // (re-anchored 2026-12-05, review M65: its tell says an expired sign-in apart — the same mutation, both of its messages)
+    edits: [["    const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast(\"Not saved — your sign-in has expired. Tap \\\"Sign in again\\\", then make the change again.\", \"error\"); } else showToast(\"Couldn't save that — check",
+      "    const tell = (lapsed) => { if (lapsed) { setReauthNeeded(true); showToast(\"Not saved — your sign-in has expired. Tap \\\"Sign in again\\\", then make the change again.\", \"error\"); } else showToast(\"Couldn't save that — check"]] },
   // I4's audit — every other user action with an await before a write or a notice — SE-X24.
   { id: "I4i", app: true, what: "I4 audit: the vacation submit goes on after its insert though the session changed (the list, the form, its toast, the notice and e-mail in the next session)",
     from: "      if (!live()) { if (!inserted) console.error(\"vacation request insert failed:\", insertErr); return; } // (review r5 fix-1) another session now\n", to: "" },
@@ -4975,7 +4978,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     undo: sess(fnX("scheduleHistory, schedEditable, schedSyncRef, showToast, commitSchedule, setPriorCounts, setYear1Counts, setScheduleHistory, setJustPublished, publishUndoneRef, flipGate", wrap("() => {", after("  const undoLastChange = () => {", "\n  };\n"), "\n  }"))),
     unload: fnX("isPublicMode, dayOffDirtyRef, dayOffSaveTimerRef, clearTimeout, dayOffEnqueueRef, console, schedSyncRef, fetch, document, window",
       wrap("() => {\n    // (The blob keepalive is gone", after("  useEffect(() => {\n    // (The blob keepalive is gone", "\n  }, []);"), "\n  }")),
-    load: sess(fnX("loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval",
+    load: sess(fnX("loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, refreshListsRef = { current: null }, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval",
       wrap("() => {", after("  // ─── Supabase: Load on mount + real-time sync ───\n  useEffect(() => {", "\n  }, [reloadTrigger]);"), "\n  }"))), // (sess: round 2's setupWritesRef — none of this session's flip counts saves out here; sync-guards CX22 runs it)
     swapOne: fnX("fmt, shiftStartDate, swapMsg, SHIFT_LABELS, schedEditable, schedule, scheduleRef, showToast, silvisActive, silvisBlock, silvisRefuse, pushUndo, updateSchedule, surgeons, setEditShift, setEditingWeek, setSwapSuggestions, setSwapTarget, sMap, schedulerAdminIds, addNotification, sendEmailNotif",
       wrap("", after("  const swapShift = ", "\n  };\n"), "\n  }")),
@@ -5009,7 +5012,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     // the session boundary + sign-out, and the re-auth that can land on another account (P4)
     boundary: sess(fnX("searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, confirm, auth, biometric, setAuthUser, setUserProfile, setNeedsProfile, setMySurgeon, setBiometricEnrolled, setBiometricPending, sessionEpochRef, forgetDayOffs, setJustPublished, window, localStorage, userProfile, mySurgeon",
       wrap("(() => { const sessionBoundary = () => {", after("  const sessionBoundary = () => {", "\n  // ════"), "\n  return { sessionBoundary, handleSignOut }; })()"))),
-    reauth: fnX("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, auth",
+    reauth: fnX("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, auth, refreshListsRef = { current: null }",
       decl("reauthLanded", "\n  };\n")),
     // the setup autosave effect and the edge-URL save effect (P4), and the bundle they write — with the latest-render ref (P5)
     autosave: sess(fnX("loaded, isPublicMode, loadedAtRef, loadFailedRef, setSaveError, setSaveStatus, setupReadRef, auth, buildStateBundle, pendingSaveRef, payloadLooksWiped, everHadRealDataRef, setTimeout, clearTimeout, allowWipeSaveRef, canWriteBlob, supabase, lastSyncRef, showToast, console, setReauthNeeded, setupBaseRef, setupSig, resetBusyRef, setupSyncRef, setupKeySigs, sessionEpochRef, setSetupSaveNudge",
@@ -5064,7 +5067,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       decl("handleAuthSubmit", "\n  };\n")),
     bioUnlock: fnX("setAuthError, setAuthBusy, biometric, auth, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setBiometricPending, setReloadTrigger", decl("handleBiometricUnlock", "\n  };\n")),
     // (21/n) the time off's DELETE and its clear-all (the factory reset's third clear — review r4 fixes-2)
-    delTO: sess(fnX("fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, sessionEpochRef, timeOffLoadSeqRef", decl("deleteTimeOff", "\n  };\n"))),
+    delTO: sess(fnX("fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, sessionEpochRef, timeOffLoadSeqRef, setReauthNeeded = () => {}", decl("deleteTimeOff", "\n  };\n"))),
     clearTO: sess(fnX("setVacations, setNoCallDays, logAudit, USE_TIME_OFF, deleteTimeOff, sessionEpochRef, dbAuthHeaders", decl("toClearAll", "\n  };\n"))), // (22/n: its audit line once landed, as the tapping account — review r5 regress-1)
     email: sess(fnX("edgeFunctionUrl, fetch, dbAuthHeaders, console, showToast, sessionEpochRef", after("  const sendEmailNotif = useCallback(", ", [edgeFunctionUrl]);"))),
     // the header: does the save-status span render (P6)?
@@ -7550,10 +7553,10 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       // its deps; this is the scheduler's edit, so the stand-in below allows it — CA runs the real predicate)
       edit: fnX("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, fmt, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq",
         after("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest]);")),
-      toAdd: fnX("sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console", decl("toAdd", "\n  };\n")),
+      toAdd: fnX("sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded = () => {}", decl("toAdd", "\n  };\n")),
       toRemove: fnX("noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, deleteTimeOff", decl("toRemove", "\n  };\n")),
       toRemoveRequested: fnX("sessionEpochRef, setterFor, logAudit, USE_TIME_OFF, deleteTimeOff, showToast, console", decl("toRemoveRequested", "\n  };\n")),
-      toEdit: fnX("sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console", decl("toEdit", "\n  };\n")),
+      toEdit: fnX("sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded = () => {}", decl("toEdit", "\n  };\n")),
     };
     const vMiss = ["approve", "revoke", "edit", "toAdd", "toRemove", "toRemoveRequested", "toEdit"].filter(k => typeof V[k] !== "function");
     if (vMiss.length) { check("SE-X23 22/n I4 — the vacation request slices are extractable", false, vMiss.join(", ")); return; }

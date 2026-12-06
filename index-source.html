@@ -910,6 +910,9 @@ function CallSchedule() {
   // the setup adoption (the load effect's: a save that met a newer row puts
   // that row's other keys on screen).
   const setupSyncRef = useRef({ chain: Promise.resolve(), force: null, fails: 0, retry: null, loadFail: false, adopt: null });
+  // The load effect's re-read of the three signed-in-only lists (vacation
+  // requests, trades, the bell), for reauthLanded (review D7, 2026-12-05).
+  const refreshListsRef = useRef(null);
   // The SESSION (review r3 regress-3): bumped at every session boundary
   // (sessionBoundary — a sign-out, "Sign in again" landing on another
   // account). A clear / factory reset / restore / publish takes it at its tap
@@ -2108,7 +2111,9 @@ function CallSchedule() {
   // it matched none; null when the answer couldn't be read). Without it a DELETE answers 204 whatever it matched.
   const deleteTimeOff = async (filter, opts) => {
     const ep = sessionEpochRef.current, quiet = !!(opts && opts.quiet), wantRows = !!(opts && opts.rows);
-    const tell = () => { if (!quiet && sessionEpochRef.current === ep) showToast("Couldn't remove that — check your connection and try again.", "error"); };
+    // (review M65, 2026-12-05) A 401 is this tab's sign-in, expired an hour into the session — said so, with "Sign in
+    // again" shown; it used to blame the connection, and the old dates came back with the next minute's read.
+    const tell = (lapsed) => { if (quiet || sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error"); } else showToast("Couldn't remove that — check your connection and try again.", "error"); };
     try {
       let res;
       try {
@@ -2120,7 +2125,7 @@ function CallSchedule() {
       if (!res.ok) {
         const t = await res.text().catch(() => "");
         console.error("time_off delete failed", res.status, t);
-        tell();
+        tell(res.status === 401 || /JWT expired/i.test(t));
         return { ok: false };
       }
       if (!wantRows) return { ok: true };
@@ -2143,17 +2148,17 @@ function CallSchedule() {
   const toAdd = async (personId, kind, start, end, said) => {
     if (!personId || !start || !end) return;
     const ep = sessionEpochRef.current;
-    const tell = () => { if (sessionEpochRef.current === ep) showToast("Couldn't save that — check your connection and try again.", "error"); };
+    const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error"); } else showToast("Couldn't save that — check your connection and try again.", "error"); }; // (a 401: the sign-in expired — review M65)
     const done = () => { if (said && sessionEpochRef.current === ep) showToast(said, "success"); };
     setterFor(kind)(p => ({ ...p, [personId]: [...(p[personId] || []), [start, end]] }));
     logAudit(kind + ".add", `Added ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${start}${start !== end ? " → " + end : ""}`, { person_id: personId, kind, start, end });
     if (!USE_TIME_OFF) { done(); return; }
     try {
-      const { error } = await db.insert("time_off", {
+      const { error, status } = await db.insert("time_off", {
         person_id: personId, kind, start_date: start, end_date: end,
         created_by: userProfile?.person_id || null,
       });
-      if (error) { console.error("time_off insert error", error); tell(); }
+      if (error) { console.error("time_off insert error", error); tell(status === 401 || /JWT expired/i.test(JSON.stringify(error))); }
       else done();
       // realtime reload canonicalizes the optimistic entry (adds its id)
     } catch (e) { console.error("time_off insert ex", e); tell(); }
@@ -2217,7 +2222,7 @@ function CallSchedule() {
   const toEdit = async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {
     if (!newStart || !newEnd) return;
     const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
-    const tell = () => { if (sessionEpochRef.current === ep) showToast("Couldn't save that change — check your connection and try again.", "error"); };
+    const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error"); } else showToast("Couldn't save that change — check your connection and try again.", "error"); }; // (a 401: the sign-in expired — review M65)
     const map = kind === "nocall" ? noCallDays : vacations;
     const arr = map[personId] || [];
     const idx = arr.findIndex(([s, e]) => s === oldStart && e === oldEnd);
@@ -2233,8 +2238,8 @@ function CallSchedule() {
     if (!USE_TIME_OFF) return;
     try {
       if (rowId) {
-        const { error } = await db.update("time_off", rowId, { start_date: newStart, end_date: newEnd });
-        if (error) { console.error("time_off update error", error); tell(); }
+        const { error, status } = await db.update("time_off", rowId, { start_date: newStart, end_date: newEnd });
+        if (error) { console.error("time_off update error", error); tell(status === 401 || /JWT expired/i.test(String(error))); }
       } else {
         // No id yet (optimistic): fall back to delete-old + insert-new (delete toasts on its own failure)
         await deleteTimeOff(`person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`);
@@ -2281,6 +2286,14 @@ function CallSchedule() {
 
   // ─── Supabase: Load on mount + real-time sync ───
   useEffect(() => {
+    // The three lists only a signed-in account may read — vacation requests,
+    // trades, the bell (RLS "to authenticated"): read with this tab's own
+    // token, or not at all (review D7, 2026-12-05). A read that would go out
+    // as anon — the token expired an hour in, or another account's — answered
+    // 200 + [] and the list on screen emptied, unsaid. config.js answers null
+    // ("not read") instead; every caller keeps its list then (Array.isArray).
+    // (An older cached config.js has no querySignedIn: as before.)
+    const readSignedIn = (table, opts) => (typeof db.querySignedIn === "function" ? db.querySignedIn(table, opts) : db.query(table, opts));
     (async () => {
       loadFailedRef.current = false; // reset each load attempt
       try {
@@ -2364,19 +2377,19 @@ function CallSchedule() {
 
         // Load vacation requests
         try {
-          const reqs = await db.query("vacation_requests", { order: "submitted_at.desc", limit: 100 });
+          const reqs = await readSignedIn("vacation_requests", { order: "submitted_at.desc", limit: 100 });
           if (Array.isArray(reqs)) setVacRequests(reqs);
         } catch(e) { console.error("Vacation requests load failed:", e); }
 
         // Load shift trade requests
         try {
-          const trades = await db.query("shift_trade_requests", { order: "submitted_at.desc", limit: 100 });
+          const trades = await readSignedIn("shift_trade_requests", { order: "submitted_at.desc", limit: 100 });
           if (Array.isArray(trades)) setTradeRequests(trades);
         } catch(e) { console.error("Trade requests load failed:", e); }
 
         // Load recent notifications
         try {
-          const notifs = await db.query("notifications", { order: "created_at.desc", limit: 50 });
+          const notifs = await readSignedIn("notifications", { order: "created_at.desc", limit: 50 });
           if (Array.isArray(notifs)) setNotifications(notifs);
         } catch(e) { console.error("Notifications load failed:", e); }
       } catch (e) {
@@ -2504,24 +2517,27 @@ function CallSchedule() {
 
     const refreshVacReqs = async () => {
       try {
-        const reqs = await db.query("vacation_requests", { order: "submitted_at.desc", limit: 100 });
+        const reqs = await readSignedIn("vacation_requests", { order: "submitted_at.desc", limit: 100 });
         if (Array.isArray(reqs)) setVacRequests(reqs);
       } catch(e) { console.warn("Background vacation-requests refresh failed:", e); }
     };
 
     const refreshTradeReqs = async () => {
       try {
-        const trades = await db.query("shift_trade_requests", { order: "submitted_at.desc", limit: 100 });
+        const trades = await readSignedIn("shift_trade_requests", { order: "submitted_at.desc", limit: 100 });
         if (Array.isArray(trades)) setTradeRequests(trades);
       } catch(e) { console.warn("Background trade-requests refresh failed:", e); }
     };
 
     const refreshNotifs = async () => {
       try {
-        const notifs = await db.query("notifications", { order: "created_at.desc", limit: 50 });
+        const notifs = await readSignedIn("notifications", { order: "created_at.desc", limit: 50 });
         if (Array.isArray(notifs)) setNotifications(notifs);
       } catch(e) { console.warn("Background notifications refresh failed:", e); }
     };
+
+    // "Sign in again" landing on this same account re-reads them at once (reauthLanded — review D7)
+    refreshListsRef.current = () => Promise.allSettled([refreshVacReqs(), refreshTradeReqs(), refreshNotifs()]);
 
     const refreshAll = async () => {
       await Promise.allSettled([
@@ -2739,6 +2755,7 @@ function CallSchedule() {
       setReauthNeeded(false); setStaleTokenWarn(false);
       eng.report(); // the banners follow the new token now, not at the next job's report
       if (pendingSaveRef.current) setSetupSaveNudge(n => n + 1); // a setup change kept while signed out (review r2 regress-2) goes out now, under the renewed session
+      if (refreshListsRef.current) refreshListsRef.current(); // the requests, trades and bell read with the renewed token — kept, not emptied, while it was dead (review D7)
       showToast(eng.pending().length ? "Signed in again — sending what wasn't saved." : "Signed in again.", "info");
       schedSyncRef.current.pull();
       return "same";

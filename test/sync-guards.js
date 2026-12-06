@@ -19392,7 +19392,7 @@ await (async () => {
     check("DD4 + Add (vacations, no-call) and + Assign (APP), rendered: dimmed (0.4), not tappable and titled \"Pick a person first\" / \"Pick an APP first\" until one is picked, then the primary button as before; + Assign stays off before the APP row has loaded (no hint then: the card's own line says why)",
       btnBad.length === 0, btnBad.join(" | "));
     // toAdd: the REAL one (today's and 3200f94's), its insert answered as asked
-    const TA = "sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console";
+    const TA = "sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded = () => {}"; // (+ setReauthNeeded 2026-12-05, review M65: a 401 says the sign-in expired)
     const taN = compileD(TA, fnOf("async (personId, kind, start, end, said) => {", cutD("  const toAdd = async (personId, kind, start, end, said) => {", "\n  };")), "dd-toadd.js");
     const taO = compileD(TA, fnOf("async (personId, kind, start, end) => {", OLD.toAdd), "dd-toadd-old.js");
     if (!taN || !taO) check("DD4 toAdd (today's and 3200f94's) is extractable and compiles", false, JD({ now: !!taN, old: !!taO }));
@@ -22385,7 +22385,7 @@ await (async () => {
   // DF8 — the REAL toRemoveRequested over the REAL deleteTimeOff (follow-up to the review of QW5, 2026-11-02): the
   // revoke's removal finds the request's time off even when its dates were changed since the approval
   {
-    const delDF = fnDF("sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console",
+    const delDF = fnDF("sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console, setReauthNeeded = () => {}",
       afterDF("  const deleteTimeOff = ", ";\n\n  // ─── Write helpers (the ONLY paths that mutate time_off) ───"), sandbox);
     const RM_ENV = "sessionEpochRef, setterFor, logAudit, USE_TIME_OFF, deleteTimeOff, showToast, console, Date";
     const rmNew = fnDF(RM_ENV, afterDF("  const toRemoveRequested = ", ";\n\n  const toEdit = async ("), sandbox);
@@ -23886,7 +23886,7 @@ await (async () => {
   // sheet — every branch is executed in SE-R).
   const raSrc = after("  const reauthForSync = ", "\n  };\n"), rlSrc = after("  const reauthLanded = ", "\n  };\n");
   const raFn = raSrc ? fnIn("reauthBusy, setReauthBusy, auth, authUser, reauthLanded, setReauthPassword, setReauthError, setReauthSheet", raSrc + "\n  }") : null;
-  const rlFn = rlSrc ? fnIn("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge", rlSrc + "\n  }") : null;
+  const rlFn = rlSrc ? fnIn("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, refreshListsRef = { current: null }", rlSrc + "\n  }") : null;
   if (!raFn || !rlFn) { check("SE-A reauthForSync and reauthLanded are extractable", false, "anchor / compile"); return; }
   const ra = async (res) => {
     const r = { warn: [], need: [], pulls: 0, toasts: [], sheet: [], err: [] };
@@ -24039,7 +24039,7 @@ await (async () => {
   // (+ userProfile, mySurgeon: changed ON PURPOSE 2026-11-02, review of the quick wins — sign-out drops this browser's
   // push identity and remembered name only while they are this tab's person; here no profile: nothing of OneSignal's)
   const soFn = soSrc && fnR("schedSyncRef, confirm, sessionBoundary, auth, biometric, setAuthUser, setUserProfile, setNeedsProfile, setMySurgeon, setBiometricEnrolled, setBiometricPending, userProfile, mySurgeon", soSrc + "\n  }");
-  const rlFn = rlSrc && fnR("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, handleSignOut, auth, pendingSaveRef, setSetupSaveNudge", rlSrc + "\n  }");
+  const rlFn = rlSrc && fnR("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, handleSignOut, auth, pendingSaveRef, setSetupSaveNudge, refreshListsRef = { current: null }", rlSrc + "\n  }");
   const raFn = raSrc && fnR("reauthBusy, setReauthBusy, auth, authUser, reauthLanded, setReauthPassword, setReauthError, setReauthSheet", raSrc + "\n  }");
   const smFn = smSrc && fnR("reauthBusy, setReauthBusy, authUser, reauthPassword, setReauthError, auth, setReauthSheet, setReauthPassword, reauthLanded", smSrc + "\n  }");
   if (!sbFn || !soFn || !rlFn || !raFn || !smFn) { check("SE-R the re-auth wiring is extractable (sessionBoundary, handleSignOut, reauthLanded, reauthForSync, submitReauth)", false, JSON.stringify({ sbFn: !!sbFn, soFn: !!soFn, rlFn: !!rlFn, raFn: !!raFn, smFn: !!smFn })); return; }
@@ -25876,6 +25876,137 @@ await (async () => {
     casSites === 4 && (IS.match(/from\("call_schedule_data"\)\s*\.upsert\(/g) || []).length === 4 && !IS.includes("lastSyncRef.current = ts; // block poll from overwriting"),
     JSON.stringify({ casSites, upserts: (IS.match(/from\("call_schedule_data"\)\s*\.upsert\(/g) || []).length }));
 })().catch(ex => check("SY harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ══════════════════════════════════════════════════════════════
+// SZ. Signed-in lists after an hour, and time off refused for the sign-in (release B, review D7 + M65, 2026-12-05)
+// ══════════════════════════════════════════════════════════════
+// vacation_requests, shift_trade_requests and notifications are RLS "to authenticated": a read that goes out as anon (the
+// token expired an hour in, or another account's) answers 200 + [] — and the lists on screen emptied, unsaid. config.js
+// querySignedIn doesn't send such a read (null: "not read"); the load and the minute's refresh keep their lists then, and
+// "Sign in again" on the same account re-reads them at once. A time-off write refused because the sign-in expired (401)
+// says so and shows "Sign in again" — it blamed the connection. Each by the REAL code.
+console.log("\nSZ. Signed-in lists and expired sign-ins (release B, 2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const between = (a, b) => { const i = IS.indexOf(a); if (i < 0 || IS.indexOf(a, i + 1) !== -1) return null; const e = IS.indexOf(b, i + a.length); return e < 0 ? null : IS.slice(i + a.length, e); };
+  const quietC = { error() {}, warn() {}, log() {}, info() {} };
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const jwt = (sub, expIn) => b64({ alg: "HS256", typ: "JWT" }) + "." + b64({ sub, exp: Math.floor(Date.now() / 1000) + expIn }) + ".sig";
+
+  // SZ1 — config.js querySignedIn
+  const dbX = vm.runInContext("db", sandbox), authX = vm.runInContext("auth", sandbox);
+  const ls0 = sandbox.localStorage, sent = [];
+  const withToken = async (token, bound, fn) => {   // (atob: the sandbox has none — config.js's token decoding needs it; its warning kept out of the log)
+    const atob0 = sandbox.atob, con0 = sandbox.console;
+    sandbox.localStorage = { getItem: (k) => (k === "dsg-auth-token" ? token : null), setItem() {}, removeItem() {} };
+    sandbox.atob = (x) => Buffer.from(String(x), "base64").toString("binary"); sandbox.console = quietC;
+    authX.bindUser(bound || null);
+    try { return await fn(); } finally { sandbox.localStorage = ls0; sandbox.atob = atob0; sandbox.console = con0; authX.bindUser(null); }
+  };
+  setFetch(async (url, init = {}) => { sent.push({ url: String(url), auth: init.headers && init.headers.Authorization }); return { ok: true, status: 200, json: async () => [{ id: 1 }], text: async () => "[{\"id\":1}]" }; });
+  const FRESH = jwt("user-a", 3600), EXPIRED = jwt("user-a", -120), OTHER = jwt("user-b", 3600);
+  const q1 = await withToken(null, null, () => dbX.querySignedIn("shift_trade_requests", { order: "submitted_at.desc", limit: 100 })); const n1 = sent.length;
+  const q2 = await withToken(EXPIRED, null, () => dbX.querySignedIn("shift_trade_requests", {})); const n2 = sent.length;
+  const q3 = await withToken(OTHER, "user-a", () => dbX.querySignedIn("notifications", {})); const n3 = sent.length;
+  const q4 = await withToken(FRESH, "user-a", () => dbX.querySignedIn("vacation_requests", { order: "submitted_at.desc", limit: 100 }));
+  setFetch(() => { throw new Error("fetch called before a stub was installed"); });
+  check("SZ1 (D7) config.js querySignedIn sends nothing without this tab's own live token — none stored, expired, or another account's (tab binding) — and answers null ('not read'), never [] (an anon read of these tables is 200 + [])",
+    q1 === null && n1 === 0 && q2 === null && n2 === 0 && q3 === null && n3 === 0, JSON.stringify({ q1, q2, q3, sent: sent.length }));
+  check("SZ1 …with this tab's live token it reads as db.query does, with that token on the request (the same headers it decided on)",
+    Array.isArray(q4) && q4.length === 1 && sent.length === 1 && sent[0].auth === "Bearer " + FRESH && /\/rest\/v1\/vacation_requests\?select=\*&order=submitted_at\.desc&limit=100$/.test(sent[0].url), JSON.stringify(sent));
+
+  // SZ2 — the load effect: its first pass and the minute's refresh keep the lists when the read isn't sent
+  const L0 = "  // ─── Supabase: Load on mount + real-time sync ───\n  useEffect(() => {", lBody = between(L0, "\n  }, [reloadTrigger]);");
+  const LOAD_NAMES = "loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, refreshListsRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval";
+  let mkLoad = null;
+  try { mkLoad = lBody && vm.runInContext(`(function (env) { const { ${LOAD_NAMES} } = env; return () => {${lBody}\n  }; })`, sandbox, { filename: "sz-load.js" }); } catch (ex) { mkLoad = null; }
+  check("SZ2 the load effect is extractable", typeof mkLoad === "function");
+  const runLoad = async (dbStub) => {
+    const r = { set: [], polls: [], lists: null, reads: 0 }, noop = () => {};
+    let done; const loaded = new Promise(res => { done = res; });
+    const lists = { current: null };
+    mkLoad({ loadFailedRef: { current: false }, supabase: { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null }) }) }) }) }, lastSyncRef: { current: null }, setupReadRef: { current: false },
+      setupWritesRef: { current: { seq: 0, n: 0 } }, setupSyncRef: { current: { loadFail: false } }, setupBaseRef: { current: null }, setupSig: () => "", stateBundleRef: { current: () => ({}) }, setSaveError: noop, setSaveStatus: noop,
+      refreshListsRef: lists, setSurgeons: noop, setApps: noop, USE_TIME_OFF: true, setVacations: noop, setNoCallDays: noop, setBackupMondaySet: noop, setFierceBackupSet: noop, setAppShifts: noop, setPriorCounts: noop, setYear1Counts: noop,
+      setStartMonth: noop, setStartYear: noop, setNumWeeks: noop, setStartMondayOverride: noop, setHolidayAssignments: noop, setPendingLocks: noop, setSilvisRule: noop, sfRule: (x) => x, setDismissedWarnings: noop,
+      everHadRealDataRef: { current: false }, setEdgeFunctionUrl: noop, console: quietC, setAppShiftsLoaded: noop, appOffVisible: false, adoptDayOffRow: noop, db: dbStub,
+      setVacRequests: (v) => r.set.push(["vac", v]), setTradeRequests: (v) => r.set.push(["trades", v]), setNotifications: (v) => r.set.push(["bell", v]), showToast: noop,
+      schedSyncRef: { current: { load: async () => ({ ok: true }), pull: async () => {} } }, scheduleRef: { current: {} }, loadTimeOff: async () => {}, loadSilvisFeed: async () => {}, refreshSilvisFeed: noop,
+      setLoaded: () => done(), loadedAtRef: { current: 0 }, getSupabaseRT: () => null, window: { addEventListener: noop, removeEventListener: noop }, setTimeout: () => 0,
+      setInterval: (f) => { r.polls.push(f); return r.polls.length; }, clearInterval: noop })();
+    await loaded; for (let i = 0; i < 6; i++) await null;
+    r.first = r.set.length; r.lists = lists;
+    if (r.polls[0]) { await r.polls[0](); for (let i = 0; i < 6; i++) await null; }
+    return r;
+  };
+  if (mkLoad) {
+    const notRead = { querySignedIn: async () => null, query: async () => [] };
+    const zA = await runLoad(notRead);
+    let reads = 0;
+    const live = { querySignedIn: async (t) => { reads++; return [{ id: t }]; }, query: async () => { throw new Error("the lists must not be read through db.query when querySignedIn exists"); } };
+    const zB = await runLoad(live);
+    const r0 = reads, setB = zB.set.length; if (zB.lists.current) await zB.lists.current();
+    const old = await runLoad({ query: async (t) => (t === "vacation_requests" || t === "shift_trade_requests" || t === "notifications" ? [{ id: "old:" + t }] : []) });
+    check("SZ2 (D7) with this tab's token dead (querySignedIn: null) neither the first load nor the minute's refresh empties the requests, trades or bell — nothing is set (they used to take the anon read's [])",
+      zA.first === 0 && zA.set.length === 0 && zA.polls.length === 1, JSON.stringify(zA.set));
+    check("SZ2 …with it live they are read and set (3 lists, on the load and again each minute), and the load hands 'Sign in again' a re-read of exactly those three (refreshListsRef)",
+      zB.first === 3 && setB === 6 && typeof zB.lists.current === "function" && reads === r0 + 3 && zB.set.length === 9 && zB.set.every(([k, v]) => Array.isArray(v) && v.length === 1),
+      JSON.stringify({ first: zB.first, setB, set: zB.set.length, reads, r0 }));
+    check("SZ2 …an older cached config.js (no querySignedIn): read through db.query, as before",
+      old.first === 3 && old.set.some(([k, v]) => k === "trades" && v[0].id === "old:shift_trade_requests"), JSON.stringify(old.set));
+  }
+
+  // SZ3 — "Sign in again" on the same account re-reads the lists; another account doesn't (its reload does)
+  const rlBody = between("  const reauthLanded = ", "\n  };\n");
+  const RL_NAMES = "schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, auth, refreshListsRef";
+  let mkRL = null;
+  try { mkRL = rlBody && vm.runInContext(`(function (env) { const { ${RL_NAMES} } = env; return ${rlBody}\n  }; })`, sandbox, { filename: "sz-reauth.js" }); } catch (ex) { mkRL = null; }
+  if (!mkRL) check("SZ3 reauthLanded is extractable", false);
+  else {
+    const runRL = async (userId) => {
+      let rereads = 0; const noop = () => {};
+      const fn = mkRL({ schedSyncRef: { current: { pending: () => [], report: noop, pull: noop } }, authUser: { id: "auth-a" }, setReauthNeeded: noop, setStaleTokenWarn: noop, showToast: noop, sessionBoundary: noop,
+        biometric: { unenroll: noop }, setBiometricEnrolled: noop, setBiometricPending: noop, setAuthUser: noop, dbAuth: { getProfile: async () => null }, setUserProfile: noop, setMySurgeon: noop, setNeedsProfile: noop,
+        setIsScheduler: noop, setReloadTrigger: noop, pendingSaveRef: { current: null }, setSetupSaveNudge: noop, auth: { bindUser: noop }, refreshListsRef: { current: () => { rereads++; } } });
+      await fn({ id: userId });
+      return rereads;
+    };
+    const same = await runRL("auth-a"), other = await runRL("auth-b");
+    check("SZ3 (D7) 'Sign in again' landing on the SAME account re-reads the requests, trades and bell at once (once); landing on another account doesn't (its reload reads them)",
+      same === 1 && other === 0, JSON.stringify({ same, other }));
+  }
+
+  // SZ4 — M65: a time-off write refused for the sign-in says so and shows "Sign in again"
+  const LAPSED = "Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.";
+  const dBody = between("  const deleteTimeOff = ", ";\n\n  // ─── Write helpers (the ONLY paths that mutate time_off) ───");
+  const taBody = between("  const toAdd = async (personId, kind, start, end, said) => {", "\n  };");
+  const teBody = between("  const toEdit = async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {", "\n  };");
+  let mkDel = null, mkAdd = null, mkEdit = null;
+  try {
+    mkDel = dBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console, setReauthNeeded } = env; return (${dBody}); })`, sandbox, { filename: "sz-del.js" });
+    mkAdd = taBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded } = env; return async (personId, kind, start, end, said) => {${taBody}\n  }; })`, sandbox, { filename: "sz-add.js" });
+    mkEdit = teBody && vm.runInContext(`(function (env) { const { sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded } = env; return async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {${teBody}\n  }; })`, sandbox, { filename: "sz-edit.js" });
+  } catch (ex) { mkDel = mkDel || null; }
+  if (!mkDel || !mkAdd || !mkEdit) check("SZ4 deleteTimeOff, toAdd and toEdit are extractable", false, JSON.stringify({ del: !!mkDel, add: !!mkAdd, edit: !!mkEdit }));
+  else {
+    const envW = (o) => { const w = { toasts: [], reauth: [] }; return { w, env: { sessionEpochRef: { current: 0 }, showToast: (m) => w.toasts.push(String(m)), setReauthNeeded: (v) => w.reauth.push(v), console: quietC,
+      SUPABASE_URL: "https://x.test", dbAuthHeaders: () => ({ Authorization: "Bearer T" }), timeOffLoadSeqRef: { current: { read: 0, del: 0, shown: 0 } }, setterFor: () => () => {}, logAudit: () => {}, nameOf: (x) => x,
+      USE_TIME_OFF: true, userProfile: { person_id: "s1" }, noCallDays: {}, vacations: { s2: [["2026-12-20", "2026-12-22", 7]] }, deleteTimeOff: async () => ({ ok: true }),
+      fetch: async () => o.res, db: { insert: async () => o.ins, update: async () => o.upd } } }; };
+    const del401 = envW({ res: { ok: false, status: 401, text: async () => "{\"code\":\"PGRST301\",\"message\":\"JWT expired\"}" } }); await mkDel(del401.env)("id=eq.7");
+    const del500 = envW({ res: { ok: false, status: 500, text: async () => "boom" } }); await mkDel(del500.env)("id=eq.7");
+    const add401 = envW({ ins: { data: null, error: { code: "PGRST301", message: "JWT expired" }, status: 401 } }); await mkAdd(add401.env)("s2", "vacation", "2026-12-20", "2026-12-22");
+    const addOld = envW({ ins: { data: null, error: { code: "PGRST301", message: "JWT expired" } } }); await mkAdd(addOld.env)("s2", "vacation", "2026-12-20", "2026-12-22");
+    const add409 = envW({ ins: { data: null, error: { code: "23505", message: "duplicate" }, status: 409 } }); await mkAdd(add409.env)("s2", "vacation", "2026-12-20", "2026-12-22");
+    const edit401 = envW({ upd: { error: "{\"message\":\"JWT expired\"}", status: 401 } }); await mkEdit(edit401.env)("s2", "vacation", "2026-12-20", "2026-12-22", "2026-12-21", "2026-12-23");
+    const lapsed = (x) => JSON.stringify(x.w.toasts) === JSON.stringify([LAPSED]) && JSON.stringify(x.w.reauth) === "[true]";
+    check("SZ4 (M65) a time-off write refused because the sign-in expired (401 / 'JWT expired') says so — '" + LAPSED + "' — and shows 'Sign in again': the delete, the add (also with an older config.js: no status, the message) and the change",
+      lapsed(del401) && lapsed(add401) && lapsed(addOld) && lapsed(edit401), JSON.stringify({ del401: del401.w, add401: add401.w, addOld: addOld.w, edit401: edit401.w }));
+    check("SZ4 …any other refusal keeps its words ('check your connection') and shows no banner",
+      del500.w.toasts.length === 1 && /check your connection/.test(del500.w.toasts[0]) && del500.w.reauth.length === 0 && add409.w.toasts.length === 1 && /check your connection/.test(add409.w.toasts[0]) && add409.w.reauth.length === 0,
+      JSON.stringify({ del500: del500.w, add409: add409.w }));
+  }
+})().catch(ex => check("SZ harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;
