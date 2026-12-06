@@ -12,18 +12,26 @@
 // Neither app frames the other (both live on https://fkhan628.github.io, so a same-origin frame breaks out).
 //
 // WHAT THE SILVIS APP READS FROM THIS APP: read-only, with this project's public anon key. This app must keep
-// producing every item below. The Silvis repo holds the four readers:
+// producing every item below. The Silvis repo holds the five readers:
 //   east-feed.js (fetchEastWeeks, the browser) and edge-functions/east-feed-refresh (eastFetchWeeks), all three reads;
 //   edge-functions/calendar-sync (resolveEastId) and edge-functions/office-notifications (its East-id resolve),
-//   call_schedule_data only, to turn a roster code into this app's id.
+//   call_schedule_data only, to turn a roster code into this app's id;
+//   scripts/east-forecast.js (hand-run, the east_forecast rows; SIL 1212): all three reads, wider, AND this app's code.
 //   1. schedule_weeks: select=week_monday,data. In data:
 //        dayCall (a roster id), dayCallOverrides {"YYYY-MM-DD": roster id} (absent when none),
 //        nights.{mon,tue,wed,thu,wknd} (roster ids), holidayCoverage["YYYY-MM-DD"].surgeonId,
 //        isBackup and isFierceBackup (booleans).
-//   2. call_schedule_data id=main, select=data. In data:
+//   2. call_schedule_data id=main, select=data (east-forecast: data,updated_at). In data:
 //        surgeons[] {id, name}: name IS the code (Silvis matches it case-insensitively);
-//        backupMondays and fierceBackup: arrays of "YYYY-MM-DD" Mondays.
-//   3. time_off: select=person_id,kind,start_date,end_date with kind=eq.vacation.
+//        backupMondays and fierceBackup: arrays of "YYYY-MM-DD" Mondays;
+//        east-forecast also: priorCounts, year1Counts, numWeeks, startMondayOverride, holidayAssignments, pendingLocks.
+//   3. time_off: select=person_id,kind,start_date,end_date with kind=eq.vacation
+//        (east-forecast: select=id,person_id,kind,start_date,end_date, every kind).
+//   4. CODE (east-forecast only): it loads this repo's helpers.js, config.js and generator.js, in that order, into a vm
+//        from a reference clone, and takes generate, getHolidays, fmt, parse, addD, monOf, getMondays, INIT_SURGEONS,
+//        COUNTS_1YR and COUNTS_MULTIYEAR. It calls generate with the first twelve arguments in this order: surgeons,
+//        mondays, vac, backupMondays, priorCounts, preferences, fierceBackupMondays, holAssignments, locks,
+//        prevWeekSeed, vacationsOnly, yearCounts. A rename or a reorder there breaks the forecast (XA9).
 // That those three tables stay anon-readable is checked LIVE by SEC's audit (the cross-app read lines, S2).
 // The Silvis repo pins its side: what it reads here, and what it must keep giving this app.
 //
@@ -104,12 +112,16 @@ function pinBlob(src) {
   const fn = block.trim().replace(/^const buildStateBundle = /, '').replace(/;$/, '');
   try { b = vm.runInContext('(' + fn + ')()', ctx); } catch (e) { return { ok: false, why: 'buildStateBundle threw: ' + e }; }
   const keysOk = b && b.surgeons === S && J(b.backupMondays) === J(['2026-01-05']) && J(b.fierceBackup) === J(['2026-01-12']);
+  // east-forecast's wider read of the blob (SIL 1212): these keys must stay in it too
+  const FORECAST_KEYS = ['priorCounts', 'year1Counts', 'numWeeks', 'startMondayOverride', 'holidayAssignments', 'pendingLocks'];
+  const forecastOk = !!b && FORECAST_KEYS.every(k => Object.prototype.hasOwnProperty.call(b, k));
   // Every blob write drops only the schedule (its own table), and the retired vacation / no-call mirrors.
   const dropped = [...IS.matchAll(/delete blobData\.([A-Za-z_]+)/g)].map(m => m[1]);
   const allowed = new Set(['schedule', 'vacations', 'noCallDays']);
   const dropsOk = dropped.length >= 3 && dropped.every(k => allowed.has(k));
-  const writes = (IS.match(/from\("call_schedule_data"\)\.upsert\(\{ id: "main", data(: blobData)?,/g) || []).length;
-  return { ok: !!(keysOk && dropsOk && writes >= 4), why: J({ keysOk, dropped, writes }) };
+  // the four blob writes, each stamping updated_at (east-forecast reads it)
+  const writes = (IS.match(/from\("call_schedule_data"\)\.upsert\(\{ id: "main", data(: blobData)?, updated_at: ts \}/g) || []).length;
+  return { ok: !!(keysOk && forecastOk && dropsOk && writes >= 4), why: J({ keysOk, forecastOk, dropped, writes }) };
 }
 
 // ── XA2 the roster: entries are {id, name}, the name being the code; FAK is the code both apps join on ──
@@ -208,14 +220,42 @@ function pinNoSilvis(src) {
   return { ok: hits.length === 0 && ownOnly, why: J({ hits, hosts }) };
 }
 
+// ── XA9 the code east-forecast runs: the names it takes after loading helpers.js, config.js, generator.js, and generate's
+//        first twelve parameters in their order (it passes them positionally) ──
+const FORECAST_NAMES = ['generate', 'getHolidays', 'fmt', 'parse', 'addD', 'monOf', 'getMondays'];
+const GENERATE_PARAMS = ['surgeons', 'mondays', 'vac', 'backupMondays', 'priorCounts', 'preferences', 'fierceBackupMondays',
+  'holAssignments', 'locks', 'prevWeekSeed', 'vacationsOnly', 'yearCounts'];
+function pinCode(src) {
+  const sb = {
+    console: { log() {}, warn() {}, error() {}, info() {}, debug() {} }, window: {}, document: undefined,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    fetch: () => { throw new Error('fetch called'); }, navigator: { userAgent: 'node-test' }, setTimeout, clearTimeout,
+  };
+  sb.globalThis = sb;
+  vm.createContext(sb);
+  let app;
+  try {
+    ['helpers.js', 'config.js', 'generator.js'].forEach(f => vm.runInContext(src[f], sb, { filename: f }));
+    app = vm.runInContext('({ generate, getHolidays, fmt, parse, addD, monOf, getMondays, INIT_SURGEONS, COUNTS_1YR, COUNTS_MULTIYEAR })', sb);
+  } catch (e) { return { ok: false, why: 'east-forecast\'s load would fail: ' + String(e).slice(0, 200) }; }
+  const fns = FORECAST_NAMES.filter(n => typeof app[n] !== 'function');
+  const data = Array.isArray(app.INIT_SURGEONS) && !!app.COUNTS_1YR && typeof app.COUNTS_1YR === 'object'
+    && !!app.COUNTS_MULTIYEAR && typeof app.COUNTS_MULTIYEAR === 'object';
+  const m = /\nfunction generate\(([^)]*)\)/.exec(src['generator.js']);
+  const params = m ? m[1].split(',').map(s => s.trim()) : [];
+  const orderOk = J(params.slice(0, 12)) === J(GENERATE_PARAMS);
+  return { ok: fns.length === 0 && data && orderOk, why: J({ notFunctions: fns, data, params: params.slice(0, 12) }) };
+}
+
 const PINS = [
-  ['XA1 the blob (call_schedule_data main): the REAL buildStateBundle carries surgeons, backupMondays and fierceBackup, and every blob write drops only schedule, vacations and noCallDays', pinBlob],
+  ['XA1 the blob (call_schedule_data main): the REAL buildStateBundle carries surgeons, backupMondays, fierceBackup and east-forecast\'s keys (priorCounts, year1Counts, numWeeks, startMondayOverride, holidayAssignments, pendingLocks); every blob write stamps updated_at and drops only schedule, vacations and noCallDays', pinBlob],
   ['XA2 the roster: entries are {id, name} with name the 2-4 letter code (FAK among them), the editor adds and renames that shape, and the Silvis rule watches the code FAK', pinRoster],
   ['XA3 the weeks the REAL generator stores: dayCall, the five nights, isBackup / isFierceBackup from the Monday sets, and holidayCoverage[date].surgeonId from a real holiday card', pinWeeks],
   ['XA4 the REAL week-editor merge: an override lands as dayCallOverrides {date: id}, and a week the save creates takes its isBackup / isFierceBackup flags', pinOverrides],
   ['XA5 the week rows: schedule_weeks, written with week_monday + data (POST) and data (PATCH, keepalive), read with week_monday,data', pinWeekRows],
   ['XA6 time_off: inserted with person_id, kind, start_date, end_date; kind is "vacation" or "nocall"; read with those columns', pinTimeOff],
   ['XA7 this client never calls the Silvis project: its ref is in no client file, and the only Supabase host in build.js is this project\'s', pinNoSilvis],
+  ['XA9 the code east-forecast runs: helpers.js, config.js and generator.js load in that order and give generate, getHolidays, fmt, parse, addD, monOf, getMondays, INIT_SURGEONS, COUNTS_1YR and COUNTS_MULTIYEAR; generate\'s first twelve parameters keep their order', pinCode],
 ];
 
 console.log('XA. The cross-app contract, Davenport\'s side (2026-12-06)');
@@ -238,6 +278,10 @@ const MUTANTS = [
   ['XA5', 'index-source.html', 'body: JSON.stringify({ week_monday: k, data: target, version: 1,', 'body: JSON.stringify({ week: k, data: target, version: 1,', 'the week POST renames week_monday'],
   ['XA6', 'index-source.html', '        person_id: personId, kind, start_date: start, end_date: end,', '        person_id: personId, kind, start: start, end: end,', 'time_off is written with other column names'],
   ['XA7', 'config.js', 'const INIT_SURGEONS = [', 'const SILVIS_PEEK = "https://' + SILVIS_REF + '.supabase.co";\nconst INIT_SURGEONS = [', 'the client gains a Silvis project URL'],
+  ['XA1', 'index-source.html', '    startMonth, startYear, numWeeks, holidayAssignments, startMondayOverride,', '    startMonth, startYear, weeks: numWeeks, holidayAssignments, startMondayOverride,', 'the blob key numWeeks renamed (east-forecast reads it)'],
+  ['XA1', 'index-source.html', '.upsert({ id: "main", data, updated_at: ts }, { ifStamp: at });', '.upsert({ id: "main", data }, { ifStamp: at });', 'the autosave stops stamping updated_at (east-forecast reads it)'],
+  ['XA9', 'helpers.js', 'function getMondays(yr,mo,numWeeks) {', 'function mondaysOf(yr,mo,numWeeks) {', 'getMondays renamed'],
+  ['XA9', 'generator.js', 'function generate(surgeons, mondays, vac, backupMondays, priorCounts, preferences, fierceBackupMondays, holAssignments,', 'function generate(surgeons, mondays, vac, fierceBackupMondays, priorCounts, preferences, backupMondays, holAssignments,', 'generate\'s parameters reordered'],
 ];
 const BY_ID = {};
 PINS.forEach(([name, fn]) => { BY_ID[name.slice(0, 3)] = fn; });
