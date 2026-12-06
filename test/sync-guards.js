@@ -1844,14 +1844,15 @@ console.log("\nBD. Generate: one period label, the period's seam, holidays with 
     oldPanel === J({ l: [], g: [], t: "" }) && oldSetup === "[]" && lines(pub(weeksFrom("2026-08-03", 13)), NOV) !== "[]", J({ oldPanel, oldSetup }));
   // the HTML export (generateShareHTML) and the publish audit lines: the real weeks, not the start month / year selects
   const shareSrc = span("  const generateShareHTML = () => {", "\n  };\n");
-  check("BD8 the HTML export names the period's real weeks — title and heading periodText, the file dsg-call-schedule-<first Monday>-to-<last Sunday>.html — not the start month/year selects (\"May to April 2026\" for a Jan 4, 2027 period); it downloads as downloadICS does: the link in the document for the click, the URL revoked ~1 s later (iOS Safari) — the page's own dlCal too",
+  // (changed ON PURPOSE 2026-12-05, U8: the export saves through saveAppFile — the share sheet on an iPhone, the link
+  // elsewhere, in the document for the click and revoked ~1 s later: UE1–UE3 run those steps; its own copy of them is gone)
+  check("BD8 the HTML export names the period's real weeks — title and heading periodText, the file dsg-call-schedule-<first Monday>-to-<last Sunday>.html — not the start month/year selects (\"May to April 2026\" for a Jan 4, 2027 period); it saves through saveAppFile, as every file does (UE: the link in the document for the click, the URL revoked ~1 s later; the share sheet on an iPhone) — the page's own dlCal keeps its link in the document too",
     !!shareSrc && shareSrc.includes("<title>DSG Call Schedule — ${periodText}</title>") && shareSrc.includes("<p>Call Schedule · ${periodText} · ${mondays.length} Weeks</p>")
-      && shareSrc.includes("a.download = mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : \"dsg-call-schedule.html\";")
-      && shareSrc.includes("document.body.appendChild(a);\n    a.click();\n    document.body.removeChild(a);\n    setTimeout(() => URL.revokeObjectURL(url), 1000);")
+      && shareSrc.includes("saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : \"dsg-call-schedule.html\", \"text/html\", showToast);") // (saveAppFile: changed ON PURPOSE 2026-12-05, U8 — the same name, saved the one way every file is)
       && shareSrc.includes("document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u);},1000);")
       && !/MO\[startMonth\]|MO\[endMoIdx\]|startYear/.test(shareSrc) && !/a\.click\(\);\s*URL\.revokeObjectURL/.test(shareSrc), shareSrc ? "" : "generateShareHTML not found");
   // …the export's file name, its own expression run: Jan 4, 2027 × 14 → dsg-call-schedule-2027-01-04-to-2027-04-11.html
-  const fnM = shareSrc ? shareSrc.match(/a\.download = (mondays\.length \? `dsg-call-schedule-[^\n]*);\n/) : null;
+  const fnM = shareSrc ? shareSrc.match(/saveAppFile\(html, (mondays\.length \? `[^`]*` : "dsg-call-schedule\.html"), "text\/html", showToast\);/) : null; // (saveAppFile: changed ON PURPOSE 2026-12-05, U8)
   let fileName = null; try { fileName = fnM ? vm.runInContext(`(function (mondays) { return (${fnM[1]}); })`, sandbox)(weeksFrom("2027-01-04", 14).map(H.parse)) : null; } catch (ex) { fileName = "threw " + ex; }
   const pubLbl = [...nsrc.matchAll(/\n\s*const pubPeriod = (typeof periodLabel === "function" \? periodLabel\(pubMs\[0\], pubMs\[pubMs\.length - 1\]\) : [^\n]*);\n/g)];
   const lbl = (ctx) => { try { return vm.runInContext(`(function (pubMs) { return (${pubLbl[0][1]}); })`, ctx)(weeksFrom("2027-01-04", 14)); } catch (ex) { return "threw " + ex; } };
@@ -6584,6 +6585,7 @@ ${rollSrc}
   const Blob = function (parts, o) { out.csv = parts.join(""); out.type = o && o.type; };
   const URL = { createObjectURL: () => "blob:cu", revokeObjectURL: () => {} };
   const document = { createElement: () => { const a = { click: () => { out.file = a.download; out.clicks = (out.clicks || 0) + 1; } }; return a; } };
+  const showToast = () => {}; const saveAppFile = (content, filename, type) => { new Blob([content], { type }); const a = document.createElement("a"); a.href = URL.createObjectURL(); a.download = filename; a.click(); return Promise.resolve("downloaded"); }; // (changed ON PURPOSE 2026-12-05, U8: the export saves through saveAppFile — its link path, onto the same fake Blob / document; UE runs the real one)
   const calcShifts = ${csSrc}
   const exportYearlySummary = useCallback(${eysSrc}
   });
@@ -16770,6 +16772,9 @@ await (async () => {
 
   // BJ2 — downloadICS, the real function run against a fake document / URL / Blob / timer
   const dlReal = vm.runInContext('typeof downloadICS === "function" ? downloadICS : null', sandbox);
+  // (changed ON PURPOSE 2026-12-05, U8: downloadICS saves through helpers.js's saveFile — on a computer its link path,
+  // saveFileLink, the same steps as before; both run in the fake context too. UE runs the iPhone paths.)
+  const sfReal = vm.runInContext('typeof saveFile === "function" && typeof saveFileLink === "function" ? String(saveFile) + "\\n" + String(saveFileLink) : ""', sandbox);
   const runDl = (fnSrc) => {
     const log = [], timers = [];
     const body = { kids: [], appendChild(n) { this.kids.push(n); log.push("append"); return n; }, removeChild(n) { this.kids = this.kids.filter((k) => k !== n); log.push("remove"); return n; } };
@@ -16780,6 +16785,7 @@ await (async () => {
       URL: { createObjectURL: () => { log.push("createObjectURL"); return "blob:fake/1"; }, revokeObjectURL: (u) => { log.push("revoke " + u); } },
       setTimeout: (fn, ms) => { timers.push({ fn, ms }); log.push("timer"); return timers.length; },
     });
+    if (sfReal) vm.runInContext(sfReal, ctx);
     vm.runInContext("(" + fnSrc + ")", ctx)("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", "my-schedule-fak.ics");
     const sync = log.slice();
     timers.forEach((t) => t.fn());
@@ -18075,7 +18081,7 @@ console.log("\nAZ. Mine works for an APP");
   const D0 = nsrcZ.indexOf("  const downloadMyCal = (surgeonId) => {"), D1 = D0 < 0 ? -1 : nsrcZ.indexOf("\n  };\n", D0);
   const dlSrc = D0 >= 0 && D1 > D0 ? nsrcZ.slice(D0 + "  const downloadMyCal = ".length, D1 + "\n  }".length) : null;
   let dlMk = null;
-  try { dlMk = dlSrc ? vm.runInContext(`(function (env) { const { surgeons, apps, appShifts, schedule, vacations, nameOf, downloadICS } = env; return (${dlSrc}); })`, sandbox) : null; } catch (ex) { dlMk = null; }
+  try { dlMk = dlSrc ? vm.runInContext(`(function (env) { const { surgeons, apps, appShifts, schedule, vacations, nameOf, downloadICS, saveAppFile, showToast } = env; return (${dlSrc}); })`, sandbox) : null; } catch (ex) { dlMk = null; }
   const ROSTERZ = ["DJA", "MCC", "RPC", "KJH", "REH", "FAK", "ARW"].map((name, i) => ({ id: "s" + (i + 1), name }));
   const APPSZ = [["a1", "MA"], ["a2", "SJ"], ["a3", "MS"], ["a4", "SS"], ["a5", "JH"]].map(([id, name]) => ({ id, name }));
   const nameOfZ = (id) => (ROSTERZ.find((s) => s.id === id) || APPSZ.find((a) => a.id === id) || {}).name || id || "?";
@@ -18084,7 +18090,7 @@ console.log("\nAZ. Mine works for an APP");
   const VACZ = { a1: [["2026-11-09", "2026-11-13"]], a2: [["2026-10-01", "2026-10-02"]], s6: [["2026-12-21", "2026-12-25"]] };
   const dl = (id) => {
     const files = [];
-    const r = dlMk ? tryZ(() => dlMk({ surgeons: ROSTERZ, apps: APPSZ, appShifts: SHIFTSZ, schedule: SCHEDZ, vacations: VACZ, nameOf: nameOfZ, downloadICS: (content, filename) => files.push({ content: String(content), filename }) })(id)) : { threw: "downloadMyCal not found" };
+    const r = dlMk ? tryZ(() => dlMk({ surgeons: ROSTERZ, apps: APPSZ, appShifts: SHIFTSZ, schedule: SCHEDZ, vacations: VACZ, nameOf: nameOfZ, downloadICS: (content, filename) => files.push({ content: String(content), filename }), saveAppFile: (content, filename) => files.push({ content: String(content), filename }), showToast: () => {} })(id)) /* (saveAppFile: changed ON PURPOSE 2026-12-05, U8) */ : { threw: "downloadMyCal not found" };
     return { files, threw: (r && r.threw) || null };
   };
   const evOf = (ics) => ics.replace(/\r\n /g, "").split("BEGIN:VEVENT").slice(1).map((e) => ({ start: (e.match(/DTSTART;VALUE=DATE:(\d{8})/) || [])[1], end: (e.match(/DTEND;VALUE=DATE:(\d{8})/) || [])[1],
@@ -21517,6 +21523,7 @@ console.log("\nDB. Quick wins: the bell, Stats for APPs and members, \"This year
   const Blob = function (parts, o) { env.out.csv = parts.join(""); env.out.type = o && o.type; };
   const URL = { createObjectURL: () => "blob:db", revokeObjectURL: () => {} };
   const document = { createElement: () => { const a = { click: () => { env.out.file = a.download; env.out.clicks = (env.out.clicks || 0) + 1; } }; return a; } };
+  const showToast = () => {}; const saveAppFile = (content, filename, type) => { new Blob([content], { type }); const a = document.createElement("a"); a.href = URL.createObjectURL(); a.download = filename; a.click(); return Promise.resolve("downloaded"); }; // (changed ON PURPOSE 2026-12-05, U8: the export saves through saveAppFile — its link path, onto the same fake Blob / document; UE runs the real one)
   const calcShifts = ${CSH}
 ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
   });
@@ -21540,7 +21547,9 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
     const MNEW = cutDB('{statsTabShown==="monthly" && Object.keys(schedule).length > 0 && (()=>{', "\n          })()}", true);
     const MOLD = BASE5.monthly ? BASE5.monthly.replace(/^\s*\{/, "").replace(/\}\s*$/, "") : null;
     const NAMES5 = "h, schedule, surgeons, css, startYear, isScheduler, mySurgeon, dk, thS2, tdS, Blob, URL, document";
-    const newOf = MNEW ? viewDB(NAMES5 + ", statsTabShown", MNEW.slice(1) + "\n          })()", "db5-monthly.js") : null;
+    // (changed ON PURPOSE 2026-12-05, U8: today's block saves through saveAppFile — given here as its link path, onto the
+    // same fake Blob / document as the frozen block's own link)
+    const newOf = MNEW ? viewDB(NAMES5 + ", statsTabShown, saveAppFile, showToast", MNEW.slice(1) + "\n          })()", "db5-monthly.js") : null;
     const oldOf = MOLD ? viewDB(NAMES5 + ", statsTab", MOLD, "db5-monthly-base.js") : null;
     const WEEKS5 = JSON.parse(fs.readFileSync(path.join(ROOT, "test", "fixtures", "stats-made-period-live-weeks-2026-10-24.json"), "utf8"));
     const SURG5 = [["s1", "DJA"], ["s2", "MCC"], ["s3", "RPC"], ["s4", "KJH"], ["s5", "REH"], ["s6", "FAK"], ["s7", "ARW"]].map(([id, name]) => ({ id, name }));
@@ -21550,6 +21559,8 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
         Blob: function (parts, o) { out.csv = parts.join(""); out.type = o && o.type; }, URL: { createObjectURL: () => "blob:db5", revokeObjectURL: () => {} },
         document: { createElement: () => { const a = { click: () => { out.file = a.download; out.clicks++; } }; return a; } } };
       env[tabKey] = "monthly";
+      env.showToast = () => {};
+      env.saveAppFile = (content, filename, type) => { new env.Blob([content], { type }); const a = env.document.createElement("a"); a.href = env.URL.createObjectURL(); a.download = filename; a.click(); return Promise.resolve("downloaded"); };
       const t = mk ? tryDB(() => mk(env)) : "not found";
       if (!okTree(t)) return { err: t };
       const n = allDB(t), btn = n.find((x) => x.tag === "button" && /Export CSV/.test(textDB(x)));
@@ -27138,6 +27149,97 @@ await (async () => {
   check("UC3 rendered (DA's real cell chips and On Call Today tiles) on every day of the week of 11/2 — plain, a backup week, a 5p Sunday handoff, 👤 Me as KJH — and Thanksgiving: dark mode draws the same chips, words, order and sizes as light mode, only the colours differ; every dark fill, border and ink is a CAL_DK or palette `dk` value, and light mode draws none of them; Sat 11/7 reads \"S DJA\" on CAL_DK's service chip in DJA's own dark ink, and its ☀️ tile is CAL_DK.tile.svc",
     fails.length === 0 && satOk && nCells >= 30 && nTiles >= 20, J({ fails: fails.slice(0, 6), satOk, nCells, nTiles }));
 })().catch(ex => check("UC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UE. UI review U8 / M13 (2026-12-05): files saved on an iPhone too ───
+// The CSV exports, the .ics files and the shareable page were plain <a download> clicks — on an iPhone's home-screen app
+// they did nothing at all, silently, and three CSVs clicked a detached link and revoked it at once (iOS Safari can drop
+// that). helpers.js's saveFile is the one way now: the share sheet with the file on an iPhone or iPad (Save to Files;
+// Calendar takes an .ics), the link elsewhere; index-source's saveAppFile tells the person when nothing can save it.
+// UE1 executed, a computer or an Android phone: the link, in the document, revoked a second later → "downloaded"
+// UE2 executed, an iPhone that can share files: share() with the one File (name, type), called in the tap's own turn;
+//     → "shared"; a closed sheet → "dismissed" and nothing else; a refused share → the link (Safari) / "unsupported"
+// UE3 executed, the home-screen app with no file sharing: "unsupported", no link clicked; saveAppFile says what works;
+//     an older cached helpers.js (no saveFile): saveAppFile's own link, as the app did before
+// UE4 every file the app makes goes through saveAppFile, with its type and the toast — no other download left
+console.log("\nUE. UI review U8 — files saved on an iPhone too (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const HS = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8").replace(/\r\n/g, "\n");
+  const grab = (src, head) => { const i = src.indexOf(head); if (i < 0) return null; const e = src.indexOf("\n}\n", i); return e < 0 ? null : src.slice(i, e + 2); };
+  const SF = grab(HS, "function saveFile(content, filename, type) {"), SFL = grab(HS, "function saveFileLink(content, filename, t, ios) {"), DI = grab(HS, "function downloadICS(content, filename) {");
+  const SAF = grab(IS, "function saveAppFile(content, filename, type, tell) {");
+  // a fresh context per run: a fake document (link clicks logged), URL, Blob, File, timers, navigator and window
+  const world = (o) => {
+    const log = [], timers = [];
+    const body = { kids: [], appendChild(n) { this.kids.push(n); log.push("append"); }, removeChild(n) { this.kids = this.kids.filter((k) => k !== n); log.push("remove"); } };
+    const nav = Object.assign({ userAgent: o.ua || "Mozilla/5.0 (Windows NT 10.0) Chrome/131", platform: o.platform || "Win32", maxTouchPoints: o.touch || 0 }, o.share ? {
+      canShare: (d) => { log.push("canShare " + d.files.map((f) => f.name + "|" + f.type).join(",")); return o.can !== false; },
+      share: (d) => { log.push("share " + d.files.map((f) => f.name + "|" + f.type + "|" + f.body).join(",")); return o.shareErr ? Promise.reject(Object.assign(new Error("x"), { name: o.shareErr })) : Promise.resolve(); },
+    } : {});
+    const ctx = vm.createContext({
+      console: { warn: (...a) => log.push("warn " + a.join(" ").slice(0, 60)), log() {}, error() {} }, Promise,
+      navigator: nav, window: { navigator: { standalone: !!o.standalone }, matchMedia: () => ({ matches: !!o.standalone }) },
+      document: { body, createElement: () => { const a = { href: "", download: "", click() { log.push(`click attached=${body.kids.includes(a)} ${a.download}`); } }; return a; } },
+      Blob: class { constructor(parts, op) { log.push(`blob ${op && op.type}`); } },
+      File: class { constructor(parts, name, op) { this.name = name; this.type = op && op.type; this.body = parts.join(""); } },
+      URL: { createObjectURL: () => { log.push("url"); return "blob:x"; }, revokeObjectURL: () => log.push("revoke") },
+      setTimeout: (fn, ms) => { timers.push(ms); log.push("timer " + ms); },
+    });
+    if (!o.oldHelpers) vm.runInContext([SF, SFL, DI].join("\n"), ctx);
+    vm.runInContext(SAF, ctx);
+    return { ctx, log, timers };
+  };
+  const run = async (o, fn) => { const w = world(o); const told = []; let r = null, syncLog = null;
+    try { const p = vm.runInContext(fn, w.ctx)((m, tone) => told.push([m, tone])); syncLog = w.log.slice(); r = await p; } catch (ex) { r = "threw " + String(ex).slice(0, 100); }
+    return { r, log: w.log, syncLog, told }; };
+  const SAVE = '(tell) => saveAppFile("a,b\\n1,2", "x.csv", "text/csv", tell)';
+  const IPHONE = { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1" };
+  const IPAD = { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15", platform: "MacIntel", touch: 5 };
+  const ok = !!(SF && SFL && DI && SAF);
+  const desk = ok ? await run({}, SAVE) : null;
+  const android = ok ? await run({ ua: "Mozilla/5.0 (Linux; Android 15) Chrome/131 Mobile", share: true }, SAVE) : null;
+  check("UE1 executed — on a computer or an Android phone (even one that could share), saveFile takes the link: the blob, the link in the document, clicked there, taken out, its URL revoked a second later (never in the same tick) → \"downloaded\"; nothing told",
+    ok && desk.r === "downloaded" && J(desk.log) === J(["blob text/csv", "url", "append", "click attached=true x.csv", "remove", "timer 1000"]) && desk.told.length === 0
+      && android.r === "downloaded" && !android.log.some((l) => /share/i.test(l)), J({ ok, desk, android: android && android.log }));
+  const shared = ok ? await run(Object.assign({ share: true }, IPHONE), SAVE) : null;
+  const ipad = ok ? await run(Object.assign({ share: true }, IPAD), SAVE) : null;
+  const ics = ok ? await run(Object.assign({ share: true }, IPHONE), '(tell) => downloadICS("BEGIN:VCALENDAR", "my-schedule-fak.ics")') : null;
+  const closed = ok ? await run(Object.assign({ share: true, shareErr: "AbortError" }, IPHONE), SAVE) : null;
+  const refusedTab = ok ? await run(Object.assign({ share: true, shareErr: "NotAllowedError" }, IPHONE), SAVE) : null;
+  const refusedApp = ok ? await run(Object.assign({ share: true, shareErr: "NotAllowedError", standalone: true }, IPHONE), SAVE) : null;
+  check("UE2 executed — an iPhone (or an iPad that calls itself a Mac) that can share files: share() with the one File — its name, type and text — called in the tap's own turn, before anything awaited, and no link → \"shared\"; an .ics through downloadICS the same, as text/calendar; a sheet closed without a choice → \"dismissed\", nothing else, nothing told; a refused share → the link in Safari (\"downloaded\"), \"unsupported\" in the home-screen app",
+    ok && shared.r === "shared" && J(shared.syncLog) === J(["canShare x.csv|text/csv", "share x.csv|text/csv|a,b\n1,2"]) && J(shared.log) === J(shared.syncLog) && shared.told.length === 0
+      && ipad.r === "shared" && ics.r === "shared" && ics.log.includes("share my-schedule-fak.ics|text/calendar;charset=utf-8|BEGIN:VCALENDAR")
+      && closed.r === "dismissed" && closed.log.length === 2 && closed.told.length === 0
+      && refusedTab.r === "downloaded" && refusedTab.log.includes("click attached=true x.csv") && refusedApp.r === "unsupported" && !refusedApp.log.some((l) => l.startsWith("click")),
+    J({ shared, ipad: ipad && ipad.r, ics: ics && ics.r, closed: closed && closed.r, refusedTab: refusedTab && refusedTab.r, refusedApp: refusedApp && refusedApp.r }));
+  const app = ok ? await run(Object.assign({ standalone: true }, IPHONE), SAVE) : null;
+  const tab = ok ? await run(Object.assign({}, IPHONE), SAVE) : null;
+  const cant = ok ? await run(Object.assign({ share: true, can: false, standalone: true }, IPHONE), SAVE) : null;
+  const old = ok ? await run({ oldHelpers: true }, SAVE) : null;
+  check("UE3 executed — the home-screen app on an iPhone that can't share files: \"unsupported\", no link clicked (it would do nothing), and saveAppFile tells the person what works (\"…Open the schedule in Safari and tap it there.\", as an error); Safari in a tab without sharing takes the link; an older cached helpers.js (no saveFile): saveAppFile's own link — in the document, revoked a second later",
+    ok && app.r === "unsupported" && !app.log.some((l) => l.startsWith("click")) && app.told.length === 1 && /Open the schedule in Safari and tap it there\.$/.test(app.told[0][0]) && app.told[0][1] === "error"
+      && cant.r === "unsupported" && tab.r === "downloaded" && old.r === "downloaded" && J(old.log) === J(["blob text/csv", "url", "append", "click attached=true x.csv", "remove", "timer 1000"]),
+    J({ app, tab: tab && tab.r, cant: cant && cant.r, old }));
+  // ── UE4 the call sites ──
+  const SITES = [
+    ['saveAppFile(csv, "call-schedule-prior-totals.csv", "text/csv", showToast);', 1],
+    ['saveAppFile(csv, `call-schedule-running-totals-${fmt(new Date())}.csv`, "text/csv", showToast);', 1],
+    ['saveAppFile(csv, `monthly-call-summary-${startYear}.csv`, "text/csv", showToast);', 1],
+    ['saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html", "text/html", showToast);', 1],
+    ['saveAppFile(ics, `my-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);', 1],
+    ['saveAppFile(ics, `call-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);', 1],
+    ['saveAppFile(ics, "call-schedule-full.ics", "text/calendar;charset=utf-8", showToast);', 1],
+  ];
+  const off = SITES.filter(([n, k]) => cnt(n) !== k).map(([n]) => n.slice(0, 60));
+  const app0 = IS.indexOf('<script type="text/babel">'), appSrc = app0 < 0 ? "" : IS.slice(app0);
+  const shareA = appSrc.indexOf("const generateShareHTML = () => {"), dlCalAt = appSrc.indexOf("function dlCal(k){");
+  check("UE4 every file the app makes is saved through saveAppFile, with its type and the toast: the three CSV exports (prior totals, running totals, Stats → Monthly), the shareable page, and the three .ics files (Download My Calendar, each surgeon's, the full schedule); no createObjectURL and no a.download left in the app but saveAppFile's own fallback (the shareable page's dlCal runs in the downloaded file, outside the app)",
+    off.length === 0 && cnt("saveAppFile(") === 8 && cnt("downloadICS(ics") === 0 && (appSrc.split("createObjectURL").length - 1) === 1 + (dlCalAt > shareA ? 1 : 0) && (appSrc.split("a.download = ").length - 1) === 1,
+    J({ off, calls: cnt("saveAppFile("), urls: appSrc.split("createObjectURL").length - 1, downloads: appSrc.split("a.download = ").length - 1 }));
+})().catch(ex => check("UE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

@@ -246,6 +246,28 @@ const CAL_SILVIS_STORE_KEY = "dsg-cal-silvis";
 // this page's Content-Security-Policy, which runs no inline handler — helpers.js's toolbar (any version) writes Print
 // and Close as onclick text. This gives each its listener and drops the text (nothing left for the CSP to refuse):
 // Print prints; Close closes the tab, or says it can be closed when the browser won't (a tab the script didn't open).
+// Every file the app makes — a CSV, an .ics, the shareable page — is saved here (UI review U8 / M13, 2026-12-05: on an
+// iPhone the downloads could silently do nothing). helpers.js's saveFile: the share sheet on an iPhone or iPad (Save to
+// Files; Calendar takes an .ics), the link elsewhere. When the phone can't save at all — the home-screen app without a
+// share sheet — `tell` says what works. An older cached helpers.js (no saveFile): the link, as the app did before.
+function saveAppFile(content, filename, type, tell) {
+  if (typeof saveFile === "function") {
+    return saveFile(content, filename, type).then((r) => {
+      if (r === "unsupported" && typeof tell === "function") tell("This phone can't save files from the home-screen app. Open the schedule in Safari and tap it there.", "error");
+      return r;
+    }, (e) => {
+      console.warn("Couldn't save " + filename + ":", e);
+      if (typeof tell === "function") tell("Couldn't save " + filename + ".", "error");
+      return "failed";
+    });
+  }
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return Promise.resolve("downloaded");
+}
 function wirePrintWindow(w) {
   try {
     w.document.querySelectorAll("button[onclick]").forEach((b) => {
@@ -5623,7 +5645,7 @@ function CallSchedule() {
       });
     });
     const ics = generateICS(events, `${s.name} Call Schedule`);
-    downloadICS(ics, `my-schedule-${s.name.toLowerCase()}.ics`);
+    saveAppFile(ics, `my-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);
   };
 
   // Download CSV template pre-filled with surgeon names
@@ -5634,11 +5656,7 @@ function CallSchedule() {
       return `${s.name},${p.dc||0},${p.nights||0},${p.wknd||0},${p.dcB||0},${p.nightsB||0},${p.wkndB||0}`;
     });
     const csv = [header, ...rows].join("\n");
-    const blob = new Blob([csv], {type:"text/csv"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = "call-schedule-prior-totals.csv"; a.click();
-    URL.revokeObjectURL(url);
+    saveAppFile(csv, "call-schedule-prior-totals.csv", "text/csv", showToast);
   }, [surgeons, priorCounts]);
 
   // Upload filled template (CSV or Excel)
@@ -8785,18 +8803,10 @@ function dlCal(k){var c=D[k];if(!c){alert("Not found");return;}var f=k==="__full
 ${"</"}script>${"</"}body>${"</"}html>`;
 
     // Named for the period's real weeks (review fix 2026-10-19: periodText, not the start month/year selects a
-    // start-Monday override leaves behind), and downloaded as downloadICS does (helpers.js): the link in the document
-    // for the click and the URL revoked a second later — iOS Safari can ignore a click on a detached link, and
-    // revoking at once can cancel the download before it starts. (The page's own dlCal above, the same.)
-    const blob = new Blob([html], {type:"text/html"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    // start-Monday override leaves behind), and saved as every file is (saveAppFile: the share sheet on an iPhone, the
+    // link elsewhere — in the document for the click, the URL revoked a second later). (The page's own dlCal above
+    // runs in the downloaded file, outside the app.)
+    saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html", "text/html", showToast);
   };
 
   // Stats
@@ -9520,11 +9530,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       return [s.name, cumDc, cumN, cumW, cumDcB, cumNB, cumWB, total1+total2].join(",");
     });
     const csv = [header.join(","), ...rows].join("\n");
-    const blob = new Blob([csv], {type:"text/csv"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `call-schedule-running-totals-${fmt(new Date())}.csv`; a.click();
-    URL.revokeObjectURL(url);
+    saveAppFile(csv, `call-schedule-running-totals-${fmt(new Date())}.csv`, "text/csv", showToast);
   }, [surgeons, priorCounts, startYear, calcShifts]);
 
   // ─── Dark Mode Styles ───
@@ -12976,7 +12982,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <button key={s.id} onClick={() => {
                     const events = buildICSEvents(schedule, s.id, s.name, { nameOf });
                     const ics = generateICS(events, `Call Schedule — ${s.name}`);
-                    downloadICS(ics, `call-schedule-${s.name.toLowerCase()}.ics`);
+                    saveAppFile(ics, `call-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);
                   }} style={{...css.badge(sMap[s.id]?.idx||0, sMap[s.id]?.name),cursor:"pointer",padding:"5px 12px",fontSize:12}}>
                     ⬇ {s.name}
                   </button>
@@ -12988,7 +12994,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   surgeons.forEach(s => { allEvents.push(...buildICSEvents(schedule, s.id, s.name, { withCode: true, nameOf })); });
                   allEvents.push(...buildAppICSEvents(appShifts, aMap));
                   const ics = generateICS(allEvents, "Full Call Schedule");
-                  downloadICS(ics, "call-schedule-full.ics");
+                  saveAppFile(ics, "call-schedule-full.ics", "text/calendar;charset=utf-8", showToast);
                 }} style={{...css.btn(true),padding:"6px 16px"}}>
                   ⬇ Full Schedule (All Surgeons + APPs)
                 </button>
@@ -13405,10 +13411,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       return [s.name, ...m1, t1, ...m2, t2, t1+t2].join(",");
                     });
                     const csv = [header.join(","), ...rows].join("\n");
-                    const blob = new Blob([csv], {type:"text/csv"});
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a"); a.href=url; a.download=`monthly-call-summary-${startYear}.csv`; a.click();
-                    URL.revokeObjectURL(url);
+                    saveAppFile(csv, `monthly-call-summary-${startYear}.csv`, "text/csv", showToast);
                   }} style={{...css.btn(true),padding:"5px 14px",fontSize:11}}>
                     ⬇ Export CSV
                   </button>
