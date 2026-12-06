@@ -15465,7 +15465,8 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
 
   // AX7 — 👤 Me
   const ME = "{!isPublicMode && (sMap[mySurgeon] || aMap[mySurgeon]) && (() => {";
-  const iMe = src.indexOf(ME), iBar = src.indexOf('<span style={{margin:"0 4px",color:dkSubtext}}>|</span>'), iSel = src.indexOf("<select value={calSurgeonFilter}"), iShow = src.indexOf(">Show:</span>");
+  // (re-pinned ON PURPOSE 2026-12-06, release G: the surgeon filter carries its name now — aria-label first; XG4)
+  const iMe = src.indexOf(ME), iBar = src.indexOf('<span style={{margin:"0 4px",color:dkSubtext}}>|</span>'), iSel = src.indexOf('<select aria-label="Filter by surgeon" value={calSurgeonFilter}'), iShow = src.indexOf(">Show:</span>");
   check("AX7 one 👤 Me button, in the Show bar right after the \"|\" and before the surgeon filter; signed-in roster members only (never the public link)",
     count(ME) === 1 && (src.match(/>\s*👤 Me\s*<\/button>/g) || []).length === 1 && iShow >= 0 && iShow < iBar && iBar < iMe && iMe < iSel && iSel - iMe < 2400);
   const meGate = iMe < 0 ? null : vm.runInContext(`(function (isPublicMode, mySurgeon, sMap, aMap) { return !!(${ME.slice(1, ME.indexOf(" && (() => {"))}); })`, axsb);
