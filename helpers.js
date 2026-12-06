@@ -656,6 +656,27 @@ function overnightHolderOn(schedule, ds) {
   return day.night || day.wkndFri || day.sat || day.wkndSun || null;
 }
 
+// Is slot `slot` of the week a hidden copy (review D8, 2026-12-05)? By
+// weekHolders' rule, a date with a holidayCoverage entry drops every regular
+// slot, and a single-day override takes a service day. So the slot's holder
+// may appear on none of its dates:
+//   a Mon–Thu night on a date with a holiday row,
+//   a weekend whose Friday and Sunday both have one,
+//   a service week none of whose Mon–Sat days shows its surgeon.
+// That holder works none of it, so the swap tool and trades never trade such a
+// slot: one tap gave its holder a colleague's real night for it (the hidden
+// New Year's Eve night of 2026-12-28's week). false for no week or no holder. Pure.
+function slotHidden(mondayStr, wk, slot) {
+  const w = wk || {};
+  const holder = slot === "dayCall" ? w.dayCall : w.nights && w.nights[slot];
+  if (!holder) return false;
+  const days = weekHolders(mondayStr, w).days;
+  if (slot === "dayCall") return !days.slice(0, 6).some(d => (d.i === 5 ? d.sat : d.svc) === holder);
+  if (slot === "wknd") return days[4].wkndFri !== holder && days[6].wkndSun !== holder;
+  const i = NIGHT_KEYS.indexOf(slot);
+  return i >= 0 && days[i].night !== holder;
+}
+
 // The Calendar's day sheet (UX audit 2026-10-19): what one date holds, as
 // plain lines. A tapped day shows these; an iPhone never shows the cells'
 // title tooltips, and a cell has no room for hours or coverage notes.
@@ -1511,6 +1532,19 @@ function swapMsg(s) {
     return `${s.newName} takes ${gets} (one-way — no return shift)`;
   }
   return `${s.newName} takes ${gets}; ${s.oldName} takes ${slotLabel(s.returnMon, s.returnShift)}`;
+}
+// The question asked before a two-way swap is made (review D10, 2026-12-05).
+// One tap on a "↔" chip used to make it at once, and only the scheduler can
+// undo one. The question names both legs, dated as swapMsg dates them, and any
+// rule the swap bends (s.bends: lines, from findSwapSuggestions). It says who is
+// told: both people and the scheduler, in the app, by push and by e-mail.
+// s.member adds that only the scheduler can undo it.
+function swapAskText(s) {
+  const lines = ["Make this swap?", "", `${s.newName} takes ${slotLabel(s.targetMon, s.targetShift)}.`, `${s.oldName} takes ${slotLabel(s.returnMon, s.returnShift)}.`];
+  const bends = Array.isArray(s.bends) ? s.bends.filter(Boolean) : [];
+  if (bends.length) lines.push("", ...bends.map(b => `⚠ ${b}`));
+  lines.push("", `${s.oldName}, ${s.newName} and the scheduler are told in the app, by push and by e-mail.${s.member ? " Only the scheduler can undo it." : ""}`);
+  return lines.join("\n");
 }
 /* Cascade = the knock-on reassignment a trade forces on someone who was not
    party to it. Composed once and used for BOTH the in-app notification and

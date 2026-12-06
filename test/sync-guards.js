@@ -6720,7 +6720,7 @@ console.log("\nCV. The swap suggestions count a published week once; \"this peri
   const mpmSrcCV = afterCV("  const madePeriodMondays = ", "\n  const openPublishDialog = ");
   let fssOf = null;
   try {
-    fssOf = fssSrc && mpmSrcCV ? vm.runInContext(`(function (env) { const { schedule, mondays, surgeons, sMap, vacations, priorCounts, silvisActive, silvisFakId, silvisDays, sfConflict, Date } = env;
+    fssOf = fssSrc && mpmSrcCV ? vm.runInContext(`(function (env) { const { schedule, mondays, surgeons, sMap, vacations, noCallDays, buildGenAvailability, showToast, priorCounts, silvisActive, silvisFakId, silvisDays, sfConflict, Date } = env;
   const useCallback = (f) => f; const out = {};
   const setSwapTarget = (x) => { out.target = x; }; const setSwapSuggestions = (x) => { out.list = x; };
   const madePeriodMondays = ${mpmSrcCV}
@@ -6743,7 +6743,7 @@ ${fssSrc}
     // the Multi-Year counts (synthetic): they already hold every published week, as rollForwardCounts leaves them —
     // 1st call and 2nd call (nightsB) apart, as the counts keep them
     const PRIOR = { s1: { nights: 100, nightsB: 4 }, s2: { nights: 95, nightsB: 2 }, s3: { nights: 98, nightsB: 3 }, s4: { nights: 101, nightsB: 4 }, s5: { nights: 90, nightsB: 1 } };
-    const run = (gen, hn, sh, who) => tryCV(() => fssOf({ schedule: schedOf(hn || HN), mondays: gen.map(H.parse), surgeons: SURG, sMap, vacations: {}, priorCounts: PRIOR, silvisActive: false, silvisFakId: null, silvisDays: { primary: new Set() }, sfConflict: () => false, Date: Oct26 })("2026-11-16", sh || "tue", who || "s1"));
+    const run = (gen, hn, sh, who) => tryCV(() => fssOf({ schedule: schedOf(hn || HN), mondays: gen.map(H.parse), surgeons: SURG, sMap, vacations: {}, noCallDays: {}, buildGenAvailability: () => ({}), showToast: () => {}, priorCounts: PRIOR, silvisActive: false, silvisFakId: null, silvisDays: { primary: new Set() }, sfConflict: () => false, Date: Oct26 })("2026-11-16", sh || "tue", who || "s1"));
     const view = (o) => (o && typeof o === "object" && Array.isArray(o.list) ? { period: o.target && o.target.periodSaid, list: o.list.map((c) => ({ id: c.candidateId, countDiff: c.countDiff, totalDiff: c.totalDiff, score: c.score, reasons: c.reasons.filter((r) => !/^Already assigned: /.test(r)), assigned: c.reasons.some((r) => /^Already assigned: /.test(r)) })) } : o);
     // hand-tallied: this period (1st + 2nd call) s1 6 vs s2 3 / s3 5 / s4 4; overall (nights + nightsB) s1 104 vs 97 /
     // 101 / 105; every candidate has an upcoming night to give back (+20); s2 (Mon) and s3 (Wed) already work that week
@@ -6769,8 +6769,8 @@ ${fssSrc}
       J(v2) === J(WANT) && J(v3) === J(WANT), J({ v2, v3 }).slice(0, 700));
   }
   const iMon = nsrcCV.indexOf("  const mondays = useMemo(() => {"), iMpm = nsrcCV.indexOf("  const madePeriodMondays = (sched, gen) => {"), iFss = nsrcCV.indexOf("  const findSwapSuggestions = useCallback(");
-  check("CV3 findSwapSuggestions lists mondays in its deps (the made period moves with the Generate tab's length), and the mondays memo and madePeriodMondays are declared above it (§P, the TDZ class)",
-    nsrcCV.split("  }, [schedule, mondays, surgeons, sMap, vacations, priorCounts, silvisActive, silvisFakId, silvisDays]);").length - 1 === 1 && iMon > 0 && iMpm > iMon && iFss > iMpm,
+  check("CV3 findSwapSuggestions lists mondays in its deps (the made period moves with the Generate tab's length) — and noCallDays (release D: buildGenAvailability, the floor's map, reads it) — and the mondays memo and madePeriodMondays are declared above it (§P, the TDZ class)",
+    nsrcCV.split("  }, [schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays]);").length - 1 === 1 && iMon > 0 && iMpm > iMon && iFss > iMpm,
     J({ iMon, iMpm, iFss }));
   // CV4 — the basis line, inside the swap options block, right under its header; its colour evaluated in both modes
   const basisM = nsrcCV.match(/Swap options for <Badge id=\{swapTarget\.surgeonId\}\/> — \{slotLabel\(swapTarget\.mondayStr, swapTarget\.shift\)\}\n\s*<\/div>\n(?:\s*\{\/\*[\s\S]*?\*\/\}\n)?\s*\{swapSuggestions\.length > 0 && swapTarget\.periodSaid && \(\n\s*<div data-swap-basis="1" style=\{(\{[^\n]*\})\}>\n\s*“This period” = \{swapTarget\.periodSaid\} \(This Period on Stats\) · “overall” = the multi-year Running Totals · both count 1st \+ 2nd call\n/);
@@ -12538,7 +12538,7 @@ console.log("\nAR. Requests tab copy + the APP trade note");
   const vacSrc = bodyOf("const submitVacRequest = useCallback(", "vacReqSurgeon, vacReqStart");
   const tradeSrc = bodyOf("const submitTradeRequest = useCallback(", "tradeFrom, tradeTo");
   const ENV_V = "vacReqSurgeon, vacReqStart, vacReqEnd, vacReqReason, vacReqType, surgeons, apps, showToast, db, setVacRequests, addNotification, schedulerAdminIds, sendEmailNotif, setVacReqStart, setVacReqEnd, setVacReqReason, setVacReqType, vacSubmitBusyRef, sessionEpochRef, setVacSubmitting";
-  const ENV_T = "tradeFrom, tradeTo, tradeWeek, tradeShift, tradeReturnWeek, tradeReturnShift, isScheduler, silvisActive, silvisBlock, silvisRefuse, surgeons, schedule, logAudit, addNotification, sendEmailNotif, setTradeRequests, setTradeWeek, setTradeShift, setTradeReturnWeek, setTradeReturnShift, tradeSubmitBusyRef, showToast, db, alert, confirm, sessionEpochRef, setTradeSubmitting";
+  const ENV_T = "tradeFrom, tradeTo, tradeWeek, tradeShift, tradeReturnWeek, tradeReturnShift, isScheduler, silvisActive, silvisBlock, silvisRefuse, surgeons, schedule, scheduleRef, logAudit, addNotification, sendEmailNotif, setTradeRequests, setTradeWeek, setTradeShift, setTradeReturnWeek, setTradeReturnShift, tradeSubmitBusyRef, showToast, db, alert, confirm, sessionEpochRef, setTradeSubmitting";
   let mkV = null, mkT = null;
   try {
     if (wfrSrc && vacSrc) mkV = vm.runInContext(`(function () { ${wfrSrc}\n return function (env) { const { ${ENV_V} } = env; return (${vacSrc}); }; })()`, sandbox);
@@ -12592,7 +12592,7 @@ console.log("\nAR. Requests tab copy + the APP trade note");
     const env = Object.assign({
       tradeFrom: "s6", tradeTo: "s1", tradeWeek: "2099-01-05", tradeShift: "mon", tradeReturnWeek: "2099-01-12", tradeReturnShift: "tue",
       isScheduler: false, silvisActive: false, silvisBlock: () => null, silvisRefuse: () => false,
-      surgeons: SURG, schedule: {}, logAudit: () => {}, addNotification: async () => { rec.notifs++; }, sendEmailNotif: () => {},
+      surgeons: SURG, schedule: {}, scheduleRef: { current: {} }, logAudit: () => {}, addNotification: async () => { rec.notifs++; }, sendEmailNotif: () => {}, // (scheduleRef: release D, the hidden-leg check reads the mirror)
       setTradeRequests: () => { rec.added++; }, setTradeWeek: () => { rec.cleared++; }, setTradeShift: () => {}, setTradeReturnWeek: () => {}, setTradeReturnShift: () => {},
       tradeSubmitBusyRef: { current: false },
       sessionEpochRef: { current: 0 }, // (22/n: as the vacation submit's)
@@ -26007,6 +26007,282 @@ await (async () => {
       JSON.stringify({ del500: del500.w, add409: add409.w }));
   }
 })().catch(ex => check("SZ harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ══════════════════════════════════════════════════════════════
+// SW. The swap tool and trades (release D, review D8 + D9 + D10 + D77, 2026-12-05)
+// ══════════════════════════════════════════════════════════════
+// D8  A night under a holiday 24h row is a hidden copy: the calendar shows the holiday's surgeon on that date. The swap
+//     tool offered it as a real shift, so one tap gave its holder a colleague's real night for it (live: s5's Thu Dec 31
+//     night under s5's New Year's Eve row). helpers.js slotHidden (weekHolders' rule) keeps such a slot out of every
+//     list. The two-way swap, the trade accept, the trade proposal and the emergency one-way refuse it.
+// D9  Suggestions dropped a candidate only for vacation, FAK's Silvis day or the week's service. Both legs now meet the
+//     generator's floor (slotFloorOk, no-call days included) and rule 2's hard pairs. A softer bend is said, never
+//     filtered on.
+// D10 A "↔" chip asks first: both legs with their dates, the bends, and who is told. A member also hears that only the
+//     scheduler can undo it.
+// D77 The scheduler's swap and trade pickers leave out a shift that has started (every button refuses one).
+// Each by the REAL code. "main" is the same code in a context without the new names (an old cached helpers.js and
+// generator.js). Every new path is guarded, so that is main's behaviour.
+console.log("\nSW. The swap tool and trades (release D, 2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const span = (a, b) => { const i = IS.indexOf(a); if (i < 0 || IS.indexOf(a, i + 1) !== -1) return null; const e = IS.indexOf(b, i + a.length); return e < 0 ? null : IS.slice(i, e); };
+  const after = (a, b) => { const s = span(a, b); return s === null ? null : s.slice(a.length); };
+  const cnt = (s) => IS.split(s).length - 1;
+  const J = JSON.stringify;
+  const quiet = { error() {}, warn() {}, log() {}, info() {} };
+  // The page's modules in the page's order. `old`: without the names release D added or reads (main's behaviour).
+  const mkCtx = (old) => {
+    const c = { console: quiet, window: {}, document: undefined, navigator: { userAgent: "node-test" }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, fetch: () => { throw new Error("no fetch in SW"); }, setTimeout, clearTimeout };
+    c.globalThis = c; vm.createContext(c);
+    for (const f of old ? ["config.js", "helpers.js"] : ["config.js", "helpers.js", "generator.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), c, { filename: f });
+    if (old) vm.runInContext("slotHidden = undefined; swapAskText = undefined;", c);
+    return c;
+  };
+  const NEW = mkCtx(false), OLD = mkCtx(true);
+  const H = vm.runInContext("({ parse, fmt, addD, slotHidden, swapAskText, weekHolders, shiftStartDate, slotLabel, SHIFT_LABELS, swapMsg, tradeAcceptMsg, cascadeMsg })", NEW);
+  const HO = vm.runInContext('({ sh: typeof slotHidden, sat: typeof swapAskText, sf: typeof slotFloorOk })', OLD);
+  check("SW0 helpers.js defines slotHidden and swapAskText; the 'main' context has neither, nor generator.js", typeof H.slotHidden === "function" && typeof H.swapAskText === "function" && HO.sh === "undefined" && HO.sat === "undefined" && HO.sf === "undefined", J(HO));
+
+  const SURG = ["s1", "s2", "s3", "s4", "s5", "s6"].map((id) => ({ id, name: id.toUpperCase() }));
+  const sMap = Object.fromEntries(SURG.map((s) => [s.id, s]));
+  const W0 = "2026-12-14", W1 = "2026-12-21", W2 = "2026-12-28", W3 = "2027-01-04", W4 = "2027-01-11";
+  const wk = (dc, n, extra) => Object.assign({ dayCall: dc, nights: { mon: n[0], tue: n[1], wed: n[2], thu: n[3], wknd: n[4] }, off: null }, extra || {});
+  // s5's Thu Dec 31 night lies under s5's own New Year's Eve 24h row: the live week of 2026-12-28
+  const row = (sid, name) => ({ surgeonId: sid, role: "holiday_24h", hours: "7a–7a", name, type: "holiday", holiday: name });
+  const NYE = { "2026-12-31": row("s5", "New Year's Eve") };
+  const SCHED = {
+    [W1]: wk("s4", ["s5", "s6", "s2", "s3", "s1"]),
+    [W2]: wk("s6", ["s2", "s3", "s4", "s5", "s2"], { holidayCoverage: NYE }),
+    [W3]: wk("s2", ["s3", "s1", "s6", "s4", "s5"]),
+    [W4]: wk("s3", ["s4", "s5", "s1", "s2", "s6"]),
+  };
+  const clone = (o) => JSON.parse(J(o));
+
+  // ── SW1 helpers.js slotHidden: the calendar's rule (weekHolders) ──
+  {
+    const sh = H.slotHidden;
+    const w2 = SCHED[W2];
+    const fri = { "2027-01-01": row("s3", "New Year's Day") }, both = Object.assign({}, fri, { "2027-01-03": row("s4", "Sunday 24h") });
+    const ovr = {}; for (let i = 0; i < 6; i++) ovr[H.fmt(H.addD(H.parse(W2), i))] = "s2";
+    const ovr5 = Object.assign({}, ovr); delete ovr5["2027-01-02"];
+    const got = {
+      thu: sh(W2, w2, "thu"), wed: sh(W2, w2, "wed"), wknd: sh(W2, w2, "wknd"), dayCall: sh(W2, w2, "dayCall"),
+      wkndFri: sh(W2, Object.assign({}, w2, { holidayCoverage: fri }), "wknd"), wkndBoth: sh(W2, Object.assign({}, w2, { holidayCoverage: both }), "wknd"),
+      svcAll: sh(W2, Object.assign({}, w2, { holidayCoverage: {}, dayCallOverrides: ovr }), "dayCall"), svcFive: sh(W2, Object.assign({}, w2, { holidayCoverage: {}, dayCallOverrides: ovr5 }), "dayCall"),
+      noHolder: sh(W2, Object.assign({}, w2, { nights: Object.assign({}, w2.nights, { thu: null }) }), "thu"), noWeek: sh(W2, undefined, "thu"), noRow: sh(W3, SCHED[W3], "thu"),
+    };
+    // the calendar agrees: on Dec 31 it shows the New Year's Eve row (s5) and no night
+    const d31 = H.weekHolders(W2, w2).days[3];
+    check("SW1 (D8) helpers.js slotHidden is weekHolders' rule. Hidden: the Thu Dec 31 night under the New Year's Eve 24h row; a weekend whose Friday AND Sunday have rows; a service week none of whose Mon–Sat days shows its surgeon (all overridden). Not hidden: the same week's Wed night, weekend and service week; a weekend with only its Friday covered; a service week with one day still its surgeon's; no holder; no week; a week with no row",
+      J(got) === J({ thu: true, wed: false, wknd: false, dayCall: false, wkndFri: false, wkndBoth: true, svcAll: true, svcFive: false, noHolder: false, noWeek: false, noRow: false })
+        && d31.night === null && d31.cover && d31.cover.sid === "s5", J({ got, d31 }));
+  }
+
+  // ── SW2–SW4 the REAL findSwapSuggestions (with the REAL madePeriodMondays and buildGenAvailability) ──
+  const fssSrc = span("  const findSwapSuggestions = useCallback(", "\n\n  // ─── Execute a two-way swap ───");
+  const mpmSrc = after("  const madePeriodMondays = ", "\n  const openPublishDialog = ");
+  const bgaSrc = span("  const buildGenAvailability = () => {", "\n  };\n");
+  const mkFss = (ctx) => { try { return fssSrc && mpmSrc && bgaSrc ? vm.runInContext(`(function (env) { const { schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays, sfConflict, sfBusyRanges, Date, showToast } = env;
+  const useCallback = (f) => f; const out = {};
+  const setSwapTarget = (x) => { out.target = x; }; const setSwapSuggestions = (x) => { out.list = x; };
+  const madePeriodMondays = ${mpmSrc}
+${bgaSrc}
+  };
+${fssSrc}
+  return (m, sh, who) => { delete out.target; delete out.list; findSwapSuggestions(m, sh, who); return out; };
+})`, ctx, { filename: "sw-swap.js" }) : null; } catch (ex) { return null; } };
+  const fssNew = mkFss(NEW), fssOld = mkFss(OLD);
+  check("SW2 the real findSwapSuggestions, madePeriodMondays and buildGenAvailability slice and compile (with generator.js, and without it: main's behaviour)", !!fssNew && !!fssOld, J({ fss: !!fssSrc, mpm: !!mpmSrc, bga: !!bgaSrc }));
+  const Dec5 = class extends Date { constructor(...a) { if (a.length) super(...a); else super(2026, 11, 5, 12, 0, 0); } };
+  const runF = (fss, o = {}) => {
+    const toasts = [];
+    try {
+      const out = fss(Object.assign({ schedule: SCHED, mondays: [W1, W2, W3, W4].map(H.parse), surgeons: SURG, sMap, vacations: {}, noCallDays: {}, priorCounts: {},
+        silvisActive: false, silvisFakId: null, silvisDays: { primary: new Set() }, sfConflict: () => false, sfBusyRanges: () => [], Date: Dec5,
+        showToast: (m, t) => toasts.push((t || "info") + ": " + m) }, o.env || {}))(o.m || W3, o.sh || "tue", o.who || "s1");
+      return { toasts, target: out.target === undefined ? undefined : out.target && out.target.mondayStr + "/" + out.target.shift,
+        list: out.list === undefined ? undefined : out.list.map((c) => ({ id: c.candidateId, bends: c.reasons.filter((r) => /^⚠ /.test(r)), legs: c.returnSwaps.map((r) => r.label + (r.bends && r.bends.length ? " | " + r.bends.join(" / ") : "")) })).sort((a, b) => (a.id < b.id ? -1 : 1)) };
+    } catch (ex) { return { threw: String(ex).slice(0, 200) }; }
+  };
+  if (fssNew && fssOld) {
+    // S1's Tue Jan 5 night. S2 holds that week's service (dropped by the old rule too). S3 holds Mon Jan 4 and S6 Wed
+    // Jan 6: two nights in a row, rule 2's floor. S4 holds Thu Jan 7 (two weeknights in one week) and S5 that weekend
+    // (Tue night + that same weekend): softer bends, said. S5's nights elsewhere: Mon Dec 21 (S1 holds that weekend:
+    // double duty, said), the hidden Thu Dec 31 (which S1 could otherwise take: no rule stops it), and Tue Jan 12 (S1
+    // holds Wed Jan 13: two in a row → no leg).
+    const nw = runF(fssNew), od = runF(fssOld);
+    const WANT = [
+      { id: "s4", bends: ["⚠ S4 would have two weeknights in one week (a bend)"], legs: [
+        "Wed Dec 30 — Night | S4 would have two weeknights in one week",
+        "Mon Jan 11 — Night | S4 would have two weeknights in one week / S1 would have two weeknights in one week"] },
+      { id: "s5", bends: ["⚠ S5 would have Tue night + that same weekend (a bend)"], legs: [
+        "Mon Dec 21 — Night | S5 would have Tue night + that same weekend / S1 would have weekend + that week's Mon night (double duty)"] },
+    ];
+    check("SW3 (D8 + D9) swap options for S1's Tue Jan 5 night: S4 and S5 only (S3 and S6 would work two nights in a row: dropped). S5's return legs never offer the hidden Thu Dec 31 night, nor Tue Jan 12 (S1 would work Tue and Wed in a row); each softer bend is said on the card and kept with its leg",
+      J(nw.list) === J(WANT) && nw.toasts.length === 0, J(nw).slice(0, 900));
+    const odIds = (od.list || []).map((c) => c.id), odS5 = ((od.list || []).find((c) => c.id === "s5") || { legs: [] }).legs;
+    check("SW3 …main offered S3 and S6 (two nights in a row) and gave S5 the hidden Thu Dec 31 night and Tue Jan 12 as return legs: the bug",
+      J(odIds) === J(["s3", "s4", "s5", "s6"]) && J(odS5) === J(["Mon Dec 21 — Night", "Thu Dec 31 — Night", "Tue Jan 12 — Night"]), J({ odIds, odS5 }));
+    // the floor's no-call day: S4 asked not to be on call Tue Jan 5; and the floor's vacation morning is unchanged
+    const nc = runF(fssNew, { env: { noCallDays: { s4: [["2027-01-05", "2027-01-05"]] } } }), ncOld = runF(fssOld, { env: { noCallDays: { s4: [["2027-01-05", "2027-01-05"]] } } });
+    check("SW3 (D9) a no-call day on the shift's date drops the candidate (the generator's floor: buildGenAvailability) — main suggested S4 on its approved no-call day",
+      J((nc.list || []).map((c) => c.id)) === J(["s5"]) && J((ncOld.list || []).map((c) => c.id)) === J(["s3", "s4", "s5", "s6"]), J({ nc: nc.list && nc.list.map((c) => c.id), ncOld: ncOld.list && ncOld.list.map((c) => c.id) }));
+    // a return leg below the floor for the one giving the shift: S1 has a no-call day on Dec 21 → S5's Mon Dec 21 leg goes
+    const nc1 = runF(fssNew, { env: { noCallDays: { s1: [["2026-12-21", "2026-12-21"]] } } });
+    const s5nc1 = ((nc1.list || []).find((c) => c.id === "s5") || {}).legs;
+    check("SW3 (D9) a return leg on the giver's no-call day is not offered (S5 keeps the card, with no leg to swap)", J(s5nc1) === J([]), J(nc1.list));
+    // the hidden night itself: no options, said
+    const hid = runF(fssNew, { m: W2, sh: "thu", who: "s5" }), hidOld = runF(fssOld, { m: W2, sh: "thu", who: "s5" });
+    check("SW4 (D8) asking for swaps of the hidden Thu Dec 31 night itself: no options are made, and it is said why ('A holiday 24h row holds that date …'); main made options for it",
+      hid.list === undefined && hid.target === undefined && hid.toasts.length === 1 && /^error: A holiday 24h row holds that date: the calendar shows its surgeon there, so this shift isn't one to swap\.$/.test(hid.toasts[0])
+        && Array.isArray(hidOld.list) && hidOld.list.length > 0, J({ hid, old: hidOld.list && hidOld.list.length }));
+  }
+
+  // ── SW5 the REAL executeTwoWaySwap refuses a hidden leg (D8) ──
+  {
+    const twSrc = after("  const executeTwoWaySwap = useCallback(", "\n  }, [surgeons, sMap, addNotification, sendEmailNotif, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);");
+    const NAMES = "schedEditable, schedule, scheduleRef, showToast, silvisActive, silvisBlock, silvisRefuse, pushUndo, updateSchedule, surgeons, setSwapSuggestions, setSwapTarget, sMap, schedulerAdminIds, addNotification, sendEmailNotif, Date";
+    const mk = (ctx) => { try { return twSrc ? vm.runInContext(`(function (env) { const { ${NAMES} } = env; return (${twSrc}\n  }); })`, ctx, { filename: "sw-two-way.js" }) : null; } catch (ex) { return null; } };
+    const twNew = mk(NEW), twOld = mk(OLD);
+    const run = (tw, retMon, retShift, cur) => {
+      const rec = { toasts: [], undo: 0, writes: 0, notes: 0, emails: 0, cleared: [], next: null };
+      const s = cur || clone(SCHED);
+      try {
+        tw({ schedEditable: () => true, schedule: s, scheduleRef: { current: s }, showToast: (m) => rec.toasts.push(String(m)), silvisActive: false, silvisBlock: () => null, silvisRefuse: () => false,
+          pushUndo: () => { rec.undo++; return {}; }, updateSchedule: (f) => { rec.writes++; rec.next = f(s); }, surgeons: SURG, setSwapSuggestions: (v) => rec.cleared.push("s:" + v), setSwapTarget: (v) => rec.cleared.push("t:" + v),
+          sMap, schedulerAdminIds: ["s6"], addNotification: () => { rec.notes++; }, sendEmailNotif: () => { rec.emails++; }, Date: Dec5 })(W3, "tue", "s1", "s5", retMon, retShift);
+      } catch (ex) { rec.threw = String(ex).slice(0, 200); }
+      return rec;
+    };
+    const hidNew = twNew && run(twNew, W2, "thu"), hidOld = twOld && run(twOld, W2, "thu"), okNew = twNew && run(twNew, W1, "mon");
+    // a holiday row adopted after the options were made, on the TARGET's date: refused too
+    const late = clone(SCHED); late[W3].holidayCoverage = { "2027-01-05": row("s2", "Extra 24h") };
+    const lateNew = twNew && run(twNew, W1, "mon", late);
+    const refused = (r) => r && /This swap is out of date/.test(r.toasts.join(" ")) && r.undo === 0 && r.writes === 0 && r.notes === 0 && r.emails === 0 && r.cleared.join() === "s:null,t:null";
+    check("SW5 (D8) the real executeTwoWaySwap refuses a leg that is a hidden copy under a holiday 24h row (the return leg Thu Dec 31, as main offered it; or a target whose date got a row after the options were made): 'out of date', zero writes, no Undo step, no notice, the options cleared",
+      refused(hidNew) && refused(lateNew), J({ hidNew, lateNew }));
+    check("SW5 …main made it: S5 took S1's real Tue Jan 5 night and S1 the hidden Thu Dec 31 one, which the calendar still showed as S5's New Year's Eve (both told it was done)",
+      !!hidOld && hidOld.writes === 1 && hidOld.next[W3].nights.tue === "s5" && hidOld.next[W2].nights.thu === "s1" && hidOld.notes === 1 && hidOld.emails === 1, J(hidOld));
+    check("SW5 …a real leg (Mon Dec 21) still lands: one write, one Undo step, the notices",
+      !!okNew && okNew.writes === 1 && okNew.undo === 1 && okNew.notes === 1 && okNew.emails === 1 && okNew.next[W3].nights.tue === "s5" && okNew.next[W1].nights.mon === "s1" && okNew.toasts.length === 0, J(okNew));
+  }
+
+  // ── SW6 the REAL acceptTradeRequest refuses a hidden leg before its status PATCH (D8) ──
+  {
+    const accSrc = after("  const acceptTradeRequest = useCallback(async (req) => {", "\n  }, [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);");
+    const NAMES = "fmt, shiftStartDate, showToast, schedEditable, scheduleRef, detectCascadeChanges, surgeons, silvisActive, silvisBlock, silvisRefuse, confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, tradeAcceptMsg, logAudit, pushUndo, updateSchedule, addNotification, sendEmailNotif, SHIFT_LABELS, schedulerAdminIds, cascadeMsg, schedule, sessionEpochRef, Date";
+    const mk = (ctx) => { try { return accSrc ? vm.runInContext(`(function (env) { const { ${NAMES} } = env; return (async (req) => {${accSrc}\n  }); })`, ctx, { filename: "sw-accept.js" }) : null; } catch (ex) { return null; } };
+    const accNew = mk(NEW), accOld = mk(OLD);
+    const REQ = (o) => Object.assign({ id: 7, from_surgeon_id: "s1", to_surgeon_id: "s5", from_surgeon_name: "S1", to_surgeon_name: "S5", week_monday: W3, shift_key: "tue", return_week: W2, return_shift: "thu", status: "pending" }, o || {});
+    const run = async (acc, req) => {
+      const w = { toasts: [], fetches: 0, writes: 0, undo: 0 };
+      const s = clone(SCHED);
+      try {
+        await acc({ fmt: H.fmt, shiftStartDate: H.shiftStartDate, showToast: (m, t) => w.toasts.push(String(m)), schedEditable: () => true, scheduleRef: { current: s }, detectCascadeChanges: () => [], surgeons: SURG,
+          silvisActive: false, silvisBlock: () => null, silvisRefuse: () => false, confirm: () => true,
+          fetch: async () => { w.fetches++; return { ok: true, status: 200, json: async () => [Object.assign({}, req, { status: "accepted" })], text: async () => "" }; },
+          SUPABASE_URL: "https://x.supabase.co", dbAuthHeaders: () => ({ apikey: "ANON", Authorization: "Bearer TOK" }), console: quiet, setTradeRequests: () => {}, tradeAcceptMsg: H.tradeAcceptMsg,
+          logAudit: () => {}, pushUndo: () => { w.undo++; return {}; }, updateSchedule: (f) => { w.writes++; return f(s); }, addNotification: async () => {}, sendEmailNotif: () => {}, SHIFT_LABELS: H.SHIFT_LABELS,
+          schedulerAdminIds: ["s6"], cascadeMsg: H.cascadeMsg, schedule: s, sessionEpochRef: { current: 0 }, Date: Dec5 })(req);
+      } catch (ex) { w.threw = String(ex).slice(0, 200); }
+      return w;
+    };
+    const a = accNew && await run(accNew, REQ()), b = accNew && await run(accNew, REQ({ from_surgeon_id: "s5", to_surgeon_id: "s1", from_surgeon_name: "S5", to_surgeon_name: "S1", week_monday: W2, shift_key: "thu", return_week: W3, return_shift: "tue" }));
+    const o = accOld && await run(accOld, REQ()), ok = accNew && await run(accNew, REQ({ return_week: W1, return_shift: "mon" }));
+    const TOLD = "This trade can't be accepted: a holiday 24h row holds that date, so the calendar shows its surgeon there, not this shift. Nothing was changed. Decline it and propose another.";
+    check("SW6 (D8) the real acceptTradeRequest refuses a trade with a hidden leg (the return leg, or the shift given) before its status PATCH: said, no request sent, no write, no Undo step (the trade stays pending)",
+      !!a && !!b && J(a.toasts) === J([TOLD]) && J(b.toasts) === J([TOLD]) && a.fetches + b.fetches === 0 && a.writes + b.writes === 0 && a.undo + b.undo === 0, J({ a, b }));
+    check("SW6 …main accepted it (its status PATCH went out and the swap was written); a trade with real legs is still accepted",
+      !!o && o.fetches === 1 && o.writes === 1 && !!ok && ok.fetches === 1 && ok.writes === 1 && ok.toasts.every((t) => !/can't be accepted/.test(t)), J({ o, ok }));
+  }
+
+  // ── SW7 the REAL submitTradeRequest never sends a proposal with a hidden leg (D8) ──
+  {
+    const i = IS.indexOf("const submitTradeRequest = useCallback("), aa = IS.indexOf("async () => {", i), bb = IS.indexOf("\n  }, [tradeFrom, tradeTo", i);
+    const stSrc = i < 0 || aa < 0 || bb < 0 ? null : IS.slice(aa, bb) + "\n  }";
+    const NAMES = "tradeFrom, tradeTo, tradeWeek, tradeShift, tradeReturnWeek, tradeReturnShift, isScheduler, silvisActive, silvisBlock, silvisRefuse, surgeons, schedule, scheduleRef, logAudit, addNotification, sendEmailNotif, setTradeRequests, setTradeWeek, setTradeShift, setTradeReturnWeek, setTradeReturnShift, tradeSubmitBusyRef, showToast, db, alert, confirm, sessionEpochRef, setTradeSubmitting";
+    let stF = null; try { stF = stSrc ? vm.runInContext(`(function (env) { const { ${NAMES} } = env; return (${stSrc}); })`, NEW, { filename: "sw-propose.js" }) : null; } catch (ex) { stF = null; }
+    const run = async (o) => {
+      const w = { toasts: [], inserts: 0 };
+      const s = clone(SCHED);
+      try {
+        await stF(Object.assign({ tradeFrom: "s5", tradeTo: "s1", tradeWeek: W2, tradeShift: "thu", tradeReturnWeek: W3, tradeReturnShift: "tue", isScheduler: false, silvisActive: false, silvisBlock: () => null, silvisRefuse: () => false,
+          surgeons: SURG, schedule: s, scheduleRef: { current: s }, logAudit: () => {}, addNotification: async () => {}, sendEmailNotif: () => {}, setTradeRequests: () => {}, setTradeWeek: () => {}, setTradeShift: () => {},
+          setTradeReturnWeek: () => {}, setTradeReturnShift: () => {}, tradeSubmitBusyRef: { current: false }, showToast: (m, t) => w.toasts.push(String(m)),
+          db: { insert: async () => { w.inserts++; return { data: { id: 9 }, error: null }; } }, alert: () => {}, confirm: () => true, sessionEpochRef: { current: 0 }, setTradeSubmitting: () => {} }, o || {}))();
+      } catch (ex) { w.threw = String(ex).slice(0, 200); }
+      return w;
+    };
+    const hidGive = stF && await run(), hidBack = stF && await run({ tradeFrom: "s1", tradeTo: "s5", tradeWeek: W3, tradeShift: "tue", tradeReturnWeek: W2, tradeReturnShift: "thu" });
+    const real = stF && await run({ tradeWeek: W1, tradeShift: "mon" });
+    const SAID = "A holiday 24h row holds that date: the calendar shows its surgeon there, so that shift can't be traded. Pick another.";
+    check("SW7 (D8) the real submitTradeRequest sends no proposal with a hidden leg (to give, or to take back), and says why; a proposal with real legs is still sent",
+      !!hidGive && J(hidGive.toasts) === J([SAID]) && hidGive.inserts === 0 && !!hidBack && J(hidBack.toasts) === J([SAID]) && hidBack.inserts === 0 && !!real && real.inserts === 1,
+      J({ hidGive, hidBack, real }));
+  }
+
+  // ── SW8 the pickers: the members' three lists skip a hidden slot (D8); the scheduler's three pickers offer only shifts
+  //    not started and not hidden (D77 + D8) ──
+  {
+    const lists = [["Your shift to swap", "mySurgeon"], ["if (holder === tradeFrom) {", "tradeFrom"], ["if (holder === tradeTo) {", "tradeTo"]].map(([anchor, who]) => {
+      const k = IS.indexOf(anchor), a = IS.lastIndexOf("const opts = [];", anchor === "Your shift to swap" ? IS.indexOf("const opts = [];", k) : k), b = IS.indexOf("const curVal", a);
+      if (k < 0 || a < 0 || b < 0) return null;
+      const body = IS.slice(a, b).split(who).join("WHO");
+      const mk = (ctx) => { try { return vm.runInContext(`(function (schedule, WHO, todayStr) { ${body}; return opts; })`, ctx); } catch (ex) { return null; } };
+      return { n: mk(NEW), o: mk(OLD) };
+    });
+    const labels = (f, who) => (f ? f(SCHED, who, "2026-12-05").map((o) => o.label) : null);
+    const s5 = lists.map((l) => l && { n: labels(l.n, "s5"), o: labels(l.o, "s5") });
+    const WANT_S5 = ["Mon Dec 21 — Night", "Wknd — Fri Jan 8", "Tue Jan 12 — Night"];
+    check("SW8 (D8) the members' three lists — the swap tool's 'Your shift to swap', the trade's 'Shift to give' and its 'Return shift' — never list S5's hidden Thu Dec 31 night (main listed it in all three); each list carries the filter once, right after its start-date rule",
+      s5.every((x) => x && J(x.n) === J(WANT_S5) && J(x.o) === J(["Mon Dec 21 — Night", "Thu Dec 31 — Night", "Wknd — Fri Jan 8", "Tue Jan 12 — Night"]))
+        && cnt('if (shiftStartDate(m, sk) < todayStr) return;\n') === 3 && (IS.match(/if \(shiftStartDate\(m, sk\) < todayStr\) return;\n\s*\/\/ …and not a hidden copy under a holiday 24h row \(review D8: helpers\.js slotHidden, the calendar's rule\):\n\s*if \(typeof slotHidden === "function" && slotHidden\(m, wk, sk\)\) return;\n/g) || []).length === 3,
+      J(s5));
+    const stSrc = span("  const slotTradable = ", ";\n");
+    const mk = (ctx) => { try { return stSrc ? vm.runInContext(`(function (schedule, todayStr) { ${stSrc}; return slotTradable; })`, ctx) : null; } catch (ex) { return null; } };
+    const tN = mk(NEW), tO = mk(OLD);
+    const grid = (f) => (f ? ["dayCall", "mon", "tue", "wed", "thu", "wknd"].map((k) => k + ":" + (f(SCHED, "2026-12-29")(W2, k) ? 1 : 0)).join(" ") : null);
+    check("SW8 (D77 + D8) slotTradable, on Tue Dec 29 in the week of Dec 28: the service week and Mon night have started (left out), Tue, Wed and the weekend are offered, the hidden Thu Dec 31 night is not; main offered all but the started two",
+      grid(tN) === "dayCall:0 mon:0 tue:1 wed:1 thu:0 wknd:1" && grid(tO) === "dayCall:0 mon:0 tue:1 wed:1 thu:1 wknd:1", J({ n: grid(tN), o: grid(tO) }));
+    check("SW8 (D77) the scheduler's three shift pickers (the swap tool's Shift, the trade's 'Shift to give' and 'Return shift') each offer only slotTradable shifts once a week is picked",
+      cnt('{ALL_SHIFT_KEYS.filter(sk=>!swapTarget?.mondayStr || slotTradable(swapTarget.mondayStr, sk)).map(sk=><option key={sk} value={sk}>') === 1
+        && cnt('{ALL_SHIFT_KEYS.filter(sk=>!tradeWeek || slotTradable(tradeWeek, sk)).map(sk=>{ const h = tradeWeek && typeof tradeSlotHolder === "function"') === 1
+        && cnt('{ALL_SHIFT_KEYS.filter(sk=>!tradeReturnWeek || slotTradable(tradeReturnWeek, sk)).map(sk=>{ const h = tradeReturnWeek && typeof tradeSlotHolder === "function"') === 1
+        && cnt("ALL_SHIFT_KEYS.map(sk=>") === 0);
+  }
+
+  // ── SW9 the "↔" chip asks first (D10): the REAL askSwap and the chip's own handler ──
+  {
+    const askSrc = span("  const askSwap = (s, rs) => confirm(", "\n\n  // ─── Manual Weekly Edit");
+    const mk = (ctx) => { try { return askSrc ? vm.runInContext(`(function (env) { const { confirm, swapTarget, isScheduler } = env; ${askSrc}\n return askSwap; })`, ctx, { filename: "sw-ask.js" }) : null; } catch (ex) { return null; } };
+    const aN = mk(NEW), aO = mk(OLD);
+    const T = { mondayStr: W3, shift: "tue", surgeonId: "s1", surgeonName: "S1" };
+    const S = { candidateId: "s5", candidateName: "S5" };
+    const RS = { mondayStr: W1, shift: "mon", label: "Mon Dec 21 — Night", bends: ["S5 would have Tue night + that same weekend", "S1 would have weekend + that week's Mon night (double duty)"] };
+    const ask = (f, member, answer) => { const asked = []; let r = null; try { r = f({ confirm: (m) => { asked.push(m); return answer; }, swapTarget: T, isScheduler: !member })(S, RS); } catch (ex) { r = "threw: " + ex; } return { r, asked }; };
+    const m1 = aN && ask(aN, true, true), m0 = aN && ask(aN, true, false), sch = aN && ask(aN, false, true), old = aO && ask(aO, true, true);
+    const Q_MEMBER = "Make this swap?\n\nS5 takes Tue Jan 5 — Night.\nS1 takes Mon Dec 21 — Night.\n\n⚠ S5 would have Tue night + that same weekend\n⚠ S1 would have weekend + that week's Mon night (double duty)\n\nS1, S5 and the scheduler are told in the app, by push and by e-mail. Only the scheduler can undo it.";
+    check("SW9 (D10) the real askSwap asks before a two-way swap: both legs with their dates, each bend the leg carries, who is told and how, and — to a member — that only the scheduler can undo it; its answer is the chip's",
+      !!m1 && m1.r === true && J(m1.asked) === J([Q_MEMBER]) && !!m0 && m0.r === false && !!sch && J(sch.asked) === J([Q_MEMBER.replace(" Only the scheduler can undo it.", "")]),
+      J({ m1, sch }).slice(0, 900));
+    check("SW9 …with an old cached helpers.js (no swapAskText) it still asks, plainly",
+      !!old && old.r === true && J(old.asked) === J(["Make this swap? S5 takes this shift; S1 takes Mon Dec 21 — Night. Both, and the scheduler, are told."]), J(old));
+    // the chip's own handler, run: no swap on No, the same six arguments on Yes
+    const CHIP = 'onClick={()=>{ if (askSwap(s, rs)) executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift); }}';
+    let chipF = null; try { chipF = cnt(CHIP) === 1 ? vm.runInContext(`(function (env) { const { askSwap, executeTwoWaySwap, swapTarget, s, rs } = env; return (${CHIP.slice("onClick={".length, -1)}); })`, NEW) : null; } catch (ex) { chipF = null; }
+    const tap = (answer) => { const calls = []; chipF({ askSwap: () => answer, executeTwoWaySwap: (...a) => calls.push(a), swapTarget: T, s: S, rs: RS })(); return calls; };
+    check("SW9 …the '↔' chip's handler (once in the app): No → no swap; Yes → executeTwoWaySwap with the same six arguments as before (its re-validation runs after the question)",
+      !!chipF && J(tap(false)) === J([]) && J(tap(true)) === J([[W3, "tue", "s1", "s5", W1, "mon"]]) && cnt("executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift)") === 1);
+    check("SW9 …a leg with a bend shows ⚠ on its chip; the question stays out of executeTwoWaySwap",
+      cnt('↔ {rs.label}{rs.bends && rs.bends.length ? " ⚠" : ""}') === 1 && !/swapAskText|askSwap|confirm\(/.test(after("  const executeTwoWaySwap = useCallback(", "\n  }, [surgeons, sMap, addNotification, sendEmailNotif") || "confirm("));
+  }
+
+  // ── SW10 the emergency one-way refuses a hidden shift at its call site (D8) — swapShift itself is untouched (record corrections) ──
+  check("SW10 (D8) the emergency one-way button refuses a hidden shift at its call site, after the started-shift refusal and before its question; swapShift has no slotHidden (it also makes record corrections)",
+    /if \(shiftStartDate\(swapTarget\.mondayStr, swapTarget\.shift\) < fmt\(new Date\(\)\)\) \{ showToast\("This trade's shift has already passed — propose a new one\.", "error"\); return; \}\n[^\n]*\n\s*if \(typeof slotHidden === "function" && slotHidden\(swapTarget\.mondayStr, scheduleRef\.current\[swapTarget\.mondayStr\], swapTarget\.shift\)\) \{ showToast\("A holiday 24h row holds that date: the calendar shows its surgeon there, so this shift isn't one to swap\.", "error"\); return; \}\n\s*if \(!confirm\(`⚠️ Emergency one-way swap/.test(IS)
+      && !/slotHidden/.test(after("  const swapShift = ", "\n  };\n") || "slotHidden"));
+})().catch(ex => check("SW harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

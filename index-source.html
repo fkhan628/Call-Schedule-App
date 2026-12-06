@@ -4073,6 +4073,15 @@ function CallSchedule() {
       }
       if (!confirm("⚠️ No return swap specified.\n\nOne-way trades should only be used for emergencies (illness, family emergency).\n\nSubmit anyway?")) return;
     }
+    // A leg that is a hidden copy under a holiday 24h row could never be accepted (review D8; helpers.js slotHidden, the
+    // calendar's rule; guarded for an old cached helpers.js): not sent. The lists never offer one; this answers a stale pick.
+    if (typeof slotHidden === "function") {
+      const cur = scheduleRef.current;
+      if (slotHidden(tradeWeek, cur[tradeWeek], tradeShift) || (tradeReturnWeek && tradeReturnShift && slotHidden(tradeReturnWeek, cur[tradeReturnWeek], tradeReturnShift))) {
+        showToast("A holiday 24h row holds that date: the calendar shows its surgeon there, so that shift can't be traded. Pick another.", "error");
+        return;
+      }
+    }
     // silvisBusy: don't send a proposal that can never be accepted (both
     // legs; cascades are shown in the card's preview — detectCascadeChanges
     // is declared below this hook, so it is not read here). Member: refused
@@ -4350,6 +4359,13 @@ function CallSchedule() {
       const cascades = detectCascadeChanges(cur, req);
       if (!tradeHolds(cur, cascades)) {
         showToast("This trade is out of date — the schedule for those shifts changed since it was proposed. Nothing was changed; propose it again if it's still wanted.", "error");
+        return;
+      }
+      // A leg that is a hidden copy under a holiday 24h row (review D8; helpers.js slotHidden, the calendar's rule;
+      // guarded for an old cached helpers.js) is no shift anyone works: refused before the status PATCH, so the trade
+      // stays pending, with zero writes.
+      if (typeof slotHidden === "function" && (slotHidden(req.week_monday, cur[req.week_monday], req.shift_key) || (hasReturn && slotHidden(req.return_week, cur[req.return_week], req.return_shift)))) {
+        showToast("This trade can't be accepted: a holiday 24h row holds that date, so the calendar shows its surgeon there, not this shift. Nothing was changed. Decline it and propose another.", "error");
         return;
       }
       const nameOf = (id) => surgeons.find(s => s.id === id)?.name || id;
@@ -7724,6 +7740,12 @@ function CallSchedule() {
 
   const findSwapSuggestions = useCallback((mondayStr, shift, currentSurgeonId) => {
     if (!schedule[mondayStr]) return;
+    // A hidden copy under a holiday 24h row is no shift to swap (review D8; helpers.js slotHidden, the calendar's rule;
+    // guarded for an old cached helpers.js). The pickers never offer one; this answers a stale pick.
+    if (typeof slotHidden === "function" && slotHidden(mondayStr, schedule[mondayStr], shift)) {
+      showToast("A holiday 24h row holds that date: the calendar shows its surgeon there, so this shift isn't one to swap.", "error");
+      return;
+    }
     const currentName = sMap[currentSurgeonId]?.name || "?";
     const mon = parse(mondayStr);
     const ids = surgeons.map(s => s.id).filter(id => id !== currentSurgeonId);
@@ -7752,6 +7774,32 @@ function CallSchedule() {
     const shiftType = shift === "dayCall" ? "dc" : shift === "wknd" ? "wknd" : "nights";
     const unit = (n) => shiftType === "dc" ? (n === 1 ? "service week" : "service weeks") : shiftType === "wknd" ? (n === 1 ? "weekend" : "weekends") : (n === 1 ? "night" : "nights");
 
+    // The generator's own rules on both legs (review D9, 2026-12-05). Its FLOOR (slotFloorOk) applies vac =
+    // buildGenAvailability() (vacation, no-call and FAK's Silvis primary days) and vacOnly = vacations (no overnight
+    // ends on a vacation morning). Rule 2's hard pairs (HARD_BEND_KEYS: two overnights in a row) apply too. Either one
+    // drops a candidate or a return leg. A softer bend is said, never filtered on (the service-week spacing is soft).
+    // Each person is judged on the shifts they would hold after the swap: their own within a week either side, less
+    // `skip` (the leg they give away). An old cached generator.js has none of these names: the checks below, as before.
+    const genRules = typeof slotFloorOk === "function" && typeof sameWeekBendKey === "function" && typeof crossWeekBendKey === "function" && typeof HARD_BEND_KEYS !== "undefined" && Array.isArray(HARD_BEND_KEYS);
+    const genAvail = genRules ? buildGenAvailability() : null;
+    const judge = (id, m, k, skip) => {
+      if (!genRules) return { ok: true, bends: [] };
+      if (!slotFloorOk(id, m, k, genAvail, vacations)) return { ok: false, bends: [] };
+      const keys = [];
+      [-7, 0, 7].forEach(dd => {
+        const w = fmt(addD(parse(m), dd)), wk = schedule[w];
+        if (!wk) return;
+        ALL_SHIFT_KEYS.forEach(o => {
+          if ((dd === 0 && o === k) || (skip && skip.m === w && skip.k === o)) return;
+          if ((o === "dayCall" ? wk.dayCall : wk.nights?.[o]) !== id) return;
+          const key = dd === 0 ? sameWeekBendKey(o, k) : dd < 0 ? crossWeekBendKey(o, k) : crossWeekBendKey(k, o);
+          if (key && !keys.includes(key)) keys.push(key);
+        });
+      });
+      const said = (key) => (typeof BEND_TEXT !== "undefined" && BEND_TEXT && BEND_TEXT[key]) || key;
+      return { ok: !keys.some(key => HARD_BEND_KEYS.includes(key)), bends: keys.map(said) };
+    };
+
     // Check each candidate
     const candidates = [];
     ids.forEach(candId => {
@@ -7759,7 +7807,7 @@ function CallSchedule() {
       const reasons = [];
       let eligible = true;
 
-      // 1. Check vacation conflict
+      // 1. Check vacation conflict (the floor, with the generator: judge, below)
       const dayOffset = { dayCall: 0, mon: 0, tue: 1, wed: 2, thu: 3, wknd: 4 }[shift] || 0;
       const shiftDate = fmt(addD(mon, dayOffset));
       if (shift === "dayCall") {
@@ -7791,6 +7839,10 @@ function CallSchedule() {
         // push belongs back at this point.
         return; // can't take a night/weekend if on DC
       }
+      // D9: the floor and rule 2 for the candidate taking this shift. No return leg can mend a hard pair: return
+      // legs are another week's shift of the same kind. A softer bend is said in the reasons.
+      const cj = judge(candId, mondayStr, shift, null);
+      if (!cj.ok) return;
 
       // 3. Check if candidate already has a shift that week they'd need to keep
       const candShiftsThisWeek = [];
@@ -7820,6 +7872,7 @@ function CallSchedule() {
       if (totalDiff > 1) reasons.push(`${totalDiff} fewer overall (good for balance)`);
 
       if (candShiftsThisWeek.length > 0) reasons.push(`Already assigned: ${candShiftsThisWeek.join(", ")}`);
+      cj.bends.forEach(b => reasons.push(`⚠ ${candName} would have ${b} (a bend)`));
 
       // 5. Find possible return swaps — shifts the current surgeon could take from the candidate in another week
       // Upcoming only (2026-08-31 nav cleanup): a return shift in the past is
@@ -7831,6 +7884,15 @@ function CallSchedule() {
       // silvisBusy: never offer FAK a return leg on his own Silvis primary day
       // (executeTwoWaySwap would only refuse it a click later).
       const silvisRet = (m, slot) => silvisActive && currentSurgeonId === silvisFakId && !!sfConflict(silvisDays.primary, m, slot);
+      // D8 + D9 on a return leg: never a hidden copy under a holiday 24h row, and the floor and rule 2's hard pairs
+      // for the current surgeon, judged without the shift they give away. null drops the leg. Otherwise the leg keeps
+      // what each person would bend with it, for the question its chip asks (D10).
+      const retBends = (m, k) => {
+        if (typeof slotHidden === "function" && slotHidden(m, schedule[m], k)) return null;
+        const x = judge(currentSurgeonId, m, k, { m: mondayStr, k: shift });
+        if (!x.ok) return null;
+        return judge(candId, mondayStr, shift, { m, k }).bends.map(b => `${candName} would have ${b}`).concat(x.bends.map(b => `${currentName} would have ${b}`));
+      };
       const returnSwaps = [];
       Object.entries(schedule).forEach(([otherMon, otherWk]) => {
         if (otherMon === mondayStr) return;
@@ -7840,7 +7902,8 @@ function CallSchedule() {
           const otherMonDate = parse(otherMon);
           let canDo = true;
           for (let i = 0; i < 6; i++) { if (onVac(currentSurgeonId, fmt(addD(otherMonDate, i)), vacations)) { canDo = false; break; } }
-          if (canDo && otherMon >= rsTodayStr && !silvisRet(otherMon, "dayCall")) returnSwaps.push({ mondayStr: otherMon, shift: "dayCall", label: slotLabel(otherMon, "dayCall") });
+          const bends = canDo && otherMon >= rsTodayStr && !silvisRet(otherMon, "dayCall") ? retBends(otherMon, "dayCall") : null;
+          if (bends) returnSwaps.push({ mondayStr: otherMon, shift: "dayCall", label: slotLabel(otherMon, "dayCall"), bends });
         }
         if (shiftType === "nights") {
           NIGHT_KEYS.forEach((sk, i) => {
@@ -7848,8 +7911,9 @@ function CallSchedule() {
               const otherMonDate = parse(otherMon);
               const sd = fmt(addD(otherMonDate, i));
               const nd = fmt(addD(otherMonDate, i + 1));
-              if (sd >= rsTodayStr && !onVac(currentSurgeonId, sd, vacations) && !onVac(currentSurgeonId, nd, vacations) && !silvisRet(otherMon, sk)) {
-                returnSwaps.push({ mondayStr: otherMon, shift: sk, label: slotLabel(otherMon, sk) });
+              const bends = sd >= rsTodayStr && !onVac(currentSurgeonId, sd, vacations) && !onVac(currentSurgeonId, nd, vacations) && !silvisRet(otherMon, sk) ? retBends(otherMon, sk) : null;
+              if (bends) {
+                returnSwaps.push({ mondayStr: otherMon, shift: sk, label: slotLabel(otherMon, sk), bends });
               }
             }
           });
@@ -7857,8 +7921,9 @@ function CallSchedule() {
         if (shiftType === "wknd" && otherWk.nights?.wknd === candId) {
           const otherMonDate = parse(otherMon);
           const f = fmt(addD(otherMonDate, 4)), su = fmt(addD(otherMonDate, 6)), nm = fmt(addD(otherMonDate, 7));
-          if (f >= rsTodayStr && !onVac(currentSurgeonId, f, vacations) && !onVac(currentSurgeonId, su, vacations) && !onVac(currentSurgeonId, nm, vacations) && otherWk.dayCall !== currentSurgeonId && !silvisRet(otherMon, "wknd")) {
-            returnSwaps.push({ mondayStr: otherMon, shift: "wknd", label: slotLabel(otherMon, "wknd") });
+          const bends = f >= rsTodayStr && !onVac(currentSurgeonId, f, vacations) && !onVac(currentSurgeonId, su, vacations) && !onVac(currentSurgeonId, nm, vacations) && otherWk.dayCall !== currentSurgeonId && !silvisRet(otherMon, "wknd") ? retBends(otherMon, "wknd") : null;
+          if (bends) {
+            returnSwaps.push({ mondayStr: otherMon, shift: "wknd", label: slotLabel(otherMon, "wknd"), bends });
           }
         }
       });
@@ -7873,7 +7938,7 @@ function CallSchedule() {
     candidates.sort((a, b) => b.score - a.score);
     setSwapTarget({ mondayStr, shift, surgeonId: currentSurgeonId, surgeonName: currentName, periodSaid });
     setSwapSuggestions(candidates);
-  }, [schedule, mondays, surgeons, sMap, vacations, priorCounts, silvisActive, silvisFakId, silvisDays]);
+  }, [schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays]);
 
   // ─── Execute a two-way swap ───
   const executeTwoWaySwap = useCallback((targetMon, targetShift, targetOldId, candId, returnMon, returnShift) => {
@@ -7890,11 +7955,13 @@ function CallSchedule() {
     if (!schedEditable()) return;
     // The suggestion must still describe the schedule (sync v2, stale
     // intents): the target slot still held by the surgeon it was made for,
-    // the return slot still the candidate's. Otherwise refuse, zero writes.
+    // the return slot still the candidate's, and neither one now a hidden copy under a holiday 24h row (D8).
+    // Otherwise refuse, zero writes.
     {
       const cur = scheduleRef.current;
       const holder = (w, k) => (k === "dayCall" ? cur[w]?.dayCall : cur[w]?.nights?.[k]) || "";
-      if (holder(targetMon, targetShift) !== (targetOldId || "") || (returnMon && returnShift && holder(returnMon, returnShift) !== (candId || ""))) {
+      const hid = (w, k) => typeof slotHidden === "function" && slotHidden(w, cur[w], k);
+      if (holder(targetMon, targetShift) !== (targetOldId || "") || (returnMon && returnShift && holder(returnMon, returnShift) !== (candId || "")) || hid(targetMon, targetShift) || (returnMon && returnShift && hid(returnMon, returnShift))) {
         showToast("This swap is out of date — those shifts changed since the suggestions were made. Nothing was changed; find swaps again.", "error");
         setSwapSuggestions(null); setSwapTarget(null); // they describe a schedule that's gone (A13)
         return;
@@ -7948,6 +8015,13 @@ function CallSchedule() {
     sendEmailNotif("schedule_changed", { shift: shiftLabel, week: targetMon, old_surgeon: oldName, new_surgeon: newName, detail: swapDetail }, swapTargets);
     setSwapSuggestions(null); setSwapTarget(null);
   }, [surgeons, sMap, addNotification, sendEmailNotif, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);
+  // A "↔" chip asks before its swap is made (review D10, 2026-12-05). One tap used to make it at once, and only the
+  // scheduler can undo one. The question names both legs with their dates, any rule the swap bends (the leg's
+  // bends from findSwapSuggestions) and who is told (helpers.js swapAskText; a plainer one under an old cached
+  // helpers.js). It is asked here, not in executeTwoWaySwap, whose re-validation still runs after it.
+  const askSwap = (s, rs) => confirm(typeof swapAskText === "function"
+    ? swapAskText({ targetMon: swapTarget.mondayStr, targetShift: swapTarget.shift, oldName: swapTarget.surgeonName, newName: s.candidateName, returnMon: rs.mondayStr, returnShift: rs.shift, bends: rs.bends, member: !isScheduler })
+    : `Make this swap? ${s.candidateName} takes this shift; ${swapTarget.surgeonName} takes ${rs.label}. Both, and the scheduler, are told.`);
 
   // ─── Manual Weekly Edit (scheduler/admin) ───
   const openWeekEditor = useCallback((mondayStr) => {
@@ -9453,6 +9527,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   // withdrawn instead of "You'd take …" (UX review 2026-10-19). Nothing expires a pending trade.
   const tradeLegsNotStarted = (r) => shiftStartDate(r.week_monday, r.shift_key) >= todayStr
     && (!(r.return_week && r.return_shift) || shiftStartDate(r.return_week, r.return_shift) >= todayStr);
+  // A shift the scheduler's pickers offer (the swap tool's and the trade builder's, review D77 + D8, 2026-12-05): not
+  // started (every swap and accept refuses one that has), and not a hidden copy under a holiday 24h row (helpers.js
+  // slotHidden, the calendar's rule; guarded for an old cached helpers.js). The members' lists apply the same two.
+  const slotTradable = (w, k) => shiftStartDate(w, k) >= todayStr && !(typeof slotHidden === "function" && slotHidden(w, schedule[w], k));
   const todayDow = new Date().getDay(); // 0=Sun
   const todayEntries = calData[todayStr] || [];
   const todayCall = useMemo(() => {
@@ -12560,7 +12638,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Shift</label>
                     <select value={swapTarget?.shift||""} onChange={e=>{setSwapTarget(prev=>({...(prev||{}),shift:e.target.value}));setSwapSuggestions(null);}} style={{...css.inp,width:140}}>
                       <option value="">Select shift…</option>
-                      {ALL_SHIFT_KEYS.map(sk=><option key={sk} value={sk}>{swapTarget?.mondayStr ? slotLabel(swapTarget.mondayStr, sk) : SHIFT_LABELS[sk]}</option>)}
+                      {ALL_SHIFT_KEYS.filter(sk=>!swapTarget?.mondayStr || slotTradable(swapTarget.mondayStr, sk)).map(sk=><option key={sk} value={sk}>{swapTarget?.mondayStr ? slotLabel(swapTarget.mondayStr, sk) : SHIFT_LABELS[sk]}</option>)}
                     </select>
                   </div>
                   <div>
@@ -12601,6 +12679,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             // scheduler's week editor's job.
                             // Filter AND label both go through the helpers (one owner for the date):
                             if (shiftStartDate(m, sk) < todayStr) return;
+                            // …and not a hidden copy under a holiday 24h row (review D8: helpers.js slotHidden, the calendar's rule):
+                            if (typeof slotHidden === "function" && slotHidden(m, wk, sk)) return;
                             const label = `${slotLabel(m, sk)}${wk.isBackup ? " (Backup)" : ""}${m <= todayStr ? " (this week)" : ""}`;
                             opts.push({ value: `${m}|${sk}`, label });
                           }
@@ -12678,9 +12758,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           <div style={{fontSize:10,fontWeight:700,color:"#6030a0",marginBottom:4}}>↔ Two-way swap — {s.candidateName} takes this shift, {swapTarget.surgeonName} takes one of theirs:</div>
                           <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
                             {s.returnSwaps.slice(0,8).map((rs,k) => (
-                              <button key={k} onClick={()=>executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift)}
+                              <button key={k} onClick={()=>{ if (askSwap(s, rs)) executeTwoWaySwap(swapTarget.mondayStr, swapTarget.shift, swapTarget.surgeonId, s.candidateId, rs.mondayStr, rs.shift); }}
                                 style={{background:"#f0e8fc",border:"1px solid #c8b0e0",color:"#6030a0",borderRadius:5,padding:"4px 12px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:font}}>
-                                ↔ {rs.label}
+                                ↔ {rs.label}{rs.bends && rs.bends.length ? " ⚠" : ""}
                               </button>
                             ))}
                           </div>
@@ -12698,6 +12778,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             // swapShift also serves record corrections, which
                             // must keep full past access (the Bucket-B caveat).
                             if (shiftStartDate(swapTarget.mondayStr, swapTarget.shift) < fmt(new Date())) { showToast("This trade's shift has already passed — propose a new one.", "error"); return; }
+                            // (D8) a hidden copy under a holiday 24h row is no shift to give: refused here, not in swapShift (record corrections)
+                            if (typeof slotHidden === "function" && slotHidden(swapTarget.mondayStr, scheduleRef.current[swapTarget.mondayStr], swapTarget.shift)) { showToast("A holiday 24h row holds that date: the calendar shows its surgeon there, so this shift isn't one to swap.", "error"); return; }
                             if (!confirm(`⚠️ Emergency one-way swap\n\nThis will reassign ${slotLabel(swapTarget.mondayStr, swapTarget.shift)} to ${s.candidateName} WITHOUT a return swap.\n\nOne-way swaps should only be used for illness, family emergency, or other acute circumstances.\n\nProceed?`)) return;
                             swapShift(swapTarget.mondayStr, swapTarget.shift, s.candidateId, swapTarget.surgeonId);
                           }}
@@ -14514,7 +14596,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Shift to give</label>
                   <select value={tradeShift} onChange={e=>setTradeShift(e.target.value)} style={{...css.inp,width:190}}>
                     <option value="">Select…</option>
-                    {ALL_SHIFT_KEYS.map(sk=>{ const h = tradeWeek && typeof tradeSlotHolder === "function" ? tradeSlotHolder(schedule, tradeWeek, sk) : "";
+                    {ALL_SHIFT_KEYS.filter(sk=>!tradeWeek || slotTradable(tradeWeek, sk)).map(sk=>{ const h = tradeWeek && typeof tradeSlotHolder === "function" ? tradeSlotHolder(schedule, tradeWeek, sk) : "";
                       return <option key={sk} value={sk}>{h ? `${sMap[h]?.name || h} · ` : ""}{tradeWeek ? slotLabel(tradeWeek, sk) : SHIFT_LABELS[sk]}</option>; })}
                   </select>
                 </div>
@@ -14535,6 +14617,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           // also reassigns the WHOLE week's dayCall).
                           // Filter AND label both go through the helpers (one owner for the date):
                           if (shiftStartDate(m, sk) < todayStr) return;
+                          // …and not a hidden copy under a holiday 24h row (review D8: helpers.js slotHidden, the calendar's rule):
+                          if (typeof slotHidden === "function" && slotHidden(m, wk, sk)) return;
                           const label = `${slotLabel(m, sk)}${wk.isBackup ? " (Backup)" : ""}${m <= todayStr ? " (this week)" : ""}`;
                           opts.push({ value: `${m}|${sk}`, label });
                         }
@@ -14568,7 +14652,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Return shift</label>
                   <select value={tradeReturnShift} onChange={e=>setTradeReturnShift(e.target.value)} style={{...css.inp,width:190}}>
                     <option value="">Select…</option>
-                    {ALL_SHIFT_KEYS.map(sk=>{ const h = tradeReturnWeek && typeof tradeSlotHolder === "function" ? tradeSlotHolder(schedule, tradeReturnWeek, sk) : "";
+                    {ALL_SHIFT_KEYS.filter(sk=>!tradeReturnWeek || slotTradable(tradeReturnWeek, sk)).map(sk=>{ const h = tradeReturnWeek && typeof tradeSlotHolder === "function" ? tradeSlotHolder(schedule, tradeReturnWeek, sk) : "";
                       return <option key={sk} value={sk}>{h ? `${sMap[h]?.name || h} · ` : ""}{tradeReturnWeek ? slotLabel(tradeReturnWeek, sk) : SHIFT_LABELS[sk]}</option>; })}
                   </select>
                 </div>
@@ -14587,6 +14671,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             // Upcoming only — same rules as "Shift to give".
                             // Filter AND label both go through the helpers (one owner for the date):
                             if (shiftStartDate(m, sk) < todayStr) return;
+                            // …and not a hidden copy under a holiday 24h row (review D8: helpers.js slotHidden, the calendar's rule):
+                            if (typeof slotHidden === "function" && slotHidden(m, wk, sk)) return;
                             const label = `${slotLabel(m, sk)}${wk.isBackup ? " (Backup)" : ""}${m <= todayStr ? " (this week)" : ""}`;
                             opts.push({ value: `${m}|${sk}`, label });
                           }
