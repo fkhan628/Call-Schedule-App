@@ -2150,18 +2150,46 @@ function calendarFeedUrls(base, code) {
 }
 
 function downloadICS(content, filename) {
-  const blob = new Blob([content], { type: "text/calendar;charset=utf-8" });
+  // Through saveFile (UI review U8, 2026-12-05): on an iPhone the share sheet — Calendar takes the .ics — and on a
+  // computer the link as before. Answers saveFile's promise (an older index.html ignores it).
+  return saveFile(content, filename, "text/calendar;charset=utf-8");
+}
+
+// Save a file the app made — a CSV, an .ics, the shareable .html (UI review U8 / M13, 2026-12-05: on an iPhone these
+// could silently do nothing). On a computer or an Android phone: a link in the document, clicked there, its URL
+// revoked a second later, not in the same tick (UX audit 2026-10-19: iOS Safari ignores a click on a detached link,
+// and revoking at once can cancel the download). On an iPhone or iPad: the share sheet with the file — Save to Files,
+// AirDrop, Mail; Calendar takes an .ics — where the browser can share files (Safari 15 and later, the home-screen app
+// included, where <a download> does nothing at all). Without it, Safari in a tab takes the link, and the home-screen
+// app has no way to save a file: the answer says so, for the caller to tell the person.
+// Answers a promise of how it went: "downloaded", "shared", "dismissed" (the sheet closed without a choice) or
+// "unsupported" (the home-screen app on a phone that can't share files).
+function saveFile(content, filename, type) {
+  const t = type || "application/octet-stream";
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const ios = !!nav && (/iP(hone|ad|od)/.test(String(nav.userAgent || "")) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1));
+  if (ios && typeof File === "function" && typeof nav.share === "function" && typeof nav.canShare === "function") {
+    let file = null, can = false;
+    try { file = new File([content], filename, { type: t }); can = nav.canShare({ files: [file] }) === true; } catch (e) { can = false; }
+    // share() is called in the tap's own turn (no await before it): the sheet needs the tap
+    if (can) return nav.share({ files: [file], title: filename }).then(() => "shared", (e) => (e && e.name === "AbortError" ? "dismissed" : saveFileLink(content, filename, t, ios)));
+  }
+  return Promise.resolve(saveFileLink(content, filename, t, ios));
+}
+function saveFileLink(content, filename, t, ios) {
+  const w = typeof window !== "undefined" ? window : null;
+  let standalone = false;
+  try { standalone = !!w && ((w.navigator && w.navigator.standalone === true) || (typeof w.matchMedia === "function" && w.matchMedia("(display-mode: standalone)").matches)); } catch (e) { standalone = false; }
+  if (ios && standalone) return "unsupported";
+  const blob = new Blob([content], { type: t });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = filename;
-  // In the document for the click, and the URL revoked a second later, not in
-  // the same tick (UX audit 2026-10-19; downloadJSON below does the same):
-  // iOS Safari can ignore a click on a detached link, and revoking at once can
-  // cancel the download before it starts.
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return "downloaded";
 }
 
 // Download an arbitrary object as a pretty-printed JSON file. Used for the
