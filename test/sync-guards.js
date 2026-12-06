@@ -20502,7 +20502,9 @@ await (async () => {
       const EFFECTS = [
         ["sync", () => [st.notifPrefs], () => { refs.notifPrefsRef.current = st.notifPrefs; }],
         ["load", () => [st.loaded, st.reloadTrigger], () => mkLD({ loaded: st.loaded, authUser: st.authUser, prefsLoadsRef: refs.prefsLoadsRef, setNotifPrefs: set("notifPrefs"), setEdgeFunctionUrl: () => {}, setNotifPrefsLoaded: () => {}, setNotifPrefsLoadedAs: set("notifPrefsLoadedAs"), console: { error() {} },
-          db: { query: () => new Promise((res) => loads.push(res)) }, supabase: { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { edge_function_url: EDGE } }) }) }) }) } })()],
+          // (changed ON PURPOSE 2026-12-06, RC: the config row is read signed-in only — through db.querySignedIn, or this
+          //  stub's db.query as the older config.js's fallback — so it answers here at once; the prefs read stays the held one)
+          db: { query: (t) => t === "call_schedule_config" ? Promise.resolve([{ edge_function_url: EDGE }]) : new Promise((res) => loads.push(res)) }, supabase: { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { edge_function_url: EDGE } }) }) }) }) } })()],
         ["prefill", () => [st.loaded, st.notifPrefsLoadedAs, st.mySurgeon, st.userProfile, st.authUser], () => mkP(Object.assign({}, refs, { loaded: st.loaded, isPublicMode: false, mySurgeon: st.mySurgeon, userProfile: st.userProfile, authUser: st.authUser, notifPrefsLoadedAs: st.notifPrefsLoadedAs,
           SUPABASE_URL: "https://xq.supabase.co", dbAuthHeaders: () => ({}), saveNotifPref, console: { warn() {}, error() {} }, fetch: () => new Promise((res) => gets.push(res)) }))()],
       ];
@@ -26670,11 +26672,13 @@ await (async () => {
     if (mk) {
       const ROWS = [{ surgeon_id: "s3", email: "c@dsg.test" }];
       const nr = await run({ notRead: true }), ok = await run({ rows: ROWS }), none = await run({ rows: [] }), th = await run({ throws: true }), old = await run({ old: true, rows: ROWS });
+      // (changed ON PURPOSE 2026-12-06, RC: the config row that follows the preferences is read signed-in too, so each
+      //  load's read list now ends with it — through querySignedIn, or db.query on an older config.js)
       check("SC3 (D11) the load reads through querySignedIn: 'not read' (no live sign-in) and a failed read mark the card failed and adopt nothing; a read that lands records whose rows it read (one, or none) and adopts them; an older config.js reads with db.query, as before",
-        J(nr.st.read) === J(["failed"]) && nr.st.set.length === 0 && nr.ref.ok === false && J(nr.st.q) === J(["signedIn notification_preferences"])
+        J(nr.st.read) === J(["failed"]) && nr.st.set.length === 0 && nr.ref.ok === false && J(nr.st.q) === J(["signedIn notification_preferences", "signedIn call_schedule_config"])
           && J(ok.st.read) === J(["ok"]) && J(ok.ref) === J({ ok: true, rows: ["s3"] }) && J(ok.st.set) === J([{ s3: ROWS[0] }])
           && J(none.st.read) === J(["ok"]) && J(none.ref) === J({ ok: true, rows: [] }) && none.st.set.length === 0
-          && J(th.st.read) === J(["failed"]) && th.ref.ok === false && J(old.st.q) === J(["query notification_preferences"]) && J(old.ref) === J({ ok: true, rows: ["s3"] }),
+          && J(th.st.read) === J(["failed"]) && th.ref.ok === false && J(old.st.q) === J(["query notification_preferences", "query call_schedule_config"]) && J(old.ref) === J({ ok: true, rows: ["s3"] }),
         J({ nr: nr.st, ok: ok.ref, none: none.ref, th: th.st.read, old: old.st.q }));
       // the re-read "Sign in again" calls: after a failed read, a live sign-in reads them
       const again = await run({ notRead: true }); again.env.db.querySignedIn = async () => clone(ROWS); await again.env.refreshPrefsRef.current(); for (let k = 0; k < 4; k++) await null;
@@ -27786,6 +27790,54 @@ await (async () => {
     }
   }
 })().catch(ex => check("LE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── RC. The config row is read signed-in only (2026-12-06, SEC on Faraz's go; DAV 0253 / proposal 5) ───
+// call_schedule_config (the dispatch URL) has no anon policy: RLS answered anon 200 + [] and the client's .single()
+// read "no row". The public page read it as anon at every load and every minute. Now the load, the minute's poll and
+// the notification-settings path read it with this tab's own token (readSignedIn / db.querySignedIn): no token, no
+// request (null, "not read"), so the public page sends none and anon can lose its SELECT (proposal 5's last table)
+// with no console noise. The scheduler's Settings write is unchanged.
+//   RC1 source pins: no anon-capable read of the table is left; the load and the poll go through readSignedIn, the
+//       notification path through db.querySignedIn (with the older config.js fallback); the write stays the one upsert.
+//   RC2 the REAL refreshConfigRow with a controllable readSignedIn: "not read" (null) sets nothing and says nothing;
+//       a row sets the URL; an empty answer sets nothing; a refused read only warns.
+console.log("\nRC. The config row is read signed-in only (2026-12-06)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const J = JSON.stringify;
+  const cnt = (n) => IS.split(n).length - 1;
+  const OPTS = "{ select: \"edge_function_url\", eq: { id: \"config\" }, limit: 1 }";
+  check("RC1 no anon-capable read of call_schedule_config is left: the load and the minute's poll read it through readSignedIn, the notification-settings path through db.querySignedIn (the older config.js's db.query only as its fallback), and the scheduler's write is still the one upsert",
+    cnt("from(\"call_schedule_config\")") === 1 && cnt(".from(\"call_schedule_config\")\n          .upsert(") === 1
+      && cnt("await readSignedIn(\"call_schedule_config\", " + OPTS + ")") === 2
+      && cnt("const cfgOpts = " + OPTS + ";") === 1
+      && cnt("typeof db.querySignedIn === \"function\" ? await db.querySignedIn(\"call_schedule_config\", cfgOpts) : await db.query(\"call_schedule_config\", cfgOpts)") === 1
+      && cnt("select(\"edge_function_url\")") === 0,
+    J({ from: cnt("from(\"call_schedule_config\")"), rsi: cnt("await readSignedIn(\"call_schedule_config\", " + OPTS + ")"), qsi: cnt("db.querySignedIn(\"call_schedule_config\", cfgOpts)"), oldSelect: cnt("select(\"edge_function_url\")") }));
+
+  // ── RC2 the REAL refreshConfigRow ──
+  const a = IS.indexOf("    const refreshConfigRow = async () => {");
+  const END = "console.warn(\"Background config refresh failed:\", e); }\n    };";
+  const b = a > 0 ? IS.indexOf(END, a) : -1;
+  let mk = null;
+  try { mk = a > 0 && b > a ? vm.runInContext(`(function (env) { const { readSignedIn, setEdgeFunctionUrl, console } = env;\n${IS.slice(a, b + END.length)}\n  return refreshConfigRow; })`, sandbox, { filename: "rc-refresh.js" }) : null; } catch (ex) { mk = null; }
+  if (!mk) { check("RC2 refreshConfigRow is extractable", false, String(a) + "/" + String(b)); return; }
+  const run = async (answer) => {
+    const w = { url: "https://old.example/fn", calls: [], warns: 0 };
+    const env = { readSignedIn: (t, o) => { w.calls.push([t, J(o)]); return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer); },
+      setEdgeFunctionUrl: (v) => { w.url = typeof v === "function" ? v(w.url) : v; }, console: { warn: () => { w.warns++; }, error: () => { w.warns++; }, log() {} } };
+    await mk(env)();
+    return w;
+  };
+  const notRead = await run(null), row = await run([{ edge_function_url: "https://new.example/fn" }]), empty = await run([]), refused = await run(new Error("HTTP 401 42501"));
+  check("RC2 the REAL refreshConfigRow: it asks readSignedIn for the one config row; \"not read\" (no token) sets nothing and says nothing; a row sets the URL; an empty answer sets nothing; a refused read only warns",
+    J(notRead.calls) === J([["call_schedule_config", J({ select: "edge_function_url", eq: { id: "config" }, limit: 1 })]])
+      && notRead.url === "https://old.example/fn" && notRead.warns === 0
+      && row.url === "https://new.example/fn" && row.warns === 0
+      && empty.url === "https://old.example/fn" && empty.warns === 0
+      && refused.url === "https://old.example/fn" && refused.warns === 1,
+    J({ notRead, row, empty, refused }));
+})().catch(ex => check("RC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;
