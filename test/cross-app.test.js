@@ -1,0 +1,256 @@
+'use strict';
+// test/cross-app.test.js: the cross-app contract, Davenport's side (2026-12-06; rank 1 of the cross-app shortlist
+// that SIL, SEC and DAV agreed in the coordination folder on Faraz's ask: "find best options for changes without
+// affecting the functionality of each app").
+//
+//   node test/cross-app.test.js      plain Node, no network, no framework; exit 1 on any failure
+//
+// It lives outside build.yml's path filter on purpose: a change here never rebuilds or redeploys the app.
+//
+// ─── THE CONTRACT ────────────────────────────────────────────────────────────────────────────────────────────────
+// The two apps are joined by the roster CODE (FAK), never by an id: the ids are each app's own (s1..s7 here).
+// Neither app frames the other (both live on https://fkhan628.github.io, so a same-origin frame breaks out).
+//
+// WHAT THE SILVIS APP READS FROM THIS APP: read-only, with this project's public anon key. This app must keep
+// producing every item below. The Silvis repo holds the four readers:
+//   east-feed.js (fetchEastWeeks, the browser) and edge-functions/east-feed-refresh (eastFetchWeeks), all three reads;
+//   edge-functions/calendar-sync (resolveEastId) and edge-functions/office-notifications (its East-id resolve),
+//   call_schedule_data only, to turn a roster code into this app's id.
+//   1. schedule_weeks: select=week_monday,data. In data:
+//        dayCall (a roster id), dayCallOverrides {"YYYY-MM-DD": roster id} (absent when none),
+//        nights.{mon,tue,wed,thu,wknd} (roster ids), holidayCoverage["YYYY-MM-DD"].surgeonId,
+//        isBackup and isFierceBackup (booleans).
+//   2. call_schedule_data id=main, select=data. In data:
+//        surgeons[] {id, name}: name IS the code (Silvis matches it case-insensitively);
+//        backupMondays and fierceBackup: arrays of "YYYY-MM-DD" Mondays.
+//   3. time_off: select=person_id,kind,start_date,end_date with kind=eq.vacation.
+// That those three tables stay anon-readable is checked LIVE by SEC's audit (the cross-app read lines, S2).
+// The Silvis repo pins its side: what it reads here, and what it must keep giving this app.
+//
+// WHAT THIS APP READS FROM SILVIS: only the server's silvis-feed function, in the PRIVATE server repo. Its
+// tools/cross-app-reads.js pins those reads: call_schedule_data id=main data.roster[] {id, code} (Silvis's own shape)
+// and schedule_days (day, primary_id, backup_id, day_cover_id, day_cover_start, day_cover_end), with an exact count.
+// This client never calls the Silvis project: XA7 below.
+//
+// Every pin is checked twice: on this tree, where it must hold, and on a planted mutant of the source it reads, where
+// it must FAIL (XA8). So a pin that stops binding is caught too.
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
+const J = JSON.stringify;
+
+let checks = 0;
+const failures = [];
+function check(name, ok, detail) {
+  checks++;
+  if (ok) console.log('ok   ' + name);
+  else { failures.push(name); console.log('FAIL ' + name + (detail ? '\n     ' + String(detail).slice(0, 600) : '')); }
+}
+
+const SILVIS_REF = 'bzhsroegtagqhutbnsrp';          // the Silvis Supabase project
+const DAV_REF = 'xqongyahdnkozqunpwmu';             // this app's
+const CLIENT_FILES = ['index-source.html', 'config.js', 'helpers.js', 'generator.js', 'app-styles.js', 'silvis-feed.js',
+  'build.js', 'OneSignalSDKWorker.js', 'manifest.json', 'setup-guide.html'];
+const NIGHT_KEYS = ['mon', 'tue', 'wed', 'thu', 'wknd'];
+
+function sources() {
+  const s = {};
+  CLIENT_FILES.forEach(f => { s[f] = read(f); });
+  return s;
+}
+
+// Load helpers.js + config.js + generator.js as browser globals (the regression harness's way), from given texts.
+function loadModules(src) {
+  const sb = {
+    console: { log() {}, warn() {}, error() {}, info() {} },
+    window: {}, document: undefined,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    fetch: () => { throw new Error('fetch called: the contract checks are offline'); },
+    navigator: { userAgent: 'node-test' }, setTimeout, clearTimeout,
+  };
+  sb.globalThis = sb;
+  vm.createContext(sb);
+  vm.runInContext(src['helpers.js'], sb, { filename: 'helpers.js' });
+  vm.runInContext(src['config.js'], sb, { filename: 'config.js' });
+  vm.runInContext(src['generator.js'], sb, { filename: 'generator.js' });
+  return vm.runInContext('({ generateOnce, shapeScheduleWeeks, INIT_SURGEONS, fmt, addD, parse })', sb);
+}
+
+// Cut a block out of a source by its first line and its end marker (both must be found once).
+function cut(text, startAnchor, endAnchor) {
+  const a = text.indexOf(startAnchor);
+  if (a < 0 || text.indexOf(startAnchor, a + 1) >= 0) return null;
+  const b = text.indexOf(endAnchor, a);
+  if (b < 0) return null;
+  return text.slice(a, b + endAnchor.length);
+}
+
+// ── XA1 the blob: call_schedule_data main keeps surgeons, backupMondays and fierceBackup ──
+function pinBlob(src) {
+  const IS = src['index-source.html'];
+  const block = cut(IS, '  const buildStateBundle = (overrides = {}) => ({', '\n  });');
+  if (!block) return { ok: false, why: 'buildStateBundle not found once' };
+  const S = [{ id: 's1', name: 'DJA' }];
+  const ctx = vm.createContext({
+    surgeons: S, apps: [], vacations: {}, noCallDays: {}, backupMondaySet: new Set(['2026-01-05']),
+    fierceBackupSet: new Set(['2026-01-12']), schedule: {}, priorCounts: {}, year1Counts: {}, startMonth: 0, startYear: 2026,
+    numWeeks: 1, holidayAssignments: {}, startMondayOverride: null, pendingLocks: [], silvisRule: {}, dismissedWarnings: {},
+  });
+  let b;
+  const fn = block.trim().replace(/^const buildStateBundle = /, '').replace(/;$/, '');
+  try { b = vm.runInContext('(' + fn + ')()', ctx); } catch (e) { return { ok: false, why: 'buildStateBundle threw: ' + e }; }
+  const keysOk = b && b.surgeons === S && J(b.backupMondays) === J(['2026-01-05']) && J(b.fierceBackup) === J(['2026-01-12']);
+  // Every blob write drops only the schedule (its own table), and the retired vacation / no-call mirrors.
+  const dropped = [...IS.matchAll(/delete blobData\.([A-Za-z_]+)/g)].map(m => m[1]);
+  const allowed = new Set(['schedule', 'vacations', 'noCallDays']);
+  const dropsOk = dropped.length >= 3 && dropped.every(k => allowed.has(k));
+  const writes = (IS.match(/from\("call_schedule_data"\)\.upsert\(\{ id: "main", data(: blobData)?,/g) || []).length;
+  return { ok: !!(keysOk && dropsOk && writes >= 4), why: J({ keysOk, dropped, writes }) };
+}
+
+// ── XA2 the roster: entries are {id, name}, the name being the code; FAK is the code both apps join on ──
+function pinRoster(src) {
+  const IS = src['index-source.html'];
+  let mods;
+  try { mods = loadModules(src); } catch (e) { return { ok: false, why: 'modules did not load: ' + e }; }
+  const R = mods.INIT_SURGEONS;
+  const shapeOk = Array.isArray(R) && R.length > 0 && R.every(s => s && typeof s.id === 'string' && /^s\d+$/.test(s.id)
+    && typeof s.name === 'string' && /^[A-Z]{2,4}$/.test(s.name));
+  const unique = Array.isArray(R) && new Set(R.map(s => s.id)).size === R.length && new Set(R.map(s => s.name)).size === R.length;
+  const fak = Array.isArray(R) && R.some(s => s.name === 'FAK');
+  const editorOk = IS.includes('setSurgeons(p => [...p, { id, name: "NEW" }]);')
+    && IS.includes('const rename = (id,name) => setSurgeons(p=>p.map(s=>s.id===id?{...s,name}:s));');
+  const ruleOk = /const SF_RULE_DEFAULT = \{ enabled: true, code: "FAK" \};/.test(src['silvis-feed.js']);
+  return { ok: !!(shapeOk && unique && fak && editorOk && ruleOk), why: J({ shapeOk, unique, fak, editorOk, ruleOk }) };
+}
+
+// ── XA3 the weeks the REAL generator stores, and the holiday coverage it stamps ──
+function pinWeeks(src) {
+  let m;
+  try { m = loadModules(src); } catch (e) { return { ok: false, why: 'modules did not load: ' + e }; }
+  const ids = m.INIT_SURGEONS.map(s => s.id);
+  const mondays = [0, 7, 14].map(n => m.addD(m.parse('2026-01-05'), n));
+  const keys = mondays.map(d => m.fmt(d));
+  const back = new Set([keys[1]]), fierce = new Set([keys[2]]);
+  let sched;
+  try { sched = m.generateOnce(m.INIT_SURGEONS, mondays, {}, back, {}, {}, fierce, null, [], null, {}, {}); } catch (e) { return { ok: false, why: 'generateOnce threw: ' + e }; }
+  const bad = [];
+  keys.forEach(k => {
+    const w = sched && sched[k];
+    if (!w) { bad.push(k + ': no week'); return; }
+    if (!(w.dayCall === null || ids.includes(w.dayCall))) bad.push(k + ': dayCall ' + J(w.dayCall));
+    if (!w.nights || J(Object.keys(w.nights).sort()) !== J(NIGHT_KEYS.slice().sort())) bad.push(k + ': nights keys ' + J(w.nights && Object.keys(w.nights)));
+    else NIGHT_KEYS.forEach(n => { if (!(w.nights[n] === null || ids.includes(w.nights[n]))) bad.push(k + ': nights.' + n); });
+    if (w.isBackup !== back.has(k)) bad.push(k + ': isBackup ' + J(w.isBackup));
+    if (w.isFierceBackup !== fierce.has(k)) bad.push(k + ': isFierceBackup ' + J(w.isFierceBackup));
+    if (!('holidayCoverage' in w)) bad.push(k + ': no holidayCoverage key');
+  });
+  // holidayCoverage[date].surgeonId, from a real holiday card (the 2026 live fixture's Memorial Day: the 24h on Mon 5/25)
+  const hol = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/holiday-assignments-2026-live.json'), 'utf8'));
+  let shaped;
+  try { shaped = m.shapeScheduleWeeks({ '2026-05-25': { dayCall: 's3', nights: {} } }, m.INIT_SURGEONS, new Set(), new Set(), hol); } catch (e) { return { ok: false, why: 'shapeScheduleWeeks threw: ' + e }; }
+  const sw = shaped && shaped['2026-05-25'];
+  const hc = sw && sw.holidayCoverage;
+  const holOk = !!(hc && hc['2026-05-25'] && ids.includes(hc['2026-05-25'].surgeonId));
+  if (!holOk) bad.push('holidayCoverage[2026-05-25].surgeonId ' + J(hc));
+  // the shaper (the JSON loader's path) stores the same week: the five nights, the two flags
+  if (!sw || !sw.nights || J(Object.keys(sw.nights).sort()) !== J(NIGHT_KEYS.slice().sort())) bad.push('shapeScheduleWeeks nights keys ' + J(sw && sw.nights && Object.keys(sw.nights)));
+  if (!sw || sw.isBackup !== false || sw.isFierceBackup !== false) bad.push('shapeScheduleWeeks flags ' + J(sw && [sw.isBackup, sw.isFierceBackup]));
+  return { ok: bad.length === 0, why: J(bad) };
+}
+
+// ── XA4 dayCallOverrides {date: id} and a new week's backup flags, from the REAL week-editor merge ──
+function pinOverrides(src) {
+  const IS = src['index-source.html'];
+  const block = cut(IS, 'function mergeEditorEdits(openCopy, draft, latest, openEpoch, adoptEpochOfWeek, opts) {', '\n  return { ok: true, week: wk, creating, appEdits };\n}');
+  if (!block) return { ok: false, why: 'mergeEditorEdits not found once' };
+  let merge;
+  try { merge = vm.runInContext('(' + block + ')', vm.createContext({})); } catch (e) { return { ok: false, why: 'mergeEditorEdits did not compile: ' + e }; }
+  const nights = { mon: 's2', tue: 's3', wed: 's4', thu: 's5', wknd: 's7' };
+  const was = { dayCall: 's1', nights, isBackup: false, isFierceBackup: false };
+  const r1 = merge({ week: was, apps: {} }, { dayCall: 's1', nights, dayCallOverrides: { '2026-01-07': 's6' }, apps: {} }, was, 0, 0, { surgeonIds: ['s1', 's2', 's3', 's4', 's5', 's6', 's7'] });
+  const ovOk = !!(r1 && r1.ok && r1.week.dayCallOverrides && r1.week.dayCallOverrides['2026-01-07'] === 's6'
+    && J(Object.keys(r1.week.nights).sort()) === J(NIGHT_KEYS.slice().sort()));
+  const r2 = merge({ week: null, apps: {} }, { dayCall: 's2', nights: {}, dayCallOverrides: {}, apps: {} }, undefined, 0, 0, { surgeonIds: ['s1', 's2'], flags: { isBackup: true, isFierceBackup: false } });
+  const newOk = !!(r2 && r2.ok && r2.creating && r2.week.isBackup === true && r2.week.isFierceBackup === false && !('dayCallOverrides' in r2.week));
+  return { ok: ovOk && newOk, why: J({ ovOk, newOk, r1: r1 && r1.week, r2: r2 && r2.week }) };
+}
+
+// ── XA5 the week rows: table schedule_weeks, columns week_monday + data ──
+function pinWeekRows(src) {
+  const IS = src['index-source.html'];
+  const table = IS.includes('const base = () => d.url + "/rest/v1/schedule_weeks";');
+  const post = IS.includes('body: JSON.stringify({ week_monday: k, data: target, version: 1,');
+  const patch = IS.includes('body: JSON.stringify({ data: target, version:') && IS.includes('body: JSON.stringify({ data: target[k],');
+  const readCols = IS.includes('?week_monday=eq.${k}&select=week_monday,data,version,updated_at');
+  return { ok: table && post && patch && readCols, why: J({ table, post, patch, readCols }) };
+}
+
+// ── XA6 time_off: person_id, kind ("vacation" | "nocall"), start_date, end_date ──
+function pinTimeOff(src) {
+  const IS = src['index-source.html'];
+  const insert = IS.includes('db.insert("time_off", {\n        person_id: personId, kind, start_date: start, end_date: end,');
+  const kinds = IS.includes('const setterFor = (kind) => kind === "nocall" ? setNoCallDays : setVacations;')
+    && IS.includes('if (!kind || kind === "vacation") setVacations({});');
+  const readCols = IS.includes('db.query("time_off", { select: "id,person_id,kind,start_date,end_date" })');
+  return { ok: insert && kinds && readCols, why: J({ insert, kinds, readCols }) };
+}
+
+// ── XA7 this client never calls the Silvis project; its only Supabase host is its own ──
+function pinNoSilvis(src) {
+  const hits = CLIENT_FILES.filter(f => src[f].includes(SILVIS_REF));
+  const hosts = [...new Set((src['build.js'].match(/[a-z0-9]{20}\.supabase\.co/g) || []))];
+  const ownOnly = hosts.length === 1 && hosts[0] === DAV_REF + '.supabase.co';
+  return { ok: hits.length === 0 && ownOnly, why: J({ hits, hosts }) };
+}
+
+const PINS = [
+  ['XA1 the blob (call_schedule_data main): the REAL buildStateBundle carries surgeons, backupMondays and fierceBackup, and every blob write drops only schedule, vacations and noCallDays', pinBlob],
+  ['XA2 the roster: entries are {id, name} with name the 2-4 letter code (FAK among them), the editor adds and renames that shape, and the Silvis rule watches the code FAK', pinRoster],
+  ['XA3 the weeks the REAL generator stores: dayCall, the five nights, isBackup / isFierceBackup from the Monday sets, and holidayCoverage[date].surgeonId from a real holiday card', pinWeeks],
+  ['XA4 the REAL week-editor merge: an override lands as dayCallOverrides {date: id}, and a week the save creates takes its isBackup / isFierceBackup flags', pinOverrides],
+  ['XA5 the week rows: schedule_weeks, written with week_monday + data (POST) and data (PATCH, keepalive), read with week_monday,data', pinWeekRows],
+  ['XA6 time_off: inserted with person_id, kind, start_date, end_date; kind is "vacation" or "nocall"; read with those columns', pinTimeOff],
+  ['XA7 this client never calls the Silvis project: its ref is in no client file, and the only Supabase host in build.js is this project\'s', pinNoSilvis],
+];
+
+console.log('XA. The cross-app contract, Davenport\'s side (2026-12-06)');
+const SRC = sources();
+PINS.forEach(([name, fn]) => {
+  let r;
+  try { r = fn(SRC); } catch (e) { r = { ok: false, why: 'threw: ' + (e && e.stack || e) }; }
+  check(name, r.ok, r.why);
+});
+
+// ── XA8 mutants: each planted rename or drop must turn its pin red (an anchor found other than once fails too) ──
+const MUTANTS = [
+  ['XA1', 'index-source.html', 'backupMondays: [...backupMondaySet],', 'backupWeeks: [...backupMondaySet],', 'the blob key backupMondays renamed'],
+  ['XA1', 'index-source.html', '        const blobData = { ...payload }; delete blobData.schedule;', '        const blobData = { ...payload }; delete blobData.schedule; delete blobData.fierceBackup;', 'the autosave drops fierceBackup from the blob'],
+  ['XA2', 'config.js', '{ id:"s6", name:"FAK" }', '{ id:"s6", code:"FAK" }', 'a roster entry carries code instead of name'],
+  ['XA2', 'silvis-feed.js', 'const SF_RULE_DEFAULT = { enabled: true, code: "FAK" };', 'const SF_RULE_DEFAULT = { enabled: true, code: "s6" };', 'the Silvis rule watches an id instead of the code'],
+  ['XA3', 'generator.js', 'sched[mStr] = { dayCall:dc, nights, off, isBackup, isFierceBackup,', 'sched[mStr] = { dayCall:dc, nights, off, isBackup, fierce: isFierceBackup,', 'the generator stores isFierceBackup under another key'],
+  ['XA3', 'generator.js', '    const nights = { wknd: wn.wknd || null, mon: wn.mon || null, tue: wn.tue || null, wed: wn.wed || null, thu: wn.thu || null };', '    const nights = { wknd: wn.wknd || null, mon: wn.mon || null, tue: wn.tue || null, wed: wn.wed || null, thu: wn.thu || null, fri: null };', 'shapeScheduleWeeks adds a sixth night'],
+  ['XA4', 'index-source.html', '  if (Object.keys(ov).length) wk.dayCallOverrides = ov; else delete wk.dayCallOverrides;', '  if (Object.keys(ov).length) wk.overrides = ov; else delete wk.overrides;', 'the editor saves overrides under another key'],
+  ['XA5', 'index-source.html', 'body: JSON.stringify({ week_monday: k, data: target, version: 1,', 'body: JSON.stringify({ week: k, data: target, version: 1,', 'the week POST renames week_monday'],
+  ['XA6', 'index-source.html', '        person_id: personId, kind, start_date: start, end_date: end,', '        person_id: personId, kind, start: start, end: end,', 'time_off is written with other column names'],
+  ['XA7', 'config.js', 'const INIT_SURGEONS = [', 'const SILVIS_PEEK = "https://' + SILVIS_REF + '.supabase.co";\nconst INIT_SURGEONS = [', 'the client gains a Silvis project URL'],
+];
+const BY_ID = {};
+PINS.forEach(([name, fn]) => { BY_ID[name.slice(0, 3)] = fn; });
+MUTANTS.forEach(([id, file, from, to, what]) => {
+  const text = SRC[file];
+  const n = text.split(from).length - 1;
+  if (n !== 1) { check(`XA8 ${id} mutant anchor found exactly once (${what})`, false, `found ${n} in ${file}`); return; }
+  const mutated = Object.assign({}, SRC, { [file]: text.replace(from, to) });
+  let r;
+  try { r = BY_ID[id](mutated); } catch (e) { r = { ok: false, why: 'threw' }; }
+  check(`XA8 ${id} killed: ${what}`, !r.ok, 'the pin still held on the mutant: ' + r.why);
+});
+
+console.log(`\n${checks} checks, ${failures.length} failure(s)`);
+if (failures.length) { console.log('FAIL: the cross-app contract is broken. Fix the code, or agree the change with the Silvis side first.'); process.exitCode = 1; }
+else console.log('PASS: the cross-app contract holds.');
