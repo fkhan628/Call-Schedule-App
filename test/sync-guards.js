@@ -846,6 +846,11 @@ await (async () => {
         const pendingSaveRef = { current: payload };
         const lastSyncRef = { current: null };
         const setupBaseRef = { current: null }, payloadSig = "SIG"; // (20/n, review r3 G7: the body records what it wrote)
+        // (re-pinned 2026-12-05, review D3: the write is a compare-and-swap over the stamp last read or written, one at a
+        // time (setupSyncRef.chain), with its own retry (setSetupSaveNudge) — the body reads these; this fake upsert
+        // answers as an older config.js does, with no rows: written, as before)
+        const setupSyncRef = { current: { chain: Promise.resolve(), force: null, fails: 0, retry: null, loadFail: false, adopt: null } }, sessionEpochRef = { current: 0 }, forced = false, payloadAt = null;
+        const setupSig = (p) => JSON.stringify(p), setupKeySigs = () => ({}), setSetupSaveNudge = () => {};
         const payloadLooksWiped = () => false;
         const syncSchedWeeks = () => { calls.weeks++; };
         const supabase = { from: () => ({ upsert: async () => { calls.blob++; return blobOutcome; } }) };
@@ -6838,7 +6843,7 @@ await (async () => {
   const iP = onceAt("  const publishWeeks = (newWeeks, how) => {"), eP = iP < 0 ? -1 : nsrcCW.indexOf("\n\n  // ─── Load a schedule from JSON", iP);
   const iA = onceAt("  const runAuthoritativeSchedule = async (target, what, undoStep, before, late) => {"), eA = endAt("\n  };", iA);
   const iL = onceAt("  const clearSchedule = async () => {"), eL = iL < 0 ? -1 : endAt("\n  };", nsrcCW.indexOf("\n  };\n\n  // ─── Snapshot restore", iL));
-  const NAMES = "surgeons, parse, Date, useCallback, scheduleRef, commitSchedule, schedSyncRef, schedEditable, showToast, priorCounts, year1Counts, setPriorCounts, setYear1Counts, scheduleHistory, setScheduleHistory, logAudit, setJustPublished, publishUndoneRef, sessionEpochRef, confirm, snapshots, setSaveStatus, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, setupBaseRef, flipGate"; // (+ flipGate 2026-11-01 round 2: ↩ Undo of a publish / clear step waits for a Backup flip still saving — none here; CX runs it)
+  const NAMES = "surgeons, parse, Date, useCallback, scheduleRef, commitSchedule, schedSyncRef, schedEditable, showToast, priorCounts, year1Counts, setPriorCounts, setYear1Counts, scheduleHistory, setScheduleHistory, logAudit, setJustPublished, publishUndoneRef, sessionEpochRef, confirm, snapshots, setSaveStatus, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, setupBaseRef, flipGate, setupWritesRef = { current: { seq: 0, n: 0 } }"; // (+ flipGate 2026-11-01 round 2: ↩ Undo of a publish / clear step waits for a Backup flip still saving — none here; CX runs it)
   let factory = null, whyNot = null;
   if ([iU, eU, iC, kR, eR, eC, iP, eP, iA, eA, iL, eL].every((x) => x >= 0)) {
     try {
@@ -7977,9 +7982,12 @@ ${nsrcX.slice(iAP, eAP)}
 
   // CX22 (round 2) the setup poll never adopts a row read while a flip's counts save was on the wire, or sent before one started — it
   // may be older than that save (the counts the save moved silently put back); the next read takes the row
-  const iRR = onceAt("    const refreshScheduleRow = async () => {"), eRR = endAt("\n    };", iRR);
+  // (re-pinned 2026-12-05, review D3: the adoption is its own function now — adoptSetupRow, which a save that met a
+  // newer row calls too — so the slice runs to its hand-over; refreshScheduleRow also reads the save's state, the
+  // baseline and the latest bundle — it never adopts over a setup change not saved yet — and M20's red-line clear)
+  const iRR = onceAt("    const refreshScheduleRow = async () => {"), eRR = endAt("\n    setupSyncRef.current.adopt = adoptSetupRow;", iRR);
   const cx22 = iRR < 0 || eRR < 0 ? { threw: "refreshScheduleRow not found" } : await tryX(async () => {
-    const RR_ENV = "supabase, loadFailedRef, setupWritesRef, lastSyncRef, setupReadRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, console";
+    const RR_ENV = "supabase, loadFailedRef, setupWritesRef, lastSyncRef, setupReadRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, console, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus";
     const mkRR = vm.runInContext(`(function (env) { const { ${RR_ENV} } = env;\n${nsrcX.slice(iRR, eRR)}\n  return refreshScheduleRow; })`, sandbox);
     const run = async (o) => {
       const w = { current: { seq: 0, n: 0 } }, last = { current: "T0" }, rec = { adopted: 0 }, noop = () => {};
@@ -7987,7 +7995,8 @@ ${nsrcX.slice(iAP, eAP)}
       const fn = mkRR({ supabase: { from: () => ({ select: () => ({ eq: () => ({ single: async () => { if (o.during) o.during(w); return { data: row }; } }) }) }) },
         loadFailedRef: { current: false }, setupWritesRef: w, lastSyncRef: last, setupReadRef: { current: true }, setSurgeons: noop, setApps: noop, USE_TIME_OFF: true, setVacations: noop, setNoCallDays: noop,
         setBackupMondaySet: noop, setFierceBackupSet: noop, setPriorCounts: () => { rec.adopted++; }, setYear1Counts: noop, setStartMonth: noop, setStartYear: noop, setNumWeeks: noop, setStartMondayOverride: noop,
-        setHolidayAssignments: noop, setPendingLocks: noop, setSilvisRule: noop, sfRule: (x) => x, setDismissedWarnings: noop, everHadRealDataRef: { current: false }, console: { warn: noop, error: noop } });
+        setHolidayAssignments: noop, setPendingLocks: noop, setSilvisRule: noop, sfRule: (x) => x, setDismissedWarnings: noop, everHadRealDataRef: { current: false }, console: { warn: noop, error: noop },
+        setupSyncRef: { current: { loadFail: false } }, setupBaseRef: { current: null }, setupSig: () => "", stateBundleRef: { current: () => ({}) }, setSaveError: noop, setSaveStatus: noop });
       if (o.before) o.before(w);
       await fn(); const first = { adopted: rec.adopted, last: last.current };
       if (o.after) o.after(w);
@@ -14209,7 +14218,7 @@ await (async () => {
   const pnBody = bodyCH("  const publishNotLanded = (pr, what) => {", "\n  };\n");
   const cgBody = bodyCH("  const commitGenerated = async (result, via) => {", "\n  };\n  genFinishRef.current = finishGenerate;");
   // (CR, 2026-10-26: commitGenerated re-reads publishUndoneRef when it reads the job's answer — handed in below)
-  const cgMk = fnCH("publishWeeks, numWeeks, MO, startMonth, startYear, runPublish, setPreviewSchedule, setShowPreview, setSaveStatus, lastSyncRef, buildStateBundle, supabase, console, showToast, setTimeout, sessionEpochRef, publishUndoneRef",
+  const cgMk = fnCH("publishWeeks, numWeeks, MO, startMonth, startYear, runPublish, setPreviewSchedule, setShowPreview, setSaveStatus, lastSyncRef, buildStateBundle, supabase, console, showToast, setTimeout, sessionEpochRef, publishUndoneRef, setupWritesRef = { current: { seq: 0, n: 0 } }, setupBaseRef = { current: null }",
     pnBody === null || cgBody === null ? null : "(() => { const publishNotLanded = (pr, what) => {" + pnBody + "\n  };\n  return async (result, via) => {" + cgBody + "\n  }; })()");
   const RES = Object.fromEntries(MONS.map((m, k) => [m, { dayCall: "s" + (k + 1), nights: {} }]));
   // o.landed:false — the job didn't land every week (the second still pending); o.moveDuringJob — a sign-out while the job
@@ -14410,7 +14419,7 @@ await (async () => {
   // the REAL ✕ Clear end to end, over the REAL runAuthoritativeSchedule, from Regenerate's banner (raised by the REAL
   // doRegenerate): o.cancel — "Cancel" at its question; o.job — the engine job's answer
   const clBody = bodyCH("  const clearSchedule = async () => {", "\n  };\n\n  // ─── Snapshot restore");
-  const clMk = fnCH("schedEditable, confirm, snapshots, schedSyncRef, showToast, scheduleRef, pushUndo, commitSchedule, setSaveStatus, runAuthoritativeSchedule, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, sessionEpochRef, setupBaseRef, uncountWeeks",
+  const clMk = fnCH("schedEditable, confirm, snapshots, schedSyncRef, showToast, scheduleRef, pushUndo, commitSchedule, setSaveStatus, runAuthoritativeSchedule, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, sessionEpochRef, setupBaseRef, uncountWeeks, setupWritesRef = { current: { seq: 0, n: 0 } }",
     clBody === null ? null : "async () => {" + clBody + "\n  }");
   const clear5 = async (o = {}) => {
     if (!clMk || !raMk || !rgMk) return { threw: "not extractable: " + J({ cl: !!clMk, ra: !!raMk, rg: !!rgMk }) };
@@ -18451,7 +18460,7 @@ await (async () => {
   const iA = onceDC("  const runAuthoritativeSchedule = async (target, what, undoStep, before, late) => {"), eA = endDC("\n  };", iA);
   const iL = onceDC("  const clearSchedule = async () => {"), eL = iL < 0 ? -1 : endDC("\n  };", nsrcDC.indexOf("\n  };\n\n  // ─── Snapshot restore", iL));
   const iT = onceDC("  const markPublishTold = (period) => {"), eT = endDC("\n  };", iT);
-  const NAMES7 = "surgeons, parse, Date, useCallback, scheduleRef, commitSchedule, schedSyncRef, schedEditable, showToast, priorCounts, year1Counts, setPriorCounts, setYear1Counts, scheduleHistory, setScheduleHistory, scheduleHistoryRef, logAudit, setJustPublished, publishUndoneRef, sessionEpochRef, confirm, snapshots, setSaveStatus, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, setupBaseRef, flipGate, setWithdrawnOffer, addNotification, sendEmailNotif";
+  const NAMES7 = "surgeons, parse, Date, useCallback, scheduleRef, commitSchedule, schedSyncRef, schedEditable, showToast, priorCounts, year1Counts, setPriorCounts, setYear1Counts, scheduleHistory, setScheduleHistory, scheduleHistoryRef, logAudit, setJustPublished, publishUndoneRef, sessionEpochRef, confirm, snapshots, setSaveStatus, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, setupBaseRef, flipGate, setWithdrawnOffer, addNotification, sendEmailNotif, setupWritesRef = { current: { seq: 0, n: 0 } }";
   const mkFac = (ctx) => { if (![iU, eU, iC, kUn, eC, iP, eP, iA, eA, iL, eL, iT, eT].every((x) => x >= 0)) return null; try { return vm.runInContext(`(function (env) { const { ${NAMES7} } = env;
 ${nsrcDC.slice(iU, eU)}
 ${nsrcDC.slice(iC, eC)}
@@ -24502,7 +24511,7 @@ await (async () => {
 
   // ── A15: the restore confirm states the week change; busy cleared in finally; A5(f) still running ──
   const rsSrc = after("  const restoreConfirmText = ", "\n  // ─── Roll forward counts");
-  const RS_ENV = "schedEditable, isScheduler, userProfile, setRestoreBusyId, setSaveStatus, snapshots, scheduleRef, pushUndo, commitSchedule, runAuthoritativeSchedule, schedSyncRef, confirm, snapshotReasonLabel, showToast, setSurgeons, setApps, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, SF_RULE_DEFAULT, setDismissedWarnings, lastSyncRef, everHadRealDataRef, logAudit, loadSnapshots, setTimeout, alert, sessionEpochRef, jobClaimRef";
+  const RS_ENV = "schedEditable, isScheduler, userProfile, setRestoreBusyId, setSaveStatus, snapshots, scheduleRef, pushUndo, commitSchedule, runAuthoritativeSchedule, schedSyncRef, confirm, snapshotReasonLabel, showToast, setSurgeons, setApps, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, SF_RULE_DEFAULT, setDismissedWarnings, lastSyncRef, everHadRealDataRef, logAudit, loadSnapshots, setTimeout, alert, sessionEpochRef, jobClaimRef, setupWritesRef = { current: { seq: 0, n: 0 } }";
   const rsFn = rsSrc && fnC(RS_ENV, "(() => { const restoreConfirmText = " + rsSrc + "\n  return { restoreConfirmText, restoreSnapshot }; })()");
   if (!rsFn) check("SE-C restoreConfirmText + restoreSnapshot are extractable", false, "anchor / compile");
   else {
@@ -24595,7 +24604,7 @@ await (async () => {
   // notified yet" banner down, in its own session; CH5 runs that, these runs give it a no-op)
   const raFn = raSrc && fnC("schedSyncRef, commitSchedule, setScheduleHistory, sessionEpochRef, setJustPublished", raSrc + "\n  }");
   const clSrc = after("  const clearSchedule = async () => {", "\n  };\n\n  // ─── Snapshot restore");
-  const clFn = clSrc && fnC("schedEditable, confirm, snapshots, schedSyncRef, showToast, scheduleRef, pushUndo, commitSchedule, setSaveStatus, runAuthoritativeSchedule, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, sessionEpochRef, setupBaseRef, uncountWeeks", "async () => {" + clSrc + "\n  }"); // (+ the counts once it stands — CW runs them)
+  const clFn = clSrc && fnC("schedEditable, confirm, snapshots, schedSyncRef, showToast, scheduleRef, pushUndo, commitSchedule, setSaveStatus, runAuthoritativeSchedule, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, sessionEpochRef, setupBaseRef, uncountWeeks, setupWritesRef = { current: { seq: 0, n: 0 } }", "async () => {" + clSrc + "\n  }"); // (+ the counts once it stands — CW runs them)
   const pnSrc = after("  const publishNotLanded = (pr, what) => {", "\n  };\n");
   const pnFn = pnSrc && fnC("showToast", "(pr, what) => {" + pnSrc + "\n  }");
   if (!raFn || !clFn || !pnFn) check("SE-C runAuthoritativeSchedule / clearSchedule / publishNotLanded are extractable", false, JSON.stringify({ ra: !!raFn, cl: !!clFn, pn: !!pnFn }));
@@ -24995,7 +25004,7 @@ await (async () => {
 
   // ── (2) Clear: the gate, the Undo step, one message ──
   const clSrc = after("  const clearSchedule = async () => {", "\n  };\n\n  // ─── Snapshot restore");
-  const clF = clSrc && fnG("schedEditable, confirm, snapshots, schedSyncRef, showToast, scheduleRef, pushUndo, commitSchedule, setSaveStatus, runAuthoritativeSchedule, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, sessionEpochRef, setupBaseRef, uncountWeeks", "async () => {" + clSrc + "\n  }");
+  const clF = clSrc && fnG("schedEditable, confirm, snapshots, schedSyncRef, showToast, scheduleRef, pushUndo, commitSchedule, setSaveStatus, runAuthoritativeSchedule, setTimeout, lastSyncRef, stateBundleRef, setupReadRef, auth, supabase, console, sessionEpochRef, setupBaseRef, uncountWeeks, setupWritesRef = { current: { seq: 0, n: 0 } }", "async () => {" + clSrc + "\n  }");
   if (!clF) check("SE-G clearSchedule is extractable", false, "anchor / compile");
   else {
     const clear = async (a, o = {}) => {
@@ -25053,7 +25062,7 @@ await (async () => {
 
   // ── (3) Factory reset: the gate, one message ──
   const rstSrc = after("  const resetAllData = async () => {", "\n  };\n\n  // ─── Push Notifications");
-  const rstF = rstSrc && fnG("isScheduler, userProfile, alert, schedEditable, prompt, setSaveStatus, setTimeout, snapshots, schedSyncRef, showToast, logAudit, allowWipeSaveRef, everHadRealDataRef, supabase, console, setSurgeons, INIT_SURGEONS, setApps, INIT_APPS, toClearAll, setBackupMondaySet, setFierceBackupSet, scheduleRef, commitSchedule, runAuthoritativeSchedule, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, sessionEpochRef, resetBusyRef, pendingSaveRef, setSetupSaveNudge, jobClaimRef",
+  const rstF = rstSrc && fnG("isScheduler, userProfile, alert, schedEditable, prompt, setSaveStatus, setTimeout, snapshots, schedSyncRef, showToast, logAudit, allowWipeSaveRef, everHadRealDataRef, supabase, console, setSurgeons, INIT_SURGEONS, setApps, INIT_APPS, toClearAll, setBackupMondaySet, setFierceBackupSet, scheduleRef, commitSchedule, runAuthoritativeSchedule, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, sessionEpochRef, resetBusyRef, pendingSaveRef, setSetupSaveNudge, jobClaimRef, setupSyncRef = { current: { force: null } }, lastSyncRef = { current: null }, setupBaseRef = { current: null }",
     "async () => {" + rstSrc + "\n  }"); // (23/n: + the reset's hold on the setup autosave — review r6 broke-1; 26/n: + unarm()'s nudge of a held setup change — r7 broke-2)
   if (!rstF) check("SE-G resetAllData is extractable", false, "anchor / compile");
   else {
@@ -25086,7 +25095,7 @@ await (async () => {
 
   // ── (4) Restore: the gate (at the tap, and again once the snapshot is read), the Undo step, one message ──
   const rvSrc = after("  const restoreConfirmText = ", "\n  // ─── Roll forward counts");
-  const rvF = rvSrc && fnG("schedEditable, isScheduler, userProfile, setRestoreBusyId, setSaveStatus, snapshots, scheduleRef, pushUndo, commitSchedule, runAuthoritativeSchedule, schedSyncRef, confirm, snapshotReasonLabel, showToast, setSurgeons, setApps, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, SF_RULE_DEFAULT, setDismissedWarnings, lastSyncRef, everHadRealDataRef, logAudit, loadSnapshots, setTimeout, alert, sessionEpochRef, jobClaimRef",
+  const rvF = rvSrc && fnG("schedEditable, isScheduler, userProfile, setRestoreBusyId, setSaveStatus, snapshots, scheduleRef, pushUndo, commitSchedule, runAuthoritativeSchedule, schedSyncRef, confirm, snapshotReasonLabel, showToast, setSurgeons, setApps, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, SF_RULE_DEFAULT, setDismissedWarnings, lastSyncRef, everHadRealDataRef, logAudit, loadSnapshots, setTimeout, alert, sessionEpochRef, jobClaimRef, setupWritesRef = { current: { seq: 0, n: 0 } }",
     "(() => { const restoreConfirmText = " + rvSrc + "\n  return { restoreSnapshot }; })()");
   if (!rvF) check("SE-G restoreSnapshot is extractable", false, "anchor / compile");
   else {
@@ -25133,7 +25142,7 @@ await (async () => {
   const pnSrcG = after("  const publishNotLanded = (pr, what) => {", "\n  };\n");
   const cgSrc = after("  const commitGenerated = async (result, via) => {", "\n  };\n  genFinishRef.current = finishGenerate;");
   // (CR, 2026-10-26: commitGenerated reads publishUndoneRef too — a fresh one per run below)
-  const cgF = pnSrcG && cgSrc && fnG("publishWeeks, numWeeks, MO, startMonth, startYear, runPublish, setPreviewSchedule, setShowPreview, setSaveStatus, lastSyncRef, buildStateBundle, supabase, console, showToast, setTimeout, sessionEpochRef, publishUndoneRef",
+  const cgF = pnSrcG && cgSrc && fnG("publishWeeks, numWeeks, MO, startMonth, startYear, runPublish, setPreviewSchedule, setShowPreview, setSaveStatus, lastSyncRef, buildStateBundle, supabase, console, showToast, setTimeout, sessionEpochRef, publishUndoneRef, setupWritesRef = { current: { seq: 0, n: 0 } }, setupBaseRef = { current: null }",
     "(() => { const publishNotLanded = (pr, what) => {" + pnSrcG + "\n  };\n  return async (result, via) => {" + cgSrc + "\n  }; })()");
   if (!cgF) check("SE-G commitGenerated + publishNotLanded are extractable", false, "anchor / compile");
   else {
@@ -25566,6 +25575,307 @@ await (async () => {
       JSON.stringify({ before: hBefore, after: h2.log.replaced, warns: h2.log.warns }));
   }
 })().catch(ex => check("SR harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ══════════════════════════════════════════════════════════════
+// SY. Setup sync and restore (release A, review D3/D4/M20/M34/M35 + the push notice, 2026-12-05)
+// ══════════════════════════════════════════════════════════════
+// The shared setup (call_schedule_data 'main') is written only when it changed here, as a compare-and-swap over the
+// stamp last read or written (config.js upsert(row, { ifStamp })), one write at a time; a write that meets a newer
+// row keeps the keys changed here and takes theirs; a forced write (the factory reset's stop paths) goes over it; a
+// row that didn't move yet wasn't updated is a refusal for permission; failures retry on a timer (not after a
+// permission refusal or an expired sign-in). The poll never adopts over a setup change not saved yet, adopts empty
+// counts (M34) and arms saving only once its adoption completes (M35); the "schedule failed to load" line is a
+// writer's only and goes when a read succeeds (M20). A restore puts the restored setup on screen when its blob is
+// written (D4). A refused push is said. Each by the REAL code, sliced by its anchors.
+console.log("\nSY. Setup sync and restore (release A, 2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+  const quietC = { error() {}, warn() {}, log() {}, info() {} };
+  const between = (a, b) => { const i = IS.indexOf(a); if (i < 0 || IS.indexOf(a, i + 1) !== -1) return null; const e = IS.indexOf(b, i + a.length); return e < 0 ? null : IS.slice(i + a.length, e); };
+  const sigSrc = between("  const setupSig = ", ";\n"), keySrc = between("  const setupKeySigs = ", ";\n");
+  const sigOf = sigSrc && vm.runInContext(`(${sigSrc})`, sandbox), keySigsOf = keySrc && vm.runInContext(`(${keySrc})`, sandbox);
+  check("SY0 setupSig and setupKeySigs are extractable; each key's signature is that key's part of the setup's (the schedule and time off left out of both)",
+    typeof sigOf === "function" && typeof keySigsOf === "function"
+      && JSON.stringify(keySigsOf(sigOf({ b: { y: 1, x: 2 }, a: [1], schedule: { w: 1 }, vacations: {} }))) === JSON.stringify({ a: "[1]", b: "{\"x\":2,\"y\":1}" }));
+
+  // SY1 — config.js: the compare-and-swap form of upsert
+  const sup = vm.runInContext("supabase", sandbox);
+  const reqs = [];
+  const answer = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => body });
+  let next = () => answer(200, "[]");
+  setFetch(async (url, init = {}) => { reqs.push({ url: String(url), method: init.method || "GET", prefer: init.headers && init.headers.Prefer, body: init.body ? JSON.parse(init.body) : null }); return next(); });
+  next = () => answer(200, JSON.stringify([{ id: "main", data: { a: 1 }, updated_at: "2026-12-05T20:00:01.5+00:00" }]));
+  const c1 = await sup.from("call_schedule_data").upsert({ id: "main", data: { a: 1 }, updated_at: "X" }, { ifStamp: "2026-12-05T19:00:00.123456+00:00" });
+  next = () => answer(200, "[]");
+  const c2 = await sup.from("call_schedule_data").upsert({ id: "main", data: { a: 1 } }, { ifStamp: null });
+  next = () => answer(403, "{\"code\":\"42501\"}");
+  const c3 = await sup.from("call_schedule_data").upsert({ id: "main", data: { a: 1 } }, { ifStamp: "S" });
+  next = () => answer(201, "");
+  const c4 = await sup.from("call_schedule_data").upsert({ id: "main", data: { a: 1 } });
+  setFetch(() => { throw new Error("fetch called before a stub was installed"); });
+  check("SY1 config.js upsert(row, { ifStamp }) is a PATCH of id=main WHILE updated_at is that stamp (URL-encoded: the + of +00:00 survives), Prefer return=representation, the id not in the body; the rows written come back (the server's stamp)",
+    reqs[0] && reqs[0].method === "PATCH" && reqs[0].url.endsWith("/rest/v1/call_schedule_data?id=eq.main&updated_at=eq." + encodeURIComponent("2026-12-05T19:00:00.123456+00:00"))
+      && reqs[0].prefer === "return=representation" && reqs[0].body && !("id" in reqs[0].body) && reqs[0].body.updated_at === "X"
+      && c1.error === null && Array.isArray(c1.rows) && c1.rows[0].updated_at === "2026-12-05T20:00:01.5+00:00", JSON.stringify({ req: reqs[0], c1 }).slice(0, 500));
+  check("SY1 …a null stamp matches a NULL updated_at; zero rows back (the row moved) is { error: null, rows: [] }; an HTTP failure is { error } with the body; with no ifStamp it is the plain upsert (POST, merge-duplicates), as before",
+    reqs[1] && /updated_at=is\.null$/.test(reqs[1].url) && c2.error === null && Array.isArray(c2.rows) && c2.rows.length === 0
+      && c3.error === "{\"code\":\"42501\"}" && reqs[3] && reqs[3].method === "POST" && reqs[3].prefer === "resolution=merge-duplicates" && c4.error === null && !("rows" in c4),
+    JSON.stringify({ reqs: reqs.slice(1).map(r => [r.method, r.url.slice(-40), r.prefer]), c2, c3, c4 }));
+
+  // SY2 — the setup autosave, executed: the REAL effect over a fake setup row that does the compare-and-swap
+  const A0 = "  // ─── Supabase: Auto-save on changes ───\n  useEffect(() => {", aBody = between(A0, "\n  }, [loaded, surgeons, apps,");
+  const AUTO_NAMES = "loaded, isPublicMode, loadedAtRef, loadFailedRef, setSaveError, setSaveStatus, setupReadRef, auth, buildStateBundle, pendingSaveRef, payloadLooksWiped, everHadRealDataRef, setTimeout, clearTimeout, allowWipeSaveRef, canWriteBlob, supabase, lastSyncRef, showToast, console, setReauthNeeded, setupBaseRef, setupSig, resetBusyRef, setupSyncRef, setupKeySigs, sessionEpochRef, setSetupSaveNudge";
+  let mkAuto = null;
+  try { mkAuto = aBody && vm.runInContext(`(function (env) { const { ${AUTO_NAMES} } = env; return () => {${aBody}\n  }; })`, sandbox, { filename: "sy-autosave.js" }); } catch (ex) { mkAuto = null; }
+  check("SY2 the setup autosave effect is extractable", typeof mkAuto === "function");
+  const T = (n) => `2026-12-05T20:00:${String(n).padStart(2, "0")}.000+00:00`;
+  const OLD = { surgeons: [{ id: "s1", name: "AAA" }], numWeeks: 13, dismissedWarnings: [], priorCounts: { s1: { dc: 2 } } };
+  const mkSrv = (data0, at0) => {
+    const srv = { row: { data: clone(data0), updated_at: at0 }, writes: [], n: 10, fail: null, rls: false };
+    srv.supabase = { from: () => ({
+      upsert: async (row, opts) => {
+        srv.writes.push({ data: clone(row.data), ifStamp: opts && opts.ifStamp });
+        if (srv.fail) { const f = srv.fail; srv.fail = null; if (f === "throw") throw new TypeError("Failed to fetch"); return { error: f }; }
+        if (srv.rls) return { error: null, rows: [] };
+        if (!opts || !("ifStamp" in opts)) { srv.row = { data: clone(row.data), updated_at: T(++srv.n) }; return { error: null }; }
+        if (opts.ifStamp !== srv.row.updated_at) return { error: null, rows: [] };
+        srv.row = { data: clone(row.data), updated_at: T(++srv.n) };
+        return { error: null, rows: [clone(srv.row)] };
+      },
+      select: () => ({ eq: () => ({ single: async () => ({ data: clone(srv.row) }) }) }),
+    }) };
+    return srv;
+  };
+  const mkSync = () => ({ current: { chain: Promise.resolve(), force: null, fails: 0, retry: null, loadFail: false, adopt: null } });
+  const baseOf = (setup, at) => ({ current: { at, sig: sigOf(setup), keys: keySigsOf(sigOf(setup)) } });
+  // one run of the effect: the 800-ms debounce fired, the other timers (the retry, "Saved"'s clear) recorded
+  const runAuto = async (o) => {
+    const st = { toasts: [], status: [], nudges: 0, adopted: [], timers: [], saveError: null };
+    const sync = o.sync || mkSync();
+    sync.current.adopt = (d) => st.adopted.push(clone(d));
+    const env = { loaded: true, isPublicMode: false, loadedAtRef: { current: 1 }, loadFailedRef: { current: !!o.loadFailed },
+      setSaveError: (x) => { st.saveError = x; }, setSaveStatus: (s) => st.status.push(typeof s === "function" ? s("⚠ Not saving — schedule failed to load") : s), setupReadRef: { current: true },
+      auth: { getSession: () => ({ access_token: "T" }) }, buildStateBundle: () => Object.assign(clone(o.local), { schedule: { "2026-12-07": { dayCall: "s1" } }, vacations: {}, noCallDays: {} }),
+      pendingSaveRef: { current: null }, payloadLooksWiped: () => false, everHadRealDataRef: { current: true },
+      setTimeout: (f, ms) => { st.timers.push({ f, ms }); return st.timers.length; }, clearTimeout: () => {}, allowWipeSaveRef: { current: false },
+      canWriteBlob: !o.member, supabase: o.srv.supabase, lastSyncRef: o.last, showToast: (m) => st.toasts.push(String(m)), console: quietC, setReauthNeeded: () => {},
+      setupBaseRef: o.base, setupSig: sigOf, resetBusyRef: { current: false }, setupSyncRef: sync, setupKeySigs: keySigsOf, sessionEpochRef: { current: 0 }, setSetupSaveNudge: () => { st.nudges++; } };
+    if (!mkAuto) return st;
+    try { mkAuto(env)(); } catch (ex) { st.threw = String(ex); return st; }
+    if (o.between) o.between();   // (what lands during the 800-ms debounce)
+    const deb = st.timers.filter(t => t.ms === 800); st.timers = st.timers.filter(t => t.ms !== 800);
+    for (const t of deb) await t.f();
+    st.retry = st.timers.filter(t => t.ms >= 15000).map(t => t.ms);
+    st.pending = env.pendingSaveRef.current !== null;
+    return st;
+  };
+  const changed = Object.assign(clone(OLD), { numWeeks: 14 });
+  // (a) unchanged — the minute's re-run (a pulled week, time off reloaded): nothing written
+  const sa = mkSrv(OLD, T(1)), la = { current: T(1) };
+  const ra = await runAuto({ srv: sa, last: la, base: baseOf(OLD, T(1)), local: OLD });
+  check("SY2a an unchanged setup is not written (every run used to rewrite it — the churn behind D3): no write, no timer, nothing pending",
+    !ra.threw && sa.writes.length === 0 && ra.retry.length === 0 && !ra.pending && ra.status.length === 0, JSON.stringify(ra).slice(0, 300));
+  // (b) a change: one PATCH over the stamp last read; the server's stamp kept; the baseline moved
+  const sb = mkSrv(OLD, T(1)), lb = { current: T(1) }, bb = baseOf(OLD, T(1));
+  const rb = await runAuto({ srv: sb, last: lb, base: bb, local: changed });
+  check("SY2b a change is written once, over the stamp last read (ifStamp), without the schedule or time off; the server's stamp is kept and the baseline is the setup written; 'Saved'",
+    !rb.threw && sb.writes.length === 1 && sb.writes[0].ifStamp === T(1) && sb.writes[0].data.numWeeks === 14 && !("schedule" in sb.writes[0].data) && !("vacations" in sb.writes[0].data)
+      && lb.current === T(11) && bb.current.at === T(11) && bb.current.sig === sigOf(changed) && rb.status.includes("Saved") && !rb.pending, JSON.stringify({ w: sb.writes, last: lb.current, st: rb.status }));
+  // (c) a miss whose row already holds this setup (the same change landed first): its stamp adopted, nothing written again
+  const sc = mkSrv(changed, T(5)), lc = { current: T(1) };
+  const rc = await runAuto({ srv: sc, last: lc, base: baseOf(OLD, T(1)), local: changed });
+  check("SY2c a write that meets a row already holding this setup takes its stamp — one PATCH (refused), no second, 'Saved', nothing adopted",
+    !rc.threw && sc.writes.length === 1 && lc.current === T(5) && rc.status.includes("Saved") && rc.adopted.length === 0 && rc.toasts.length === 0, JSON.stringify({ w: sc.writes.length, last: lc.current, st: rc.status }));
+  // (d) an older build's rewrite of the SAME setup moved the stamp (its echo): written again over the new stamp
+  const sd = mkSrv(OLD, T(5)), ld = { current: T(1) };
+  const rd = await runAuto({ srv: sd, last: ld, base: baseOf(OLD, T(1)), local: changed });
+  check("SY2d an older build's echo (the same setup, a new stamp) doesn't block the change: written again over the new stamp, and it lands; no toast",
+    !rd.threw && sd.writes.length === 2 && sd.writes[1].ifStamp === T(5) && sd.row.data.numWeeks === 14 && ld.current === T(11) && rd.status.includes("Saved") && rd.toasts.length === 0,
+    JSON.stringify({ w: sd.writes.map(w => w.ifStamp), row: sd.row, st: rd.status }));
+  // (e) another device changed another key meanwhile: both kept — ours written onto their row, theirs on screen
+  const theirs = Object.assign(clone(OLD), { dismissedWarnings: ["w1"] });
+  const se2 = mkSrv(theirs, T(5)), le = { current: T(1) }, be = baseOf(OLD, T(1));
+  const re = await runAuto({ srv: se2, last: le, base: be, local: changed });
+  check("SY2e another device's change to ANOTHER key since this setup was read is kept: the change made here goes onto their row (both on the server), their keys come on screen (adopted), nothing said; the render they land in re-bases",
+    !re.threw && se2.writes.length === 2 && se2.row.data.numWeeks === 14 && JSON.stringify(se2.row.data.dismissedWarnings) === "[\"w1\"]"
+      && re.adopted.length === 1 && JSON.stringify(re.adopted[0].dismissedWarnings) === "[\"w1\"]" && !("numWeeks" in re.adopted[0]) && be.current.at === null && re.toasts.length === 0 && re.status.includes("Saved"),
+    JSON.stringify({ row: se2.row.data, adopted: re.adopted, base: be.current && be.current.at, st: re.status }).slice(0, 500));
+  // (f) zero rows and the row unmoved: the update was refused (RLS) — said as permission, no retry
+  const sf = mkSrv(OLD, T(1)); sf.rls = true; const lf = { current: T(1) };
+  const rf = await runAuto({ srv: sf, last: lf, base: baseOf(OLD, T(1)), local: changed });
+  check("SY2f a write refused by row-level security (zero rows, the row unmoved) reads as no permission — never 'retrying', no retry timer; the change stays pending",
+    !rf.threw && sf.writes.length === 1 && rf.status.includes("⚠ Not saved — no permission") && !rf.status.some(s => /retrying/.test(s)) && rf.retry.length === 0 && rf.pending
+      && rf.toasts.some(t => /permission/.test(t)), JSON.stringify({ st: rf.status, retry: rf.retry, toasts: rf.toasts }));
+  // (g) a forced write (the reset's stop path) goes over a cleared row
+  const sg = mkSrv({ _intentionalClear: true }, T(5)), lg = { current: T(1) }, syncG = mkSync(); syncG.current.force = 0;
+  const rg = await runAuto({ srv: sg, last: lg, base: baseOf(OLD, T(1)), local: OLD, sync: syncG });
+  check("SY2g a FORCED write (unarm / lateBlob: this screen's setup back over a clear that may have landed) is written though unchanged, and over the cleared row; the force is used up",
+    !rg.threw && sg.writes.length === 2 && JSON.stringify(sg.row.data) === JSON.stringify(OLD) && lg.current === T(11) && syncG.current.force === null && rg.status.includes("Saved"),
+    JSON.stringify({ w: sg.writes.length, row: sg.row.data, force: syncG.current.force }));
+  // (h) a change (not forced) that meets a factory reset's cleared row: not written, said
+  const sh = mkSrv({ _intentionalClear: true }, T(5)), lh = { current: T(1) };
+  const rh = await runAuto({ srv: sh, last: lh, base: baseOf(OLD, T(1)), local: changed });
+  check("SY2h a change that meets a factory reset's cleared row (a reset under way elsewhere) isn't written over it — said, and not left pending",
+    !rh.threw && sh.writes.length === 1 && sh.row.data._intentionalClear === true && rh.toasts.some(t => /reset on another device/.test(t)) && !rh.pending,
+    JSON.stringify({ w: sh.writes.length, toasts: rh.toasts }));
+  // (i) network failures: retried on a timer, said once; a success ends the streak
+  const si = mkSrv(OLD, T(1)), li = { current: T(1) }, bi = baseOf(OLD, T(1)), syncI = mkSync();
+  si.fail = "throw"; const ri1 = await runAuto({ srv: si, last: li, base: bi, local: changed, sync: syncI });
+  si.fail = "throw"; const ri2 = await runAuto({ srv: si, last: li, base: bi, local: changed, sync: syncI });
+  const ri3 = await runAuto({ srv: si, last: li, base: bi, local: changed, sync: syncI });
+  check("SY2i a failed write is retried on a timer (15 s, then 30 s) — said once ('check your connection'), 'Save failed — retrying…' each time; the next success writes it and ends the streak",
+    !ri1.threw && ri1.status.includes("Save failed — retrying…") && JSON.stringify(ri1.retry) === "[15000]" && ri1.toasts.length === 1 && /check your connection/.test(ri1.toasts[0])
+      && JSON.stringify(ri2.retry) === "[30000]" && ri2.toasts.length === 0 && ri3.status.includes("Saved") && syncI.current.fails === 0 && si.row.data.numWeeks === 14,
+    JSON.stringify({ r1: [ri1.status, ri1.retry, ri1.toasts], r2: [ri2.retry, ri2.toasts], r3: ri3.status, fails: syncI.current.fails }));
+  // (j) an expired sign-in: said, no retry ("Sign in again" sends it)
+  const sj = mkSrv(OLD, T(1)); sj.fail = "{\"code\":\"PGRST301\",\"message\":\"JWT expired\"}"; const lj = { current: T(1) };
+  const rj = await runAuto({ srv: sj, last: lj, base: baseOf(OLD, T(1)), local: changed });
+  check("SY2j an expired sign-in (401 / JWT expired) is said — '⚠ Not saved — sign in again' — with no retry timer (reauthLanded's nudge sends it), and stays pending",
+    !rj.threw && rj.status.includes("⚠ Not saved — sign in again") && rj.retry.length === 0 && rj.pending && rj.toasts.some(t => /session expired/.test(t)), JSON.stringify({ st: rj.status, retry: rj.retry }));
+  // (l) a save that landed DURING the debounce (a publish's counts, stamped) — this run's setup was built before it: its
+  // write goes over the row it was built from, so it misses, re-reads and merges; it never writes its older counts back
+  const sl = mkSrv(OLD, T(1)), ll = { current: T(1) }, bl = baseOf(OLD, T(1));
+  const rl = await runAuto({ srv: sl, last: ll, base: bl, local: changed, between: () => {
+    sl.row = { data: Object.assign(clone(OLD), { priorCounts: { s1: { dc: 3 } } }), updated_at: T(5) }; ll.current = T(5); bl.current = Object.assign({}, bl.current, { at: T(5) });
+  } });
+  check("SY2l a setup built before a save that landed during its debounce (a publish's counts) is written over the row it was built from — it misses, re-reads and keeps both: the counts that save wrote stay, the change made here lands",
+    !rl.threw && sl.writes.length === 2 && sl.writes[0].ifStamp === T(1) && sl.writes[1].ifStamp === T(5) && sl.row.data.numWeeks === 14 && sl.row.data.priorCounts.s1.dc === 3 && rl.status.includes("Saved"),
+    JSON.stringify({ w: sl.writes.map(w => w.ifStamp), row: sl.row.data }));
+  // (k) M20: the "schedule failed to load" line is a setup writer's only
+  const sk = mkSrv(OLD, T(1)), syncK = mkSync();
+  const rkM = await runAuto({ srv: sk, last: { current: T(1) }, base: baseOf(OLD, T(1)), local: changed, loadFailed: true, member: true });
+  const rkS = await runAuto({ srv: sk, last: { current: T(1) }, base: baseOf(OLD, T(1)), local: changed, loadFailed: true, sync: syncK });
+  check("SY2k (M20) a failed setup load: a member is told nothing (no red line all session); a scheduler sees '⚠ Not saving — schedule failed to load' (marked, so a later good read takes it down); neither writes",
+    !rkM.threw && rkM.status.length === 0 && rkM.saveError === null && rkS.status.includes("⚠ Not saving — schedule failed to load") && syncK.current.loadFail === true && sk.writes.length === 0,
+    JSON.stringify({ member: rkM.status, sched: rkS.status, flag: syncK.current.loadFail }));
+
+  // SY3 — the setup poll: refreshScheduleRow and the adoption it hands to
+  const iRR = IS.indexOf("    const refreshScheduleRow = async () => {"), eRR = iRR < 0 ? -1 : IS.indexOf("\n    setupSyncRef.current.adopt = adoptSetupRow;", iRR);
+  const RR_NAMES = "supabase, loadFailedRef, setupWritesRef, lastSyncRef, setupReadRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, console, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus";
+  let mkRR = null;
+  try { mkRR = iRR >= 0 && eRR > iRR && vm.runInContext(`(function (env) { const { ${RR_NAMES} } = env;\n${IS.slice(iRR, eRR)}\n  return refreshScheduleRow; })`, sandbox, { filename: "sy-poll.js" }); } catch (ex) { mkRR = null; }
+  const runRR = async (o) => {
+    const st = { set: {}, status: [], saveError: null };
+    const rec = (k) => (v) => { if (o.throwAt === k) throw new Error("boom"); st.set[k] = clone(v && typeof v.has === "function" && typeof v.forEach === "function" ? Array.from(v) : v); }; // (a Set made in the vm context: not this realm's Set)
+    const last = { current: o.last || T(1) }, read = { current: o.readAt !== undefined ? o.readAt : true }, sync = { current: { loadFail: !!o.loadFail } };
+    const fn = mkRR({ supabase: { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: clone(o.row) }) }) }) }) }, loadFailedRef: { current: !!o.loadFail }, setupWritesRef: { current: { seq: 0, n: 0 } },
+      lastSyncRef: last, setupReadRef: read, setSurgeons: rec("surgeons"), setApps: rec("apps"), USE_TIME_OFF: true, setVacations: rec("vacations"), setNoCallDays: rec("noCallDays"),
+      setBackupMondaySet: rec("backupMondays"), setFierceBackupSet: rec("fierceBackup"), setPriorCounts: rec("priorCounts"), setYear1Counts: rec("year1Counts"), setStartMonth: rec("startMonth"), setStartYear: rec("startYear"),
+      setNumWeeks: rec("numWeeks"), setStartMondayOverride: rec("startMondayOverride"), setHolidayAssignments: rec("holidayAssignments"), setPendingLocks: rec("pendingLocks"), setSilvisRule: rec("silvisRule"), sfRule: (x) => x,
+      setDismissedWarnings: rec("dismissedWarnings"), everHadRealDataRef: { current: false }, console: quietC, setupSyncRef: sync, setupBaseRef: { current: o.base || null }, setupSig: sigOf,
+      stateBundleRef: { current: () => clone(o.local || {}) }, setSaveError: (x) => { st.saveError = x; },
+      setSaveStatus: (s) => st.status.push(typeof s === "function" ? [s("⚠ Not saving — schedule failed to load"), s("Saved")] : s) });
+    await fn();
+    return Object.assign(st, { last: last.current, read: read.current, loadFail: sync.current.loadFail });
+  };
+  const ROW = { data: Object.assign(clone(OLD), { numWeeks: 15, backupMondays: ["2026-12-07"], priorCounts: {}, year1Counts: { s1: { dc: 0 } } }), updated_at: T(7) };
+  const pa = mkRR ? await runRR({ row: ROW, base: { at: T(1), sig: sigOf(OLD) }, local: changed }) : null;
+  const pb = mkRR ? await runRR({ row: ROW, base: { at: T(1), sig: sigOf(OLD) }, local: OLD }) : null;
+  const pc = mkRR ? await runRR({ row: ROW, readAt: false, throwAt: "backupMondays" }) : null;
+  const pd = mkRR ? await runRR({ row: ROW, loadFail: true, base: { at: T(1), sig: sigOf(OLD) }, local: OLD }) : null;
+  check("SY3 refreshScheduleRow + adoptSetupRow are extractable", typeof mkRR === "function");
+  check("SY3a the poll never adopts a newer row over a setup change not saved yet (the change's own save meets the row and keeps both): nothing set, the stamp unmoved",
+    !!pa && Object.keys(pa.set).length === 0 && pa.last === T(1), JSON.stringify(pa && pa.set));
+  check("SY3b …with nothing unsaved it adopts the row and only then moves the stamp; (M34) empty and all-zero counts are adopted as stored",
+    !!pb && pb.set.numWeeks === 15 && JSON.stringify(pb.set.backupMondays) === "[\"2026-12-07\"]" && JSON.stringify(pb.set.priorCounts) === "{}" && JSON.stringify(pb.set.year1Counts) === "{\"s1\":{\"dc\":0}}" && pb.last === T(7) && pb.read === true,
+    JSON.stringify(pb && { set: pb.set, last: pb.last }));
+  check("SY3c (M35) an adoption that throws part-way neither moves the stamp nor arms saving (after a boundary): the next read tries again",
+    !!pc && pc.last === T(1) && pc.read === false && pc.set.surgeons && !("numWeeks" in pc.set), JSON.stringify(pc && { last: pc.last, read: pc.read, set: Object.keys(pc.set) }));
+  check("SY3d (M20) a setup read that succeeds takes down exactly the 'schedule failed to load' line (another line stays) and clears its red",
+    !!pd && pd.loadFail === false && pd.saveError === false && pd.status.some(x => Array.isArray(x) && x[0] === "" && x[1] === "Saved"), JSON.stringify(pd && { st: pd.status, err: pd.saveError }));
+  check("SY3e (M34) the first load adopts the counts as stored too (empty ones included); the poll and the first load are the only adoption sites besides the restore",
+    (IS.match(/if \(d\.priorCounts && typeof d\.priorCounts === "object"\) setPriorCounts\(d\.priorCounts\);/g) || []).length === 2 && !/some\(v => v > 0\)\)\) set(Prior|Year1)Counts/.test(IS));
+
+  // SY4 — the restore: the restored setup on screen when its blob is written (D4)
+  const rsBody = between("  const restoreConfirmText = ", "\n  // ─── Roll forward counts");
+  const RS_NAMES = "schedEditable, isScheduler, userProfile, setRestoreBusyId, setSaveStatus, snapshots, scheduleRef, pushUndo, commitSchedule, runAuthoritativeSchedule, schedSyncRef, confirm, snapshotReasonLabel, showToast, setSurgeons, setApps, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, SF_RULE_DEFAULT, setDismissedWarnings, lastSyncRef, everHadRealDataRef, logAudit, loadSnapshots, setTimeout, alert, sessionEpochRef, jobClaimRef, setupWritesRef";
+  let mkRS = null;
+  try { mkRS = rsBody && vm.runInContext(`(function (env) { const { ${RS_NAMES} } = env; const restoreConfirmText = ${rsBody}\n  return restoreSnapshot; })`, sandbox, { filename: "sy-restore.js" }); } catch (ex) { mkRS = null; }
+  const runRS = async (callsBack) => {
+    const log = [], last = { current: T(1) }, writes = { current: { seq: 0, n: 0 } }, noop = () => {};
+    const snapshotsStub = { restore: async (id, apply, opts) => {
+      if (opts.confirm && !(await opts.confirm({ "2026-12-07": { dayCall: "s1" } }, {}))) return { ok: false, cancelled: true };
+      if (opts.proceed && !opts.proceed()) return { ok: false, cancelled: true };
+      log.push("blob");
+      if (callsBack && typeof opts.onBlobWritten === "function") opts.onBlobWritten({ numWeeks: 21 }, "2026-12-05T21:00:00.000Z");
+      const ap = await apply({ "2026-12-07": { dayCall: "s1" } });
+      return ap && ap.ok === false ? { ok: false, error: ap.error, blobRestored: true, blob: { numWeeks: 21 }, schedule: {}, ts: "2026-12-05T21:00:00.000Z" } : { ok: true, blob: { numWeeks: 21 }, schedule: { "2026-12-07": {} }, ts: "2026-12-05T21:00:00.000Z" };
+    } };
+    const fn = mkRS({ schedEditable: () => true, isScheduler: true, userProfile: null, setRestoreBusyId: noop, setSaveStatus: noop, snapshots: snapshotsStub, scheduleRef: { current: {} }, pushUndo: () => null,
+      commitSchedule: () => log.push("commit"), runAuthoritativeSchedule: async () => { log.push("job:last=" + last.current); return { ok: true }; }, schedSyncRef: { current: { jobPending: () => null, jobLabel: () => "", knownSchedule: () => ({}), pending: () => [] } },
+      confirm: () => true, snapshotReasonLabel: (r) => r, showToast: noop, setSurgeons: noop, setApps: noop, setBackupMondaySet: noop, setFierceBackupSet: noop, setAppShifts: noop, setPriorCounts: noop, setYear1Counts: noop,
+      setStartMonth: noop, setStartYear: noop, setNumWeeks: (n) => log.push("adopt:" + n), setStartMondayOverride: noop, setHolidayAssignments: noop, setPendingLocks: noop, setSilvisRule: noop, sfRule: (x) => x, SF_RULE_DEFAULT: {},
+      setDismissedWarnings: noop, lastSyncRef: last, everHadRealDataRef: { current: false }, logAudit: noop, loadSnapshots: noop, setTimeout: () => 0, alert: noop, sessionEpochRef: { current: 0 }, jobClaimRef: { current: null }, setupWritesRef: writes });
+    await fn({ id: 1, reason: "regenerate", created_at: "2026-12-05T00:00:00Z" });
+    return { log, last: last.current, seq: writes.current.seq };
+  };
+  const rsNew = mkRS ? await runRS(true) : null, rsOld = mkRS ? await runRS(false) : null;
+  check("SY4 (D4) the restored setup goes on screen the moment its blob is written — before the weeks job (whose renders used to save the OLD setup back) — with the restore's stamp, once; a setup read out then is never adopted over it (the fence moved)",
+    !!rsNew && JSON.stringify(rsNew.log) === JSON.stringify(["blob", "adopt:21", "commit", "job:last=2026-12-05T21:00:00.000Z"]) && rsNew.last === "2026-12-05T21:00:00.000Z" && rsNew.seq === 1,
+    JSON.stringify(rsNew));
+  check("SY4 …with an older cached config.js (no callback) it is adopted after the job, as before — once, with the restore's stamp (nothing moved it meanwhile)",
+    !!rsOld && JSON.stringify(rsOld.log) === JSON.stringify(["blob", "commit", "job:last=" + T(1), "adopt:21"]) && rsOld.last === "2026-12-05T21:00:00.000Z" && rsOld.seq === 0,
+    JSON.stringify(rsOld));
+  // …and config.js calls back after the blob write, before the schedule leg
+  const order = [];
+  const route = async (url, init = {}) => {
+    const u = String(url), m = (init.method || "GET").toUpperCase();
+    const ok = (body, st) => ({ ok: true, status: st || 200, json: async () => body, text: async () => JSON.stringify(body) });
+    if (m === "GET" && u.includes("/call_schedule_snapshots?id=eq.")) return ok([{ id: 1, reason: "regenerate", created_at: "x", data: { numWeeks: 21, surgeons: [{ id: "s1" }], schedule: { "2026-12-07": { dayCall: "s1" } } } }]);
+    if (m === "GET" && u.includes("/call_schedule_data?id=eq.main")) return ok([{ data: { numWeeks: 13, surgeons: [{ id: "s1" }] }, updated_at: T(1) }]);
+    if (m === "GET" && u.includes("/schedule_weeks?")) return ok([{ week_monday: "2026-12-07", data: { dayCall: "s1" } }]);
+    if (m === "GET" && u.includes("/time_off?")) return ok([]);
+    if (m === "POST" && u.includes("/call_schedule_snapshots")) return ok([], 201);
+    if (m === "POST" && u.endsWith("/rest/v1/call_schedule_data")) { order.push("upsert"); return { ok: true, status: 201, text: async () => "" }; }
+    return { ok: false, status: 404, json: async () => ({}), text: async () => "no route" };
+  };
+  setFetch(route);
+  let cr = null;
+  try { cr = await snapshots.restore(1, async () => { order.push("apply"); return { ok: true }; }, { onBlobWritten: (b, ts) => order.push("callback:" + b.numWeeks + ":" + (typeof ts)) }); } catch (ex) { cr = { threw: String(ex) }; }
+  let cr2 = null; const con0 = sandbox.console; sandbox.console = quietC; // (its warning is expected: kept out of the log)
+  try { cr2 = await snapshots.restore(1, async () => ({ ok: true }), { onBlobWritten: () => { throw new Error("adopter bug"); } }); } catch (ex) { cr2 = { threw: String(ex) }; } finally { sandbox.console = con0; }
+  setFetch(() => { throw new Error("fetch called before a stub was installed"); });
+  check("SY4 config.js restore calls onBlobWritten(blob, ts) after the blob write and before the schedule leg; its result shape is kept; a throw in the callback never stops the restore",
+    !!cr && cr.ok === true && JSON.stringify(order.slice(0, 3)) === JSON.stringify(["upsert", "callback:21:string", "apply"]) && cr.blob && cr.blob.numWeeks === 21 && typeof cr.ts === "string" && !!cr2 && cr2.ok === true,
+    JSON.stringify({ order, cr: cr && { ok: cr.ok, err: cr.error, threw: cr.threw }, cr2: cr2 && { ok: cr2.ok, err: cr2.error } }));
+
+  // SY5 — the push notice: a refused push is said
+  const pBody = between("  const sendPushNotif = useCallback(", "\n  }, [edgeFunctionUrl]);");
+  let mkPush = null;
+  try { mkPush = pBody && vm.runInContext(`(function (env) { const { edgeFunctionUrl, fetch, dbAuthHeaders, sessionEpochRef, showToast, console } = env; return (${pBody}\n  }); })`, sandbox, { filename: "sy-push.js" }); } catch (ex) { mkPush = null; }
+  const push = async (res, epMoves) => {
+    const toasts = [], warns = [], ep = { current: 0 };
+    const fn = mkPush({ edgeFunctionUrl: "https://x.test/functions/v1/send-notification", fetch: async () => { if (epMoves) ep.current++; if (res === "throw") throw new TypeError("Failed to fetch"); return res; }, dbAuthHeaders: () => ({}),
+      sessionEpochRef: ep, showToast: (m, k) => toasts.push(String(m) + "|" + k), console: { error: (...x) => warns.push("E " + x.join(" ")), warn: (...x) => warns.push("W " + x.join(" ")), log() {}, info() {} } });
+    await fn("t", "m");
+    return { toasts, warns };
+  };
+  if (!mkPush) check("SY5 sendPushNotif is extractable", false);
+  else {
+    const p401 = await push({ ok: false, status: 401 }), p403 = await push({ ok: false, status: 403 }), p503 = await push({ ok: false, status: 503 }), p500 = await push({ ok: false, status: 500 }), p200 = await push({ ok: true, status: 200 }),
+      pNone = await push(undefined), pThrow = await push("throw"), pMoved = await push({ ok: false, status: 401 }, true);
+    check("SY5 a push send-push refuses is said: 401 / 403 'sign in again, then retry'; 503 'try again in a minute' (errors); any other non-OK (OneSignal's) is a console warning only; OK and a stub with no status say nothing; a network failure keeps its words; another session hears nothing",
+      JSON.stringify(p401.toasts) === JSON.stringify(["The push notification wasn't sent — sign in again, then retry.|error"]) && JSON.stringify(p403.toasts) === JSON.stringify(p401.toasts)
+        && JSON.stringify(p503.toasts) === JSON.stringify(["The push notification wasn't sent — try again in a minute.|error"]) && p500.toasts.length === 0 && p500.warns.some(w => /^W .*HTTP 500/.test(w))
+        && p200.toasts.length === 0 && p200.warns.length === 0 && pNone.toasts.length === 0 && JSON.stringify(pThrow.toasts) === JSON.stringify(["Couldn't send the push notification — check your connection.|error"]) && pMoved.toasts.length === 0,
+      JSON.stringify({ p401, p503, p500, pNone, pThrow, pMoved }).slice(0, 700));
+  }
+
+  // SY6 — the factory reset's wiring (its behaviour runs in SE-X21)
+  const rs0 = IS.indexOf("  const resetAllData = async () => {"), rsE = IS.indexOf("\n  // ─── Push Notifications", rs0), RST = rs0 < 0 || rsE < 0 ? "" : IS.slice(rs0, rsE);
+  const iClear = RST.indexOf("const blobClear = await bounded("), iLog = RST.indexOf('logAudit("system.factory_reset"'), iOk = RST.indexOf("    if (blobClear.ok) {\n      lastSyncRef.current = blobClear.ts;");
+  check("SY6 (M34) the reset's audit line is written once its setup clear has landed (after the clear, inside its ok branch) — no longer before the clears; the clear's stamp is this session's last write; unarm(), lateBlob and the final run force the reset's setup write",
+    iClear > 0 && iOk > iClear && iLog > iOk && RST.split('logAudit("system.factory_reset"').length === 2
+      && RST.includes("const unarm = () => { resetBusyRef.current = false; allowWipeSaveRef.current = false; everHadRealDataRef.current = true; setupSyncRef.current.force = ep; setSetupSaveNudge(n => n + 1); };")
+      && RST.includes("const lateBlob = () => { setupSyncRef.current.force = ep; setSetupSaveNudge(n => n + 1); }") && RST.includes("    setupSyncRef.current.force = ep; // (review D3) the reset's setup goes over whatever the row holds"),
+    JSON.stringify({ iClear, iOk, iLog }));
+  // SY7 — the publish / clear / flip saves: compare-and-swap, fenced, stamped once landed
+  const casSites = (IS.match(/\.upsert\(\{ id: "main", data(: blobData)?, updated_at: ts \}, \{ ifStamp: (lastSyncRef\.current|at) \}\)/g) || []).length;
+  check("SY7 every setup write goes over the stamp last read or written — the autosave and the publish, clear and Backup-flip saves (4 sites); no blind setup upsert is left but the factory reset's clear (stamped once it lands) and the restore's (config.js, adopted at once)",
+    casSites === 4 && (IS.match(/from\("call_schedule_data"\)\s*\.upsert\(/g) || []).length === 4 && !IS.includes("lastSyncRef.current = ts; // block poll from overwriting"),
+    JSON.stringify({ casSites, upserts: (IS.match(/from\("call_schedule_data"\)\s*\.upsert\(/g) || []).length }));
+})().catch(ex => check("SY harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

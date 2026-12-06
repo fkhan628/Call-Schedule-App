@@ -897,7 +897,19 @@ function CallSchedule() {
   // moved since: the load, the poll, a restore's adoption). With no session,
   // only a setup that differs from it is kept and said "not saved" — a peer's
   // week adopted re-runs the autosave with the setup unchanged.
+  // (Review D3, 2026-12-05: also `keys`, each key's own signature — a save
+  // that meets a newer row keeps exactly the keys changed here since.)
   const setupBaseRef = useRef(null);
+  // The setup save's own state (review D3, 2026-12-05): `chain`, the setup
+  // writes one at a time; `force`, the session (sessionEpochRef) a factory
+  // reset's stop path asked to write this screen's setup back over a clear
+  // that may have landed (unarm, lateBlob) — written even when unchanged;
+  // `fails` / `retry`, the failures in a row and the timer that tries again
+  // (none after a permission refusal); `loadFail`, the red "schedule failed
+  // to load" line shown (cleared once a setup read succeeds — M20); `adopt`,
+  // the setup adoption (the load effect's: a save that met a newer row puts
+  // that row's other keys on screen).
+  const setupSyncRef = useRef({ chain: Promise.resolve(), force: null, fails: 0, retry: null, loadFail: false, adopt: null });
   // The SESSION (review r3 regress-3): bumped at every session boundary
   // (sessionBoundary — a sign-out, "Sign in again" landing on another
   // account). A clear / factory reset / restore / publish takes it at its tap
@@ -2278,6 +2290,7 @@ function CallSchedule() {
           .eq("id", "main")
           .single();
         setupReadRef.current = true; // .single() throws on failure: this account's setup is read — the autosave may write it (adopted just below, in the same render)
+        if (setupSyncRef.current.loadFail) { setupSyncRef.current.loadFail = false; setSaveError(false); setSaveStatus(s => s === "⚠ Not saving — schedule failed to load" ? "" : s); } // (M20: a read that succeeds takes down the red line a failed one put up)
         if (row?.data) {
           const d = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
           if (row.updated_at) lastSyncRef.current = row.updated_at; // prevent auto-save from re-saving unchanged data
@@ -2287,8 +2300,10 @@ function CallSchedule() {
           if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
           if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
           if (d.appShifts) setAppShifts(d.appShifts);
-          if (d.priorCounts && Object.values(d.priorCounts).some(c => Object.values(c).some(v => v > 0))) setPriorCounts(d.priorCounts);
-          if (d.year1Counts && Object.values(d.year1Counts).some(c => Object.values(c).some(v => v > 0))) setYear1Counts(d.year1Counts);
+          // The counts as stored — empty ones too (M34): a factory reset's {} was never adopted, so every other copy
+          // kept the old counts and wrote them back. (A row without them — the reset's cleared row — sets nothing.)
+          if (d.priorCounts && typeof d.priorCounts === "object") setPriorCounts(d.priorCounts);
+          if (d.year1Counts && typeof d.year1Counts === "object") setYear1Counts(d.year1Counts);
           if (d.startMonth !== undefined) setStartMonth(d.startMonth);
           if (d.startYear !== undefined) setStartYear(d.startYear);
           if (d.numWeeks) setNumWeeks(d.numWeeks);
@@ -2419,19 +2434,27 @@ function CallSchedule() {
         const seq0 = setupWritesRef.current.seq;
         const { data: row } = await supabase.from("call_schedule_data").select("data,updated_at").eq("id", "main").single();
         loadFailedRef.current = false; // a read succeeded — writes are safe again
+        if (setupSyncRef.current.loadFail) { setupSyncRef.current.loadFail = false; setSaveError(false); setSaveStatus(s => s === "⚠ Not saving — schedule failed to load" ? "" : s); } // (M20) …and the red line it put up goes
         if (!row?.data) return;
         if (setupWritesRef.current.n || setupWritesRef.current.seq !== seq0) return; // one of our immediate setup saves was out meanwhile: this row may be older (setupWritesRef) — the next read takes it
         if (row.updated_at === lastSyncRef.current) return; // nothing new
-        lastSyncRef.current = row.updated_at;
         const d = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
-        setupReadRef.current = true; // adopted just below, in the same render (after a session boundary lastSyncRef is null, so the first read lands here)
+        // Never over a setup change not saved yet (review D3): its own save meets this row and keeps both
+        if (setupReadRef.current && setupBaseRef.current && setupSig(stateBundleRef.current()) !== setupBaseRef.current.sig) return;
+        adoptSetupRow(d);
+        lastSyncRef.current = row.updated_at; // (M35) once adopted: a throw part-way leaves the row to the next read, and saving unarmed after a boundary
+        setupReadRef.current = true; // (after a session boundary lastSyncRef is null, so the first read lands here)
+      } catch(e) { console.warn("Background schedule refresh failed:", e); }
+    };
+    // The setup adoption: the keys the row has (a save that met a newer row hands in that row's other keys — D3)
+    const adoptSetupRow = (d) => {
         if (d.surgeons) setSurgeons(d.surgeons);
         if (d.apps) setApps(d.apps);
         if (!USE_TIME_OFF) { if (d.vacations) setVacations(d.vacations); if (d.noCallDays) setNoCallDays(d.noCallDays); }
         if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
         if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
-        if (d.priorCounts && Object.values(d.priorCounts).some(c => Object.values(c).some(v => v > 0))) setPriorCounts(d.priorCounts);
-        if (d.year1Counts && Object.values(d.year1Counts).some(c => Object.values(c).some(v => v > 0))) setYear1Counts(d.year1Counts);
+        if (d.priorCounts && typeof d.priorCounts === "object") setPriorCounts(d.priorCounts); // (M34: empty ones too)
+        if (d.year1Counts && typeof d.year1Counts === "object") setYear1Counts(d.year1Counts);
         if (d.startMonth !== undefined) setStartMonth(d.startMonth);
         if (d.startYear !== undefined) setStartYear(d.startYear);
         if (d.numWeeks) setNumWeeks(d.numWeeks);
@@ -2445,8 +2468,8 @@ function CallSchedule() {
             (d.appShifts && Object.keys(d.appShifts).length)) {
           everHadRealDataRef.current = true;
         }
-      } catch(e) { console.warn("Background schedule refresh failed:", e); }
     };
+    setupSyncRef.current.adopt = adoptSetupRow;
 
     const refreshConfigRow = async () => {
       try {
@@ -2959,6 +2982,8 @@ function CallSchedule() {
   // (keys sorted at every level): the setup autosave compares it with the one
   // last written or read (setupBaseRef — review r3, 19/n open item 2).
   const setupSig = (p) => { const b = Object.assign({}, p); ["schedule", "vacations", "noCallDays", "_intentionalClear"].forEach(k => { delete b[k]; }); return JSON.stringify(b, (k, v) => (v && typeof v === "object" && !Array.isArray(v)) ? Object.keys(v).sort().reduce((o, kk) => (o[kk] = v[kk], o), {}) : v); };
+  // Each top-level key's own signature, from a setupSig (review D3, 2026-12-05): which keys a save changed since the baseline.
+  const setupKeySigs = (sig) => { const o = JSON.parse(sig || "{}"), k = {}; Object.keys(o).forEach(x => { k[x] = JSON.stringify(o[x]); }); return k; };
 
   // Mirrors the DB predicate these shared-config tables actually enforce:
   // is_scheduler_or_admin() = role IN ('scheduler','admin'). `isScheduler` is
@@ -2975,17 +3000,22 @@ function CallSchedule() {
     // render — the one it lands in — holds what was read: that's the baseline
     // now. (Before the gates: the load's read lands while still loading.)
     const payload = buildStateBundle(), payloadSig = setupSig(payload);
-    if (!setupBaseRef.current || setupBaseRef.current.at !== lastSyncRef.current) setupBaseRef.current = { at: lastSyncRef.current, sig: payloadSig };
+    if (!setupBaseRef.current || setupBaseRef.current.at !== lastSyncRef.current) setupBaseRef.current = { at: lastSyncRef.current, sig: payloadSig, keys: setupKeySigs(payloadSig) };
     if (!loaded) return;
     if (isPublicMode) return;  // Public viewers never write to the DB
     // Skip auto-save for 3s after initial load — prevents re-saving unchanged data
     // when initial state hydration triggers this effect
     if (loadedAtRef.current && Date.now() - loadedAtRef.current < 3000) return;
     // If the initial read threw, this session can't trust its own state — don't
-    // let it overwrite the DB (residual blind-write protection).
+    // let it overwrite the DB (residual blind-write protection). Said only to
+    // an account that writes the setup (M20: a member's header stayed red all
+    // session); a setup read that succeeds later takes the line down (loadFail).
     if (loadFailedRef.current) {
-      setSaveError(true);
-      setSaveStatus("⚠ Not saving — schedule failed to load");
+      if (canWriteBlob) {
+        setSaveError(true);
+        setSaveStatus("⚠ Not saving — schedule failed to load");
+        setupSyncRef.current.loadFail = true;
+      }
       return;
     }
     // The session boundary (review r1 regress) — see the write below. Here:
@@ -2999,7 +3029,17 @@ function CallSchedule() {
     // open item 2: a peer's week adopted, or time off reloaded, re-runs this
     // effect with the setup as it was — nothing to save, nothing to say).
     const setupChanged = payloadSig !== setupBaseRef.current.sig;
-    if (setupChanged || auth.getSession()) pendingSaveRef.current = payload;
+    // A factory reset's stop path asked for THIS screen's setup to be written
+    // back over a setup clear that may have landed (unarm, lateBlob): written
+    // even unchanged, over whatever the row holds then — in its session only.
+    const forced = setupSyncRef.current.force !== null && setupSyncRef.current.force === sessionEpochRef.current;
+    // The row this setup was read or written over: its write goes out only
+    // while the row is still that one (review D3) — a save that landed since
+    // (a publish's counts, an earlier change) makes it re-read and merge.
+    const payloadAt = lastSyncRef.current;
+    // Only a change is pending (review D3, 2026-12-05): with a session, every
+    // run used to be — and was written.
+    pendingSaveRef.current = setupChanged || forced ? payload : null;
     // No stored session while this account's setup IS read (review r2
     // regress-2: another tab signed out, or its refresh failed — no boundary
     // crossed here): nothing is written, never as anon — but never silently.
@@ -3014,6 +3054,12 @@ function CallSchedule() {
     // transient-empty render can't slip an empty blob through before the
     // guard is otherwise set.
     if (!payloadLooksWiped(payload)) everHadRealDataRef.current = true;
+    // Nothing changed here, nothing to write (review D3, 2026-12-05). Every
+    // run used to write the whole setup — and the minute's poll re-runs this
+    // effect — so each open copy rewrote it about once a minute from what it
+    // last read, now and then over a change made on another device moments
+    // before, while every screen said "Saved".
+    if (!setupChanged && !forced) return;
     const timer = setTimeout(async () => {
       // Never while a factory reset is under way (review r6 broke-1): a
       // render in its gaps — the 60-s poll's time off, a pulled week, a
@@ -3058,8 +3104,9 @@ function CallSchedule() {
       // changes. So they must not attempt it: attempting produced a 403 on a
       // 60s cadence and a permanent red "Save failed" header.
       if (!canWriteBlob) return;
+      const ss = setupSyncRef.current, ep0 = sessionEpochRef.current;
+      if (ss.retry) { clearTimeout(ss.retry); ss.retry = null; }
       try {
-        const ts = new Date().toISOString();
         // Stage 6: the schedule lives in schedule_weeks now. Write everything
         // else to the blob, but omit the schedule (leg 1 above persists it to
         // the table with CAS). `payload` itself keeps the schedule so the
@@ -3072,18 +3119,72 @@ function CallSchedule() {
         // guard and the JSON export; guard ARMING now comes from the real
         // sources — the sync engine's schedule load and loadTimeOff.)
         delete blobData.vacations; delete blobData.noCallDays;
-        const { error: saveErr } = await supabase
-          .from("call_schedule_data")
-          .upsert({ id: "main", data: blobData, updated_at: ts });
+        // The write (review D3, 2026-12-05; as the Silvis app's): never blind —
+        // a PATCH over the row this session last read or wrote (lastSyncRef),
+        // keeping the stamp the server answers with, ONE at a time (ss.chain: a
+        // second waits, then writes over the stamp the first left). Zero rows
+        // back: the row moved since — re-read it. Already this setup: done. A
+        // forced write goes over it. A factory reset's clear (elsewhere): not
+        // written. Otherwise someone changed the setup meanwhile: the keys
+        // changed HERE since the baseline go onto their row, theirs stay, and
+        // their other keys come on screen. Unmoved, yet refused: no permission.
         // HTTP failures return {error} WITHOUT throwing — the catch below only
         // sees network rejections. Unchecked, this showed a false "Saved" and
         // cleared pendingSaveRef (disarming the unload-flush retry). It matters
         // most for the stale-token 401 that the PR#16 header split makes writes
         // produce BY DESIGN — that failure must surface, not be lied about.
-        if (saveErr) throw new Error(`blob save failed: ${String(saveErr).slice(0, 200)}`);
+        const run = ss.chain.then(async () => {
+          if (!forced && lastSyncRef.current && setupBaseRef.current && setupBaseRef.current.at === lastSyncRef.current && setupBaseRef.current.sig === payloadSig) return { at: lastSyncRef.current }; // (the same setup, sent first, has landed — never said with no row read or written: a session boundary)
+          let data = blobData, took = null, at = payloadAt;
+          for (let n = 0; n < 4; n++) {
+            if (sessionEpochRef.current !== ep0) return { skipped: true };
+            const ts = new Date().toISOString();
+            const { error: saveErr, rows } = await supabase.from("call_schedule_data").upsert({ id: "main", data, updated_at: ts }, { ifStamp: at });
+            if (saveErr) throw new Error(`blob save failed: ${String(saveErr).slice(0, 200)}`);
+            if (!Array.isArray(rows)) return { at: ts };                                   // (an older config.js: an upsert, as before)
+            if (rows.length) return { at: rows[0].updated_at || ts, took };
+            const { data: row } = await supabase.from("call_schedule_data").select("data,updated_at").eq("id", "main").single();
+            if (!row || !row.data) throw new Error("blob save failed: the setup row couldn't be read back");
+            if (sessionEpochRef.current !== ep0) return { skipped: true };
+            if (row.updated_at === at || (!!at && Date.parse(row.updated_at) === Date.parse(at))) throw new Error("blob save failed: 42501 row-level security — the row is unchanged, yet not updated");
+            const d = typeof row.data === "string" ? JSON.parse(row.data) : row.data;
+            at = row.updated_at;
+            lastSyncRef.current = row.updated_at;
+            if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, { at: row.updated_at }); // (a read — of a row not adopted: the baseline stays)
+            if (setupSig(d) === setupSig(data)) return { at: row.updated_at, took };
+            if (forced) continue;
+            if (d._intentionalClear && !d.surgeons) return { at: row.updated_at, cleared: true };
+            const mine = setupKeySigs(payloadSig), base = (setupBaseRef.current && setupBaseRef.current.keys) || {};
+            const ours = Object.keys(mine).filter(k => mine[k] !== base[k]);
+            data = Object.assign({}, d); ["schedule", "vacations", "noCallDays", "_intentionalClear"].forEach(k => { delete data[k]; });
+            ours.forEach(k => { data[k] = blobData[k]; });
+            took = { row: d, ours };
+          }
+          throw new Error("blob save failed: the setup kept changing on another device");
+        });
+        ss.chain = run.then(() => {}, () => {});
+        const r = await run;
+        if (r.skipped || sessionEpochRef.current !== ep0) return;
+        if (r.cleared) {
+          // A factory reset is under way on another device: this change goes nowhere — its setup comes in with the next read.
+          pendingSaveRef.current = null;
+          setupBaseRef.current = { at: lastSyncRef.current, sig: payloadSig, keys: setupKeySigs(payloadSig) };
+          setSaveError(true); setSaveStatus("⚠ Not saved — the setup was reset elsewhere");
+          showToast("The setup was just reset on another device — your last setup change wasn't saved.", "error");
+          return;
+        }
+        const ts = r.at;
         lastSyncRef.current = ts;
         pendingSaveRef.current = null; // Save committed — clear pending
         setupBaseRef.current = { at: ts, sig: payloadSig }; // …and it is the setup as last written (review r3)
+        setupBaseRef.current.keys = setupKeySigs(payloadSig);
+        if (r.took && ss.adopt) {
+          // Their keys on screen too; the render they land in re-bases (at: null) — the setup now is ours and theirs.
+          const theirs = {}; Object.keys(r.took.row).forEach(k => { if (!r.took.ours.includes(k)) theirs[k] = r.took.row[k]; });
+          if (Object.keys(theirs).length) { setupBaseRef.current = { at: null, sig: payloadSig, keys: setupKeySigs(payloadSig) }; ss.adopt(theirs); }
+        }
+        if (ss.force === ep0) ss.force = null;
+        ss.fails = 0;
         setSaveError(false);
         setSaveStatus("Saved");
         setTimeout(() => setSaveStatus(""), 2000);
@@ -3097,12 +3198,22 @@ function CallSchedule() {
         // always carries code 42501 / "row-level security". A permissions
         // failure is NOT retrying into success, so it must not claim to be.
         const denied = /42501|row-level security|\b403\b/i.test(failMsg);
-        setSaveStatus(denied ? "⚠ Not saved — no permission" : "Save failed — retrying…");
-        showToast(denied
+        const expired = !denied && /401|JWT|expired/i.test(failMsg);
+        setSaveStatus(denied ? "⚠ Not saved — no permission" : expired ? "⚠ Not saved — sign in again" : "Save failed — retrying…");
+        if (!ss.fails || denied || expired) showToast(denied
           ? "Couldn't save the shared setup — your account doesn't have permission. Ask the scheduler."
-          : /401|JWT|expired/i.test(failMsg)
+          : expired
             ? "Changes aren't saving — your session expired. Reload or sign in again."
             : "Changes aren't saving — check your connection.", "error");
+        // Its retry (review D3): with the content gate nothing re-runs this
+        // effect once the setup stops changing — the minute's rewrite was the
+        // only retry. None after a refusal for permission (it fails again) or
+        // an expired sign-in ("Sign in again" sends it: reauthLanded).
+        if (denied && ss.force === ep0) ss.force = null; // (a forced write refused for permission isn't asked again on every re-run)
+        if (!denied && !expired && sessionEpochRef.current === ep0) {
+          ss.fails++;
+          ss.retry = setTimeout(() => { ss.retry = null; setSetupSaveNudge(n => n + 1); }, Math.min(60000, 15000 * ss.fails));
+        }
       }
     }, 800);
     return () => clearTimeout(timer);
@@ -3355,7 +3466,6 @@ function CallSchedule() {
       setTimeout(() => setSaveStatus(""), 2000);
       return;
     }
-    logAudit("system.factory_reset", "⚠ FACTORY RESET — wiped all schedule data back to defaults");
     allowWipeSaveRef.current = true;   // authorize the intended empty write
     everHadRealDataRef.current = false; // wipe is intentional; re-arm only when real data returns
     // ABORTING the reset (a clear failed, or the session changed): restore the
@@ -3369,7 +3479,11 @@ function CallSchedule() {
     // reauthLanded does: review r7 broke-2. A stop path that puts the reset's
     // setup on screen renders anyway; the one that doesn't — the setup clear
     // refused or unanswered — wrote the held change only at the next poll.)
-    const unarm = () => { resetBusyRef.current = false; allowWipeSaveRef.current = false; everHadRealDataRef.current = true; if (pendingSaveRef.current) setSetupSaveNudge(n => n + 1); };
+    // Since the setup is written only when it changed (review D3), the nudge is
+    // a FORCED write of this screen's setup (setupSyncRef.force, this session):
+    // a clear that got no answer may have landed, and the setup on screen is
+    // then not the server's — nothing changed here, yet it must go back.
+    const unarm = () => { resetBusyRef.current = false; allowWipeSaveRef.current = false; everHadRealDataRef.current = true; setupSyncRef.current.force = ep; setSetupSaveNudge(n => n + 1); };
     // The reset's own setup, on this screen — what the stored setup is cleared
     // to (the full reset below; and a half-landed one, so the screen matches
     // the server and no later autosave quietly writes the old setup back).
@@ -3385,7 +3499,8 @@ function CallSchedule() {
     // table), so a silent failure meant old APP shifts resurrected after a
     // "successful" reset.
     const clearRow = async (table, data) => {
-      try { const { error } = await supabase.from(table).upsert({ id: "main", data, updated_at: new Date().toISOString() }); return error ? { ok: false, error } : { ok: true }; }
+      const ts = new Date().toISOString(); // (its stamp: the setup clear's is this session's last write once it lands — review D3)
+      try { const { error } = await supabase.from(table).upsert({ id: "main", data, updated_at: ts }); return error ? { ok: false, error } : { ok: true, ts }; }
       catch (e) { return { ok: false, error: e, unanswered: true }; }
     };
     // Each of the three clears is bounded (review r7 broke-2): none has a
@@ -3412,7 +3527,7 @@ function CallSchedule() {
         if (onLate) p.then(x => { if (x && x.ok && sessionEpochRef.current === ep) onLate(); });
       }, CLEAR_WAIT_MS))]);
     };
-    const lateBlob = () => setSetupSaveNudge(n => n + 1), lateTimeOff = () => { everHadRealDataRef.current = false; };
+    const lateBlob = () => { setupSyncRef.current.force = ep; setSetupSaveNudge(n => n + 1); }, lateTimeOff = () => { everHadRealDataRef.current = false; };
     // From the setup clear to the final run the setup autosave writes nothing
     // (review r6 broke-1): a render in any of the three clears' gaps — a
     // pulled week, the 60-s poll's time off, a realtime event — shows the OLD
@@ -3422,6 +3537,16 @@ function CallSchedule() {
     resetBusyRef.current = true;
     const blobClear = await bounded(clearRow("call_schedule_data", { _intentionalClear: true }), lateBlob);
     if (sessionEpochRef.current !== ep) { unarm(); return; } // another session now: the APP shifts are not cleared as the next account
+    // The setup is cleared on the server. Its stamp is this session's last
+    // write (review D3: the reset's own setup save goes over it, never "changed
+    // elsewhere"), and the audit line is written now — once something was
+    // wiped (M34: it was written before the clears, and stood after a reset
+    // that changed nothing).
+    if (blobClear.ok) {
+      lastSyncRef.current = blobClear.ts;
+      if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, { at: blobClear.ts });
+      logAudit("system.factory_reset", "⚠ FACTORY RESET — wiped all schedule data back to defaults");
+    }
     const appClear = blobClear.ok ? await bounded(clearRow("app_shifts_data", {})) : null;
     if (sessionEpochRef.current !== ep) { unarm(); return; } // …nor anything after it: no weeks job as the next account, no message
     if (!blobClear.ok || !appClear.ok) {
@@ -3488,6 +3613,7 @@ function CallSchedule() {
     // after the reset was "⚠ Save blocked".
     resetBusyRef.current = false;
     everHadRealDataRef.current = false;
+    setupSyncRef.current.force = ep; // (review D3) the reset's setup goes over whatever the row holds — a read out during the clears may have moved lastSyncRef back to the row before it
     resetSetupHere(); setAppShifts({});
     // Every week deleted: an authoritative engine job with its own grant. If
     // it can't write (table unreadable, signed out, cancelled at its deadline)
@@ -3552,11 +3678,20 @@ function CallSchedule() {
         body.targetIds = targetIds;
       }
       if (deepLinkUrl) body.url = deepLinkUrl;
-      await fetch(pushUrl, {
+      const res = await fetch(pushUrl, {
         method: "POST",
         headers: dbAuthHeaders(), // send the user's JWT (or anon fallback) — send-push gateway is verify_jwt=true and rejects no-auth
         body: JSON.stringify(body),
       });
+      // Refused (send-push v13, 2026-12-05, checks who sends): an expired
+      // sign-in goes out as the public key and is refused (401 / 403); 503 is
+      // the function unable to check. Said — it used to fail silently. Any
+      // other non-OK answer is OneSignal's (e.g. nobody subscribed): console
+      // only. (A stub with no status counts as OK.)
+      const st = res && typeof res.status === "number" ? res.status : 200;
+      if (st === 401 || st === 403) { if (sessionEpochRef.current === ep) showToast("The push notification wasn't sent — sign in again, then retry.", "error"); }
+      else if (st === 503) { if (sessionEpochRef.current === ep) showToast("The push notification wasn't sent — try again in a minute.", "error"); }
+      else if (st >= 300) console.warn(`Push notification not sent: HTTP ${st}`);
     } catch(e) { console.error("Push notification error:", e); if (sessionEpochRef.current === ep) showToast("Couldn't send the push notification — check your connection.", "error"); }
   }, [edgeFunctionUrl]);
 
@@ -6311,16 +6446,26 @@ function CallSchedule() {
         const job = runPublish(result); // the period's weeks → the table, as ONE engine job (A14) — registered now, before any await
         setPreviewSchedule(null); setShowPreview(false);
         setSaveStatus(""); // the snapshot's status ends: while the job runs, the engine's "Publishing… keep the app open" is the header's ONE line (A16)
-        // Immediately save to Supabase to prevent polling race condition
+        // Immediately save to Supabase to prevent polling race condition —
+        // fenced from the poll as the Backup flip's (setupWritesRef), over the
+        // stamp last read or written, and stamped only once it lands (review
+        // D3, 2026-12-05: the stamp was moved BEFORE it, so the counts read as
+        // saved even when this save failed). One that fails, or meets a newer
+        // row, stays owed: the autosave sends the counts, onto that row.
+        const sw = setupWritesRef.current; sw.seq++; sw.n++;
         try {
           const ts = new Date().toISOString();
-          lastSyncRef.current = ts; // block poll from overwriting
           // Stage 6: schedule goes to schedule_weeks, not the blob.
           const blobData = buildStateBundle({ schedule: merged, priorCounts: prior, year1Counts: y1 }); delete blobData.schedule; // the counts AFTER this publish
           delete blobData.vacations; delete blobData.noCallDays; // retired mirror — time_off is the source
-          const { error: regenErr } = await supabase.from("call_schedule_data").upsert({ id: "main", data: blobData, updated_at: ts });
+          const { error: regenErr, rows } = await supabase.from("call_schedule_data").upsert({ id: "main", data: blobData, updated_at: ts }, { ifStamp: lastSyncRef.current });
           if (regenErr) throw new Error(`regenerate blob save failed: ${String(regenErr).slice(0, 200)}`); // catch toasts; checked autosave retries
+          if (sessionEpochRef.current === ep && (!Array.isArray(rows) || rows.length)) {
+            lastSyncRef.current = (rows && rows[0] && rows[0].updated_at) || ts; // our own write: its read is nothing new
+            if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, { at: lastSyncRef.current }); // (a write, not a read: the baseline stays — the counts are the autosave's to settle)
+          }
         } catch(e) { console.error("Immediate save failed:", e); if (sessionEpochRef.current === ep) showToast("Couldn't save the regenerated schedule — check your connection.", "error"); }
+        finally { sw.n--; sw.seq++; }
         // "Regenerated!" only when every week of the period landed (A14) — and ↩ Undo of it during that save counts too
         const prJob = await job;
         const pr = prJob && !prJob.undone && publishUndoneRef.current !== undone0 ? Object.assign({}, prJob, { undone: true }) : prJob;
@@ -6382,19 +6527,26 @@ function CallSchedule() {
     // the latest render's) with the counts it just set (`off`, not rendered
     // yet), and never across the session boundary (signed out / another
     // account: nothing of this session is written).
+    // Fenced from the poll and stamped once it lands, as the Backup flip's and
+    // Generate & Publish's (review D3, 2026-12-05); one that fails or meets a
+    // newer row stays owed — the autosave sends the counts, onto that row.
     const saveCleared = (off) => (async () => {
+      if (!setupReadRef.current || !auth.getSession()) return;
+      const sw = setupWritesRef.current; sw.seq++; sw.n++;
       try {
-        if (!setupReadRef.current || !auth.getSession()) return;
         const ts = new Date().toISOString();
-        lastSyncRef.current = ts;
-        // (Our own write, not a read: the setup as last written or read stays the autosave's baseline — review r3.)
-        if (setupBaseRef.current) setupBaseRef.current = { at: ts, sig: setupBaseRef.current.sig };
         // Stage 6: schedule lives in schedule_weeks (cleared by the authoritative engine job).
         const blobData = stateBundleRef.current(Object.assign({ schedule: {}, _intentionalClear: true }, off ? { priorCounts: off.prior, year1Counts: off.y1 } : {})); delete blobData.schedule;
         delete blobData.vacations; delete blobData.noCallDays; // retired mirror — time_off is the source
-        const { error: clearErr } = await supabase.from("call_schedule_data").upsert({ id: "main", data: blobData, updated_at: ts });
+        const { error: clearErr, rows } = await supabase.from("call_schedule_data").upsert({ id: "main", data: blobData, updated_at: ts }, { ifStamp: lastSyncRef.current });
         if (clearErr) throw new Error(`clear-schedule blob save failed: ${String(clearErr).slice(0, 200)}`); // catch toasts; checked autosave retries
+        if (sessionEpochRef.current === ep && (!Array.isArray(rows) || rows.length)) {
+          lastSyncRef.current = (rows && rows[0] && rows[0].updated_at) || ts;
+          // (Our own write, not a read: the setup as last written or read stays the autosave's baseline — review r3.)
+          if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, { at: lastSyncRef.current });
+        }
       } catch(e) { console.error("Immediate save failed:", e); if (sessionEpochRef.current === ep) showToast("Couldn't save the cleared state — check your connection.", "error"); }
+      finally { sw.n--; sw.seq++; }
     })();
     // Every week deleted: an authoritative engine job with its own grant (the
     // re-read of the whole table comes first, so weeks added elsewhere since
@@ -6497,6 +6649,41 @@ function CallSchedule() {
       return whyNot ? `Restore: the roster and setup were restored, but the schedule weeks were NOT restored: ${whyNot} Try the restore again.`
         : `Restore: the roster and setup were restored, but not every schedule week is saved yet: ${ar.notice || `${schedSyncRef.current.pending().length} week(s) of the schedule aren't saved yet — they retry automatically.`}`;
     };
+    // Adopt the restored blob into local state (same field-by-field shape as
+    // the initial loader) so no autosave writes the pre-restore setup over the
+    // just-restored blob. The moment the blob is written (review D4,
+    // 2026-12-05: config.js hands it back BEFORE the weeks job — onBlobWritten
+    // — where every render of the job used to re-run the setup autosave with
+    // the OLD setup still on screen); after the job only with an older cached
+    // config.js that never called back. Once, and in this session only.
+    // Vacations / no-call are NOT adopted — the time_off table is their source
+    // of truth. lastSyncRef never moves back: a read landed or a save of ours
+    // since the restore wrote keeps its newer stamp; and a setup read out at
+    // the write may predate it — never adopted over it (setupWritesRef).
+    let adopted = false;
+    const at0 = lastSyncRef.current;
+    const adoptRestored = (d, ts, atWrite) => {
+      if (adopted || sessionEpochRef.current !== ep) return;
+      adopted = true;
+      if (d.surgeons) setSurgeons(d.surgeons);
+      if (d.apps) setApps(d.apps);
+      if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
+      if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
+      if (d.appShifts) setAppShifts(d.appShifts);
+      if (d.priorCounts) setPriorCounts(d.priorCounts);
+      if (d.year1Counts) setYear1Counts(d.year1Counts);
+      if (d.startMonth !== undefined) setStartMonth(d.startMonth);
+      if (d.startYear !== undefined) setStartYear(d.startYear);
+      if (d.numWeeks) setNumWeeks(d.numWeeks);
+      if (d.startMondayOverride !== undefined) setStartMondayOverride(d.startMondayOverride || "");
+      if (d.holidayAssignments) setHolidayAssignments(d.holidayAssignments);
+      if (Array.isArray(d.pendingLocks)) setPendingLocks(d.pendingLocks);
+      setSilvisRule(d.silvisRule ? sfRule(d.silvisRule) : SF_RULE_DEFAULT); // a pre-Silvis snapshot resets the rule to its default
+      setDismissedWarnings(Array.isArray(d.dismissedWarnings) ? d.dismissedWarnings : []); // a snapshot's dismissals come back with it
+      if (atWrite) setupWritesRef.current.seq++;
+      if (atWrite || lastSyncRef.current === at0) lastSyncRef.current = ts; // our own write — don't let the poll treat it as foreign
+      everHadRealDataRef.current = true; // restored data is real data
+    };
     let r;
     try {
       r = await snapshots.restore(snap.id, async (sched) => {
@@ -6540,6 +6727,8 @@ function CallSchedule() {
         // Asked after the before_restore snapshot, right before the blob is
         // written: still this session — else nothing is written as the next account.
         proceed: () => sessionEpochRef.current === ep,
+        // The blob is written: the restored setup on screen now (above).
+        onBlobWritten: (blob, ts) => adoptRestored(blob || {}, ts, true),
       });
     } finally { setRestoreBusyId(null); if (jobClaimRef.current === claim) jobClaimRef.current = null; } // never left busy (A5(f)); its weeks job, if still running, is the engine's pending one
     // Another session now (review r3 regress-3; and r3-regress-1: a refused
@@ -6557,31 +6746,12 @@ function CallSchedule() {
       setSaveStatus("");
       return;
     }
-    // Adopt the restored blob into local state (same field-by-field shape as
-    // the initial loader) so the next autosave writes restored values instead
-    // of clobbering the just-restored blob with pre-restore state — also when
+    // The restored blob on screen — adopted already when it was written
+    // (onBlobWritten, above); with an older cached config.js, now — also when
     // the weeks job was refused or didn't fully land (review r2 fixes-1: the
     // blob is back either way; left un-adopted, the next autosave wrote the
-    // pre-restore setup over it). Vacations / no-call are NOT adopted — the
-    // time_off table is their source of truth.
-    const d = r.blob || {};
-    if (d.surgeons) setSurgeons(d.surgeons);
-    if (d.apps) setApps(d.apps);
-    if (d.backupMondays) setBackupMondaySet(new Set(d.backupMondays));
-    if (d.fierceBackup) setFierceBackupSet(new Set(d.fierceBackup));
-    if (d.appShifts) setAppShifts(d.appShifts);
-    if (d.priorCounts) setPriorCounts(d.priorCounts);
-    if (d.year1Counts) setYear1Counts(d.year1Counts);
-    if (d.startMonth !== undefined) setStartMonth(d.startMonth);
-    if (d.startYear !== undefined) setStartYear(d.startYear);
-    if (d.numWeeks) setNumWeeks(d.numWeeks);
-    if (d.startMondayOverride !== undefined) setStartMondayOverride(d.startMondayOverride || "");
-    if (d.holidayAssignments) setHolidayAssignments(d.holidayAssignments);
-    if (Array.isArray(d.pendingLocks)) setPendingLocks(d.pendingLocks);
-    setSilvisRule(d.silvisRule ? sfRule(d.silvisRule) : SF_RULE_DEFAULT); // a pre-Silvis snapshot resets the rule to its default
-    setDismissedWarnings(Array.isArray(d.dismissedWarnings) ? d.dismissedWarnings : []); // a snapshot's dismissals come back with it
-    lastSyncRef.current = r.ts;        // our own write — don't let the poll treat it as foreign
-    everHadRealDataRef.current = true; // restored data is real data
+    // pre-restore setup over it).
+    adoptRestored(r.blob || {}, r.ts, false);
     logAudit("system.restore_snapshot", `Restored snapshot "${snapshotReasonLabel(snap.reason)}" from ${when}`, { snapshot_id: snap.id, reason: snap.reason, created_at: snap.created_at, weeks: r.ok ? "restored" : r.running ? "still being written" : "not all restored" });
     loadSnapshots(); // refresh — the just-added before_restore row should appear
     // The setup is back; the schedule's job is still writing (A5(f)) — the engine toasts how it ended (weeksNotRestored's words if it doesn't land).
@@ -6868,16 +7038,17 @@ function CallSchedule() {
       const ts = new Date().toISOString();
       const blobData = stateBundleRef.current({ priorCounts: prior, year1Counts: y1 }); delete blobData.schedule;
       delete blobData.vacations; delete blobData.noCallDays; // retired mirror — time_off is the source
-      const { error: flipErr } = await supabase.from("call_schedule_data").upsert({ id: "main", data: blobData, updated_at: ts });
+      // (Over the stamp last read or written, keeping the server's — review D3, 2026-12-05: one that meets a newer row stays owed, as a failed one.)
+      const { error: flipErr, rows } = await supabase.from("call_schedule_data").upsert({ id: "main", data: blobData, updated_at: ts }, { ifStamp: lastSyncRef.current });
       if (flipErr) throw new Error(`backup-flip counts save failed: ${String((flipErr && flipErr.message) || flipErr).slice(0, 200)}`); // catch toasts; checked autosave retries
-      if (sessionEpochRef.current === ep) {
-        lastSyncRef.current = ts; // our own write: its read is nothing new
+      if (sessionEpochRef.current === ep && (!Array.isArray(rows) || rows.length)) {
+        lastSyncRef.current = (rows && rows[0] && rows[0].updated_at) || ts; // our own write: its read is nothing new
         // (Our own write, not a read: the setup as last written or read stays the autosave's baseline — review r3.)
-        if (setupBaseRef.current) setupBaseRef.current = { at: ts, sig: setupBaseRef.current.sig };
+        if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, { at: lastSyncRef.current });
       }
     } catch(e) {
       console.error("Immediate save failed:", e); if (sessionEpochRef.current === ep) showToast("Couldn't save the counts the Backup change moved — check your connection.", "error");
-    } finally { w.n--; delete flipSavesRef.current[id]; }
+    } finally { w.n--; w.seq++; delete flipSavesRef.current[id]; }
   })();
   // A week's save landing changes the engine's status (its pending weeks): settle then.
   useEffect(() => { settleFlips(); }, [schedSync]);
