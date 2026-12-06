@@ -52,7 +52,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05d";
+    var APP_VERSION = "2026.12.05e";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -677,6 +677,7 @@ function CallSchedule() {
     loadFail: false,
     adopt: null
   });
+  const refreshListsRef = useRef(null);
   const sessionEpochRef = useRef(0);
   const loadedAtRef = useRef(null);
   const pendingSaveRef = useRef(null);
@@ -1658,8 +1659,12 @@ function CallSchedule() {
     const ep = sessionEpochRef.current,
       quiet = !!(opts && opts.quiet),
       wantRows = !!(opts && opts.rows);
-    const tell = () => {
-      if (!quiet && sessionEpochRef.current === ep) showToast("Couldn't remove that — check your connection and try again.", "error");
+    const tell = lapsed => {
+      if (quiet || sessionEpochRef.current !== ep) return;
+      if (lapsed) {
+        setReauthNeeded(true);
+        showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error");
+      } else showToast("Couldn't remove that — check your connection and try again.", "error");
     };
     try {
       let res;
@@ -1676,7 +1681,7 @@ function CallSchedule() {
       if (!res.ok) {
         const t = await res.text().catch(() => "");
         console.error("time_off delete failed", res.status, t);
-        tell();
+        tell(res.status === 401 || /JWT expired/i.test(t));
         return {
           ok: false
         };
@@ -1702,8 +1707,12 @@ function CallSchedule() {
   const toAdd = async (personId, kind, start, end, said) => {
     if (!personId || !start || !end) return;
     const ep = sessionEpochRef.current;
-    const tell = () => {
-      if (sessionEpochRef.current === ep) showToast("Couldn't save that — check your connection and try again.", "error");
+    const tell = lapsed => {
+      if (sessionEpochRef.current !== ep) return;
+      if (lapsed) {
+        setReauthNeeded(true);
+        showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error");
+      } else showToast("Couldn't save that — check your connection and try again.", "error");
     };
     const done = () => {
       if (said && sessionEpochRef.current === ep) showToast(said, "success");
@@ -1723,7 +1732,8 @@ function CallSchedule() {
     }
     try {
       const {
-        error
+        error,
+        status
       } = await db.insert("time_off", {
         person_id: personId,
         kind,
@@ -1733,7 +1743,7 @@ function CallSchedule() {
       });
       if (error) {
         console.error("time_off insert error", error);
-        tell();
+        tell(status === 401 || /JWT expired/i.test(JSON.stringify(error)));
       } else done();
     } catch (e) {
       console.error("time_off insert ex", e);
@@ -1809,8 +1819,12 @@ function CallSchedule() {
     if (!newStart || !newEnd) return;
     const ep = sessionEpochRef.current,
       tapH = dbAuthHeaders();
-    const tell = () => {
-      if (sessionEpochRef.current === ep) showToast("Couldn't save that change — check your connection and try again.", "error");
+    const tell = lapsed => {
+      if (sessionEpochRef.current !== ep) return;
+      if (lapsed) {
+        setReauthNeeded(true);
+        showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error");
+      } else showToast("Couldn't save that change — check your connection and try again.", "error");
     };
     const map = kind === "nocall" ? noCallDays : vacations;
     const arr = map[personId] || [];
@@ -1837,14 +1851,15 @@ function CallSchedule() {
     try {
       if (rowId) {
         const {
-          error
+          error,
+          status
         } = await db.update("time_off", rowId, {
           start_date: newStart,
           end_date: newEnd
         });
         if (error) {
           console.error("time_off update error", error);
-          tell();
+          tell(status === 401 || /JWT expired/i.test(String(error)));
         }
       } else {
         await deleteTimeOff(`person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`);
@@ -1903,6 +1918,7 @@ function CallSchedule() {
     return r;
   };
   useEffect(() => {
+    const readSignedIn = (table, opts) => typeof db.querySignedIn === "function" ? db.querySignedIn(table, opts) : db.query(table, opts);
     (async () => {
       loadFailedRef.current = false;
       try {
@@ -1967,7 +1983,7 @@ function CallSchedule() {
           console.error("APP day-off load failed (editing stays disabled):", e);
         }
         try {
-          const reqs = await db.query("vacation_requests", {
+          const reqs = await readSignedIn("vacation_requests", {
             order: "submitted_at.desc",
             limit: 100
           });
@@ -1976,7 +1992,7 @@ function CallSchedule() {
           console.error("Vacation requests load failed:", e);
         }
         try {
-          const trades = await db.query("shift_trade_requests", {
+          const trades = await readSignedIn("shift_trade_requests", {
             order: "submitted_at.desc",
             limit: 100
           });
@@ -1985,7 +2001,7 @@ function CallSchedule() {
           console.error("Trade requests load failed:", e);
         }
         try {
-          const notifs = await db.query("notifications", {
+          const notifs = await readSignedIn("notifications", {
             order: "created_at.desc",
             limit: 50
           });
@@ -2087,7 +2103,7 @@ function CallSchedule() {
     };
     const refreshVacReqs = async () => {
       try {
-        const reqs = await db.query("vacation_requests", {
+        const reqs = await readSignedIn("vacation_requests", {
           order: "submitted_at.desc",
           limit: 100
         });
@@ -2098,7 +2114,7 @@ function CallSchedule() {
     };
     const refreshTradeReqs = async () => {
       try {
-        const trades = await db.query("shift_trade_requests", {
+        const trades = await readSignedIn("shift_trade_requests", {
           order: "submitted_at.desc",
           limit: 100
         });
@@ -2109,7 +2125,7 @@ function CallSchedule() {
     };
     const refreshNotifs = async () => {
       try {
-        const notifs = await db.query("notifications", {
+        const notifs = await readSignedIn("notifications", {
           order: "created_at.desc",
           limit: 50
         });
@@ -2118,6 +2134,7 @@ function CallSchedule() {
         console.warn("Background notifications refresh failed:", e);
       }
     };
+    refreshListsRef.current = () => Promise.allSettled([refreshVacReqs(), refreshTradeReqs(), refreshNotifs()]);
     const refreshAll = async () => {
       await Promise.allSettled([schedSyncRef.current.pull(), refreshScheduleRow(), refreshConfigRow(), refreshAppShifts(), refreshVacReqs(), refreshTradeReqs(), refreshNotifs(), USE_TIME_OFF ? loadTimeOff(true) : Promise.resolve(), loadSilvisFeed(true)]);
     };
@@ -2307,6 +2324,7 @@ function CallSchedule() {
       setStaleTokenWarn(false);
       eng.report();
       if (pendingSaveRef.current) setSetupSaveNudge(n => n + 1);
+      if (refreshListsRef.current) refreshListsRef.current();
       showToast(eng.pending().length ? "Signed in again — sending what wasn't saved." : "Signed in again.", "info");
       schedSyncRef.current.pull();
       return "same";
