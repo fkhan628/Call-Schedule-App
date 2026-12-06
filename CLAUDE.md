@@ -106,7 +106,11 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   → `time_off` table (normalized, the generator's source). APP shifts →
   `app_shifts_data`.
 - **Silvis cache → `silvis_feed`** (day, primary_code, backup_code,
-  fetched_at): a COPY of the Silvis project's public `schedule_days`,
+  cover_code, cover_start, cover_end, fetched_at — the three cover
+  columns since 2026-12-05: Silvis's DAY COVER, which blocks FAK only
+  for the Davenport hours it overlaps, owner's rule; never folded into
+  the availability map, the generator gets `coverBlocked` pairs instead):
+  a COPY of the Silvis project's public `schedule_days`,
   anon-readable BY POLICY (one SELECT policy, no write policy), written ONLY
   by the `silvis-feed` function (service role). The client (`silvis-feed.js`)
   reads it with the anon key and REFUSES to adopt a 200+[] read (the

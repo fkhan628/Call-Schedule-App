@@ -260,8 +260,18 @@ const BEND_NIGHT_OFF = { mon: 0, tue: 1, wed: 2, thu: 3 };
 const BEND_SLOTS = ["dayCall", "mon", "tue", "wed", "thu", "wknd"];
 
 // The FLOOR (decision 1) for one slot. monday: a Date or "YYYY-MM-DD".
-function slotFloorOk(id, monday, slot, vac, vacOnly) {
+// silvisPrimary (optional) { id, dates, coverBlocked }: coverBlocked lists the
+// "YYYY-MM-DD|slot" pairs whose hours overlap one of FAK's Silvis DAY COVERS
+// (owner 2026-12-05: "block only the overlap" — the app works them out with
+// silvis-feed.js sfCoverBlockedSlots). A cover is never folded into vac: a
+// whole-day block there would take his nights too.
+function slotFloorOk(id, monday, slot, vac, vacOnly, silvisPrimary) {
   if (!id) return false;
+  const cb = silvisPrimary && silvisPrimary.id === id ? silvisPrimary.coverBlocked : null;
+  if (cb) {
+    const key = (typeof monday === "string" ? monday : fmt(monday)) + "|" + slot;
+    if (Array.isArray(cb) ? cb.includes(key) : (typeof cb.has === "function" && cb.has(key))) return false;
+  }
   const mon = typeof monday === "string" ? parse(monday) : monday;
   const d = (o) => fmt(addD(mon, o));
   const v = vac || {}, vo = vacOnly || v;
@@ -319,7 +329,7 @@ function christmasDesignWeek(h, christmasDcId) {
 function christmasSlotOk(vac, vacOnly, silvisPrimary) {
   const sd = silvisPrimary && silvisPrimary.id ? new Set(Array.from(silvisPrimary.dates || [])) : null;
   return (id, mondayStr, slot) => {
-    if (!slotFloorOk(id, mondayStr, slot, vac, vacOnly)) return false;
+    if (!slotFloorOk(id, mondayStr, slot, vac, vacOnly, silvisPrimary)) return false;
     if (!sd || id !== silvisPrimary.id) return true;
     const m = typeof mondayStr === "string" ? parse(mondayStr) : mondayStr, nights = slot === "dayCall" ? [5] : slot === "wknd" ? [4, 6] : [];
     return !nights.some(o => sd.has(fmt(addD(m, o - 1))) || sd.has(fmt(addD(m, o + 1))));
@@ -503,7 +513,7 @@ function scheduleRules(ctx) {
   }
   const floorTab = new Uint8Array(X * P);
   for (let w = 0; w < W; w++) for (let s = 0; s < 6; s++) for (let p = 0; p < P; p++)
-    floorTab[(w * 6 + s) * P + p] = slotFloorOk(ids[p], mStrs[w], BEND_SLOTS[s], vac, vacOnly) ? 1 : 0;
+    floorTab[(w * 6 + s) * P + p] = slotFloorOk(ids[p], mStrs[w], BEND_SLOTS[s], vac, vacOnly, c.silvisPrimary) ? 1 : 0;
   // Holiday 24h rows: -1 none, -2 a row whose surgeon is not on the roster, else who holds the date.
   const rowOwner = new Int8Array(ND).fill(-1);
   const { holCoverage } = holidayCoverageMap(c.holAssignments);
@@ -811,8 +821,11 @@ function scheduleRules(ctx) {
         text: `${slotName(w, s)} is EMPTY — ${free.length ? "everyone free for it is blocked by a harder rule (free: " + free.join(", ") + ")" : "nobody is free for it"}` }); });
     F.timeoff.forEach(x => { const w = (x / 6) | 0, s = x % 6, p = a[x], b = 7 + 7 * w;
       const sunOnly = s === 0 && onVac(ids[p], dayStr[b + 6], vac) && [0, 1, 2, 3, 4, 5].every(o => !onVac(ids[p], dayStr[b + o], vac));
+      // his Silvis DAY COVER alone (2026-12-05): the floor without it would take him — so say so, not "time off"
+      const sil = c.silvisPrimary, byCover = !sunOnly && !!(sil && sil.id === ids[p] && sil.coverBlocked) && slotFloorOk(ids[p], mStrs[w], BEND_SLOTS[s], vac, vacOnly);
       push({ kind: "timeoff", key: sunOnly ? "sunday" : "timeoff", cost: 0, who: ids[p], mondayStr: mStrs[w], slots: [BEND_SLOTS[s]], date: sunOnly ? dayStr[b + 6] : undefined,
         text: sunOnly ? `${code(p)}: ${slotName(w, s)} — off Sun ${md(b + 6)}; the service-week surgeon must be free that Sunday`
+                      : byCover ? `${code(p)}: ${slotName(w, s)} — covering Silvis in those hours (a Silvis day cover overlaps the shift)`
                       : `${code(p)}: ${slotName(w, s)} — on time off (or the night before a vacation)` }); });
     // rule 2: consecutive pairs merged into runs per surgeon
     { const seen = new Set();
@@ -1172,11 +1185,12 @@ function generateOnce(surgeons, mondays, vac, backupMondays, priorCounts, prefer
   const isDesignedPair = (m1, s1, m2, s2, id) => isDesignPin(m1, s1, id) && isDesignPin(m2, s2, id);
   // floorMemo: one Map per generate() call (its inputs never change across the
   // best-of-N attempts), so each (surgeon, week, slot) is checked once, not 50×.
+  const silvisP = rules && rules.silvisPrimary; // its coverBlocked is part of the floor (slotFloorOk)
   const floorOk = (id, monday, slot) => {
-    if (!floorMemo) return slotFloorOk(id, monday, slot, vac, vacOnly);
+    if (!floorMemo) return slotFloorOk(id, monday, slot, vac, vacOnly, silvisP);
     const k = id + "|" + (typeof monday === "string" ? monday : monday.getTime()) + "|" + slot;
     let v = floorMemo.get(k);
-    if (v === undefined) { v = slotFloorOk(id, monday, slot, vac, vacOnly); floorMemo.set(k, v); }
+    if (v === undefined) { v = slotFloorOk(id, monday, slot, vac, vacOnly, silvisP); floorMemo.set(k, v); }
     return v;
   };
 
