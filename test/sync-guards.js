@@ -8507,13 +8507,15 @@ console.log("\nCZ2. Sunday handoff: the calendar and On Call Today");
   // as the cell has it); todayCall + hasCallToday + buildTonightMsg (AO's way, with holidayEmoji and a pinned Date);
   // the banner's chip row (a pinned Date: the APP chip reads the weekday)
   const HEZ = nsrcZ.match(/\n  (const holidayEmoji = \(label\) => \{[\s\S]*?\n  \};)\n/), HCTZ = nsrcZ.match(/\n  (const hasCallToday = [^\n]*;)\n/);
+  // (changed ON PURPOSE 2026-12-05, UI batch 2: the cell's and the banner's styles read dk / CAL_DK — dark mode's fills and
+  // inks, each behind `dk ?` — so the slices take them from env: light mode by default, as main draws; UC renders the dark)
   const kitZ = (ctx, P) => ({
     cal: mkZ(() => vm.runInContext(`(function (schedule, appShifts) { return (() => {${P.calData}\n  })(); })`, ctx, { filename: "cz2-caldata.js" })),
-    cells: mkZ(() => vm.runInContext(`(function (env) { const { h, entries, calFilters, sf, calDeptFilter, sMap } = env; return ${jsxZ(stripZ(P.cellChips))}; })`, ctx, { filename: "cz2-cell.js" })),
+    cells: mkZ(() => vm.runInContext(`(function (env) { const { h, entries, calFilters, sf, calDeptFilter, sMap, dk = false, CAL_DK = null } = env; return ${jsxZ(stripZ(P.cellChips))}; })`, ctx, { filename: "cz2-cell.js" })),
     // (callNowLine, appUntil7a: changed ON PURPOSE 2026-11-02, review of the quick wins — the shared text's before-7a block reads them; none here, so its lines are the day's at any hour and in any time zone the suite runs: CI is UTC, where this kit's local noon is 6 a.m. Central)
     today: mkZ(() => vm.runInContext(`(function (env) { const { todayEntries, sMap, aMap, callNowLine, appUntil7a } = env; const Date = env.Date;\n  ${HEZ[1]}\n  const todayCall = (() => {${P.todayCall}\n  })();\n  ${HCTZ[1]}\n`
       + `  const buildTonightMsg = () => {${P.buildTonightMsg}\n  };\n  return { todayCall: JSON.parse(JSON.stringify(todayCall)), hasCallToday: !!hasCallToday, msg: buildTonightMsg() }; })`, ctx, { filename: "cz2-today.js" })),
-    chips: mkZ(() => vm.runInContext(`(function (env) { const { h, todayCall } = env; const Date = env.Date; return ${jsxZ(stripZ(P.bannerChips))}; })`, ctx, { filename: "cz2-banner.js" })),
+    chips: mkZ(() => vm.runInContext(`(function (env) { const { h, todayCall, dk = false, CAL_DK = null } = env; const Date = env.Date; return ${jsxZ(stripZ(P.bannerChips))}; })`, ctx, { filename: "cz2-banner.js" })),
   });
   const KN = kitZ(sandbox, NEW), KO = kitZ(sandbox, OLD);
   // (changed ON PURPOSE 2026-11-02, section DA — the UX quick wins change these pieces for every week, handoff or not:
@@ -8733,10 +8735,13 @@ console.log("\nCZ2. Sunday handoff: the calendar and On Call Today");
     const stylesZ = (c) => { const st = (n) => (n && typeof n === "object" && n.props ? n.props.style : null), inner = kidsZ(kidsZ(c)[1]); return JZ([st(c), st(kidsZ(c)[0]), st(inner[0]), st(inner[1])]); };
     const rowS = chipsZ(KN, tS.todayCall, SUN), rowP = chipsZ(KN, tP.todayCall, SUN), rowO = chipsZ(KO, tO.todayCall, SUN);
     const oldWk = (OLD.bannerChips.match(/\{todayCall\.weekend && \(\n(\s*<div[\s\S]*?\n\s*<\/div>)\n\s*\)\}/) || [])[1];
+    // (changed ON PURPOSE 2026-12-05, UI batch 2: each colour of the chip is now `dk ? CAL_DK… : <main's literal>` — main's
+    // markup is compared with the dark branches taken out, so light mode's chip is still main's byte for byte; UC renders the dark)
+    const lightOfZ = (x) => String(x).replace(/`1px solid \$\{dk\?CAL_DK\.[\w.[\]]+:"(#[0-9a-f]{6})"\}`/g, '"1px solid $1"').replace(/dk\?CAL_DK\.[\w.[\]]+:("[^"]*")/g, "$1");
     check("CZ2e the banner's chips on Sun 11/8 (the real row, rendered): \"Weekend · 7a–5p\" KJH then \"Weekend · 5p–Mon 7a\" DJA, each in the weekend chip's own markup (🌗, #faf8f0 / #e0d8c0, the #7a6030 label), where the one chip was — before the APP chip; without the handoff main's one \"Weekend\" KJH chip, rendered the same, its markup kept byte for byte",
       JZ(rowS.kids.map(partsZ)) === JZ([["🌗", "Weekend · 7a–5p", "KJH"], ["🌗", "Weekend · 5p–Mon 7a", "DJA"], ["👩‍⚕️", "APP 7a–7a", "MA"]])
         && stylesZ(rowS.kids[0]) === stylesZ(rowP.kids[0]) && stylesZ(rowS.kids[1]) === stylesZ(rowP.kids[0])
-        && JZ(rowP) === JZ(rowO) && JZ(rowP.kids.map(partsZ)) === JZ([["🌗", "Weekend", "KJH"], ["👩‍⚕️", "APP 7a–7a", "MA"]]) && !!oldWk && NEW.bannerChips.includes(oldWk),
+        && JZ(rowP) === JZ(rowO) && JZ(rowP.kids.map(partsZ)) === JZ([["🌗", "Weekend", "KJH"], ["👩‍⚕️", "APP 7a–7a", "MA"]]) && !!oldWk && lightOfZ(NEW.bannerChips).includes(oldWk) && !NEW.bannerChips.includes(oldWk),
       JZ({ split: rowS.kids.map(partsZ), plain: rowP.kids.map(partsZ) }));
     const GATEZ = /isPublicMode|isOrView|appOffVisible/;
     check("CZ2e the public view and the OR board show the halves too, ungated: none of the five pieces (calData, the cell's chips, todayCall, the shared text, the banner's chip row) reads isPublicMode / isOrView / appOffVisible — ?public=1 and the OR board draw the same rows and chips — and E3's gate counts are unchanged (appOffVisible ×5, `if (isPublicMode) return;` ×4)",
@@ -9341,7 +9346,9 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
   // BI6 — the holiday chip's text (what a screen reader reads as part of the cell's name, AX6)
   const HC0 = nsrcBI.indexOf("{/* Holiday coverage entries */}"), HC1 = HC0 < 0 ? -1 : nsrcBI.indexOf("{/* Silvis (trauma) day", HC0);
   const chipSrc = HC0 >= 0 && HC1 > HC0 ? nsrcBI.slice(HC0, HC1) : "";
-  const chipIn = (chipSrc.match(/background:"#fef0e8",border:"1px solid #e0a868",fontWeight:600\}\}>(\n[\s\S]*?\n)\s*<\/div>/) || [])[1] || "";
+  // (changed ON PURPOSE 2026-12-05, UI batch 2: the chip's fill, border and inks are dark-aware — `dk ?` CAL_DK's : the
+  // light literal, unchanged; read here in light mode, UC renders the dark)
+  const chipIn = (chipSrc.match(/background:dk\?CAL_DK\.chip\.hol:"#fef0e8",border:`1px solid \$\{dk\?CAL_DK\.chip\.holBd:"#e0a868"\}`,fontWeight:600\}\}>(\n[\s\S]*?\n)\s*<\/div>/) || [])[1] || "";
   const HE = nsrcBI.match(/\n  (const holidayEmoji = \(label\) => \{[\s\S]*?\n  \};)\n/);
   let holidayEmojiBI = null;
   try { holidayEmojiBI = HE ? vm.runInContext(`(function () { ${HE[1]}\n return holidayEmoji; })()`, bisb) : null; } catch (ex) { holidayEmojiBI = null; }
@@ -9352,7 +9359,7 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
     try {
       return chipIn.split(/(<\/?span\b[^>]*>|\{[^{}]*\})/).map((t) => {
         if (!t || /^<\/?span\b/.test(t)) return "";
-        if (t[0] === "{") { const x = t.slice(1, -1).trim(); return /^\/\*[\s\S]*\*\/$/.test(x) ? "" : String(vm.runInContext(`(function (e, sMap, holidayEmoji) { return (${x}); })`, bisb)(e, sMap, holidayEmojiBI)); }
+        if (t[0] === "{") { const x = t.slice(1, -1).trim(); return /^\/\*[\s\S]*\*\/$/.test(x) ? "" : String(vm.runInContext(`(function (e, sMap, holidayEmoji, dk, CAL_DK) { return (${x}); })`, bisb)(e, sMap, holidayEmojiBI, false, null)); }
         return /\n/.test(t) && !t.trim() ? "" : t;
       }).join("");
     } catch (ex) { return "threw: " + String(ex).slice(0, 100); }
@@ -9361,7 +9368,7 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
   const t6a = chipText({ holName: "Thanksgiving 24h", surgeon: "s2", hours: "7a–7a" }, SM6), t6b = chipText({ holName: "Christmas Eve 24h", surgeon: "s6", hours: "24h" }, SM6);
   const hrsM = chipIn.match(/<span style=\{(\{[^\n]*?\})\}>\{e\.hours\}<\/span>/);
   let hrsSt = null;
-  try { hrsSt = hrsM ? vm.runInContext(`(${hrsM[1]})`, bisb) : null; } catch (ex) { hrsSt = null; }
+  try { hrsSt = hrsM ? vm.runInContext(`(function (dk, CAL_DK) { return (${hrsM[1]}); })`, bisb)(false, null) : null; } catch (ex) { hrsSt = null; }
   check("BI6 a holiday chip in the calendar cell, its real children evaluated: \"🦃 MCC 7a–7a\" and \"🎄 FAK 24h\" — the holder and the hours are separate words (main ran them together: \"🦃 MCC7a–7a\"); the space replaces the hours' 2px margin, so the gap looks the same",
     // (changed ON PURPOSE 2026-12-05, UI review U19: the hours' ink darkened, #a07030 → #8a5a20 — 3.9:1 → 5.3:1 on the chip;
     // the space and the size as before)
@@ -11557,7 +11564,8 @@ console.log("\nAO. On Call Today banner on a covered holiday");
       && closeAO > fbAO && closeAO - fbAO < 200 && /^<\/>\}\s*<\/div>\s*\)\}/.test(src.slice(closeAO)),
     JSON.stringify({ gate: gateAO && gateAO[1], nowAO, innerAO, headAO, hi, di, close: closeAO - fbAO }));
   check("AO3 the holiday chip: the holiday colors (the 10px label darkened to #a04810 for contrast — batch review), \"<label> · 24h 7a–7a\", the emoji, and \"Unassigned\" when nobody holds it",
-    ['background:"#fef0e8"', 'border:"1px solid #e0a868"', 'color:"#a04810"', "{todayCall.holiday.label} · 24h 7a–7a", "{todayCall.holiday.emoji}", '{todayCall.holiday.who || "Unassigned"}'].every((s) => chip.includes(s)), chip.slice(0, 200));
+    // (changed ON PURPOSE 2026-12-05, UI batch 2: each colour behind `dk ?` — dark mode's from CAL_DK.tile.hol, these light ones unchanged)
+    ['background:dk?CAL_DK.tile.hol[0]:"#fef0e8"', 'border:`1px solid ${dk?CAL_DK.tile.hol[1]:"#e0a868"}`', 'color:dk?CAL_DK.tile.hol[2]:"#a04810"', "{todayCall.holiday.label} · 24h 7a–7a", "{todayCall.holiday.emoji}", '{todayCall.holiday.who || "Unassigned"}'].every((s) => chip.includes(s)), chip.slice(0, 200));
 }
 
 // ─── X. Holidays + single-day coverage in the downloads and the Mine tab (2 of 3, 2026-10-02) ───
@@ -16223,8 +16231,10 @@ console.log("\nAY. On Call Today: an \"On call now\" line");
   const B0 = nsrcY.indexOf("{/* ─── On Call Today Banner ─── */}"), BH = B0 < 0 ? -1 : nsrcY.indexOf("📋 On Call Today — ", B0);
   const head = B0 > 0 && BH > B0 ? nsrcY.slice(B0, BH) : "";
   // (changed ON PURPOSE 2026-11-02, section DA / QW2: last night's APP, "👩‍⚕️ APP now: <name>, until 7a", follows the line)
+  // (changed ON PURPOSE 2026-12-05, UI batch 2: the card's fill and the lines' greens / amber behind `dk ?` — dark mode's
+  // from CAL_DK.banner, these light ones unchanged; the backup test still reads callNowLine once, so eight reads below)
   check("AY5 the line is the banner's FIRST child, above the \"On Call Today\" heading: gated on callNowLine, its text onCallNowText's, green for DSG and amber (#8a6a10, the Fierce line's) for a backup week; then, before 7a, last night's APP (DA2); the heading follows inside {hasCallToday && <>",
-    /^\{\/\* ─── On Call Today Banner ─── \*\/\}\s*\{\/\*[^]*?\*\/\}\s*\{\(hasCallToday \|\| callNowLine\) && \(\s*<div style=\{\{background:"linear-gradient\(135deg,#ffffff,#f0f8ff\)"[^\n]*>\s*\{callNowLine && \(\s*<div style=\{\{fontSize:13,fontWeight:700,color:callNowLine\.backup\?"#8a6a10":"#1a6e3c",marginBottom:hasCallToday\?8:0\}\}>\s*\{callNowLine\.text\}\s*<\/div>\s*\)\}\s*\{\/\*[^]*?\*\/\}\s*\{appUntil7a && \(\s*<div style=\{\{fontSize:13,fontWeight:700,color:"#1a6e3c",marginBottom:hasCallToday\?8:0\}\}>\s*👩‍⚕️ APP now: \{appUntil7a\}, until 7a\s*<\/div>\s*\)\}\s*\{hasCallToday && <>\s*<div style=\{\{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,flexWrap:"wrap",gap:8\}\}>\s*<div style=\{\{fontSize:15,fontWeight:700,color:"#1a2a3a"\}\}>\s*$/.test(head)
+    /^\{\/\* ─── On Call Today Banner ─── \*\/\}\s*\{\/\*[^]*?\*\/\}\s*\{\(hasCallToday \|\| callNowLine\) && \(\s*<div style=\{\{background:dk\?CAL_DK\.banner\.bg:"linear-gradient\(135deg,#ffffff,#f0f8ff\)"[^\n]*>\s*\{callNowLine && \(\s*<div style=\{\{fontSize:13,fontWeight:700,color:callNowLine\.backup\?\(dk\?CAL_DK\.banner\.nowB:"#8a6a10"\):\(dk\?CAL_DK\.banner\.now:"#1a6e3c"\),marginBottom:hasCallToday\?8:0\}\}>\s*\{callNowLine\.text\}\s*<\/div>\s*\)\}\s*\{\/\*[^]*?\*\/\}\s*\{appUntil7a && \(\s*<div style=\{\{fontSize:13,fontWeight:700,color:dk\?CAL_DK\.banner\.now:"#1a6e3c",marginBottom:hasCallToday\?8:0\}\}>\s*👩‍⚕️ APP now: \{appUntil7a\}, until 7a\s*<\/div>\s*\)\}\s*\{hasCallToday && <>\s*<div style=\{\{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,flexWrap:"wrap",gap:8\}\}>\s*<div style=\{\{fontSize:15,fontWeight:700,color:dk\?CAL_DK\.banner\.title:"#1a2a3a"\}\}>\s*$/.test(head)
       // (changed ON PURPOSE 2026-11-02, review of the quick wins: 2 — the shared text's before-7a line says it too, `${callNowLine.text}`)
       && count("{callNowLine.text}") === 2 && count("On call now") === 0,
     head.slice(0, 500));
@@ -22997,6 +23007,9 @@ await (async () => {
 //       (seven filter settings), todayCall, the banner's chips and the shared text differ from main's ONLY where the
 //       items above say, and only so — every other date is main's, byte for byte
 //   the section runs inside its own catch (a throw fails one named check, never the run)
+// UC (UI batch 2's dark mode, after XE) renders DA's pieces with dk on: DA hands them over here (empty if DA's own
+// pieces failed to compile — UC then fails by name)
+const UC_KIT = {};
 console.log("\nDA. On Call Today and the calendar say what each shift is");
 await (async () => {
   const nsrcDA = src.replace(/\r\n/g, "\n"), JD = JSON.stringify, cloneD = (o) => JSON.parse(JSON.stringify(o));
@@ -23082,13 +23095,15 @@ await (async () => {
   // The pieces compiled in the sandbox (the app's modules): calData; the cell's chips (its env as the cell has it);
   // todayCall + hasCallToday + buildTonightMsg (AO's way, with holidayEmoji and a pinned Date); the banner's chip row
   const HED = nsrcDA.match(/\n  (const holidayEmoji = \(label\) => \{[\s\S]*?\n  \};)\n/), HCTD = nsrcDA.match(/\n  (const hasCallToday = [^\n]*;)\n/);
+  // (changed ON PURPOSE 2026-12-05, UI batch 2: dk / CAL_DK from env, light mode by default — CZ2's note; the "now" line and
+  // the heading row below the same)
   const kitD = (P) => ({
     cal: mkD(() => vm.runInContext(`(function (schedule, appShifts) { return (() => {${P.calData}\n  })(); })`, sandbox, { filename: "da-caldata.js" })),
-    cells: mkD(() => vm.runInContext(`(function (env) { const { h, entries, calFilters, sf, calDeptFilter, sMap } = env; return ${jsxD(stripD(P.cellChips))}; })`, sandbox, { filename: "da-cell.js" })),
+    cells: mkD(() => vm.runInContext(`(function (env) { const { h, entries, calFilters, sf, calDeptFilter, sMap, dk = false, CAL_DK = null } = env; return ${jsxD(stripD(P.cellChips))}; })`, sandbox, { filename: "da-cell.js" })),
     // (callNowLine, appUntil7a: changed ON PURPOSE 2026-11-02, review of the quick wins — the shared text's before-7a block reads them; none here, so its lines are the day's at any hour and in any time zone the suite runs: CI is UTC, where this kit's local noon is 6 a.m. Central)
     today: mkD(() => vm.runInContext(`(function (env) { const { todayEntries, sMap, aMap, callNowLine, appUntil7a } = env; const Date = env.Date;\n  ${HED[1]}\n  const todayCall = (() => {${P.todayCall}\n  })();\n  ${HCTD[1]}\n`
       + `  const buildTonightMsg = () => {${P.buildTonightMsg}\n  };\n  return { todayCall: JSON.parse(JSON.stringify(todayCall)), hasCallToday: !!hasCallToday, msg: buildTonightMsg() }; })`, sandbox, { filename: "da-today.js" })),
-    chips: mkD(() => vm.runInContext(`(function (env) { const { h, todayCall } = env; const Date = env.Date; return ${jsxD(stripD(P.bannerChips))}; })`, sandbox, { filename: "da-banner.js" })),
+    chips: mkD(() => vm.runInContext(`(function (env) { const { h, todayCall, dk = false, CAL_DK = null } = env; const Date = env.Date; return ${jsxD(stripD(P.bannerChips))}; })`, sandbox, { filename: "da-banner.js" })),
   });
   const KD = kitD(NEWD), KM = kitD(OLDD);
   const prevRun = prevRows ? mkD(() => vm.runInContext(`(function (previewSchedule, appShifts) { ${prevRows}\n return pCalData; })`, sandbox, { filename: "da-preview.js" })) : null;
@@ -23127,6 +23142,7 @@ await (async () => {
   const partsD = (c) => { const inner = kidsD(kidsD(c)[1]); return [textD(kidsD(c)[0]), textD(inner[0]), textD(inner[1])]; };
   const linesD = (r) => String(r && r.msg).split("\n");
   const svcSatD = (sid, bk) => ({ type: (bk ? "B-" : "") + "Svc", surgeon: sid, cls: bk ? "backup" : "primary", note: "Sat 7a–7a" });
+  Object.assign(UC_KIT, { KD, hD, allD, textD, kidsD, partsD, cellsD, calD, todayD, weekD, APPD, sMapD, DEFD, onDayD, DateD, FRI, SAT, SUN, cutD });
 
   // DA1 — QW1: the service Saturday is the service week's
   const c = calD(KD, weekD(), APPD), cB = calD(KD, weekD({ isBackup: true }));
@@ -23250,7 +23266,7 @@ await (async () => {
     !!anOld && anAtD(anOld, APPF, "2026-11-06", 3) === null, anOld ? JD(anAtD(anOld, APPF, "2026-11-06", 3)) : "no old context");
   // the line itself, rendered (the banner's head: after the "On call now" line, before the heading — AY5's regex)
   const anLine = mkD(() => cutD("{appUntil7a && (", "\n              )}", true).slice(1) + "\n              )");
-  const anLineRun = anLine ? mkD(() => vm.runInContext(`(function (env) { const { h, appUntil7a, hasCallToday } = env; return ${jsxD(stripD(anLine))}; })`, sandbox, { filename: "da-app-line.js" })) : null;
+  const anLineRun = anLine ? mkD(() => vm.runInContext(`(function (env) { const { h, appUntil7a, hasCallToday, dk = false, CAL_DK = null } = env; return ${jsxD(stripD(anLine))}; })`, sandbox, { filename: "da-app-line.js" })) : null;
   const lumD = (hx) => { const v = hx.slice(1).match(/../g).map((x) => parseInt(x, 16) / 255).map((cc) => (cc <= 0.03928 ? cc / 12.92 : Math.pow((cc + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const crD = (a, b) => (Math.max(lumD(a), lumD(b)) + 0.05) / (Math.min(lumD(a), lumD(b)) + 0.05);
   const lineOn = anLineRun ? mkD(() => anLineRun({ h: hD, appUntil7a: "MA", hasCallToday: true })) : null, lineOff = anLineRun ? mkD(() => anLineRun({ h: hD, appUntil7a: null, hasCallToday: true })) : "x";
@@ -23299,7 +23315,7 @@ await (async () => {
     JD({ href, pm: pmBody && viewOf(pmBody, href), or: orBody && viewOf(orBody, href) }));
   // the button, rendered (its heading row), and the real shareTonightMsg behind it
   const hdRow = mkD(() => cutD('<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,flexWrap:"wrap",gap:8}}>', "\n              </div>", true) + "\n              </div>");
-  const hdRun = hdRow ? mkD(() => vm.runInContext(`(function (env) { const { h, isPublicMode, shareTonightMsg, copied, css, todayDow } = env; const Date = env.Date; return ${jsxD(stripD(hdRow))}; })`, sandbox, { filename: "da-heading.js" })) : null;
+  const hdRun = hdRow ? mkD(() => vm.runInContext(`(function (env) { const { h, isPublicMode, shareTonightMsg, copied, css, todayDow, dk = false, CAL_DK = null } = env; const Date = env.Date; return ${jsxD(stripD(hdRow))}; })`, sandbox, { filename: "da-heading.js" })) : null;
   const cssD = mkD(() => vm.runInContext(fs.readFileSync(path.join(ROOT, "app-styles.js"), "utf8") + "\n;css", vm.createContext({})));
   const shareStub = () => {};
   const hdAt = (over) => { onDayD(SAT); try { return hdRun(Object.assign({ h: hD, isPublicMode: false, shareTonightMsg: shareStub, copied: false, css: cssD, todayDow: 6, Date: DateD }, over || {})); } catch (ex) { return { tag: "threw", props: {}, kids: [threwD(ex)] }; } };
@@ -26709,7 +26725,7 @@ await (async () => {
   const quiet = { error() {}, warn() {}, log() {}, info() {} };
   const lum = (h) => { const c = String(h).replace("#", ""); const v = [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const CELL_BGS = ["#f8f9fb", "#edf0f4", "#fef3d0", "#e8f0fc"]; // weekday, weekend, Fierce primary week, Fierce backup week (light in both themes)
+  const CELL_BGS = ["#f8f9fb", "#edf0f4", "#fef3d0", "#e8f0fc"]; // weekday, weekend, Fierce primary week, Fierce backup week — light mode's (dark mode's are CAL_DK's since UI batch 2: UC)
   const PAGE = { light: "#f0f2f5", dark: "#1a1a2e" }, CARD = { light: "#ffffff", dark: "#16213e" };
 
   // ── UB1 (U4) the grid's cells, executed: calGrid's real memo body and the cell's real first lines ──
@@ -26747,7 +26763,8 @@ await (async () => {
     try { labelsOf = h0 >= 0 && h1 > h0 ? vm.runInContext(`(function (calYear) { return (() => {${IS.slice(h0 + HL.length, h1)}})(); })`, ubsb, { filename: "ub-hollabels.js" }) : null; } catch (ex) { labelsOf = null; }
     const l26 = labelsOf ? labelsOf(2026) : null, l27 = labelsOf ? labelsOf(2027) : null;
     const name = (l, ds) => (l && l[ds] ? l[ds].name : null);
-    const SPAN = '{holLbl && <span className="cal-hol" data-cal-hol={ds} title={holLbl.name} style={{flex:"1 1 0",minWidth:0,paddingLeft:4,fontSize:9,fontWeight:700,color:"#9a4a12",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{holLbl.name}</span>}';
+    // (changed ON PURPOSE 2026-12-05, UI batch 2: the ink behind `dk ?` — CAL_DK.hol in dark mode, UC measures it)
+    const SPAN = '{holLbl && <span className="cal-hol" data-cal-hol={ds} title={holLbl.name} style={{flex:"1 1 0",minWidth:0,paddingLeft:4,fontSize:9,fontWeight:700,color:dk?CAL_DK.hol:"#9a4a12",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{holLbl.name}</span>}';
     const hdrA = IS.indexOf("<span style={SR_ONLY}>"), hdr = hdrA < 0 ? "" : IS.slice(hdrA, IS.indexOf("\n                  </div>", hdrA));
     check("UB2 (U3) the cell's header names the date's holiday — calHolidayLabels' label, read on its date whether or not someone covers it and under any filter (it is the date's): between the day number and the Fierce badges, in the holiday ink; the old line at the cell's foot, shown only while nobody covered it and no filter was on, is gone",
       cnt("              const holLbl = calHolidayLabels[ds] || null;\n") === 1 && cnt(SPAN) === 1 && hdr.indexOf("{dayN}</span>") >= 0 && hdr.indexOf(SPAN) > hdr.lastIndexOf("{dayN}</span>") && hdr.indexOf(SPAN) < hdr.indexOf("BKP</span>")
@@ -26790,7 +26807,8 @@ await (async () => {
       cnt('<span className={onVacToday.length > 1 ? "cal-vac-names" : undefined}>🏖 {displayNames}</span>') === 1 && cnt('{onVacToday.length > 1 && <span className="cal-vac-count" aria-hidden="true">🏖 {onVacToday.length}</span>}') === 1
         && css.includes("    .cal-vac-count { display: none; }\n") && css.includes("      .cal-vac-count { display: inline; }\n")
         && css.includes("      .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }\n") && !/\.cal-vac-names \{[^}]*display: ?none/.test(css)
-        && cnt('color: "#4a5a68", // 5.7:1 on the bar') === 1 && cr("#4a5a68", "#e4e7ec") >= 4.5 && cr("#5a6a78", "#e4e7ec") < 4.5,
+        // (dk: changed ON PURPOSE 2026-12-05, UI batch 2 — CAL_DK.vac in dark mode, UC measures it)
+        && cnt('color: dk ? CAL_DK.vac.ink : "#4a5a68", // 5.7:1 on the bar') === 1 && cr("#4a5a68", "#e4e7ec") >= 4.5 && cr("#5a6a78", "#e4e7ec") < 4.5,
       J({ bar: cr("#4a5a68", "#e4e7ec").toFixed(2), was: cr("#5a6a78", "#e4e7ec").toFixed(3) }));
   }
 
@@ -26855,11 +26873,13 @@ await (async () => {
         && cnt(WD) === 2 && ["light", "dark"].every((t) => cr(t === "light" ? "#5d6b78" : "#8a94a0", PAGE[t]) >= 4.5 && cr(t === "light" ? "#5d6b78" : "#8a94a0", CARD[t]) >= 4.5) && cr("#8a94a0", PAGE.light) < 3
         && !!leg && lettersOk && cr("#2c5a80", PAGE.light) >= 4.5 && cr("#8ab8e0", PAGE.dark) >= 4.5 && cnt('data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",') === 1,
       J({ sub, letters: letters.map((x) => [x.L, x.light, cr(x.light, PAGE.light).toFixed(2), x.dark, cr(x.dark, PAGE.dark).toFixed(2)]) }));
-    const cellInks = { appA: ['<span style={{color:"#a86a38",fontWeight:700}}>A</span>', "#a86a38", ["#fcf4f0"], 3], holHrs: ['<span style={{color:"#8a5a20",fontSize:8}}>{e.hours}</span>', "#8a5a20", ["#fef0e8"], 4.5],
-      appOff: ['<div style={{marginTop:1,fontSize:8.5,color:"#5d6b78",whiteSpace:"nowrap"}}>', "#5d6b78", CELL_BGS, 4.5] };
+    // (changed ON PURPOSE 2026-12-05, UI batch 2: the Calendar cell's three inks behind `dk ?` — CAL_DK's in dark mode, UC
+    // measures those; these light ones unchanged. Generate's preview keeps the plain "A", light in both themes)
+    const cellInks = { appA: ['<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>', "#a86a38", ["#fcf4f0"], 3], holHrs: ['<span style={{color:dk?CAL_DK.holHrs:"#8a5a20",fontSize:8}}>{e.hours}</span>', "#8a5a20", ["#fef0e8"], 4.5],
+      appOff: ['<div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:"#5d6b78",whiteSpace:"nowrap"}}>', "#5d6b78", CELL_BGS, 4.5] };
     const inkBad = Object.entries(cellInks).filter(([, [needle, ink, bgs, min]]) => cnt(needle) < 1 || !bgs.every((b) => cr(ink, b) >= min)).map(([k]) => k);
-    check("UB6 (U19) the cells' small inks (the cells stay light in both themes): the APP chip's \"A\" #a86a38 (≥ 3:1 on its chip; it was 3.0), a holiday chip's hours #8a5a20 (≥ 4.5:1; 3.9), the APP day-offs line #5d6b78 (≥ 4.5:1 on every cell fill; 2.9) — and no cell text left at #8a94a0 or #a07030",
-      inkBad.length === 0 && cnt('<span style={{color:"#a86a38",fontWeight:700}}>A</span>') === 2 && cnt('fontSize:8.5,color:"#8a94a0"') === 0 && cnt('color:"#a07030",fontSize:8}}') === 0, J(inkBad));
+    check("UB6 (U19) the cells' small inks in light mode (dark mode's: UC): the APP chip's \"A\" #a86a38 (≥ 3:1 on its chip; it was 3.0), a holiday chip's hours #8a5a20 (≥ 4.5:1; 3.9), the APP day-offs line #5d6b78 (≥ 4.5:1 on every cell fill; 2.9) — and no cell text left at #8a94a0 or #a07030",
+      inkBad.length === 0 && cnt('<span style={{color:"#a86a38",fontWeight:700}}>A</span>') === 1 && cnt('<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>') === 1 && cnt('fontSize:8.5,color:"#8a94a0"') === 0 && cnt('color:"#a07030",fontSize:8}}') === 0, J(inkBad));
   }
 })().catch(ex => check("UB harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
@@ -26965,6 +26985,159 @@ await (async () => {
       eff.slice(0, 200));
   }
 })().catch(ex => check("XE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UC. UI batch 2 (2026-12-05): the Calendar and On Call Today in dark mode ───
+// DAV's 2203 note: in dark mode the Calendar's cells and chips and the On Call Today banner kept their light fills — the
+// dark sheet's hex selectors never match React's rgb() styles — so they showed as white boxes on the dark page, more
+// often since Auto (UI U1). CAL_DK (index-source.html) holds the dark fills and inks; each palette in config.js gains
+// `dk`, a name's ink there. Light mode is unchanged: every light literal stays, behind `dk ?`.
+// UC1 every dark pair, measured (WCAG 2.x): text ≥ 4.5:1 on each fill it can sit on, the bold one-letter glyphs ≥ 3:1
+//     (the Silvis app's "label" class); a backup chip's and the Silvis backup chip's 0.85 opacity composited over each cell
+// UC2 the source, site by site: the dark value behind `dk ?` and the light literal as it was; CAL_DK is module-level
+//     (above the component: no TDZ); an older cached config.js (no `dk`) falls back to CAL_DK.name
+// UC3 rendered — DA's real cell chips and On Call Today tiles (UC_KIT), every day of the week of 11/2 (plain, a backup
+//     week, a 5p Sunday handoff, 👤 Me) and Thanksgiving: dark mode draws the same chips, words, order and sizes as light
+//     mode, with every fill, border and ink a CAL_DK or palette `dk` value and none of light mode's
+console.log("\nUC. UI batch 2 — the Calendar and On Call Today in dark mode (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const hexU = (h) => (String(h).replace("#", "").match(/../g) || []).map((x) => parseInt(x, 16));
+  const lum = (h) => { const v = hexU(h).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // a layer at opacity a over bg, as the browser composites it
+  const over = (fg, bg, a) => "#" + hexU(fg).map((c, i) => Math.round(a * c + (1 - a) * hexU(bg)[i]).toString(16).padStart(2, "0")).join("");
+  const DKsrc = (IS.match(/\nconst CAL_DK = (Object\.freeze\(\{[\s\S]*?\n\}\));\n/) || [])[1];
+  let D = null; try { D = DKsrc ? vm.runInContext(`(${DKsrc})`, sandbox) : null; } catch (ex) { D = null; }
+  const P = vm.runInContext("({ SURGEON_COLOR_BY_NAME, PAL, APP_PAL })", sandbox);
+  const pal = [...Object.values(P.SURGEON_COLOR_BY_NAME), ...P.PAL, ...P.APP_PAL];
+
+  // ── UC1 the pairs, measured ──
+  const bad = [];
+  const need = (what, fg, bgs, min) => bgs.forEach((b) => { if (!(cr(fg, b) >= min)) bad.push(`${what}: ${fg} on ${b} = ${cr(fg, b).toFixed(2)} < ${min}`); });
+  if (D) {
+    const cells = [D.cell.wkday, D.cell.wknd, D.cell.fierceP, D.cell.fierceB];
+    const chips = [D.chip.svc, D.chip.wknd, D.chip.night, D.chip.hi, D.chip.app, D.chip.hol];
+    const bk = cells.map((c) => [over(D.chip.backup, c, 0.85), c]); // the backup chip (opacity 0.85), over each cell
+    [...Object.values(P.SURGEON_COLOR_BY_NAME), ...P.PAL].map((c) => c.dk).concat([D.name]).forEach((n) => {
+      need("name " + n, n, chips, 4.5); bk.forEach(([f, c]) => need("name on a backup chip " + n, over(n, c, 0.85), [f], 4.5));
+    });
+    P.APP_PAL.forEach((c) => need("APP name " + c.dk, c.dk, [D.chip.app], 4.5));
+    Object.entries(D.label).forEach(([k, v]) => { need("glyph " + k, v, chips, 3); bk.forEach(([f, c]) => need("glyph on a backup chip " + k, over(v, c, 0.85), [f], 3)); });
+    [["day number (weekday)", D.day.wkday], ["day number (weekend)", D.day.wknd], ["holiday name", D.hol], ["APP day-offs", D.appOff], ["Fierce Primary line", D.fierceP], ["Fierce Backup line", D.fierceB]].forEach(([w, c]) => need(w, c, cells, 4.5));
+    need("handoff hours", D.hoHrs, [D.chip.wknd, D.chip.hi], 4.5); bk.forEach(([f, c]) => need("handoff hours on a backup chip", over(D.hoHrs, c, 0.85), [f], 4.5));
+    need("holiday hours", D.holHrs, [D.chip.hol], 4.5);
+    need("BKP badge", D.bkp.ink, [D.bkp.bg], 4.5); need("F·BKP badge", D.fbkp.ink, [D.fbkp.bg], 4.5); need("vacation bar", D.vac.ink, [D.vac.bg], 4.5);
+    need("Silvis primary chip", D.silvis.p, [D.silvis.pBg], 4.5); cells.forEach((c) => need("Silvis backup chip (0.85)", over(D.silvis.b, c, 0.85), [over(D.silvis.bBg, c, 0.85)], 4.5));
+    const ends = D.banner.bg.match(/#[0-9a-f]{6}/gi) || [];
+    if (ends.length !== 2) bad.push("the card's gradient: " + D.banner.bg);
+    [["title", D.banner.title], ["now", D.banner.now], ["now (backup week)", D.banner.nowB], ["Fierce Primary", D.fierceP], ["Fierce Backup", D.fierceB]].forEach(([w, c]) => need("banner " + w, c, ends, 4.5));
+    Object.entries(D.tile).forEach(([k, [bg, , ink]]) => { need("tile " + k + " label", ink, [bg], 4.5); need("tile " + k + " name", D.banner.who, [bg], 4.5); });
+  }
+  check("UC1 every dark-mode pair, measured (WCAG 2.x): each surgeon's, APP's and the fallback name ink (config.js `dk`, all three palettes) ≥ 4.5:1 on every dark chip — a backup chip's 0.85 opacity composited over each cell —; the S / W / N / A / B glyphs ≥ 3:1 on every chip; the day numbers, the holiday's name, the APP day-offs line and the Fierce lines ≥ 4.5:1 on every dark cell; the handoff and holiday hours, the BKP / F·BKP badges, the vacation bar and both Silvis chips on their own fills; On Call Today's title, its \"now\" lines and its Fierce line on both ends of the card's gradient, each role tile's label and name on its tile",
+    !!D && bad.length === 0 && pal.every((c) => /^#[0-9a-f]{6}$/i.test(c.dk || "")), J(bad.slice(0, 12)));
+
+  // ── UC2 the source, site by site ──
+  const SITES = [
+    ['cellBg = dk ? CAL_DK.cell.fierceP : "#fef3d0";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.borderP : "#e0c870"}`;', 1],
+    ['cellBg = dk ? CAL_DK.cell.fierceB : "#e8f0fc";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.borderB : "#c8d8ec"}`;', 1],
+    ['cellBg = dk ? CAL_DK.cell.wknd : "#edf0f4";', 1], ['cellBg = dk ? CAL_DK.cell.wkday : "#f8f9fb";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;', 2],
+    ['color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd?"#5a7090":"#4a5868"),fontFamily:mono}}>{dayN}</span>', 1],
+    ['color:dk?CAL_DK.hol:"#9a4a12",whiteSpace:"nowrap"', 1],
+    ['color:dk?CAL_DK.bkp.ink:"#8a6a10",background:dk?CAL_DK.bkp.bg:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}', 1],
+    ['color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}', 1],
+    ['const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#3080a8":isW?"#908050":"#6850a0");', 1],
+    ['background:dk?(highlighted?CAL_DK.chip.hi:isB?CAL_DK.chip.backup:isD?CAL_DK.chip.svc:isW?CAL_DK.chip.wknd:CAL_DK.chip.night):(highlighted?"#e0f0ff":isB?"#fef8e8":isD?"#f8f9fb":isW?"#faf8f0":"#f4f0f8"),', 1],
+    ['border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#141028")}`,', 1],
+    ['{isB&&<span style={{color:dk?CAL_DK.label.B:"#8a6a10",fontWeight:700,fontSize:8,marginRight:2}}>B</span>}', 1],
+    ['<span style={{color:dk?(sc.dk||CAL_DK.name):(sc.tx||"#4a5868"),fontWeight:highlighted?700:400}}>{sMap[e.surgeon]?.name||"?"}</span>', 1],
+    ['<span style={{color:dk?CAL_DK.hoHrs:"#7a6030",fontSize:8,whiteSpace:"nowrap"}}>{hoHrs}</span>', 1],
+    ['background:dk?CAL_DK.chip.hol:"#fef0e8",border:`1px solid ${dk?CAL_DK.chip.holBd:"#e0a868"}`,fontWeight:600}}>', 1],
+    ['<span style={{color:dk?(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).dk||CAL_DK.name):(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868")}}>{sMap[e.surgeon]?.name||"?"}</span>', 1],
+    ['<span style={{color:dk?CAL_DK.holHrs:"#8a5a20",fontSize:8}}>{e.hours}</span>', 1],
+    ['background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`,opacity:P?1:0.85}}>', 1],
+    ['<span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#7a8a98"),fontWeight:700}}>{chip.label}</span>', 1],
+    ['background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#281818"}`}}>', 1],
+    ['<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>', 1],
+    ['<span style={{color:dk?(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.dk||CAL_DK.name):(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878")}}>{aMap[e.appId]?.name||"?"}</span>', 1],
+    ['<div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:"#5d6b78",whiteSpace:"nowrap"}}>', 1],
+    ['<div style={{fontSize:8,color:dk?CAL_DK.fierceP:"#8a6a10",marginTop:1,fontWeight:600}}>⚡ Fierce Primary</div>}', 1],
+    ['<div style={{fontSize:8,color:dk?CAL_DK.fierceB:"#1a6fa8",marginTop:1,fontWeight:600}}>🛡 Fierce Backup</div>}', 1],
+    ['background: dk ? CAL_DK.vac.bg : "#e4e7ec",', 1], ['color: dk ? CAL_DK.vac.ink : "#4a5a68", // 5.7:1 on the bar', 1],
+    ['<div style={{background:dk?CAL_DK.banner.bg:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:`1px solid ${dk?CAL_DK.banner.bd:"#b0d0f0"}`,', 1],
+    ['color:callNowLine.backup?(dk?CAL_DK.banner.nowB:"#8a6a10"):(dk?CAL_DK.banner.now:"#1a6e3c"),marginBottom:hasCallToday?8:0}}>', 1],
+    ['<div style={{fontSize:13,fontWeight:700,color:dk?CAL_DK.banner.now:"#1a6e3c",marginBottom:hasCallToday?8:0}}>', 1],
+    ['<div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.title:"#1a2a3a"}}>\n                  📋 On Call Today — ', 1],
+    ['background:dk?CAL_DK.tile.hol[0]:"#fef0e8",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.hol[1]:"#e0a868"}`}}>', 1],
+    ['background:dk?CAL_DK.tile.svc[0]:"#f0f8ff",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.svc[1]:"#c0d8f0"}`}}>', 1],
+    ['background:dk?CAL_DK.tile.night[0]:"#f8f0ff",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.night[1]:"#d0c0f0"}`}}>', 1],
+    ['background:dk?CAL_DK.tile.wknd[0]:"#faf8f0",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.wknd[1]:"#e0d8c0"}`}}>', 2],
+    ['background:dk?CAL_DK.tile.app[0]:"#fcf4f0",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.app[1]:"#e8d0c0"}`}}>', 1],
+    ['color:dk?CAL_DK.tile.hol[2]:"#a04810",', 1], ['color:dk?CAL_DK.tile.svc[2]:"#1a6fa8",', 1], ['color:dk?CAL_DK.tile.night[2]:"#6030a0",', 1], ['color:dk?CAL_DK.tile.wknd[2]:"#7a6030",', 2], ['color:dk?CAL_DK.tile.app[2]:"#985020",', 1],
+    ['<div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.who:"#1a2a3a"}}>{', 6],
+    ['color:dk?(todayCall.fierce?CAL_DK.fierceP:CAL_DK.fierceB):(todayCall.fierce?"#8a6a10":"#1a6fa8")}}>', 1],
+  ];
+  const off = SITES.filter(([n, k]) => cnt(n) !== k).map(([n, k]) => `${cnt(n)}× (want ${k}) ${n.slice(0, 90)}`);
+  const iDK = IS.indexOf("\nconst CAL_DK = Object.freeze({"), iComp = IS.indexOf("\nfunction CallSchedule() {");
+  check("UC2 the Calendar's cells, chips, badges, Fierce lines and vacation bar, the Silvis chip and the On Call Today card take CAL_DK in dark mode and their own light literals otherwise — each light value as it was, behind `dk ?`, at every site; CAL_DK is declared once, at module level above the component (no TDZ); a name falls back to CAL_DK.name where an older cached config.js has no `dk`",
+    off.length === 0 && iDK > 0 && iComp > iDK && cnt("const CAL_DK = ") === 1 && cnt("(sc.dk||CAL_DK.name)") === 1 && cnt(".dk||CAL_DK.name)") === 3, J({ off, iDK, iComp }));
+
+  // ── UC3 rendered, dark against light ──
+  const K = UC_KIT;
+  if (!D || !K.KD || !K.cellsD || !K.calD || !K.todayD || !K.weekD) {
+    check("UC3 dark mode, rendered: DA's pieces (UC_KIT) and CAL_DK are available", false, J({ D: !!D, kit: Object.keys(K) }));
+    return;
+  }
+  const flat = (o, out = []) => { if (typeof o === "string") out.push(o); else if (o && typeof o === "object") Object.values(o).forEach((v) => flat(v, out)); return out; };
+  const DARK = new Set([...flat(D), ...pal.map((c) => c.dk)]);
+  const COLS = ["color", "background", "border"];
+  const inkOf = (k, v) => (k === "border" ? String(v).replace(/^1px solid /, "") : String(v));
+  const inks = (t) => { const out = []; const walk = (n) => { if (Array.isArray(n)) return n.forEach(walk); if (!n || typeof n !== "object") return; const st = (n.props && n.props.style) || {}; COLS.forEach((k) => { if (st[k] != null) out.push(inkOf(k, st[k])); }); (n.kids || []).forEach(walk); }; walk(t); return out; };
+  const shape = (n) => (Array.isArray(n) ? n.map(shape) : n && typeof n === "object"
+    ? { tag: n.tag, props: Object.fromEntries(Object.entries(n.props || {}).map(([k, v]) => [k, k === "style" ? Object.fromEntries(Object.entries(v || {}).filter(([s]) => !COLS.includes(s))) : v])), kids: (n.kids || []).map(shape) } : n);
+  const threw = (t) => J(t).includes("threw");
+  const W = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08"];
+  const TG = { "2026-11-23": { dayCall: "s1", nights: { mon: "s2", tue: "s3", wed: "s2", thu: "s5", wknd: "s7" }, holidayCoverage: { "2026-11-26": { surgeonId: "s4", role: "holiday_24h", hours: "7a–7a", name: "Thanksgiving 24h", type: "major", holiday: "Thanksgiving" } } } };
+  const CASES = [
+    ["plain", K.weekD(), W, {}], ["a backup week", K.weekD({ isBackup: true }), W, {}],
+    ["a 5p Sunday handoff", K.weekD({ handoffs: { "2026-11-08": { from: "s4", to: "s1", at: "17:00" } } }), W, {}],
+    ["👤 Me as KJH", K.weekD(), W, { sf: "s4" }], ["Thanksgiving", TG, ["2026-11-26"], {}],
+  ];
+  const fails = [];
+  let nCells = 0, nTiles = 0, sat = null;
+  for (const [label, S, dates, over0] of CASES) {
+    const cal = K.calD(K.KD, S, Object.assign({}, K.APPD, { "2026-11-26": "a1" }));
+    for (const ds of dates) {
+      const rows = (cal && cal[ds]) || [];
+      const lightC = K.cellsD(K.KD, rows, over0), darkC = K.cellsD(K.KD, rows, Object.assign({ dk: true, CAL_DK: D }, over0));
+      const t = K.todayD(K.KD, rows, ds);
+      const tile = (dk) => { K.onDayD(ds); try { return K.KD.chips(Object.assign({ h: K.hD, todayCall: t.todayCall, Date: K.DateD }, dk ? { dk: true, CAL_DK: D } : {})); } catch (ex) { return { tag: "threw", props: {}, kids: [String(ex).slice(0, 120)] }; } };
+      const lightT = tile(false), darkT = tile(true);
+      nCells += lightC.length; nTiles += (lightT.kids || []).length;
+      if (label === "plain" && ds === "2026-11-07") sat = { chip: darkC[0], tile: darkT };
+      for (const [what, L, Dk] of [["cell", lightC, darkC], ["tiles", lightT, darkT]]) {
+        const tag = `${label} ${ds} ${what}`;
+        if (threw(L) || threw(Dk)) { fails.push(`${tag}: threw ${J(Dk).slice(0, 120)}`); continue; }
+        if (J(shape(L)) !== J(shape(Dk))) fails.push(`${tag}: the dark render differs beyond colour`);
+        const di = inks(Dk), li = inks(L);
+        const notDark = di.filter((v) => !DARK.has(v)), darkInLight = li.filter((v) => DARK.has(v));
+        if (notDark.length) fails.push(`${tag}: not CAL_DK's ${J([...new Set(notDark)])}`);
+        if (darkInLight.length) fails.push(`${tag}: light mode drew ${J([...new Set(darkInLight)])}`);
+        if (di.length !== li.length) fails.push(`${tag}: ${di.length} dark inks vs ${li.length} light`);
+      }
+    }
+  }
+  // Sat 11/7, as a reader sees it: "S DJA" on the service chip, DJA's own dark ink; the ☀️ tile with its ink and white name
+  const st = (n) => (n && n.props && n.props.style) || {};
+  const satChip = sat && sat.chip, satKids = (satChip && satChip.kids) || [];
+  const satTile = sat && sat.tile && (sat.tile.kids || [])[0];
+  const satOk = !!satChip && K.textD(satChip) === "S DJA" && st(satChip).background === D.chip.svc && st(satChip).border === `1px solid ${D.chip.svcBd}`
+    && st(satKids[0]).color === D.label.S && st(satKids[satKids.length - 1]).color === P.SURGEON_COLOR_BY_NAME.DJA.dk
+    && !!satTile && st(satTile).background === D.tile.svc[0] && J(K.partsD(satTile)) === J(["☀️", "Service Week · Sat 7a–Sun 7a", "DJA"]);
+  check("UC3 rendered (DA's real cell chips and On Call Today tiles) on every day of the week of 11/2 — plain, a backup week, a 5p Sunday handoff, 👤 Me as KJH — and Thanksgiving: dark mode draws the same chips, words, order and sizes as light mode, only the colours differ; every dark fill, border and ink is a CAL_DK or palette `dk` value, and light mode draws none of them; Sat 11/7 reads \"S DJA\" on CAL_DK's service chip in DJA's own dark ink, and its ☀️ tile is CAL_DK.tile.svc",
+    fails.length === 0 && satOk && nCells >= 30 && nTiles >= 20, J({ fails: fails.slice(0, 6), satOk, nCells, nTiles }));
+})().catch(ex => check("UC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

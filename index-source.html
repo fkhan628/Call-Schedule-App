@@ -259,6 +259,25 @@ function wirePrintWindow(w) {
     });
   } catch (e) { console.warn("The printed calendar's buttons couldn't be wired (the browser's own Print still works):", e); }
 }
+// The Calendar and On Call Today in dark mode (UI batch 2, 2026-12-05 — DAV's 2203 note): their fills were light in
+// both themes (the dark sheet's hex selectors never match React's rgb() styles), white boxes on the dark page, more
+// visible since Auto. Every text here is ≥ 4.5:1 on every fill it sits on, the bold one-letter glyphs ≥ 3:1 (sync-guards
+// UC measures each pair); a surgeon's or APP's name takes its palette's `dk` (config.js). Light mode is unchanged.
+const CAL_DK = Object.freeze({
+  cell: Object.freeze({ wkday: "#1f2a44", wknd: "#243150", fierceP: "#3a3220", fierceB: "#1e3050", border: "#2e3c5e", borderP: "#6a5a30", borderB: "#3a5a80" }),
+  day: Object.freeze({ wkday: "#c8d0e0", wknd: "#a8b8d8" }),
+  hol: "#f0a060",
+  bkp: Object.freeze({ ink: "#d8b860", bg: "#3a3220" }), fbkp: Object.freeze({ ink: "#7ab8e8", bg: "#1e3050" }),
+  chip: Object.freeze({ svc: "#24324f", svcBd: "#3a5070", wknd: "#33301f", wkndBd: "#5a5030", night: "#2c2648", nightBd: "#4a3f70", backup: "#3a3220", backupBd: "#6a5a30",
+    hi: "#1a3a5a", hiBd: "#4a8ac0", app: "#3a2a22", appBd: "#6a4a38", hol: "#3e2a1c", holBd: "#8a5a30" }),
+  label: Object.freeze({ S: "#6ab4dc", W: "#d0b070", N: "#b8a0f0", A: "#e0a070", B: "#d8b860" }),
+  name: "#e0e0f0", hoHrs: "#d0b070", holHrs: "#d8b080", appOff: "#9aa4b8", fierceP: "#d8b860", fierceB: "#7ab8e8",
+  vac: Object.freeze({ bg: "#2e3a52", ink: "#c8d0dc" }),
+  silvis: Object.freeze({ p: "#8ab8f0", b: "#a8b0c0", pBg: "#1a2a4a", bBg: "#1e2430", pBd: "#4a6aa0", bBd: "#3a4458" }),
+  // On Call Today: the banner and its role tiles
+  banner: Object.freeze({ bg: "linear-gradient(135deg,#16213e,#1a2a48)", bd: "#2a4a70", title: "#e0e0f0", now: "#6ad08a", nowB: "#d8b860", who: "#e0e0f0" }),
+  tile: Object.freeze({ hol: ["#3e2a1c", "#8a5a30", "#f0a060"], svc: ["#1c2c48", "#3a5a80", "#7ab8e8"], night: ["#2a2448", "#4a3f70", "#b8a0f0"], wknd: ["#33301f", "#5a5030", "#d0b070"], app: ["#3a2a22", "#6a4a38", "#e8a878"] }),
+});
 
 function CallSchedule() {
   // ─── Public mode detection ───
@@ -11921,21 +11940,21 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {/* Shown when today has call, or when someone is on call right now without it (review fix:
               the first morning past the published schedule) — then only the "now" line. */}
           {(hasCallToday || callNowLine) && (
-            <div style={{background:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:"1px solid #b0d0f0",borderRadius:12,padding:"14px 18px",marginBottom:14,boxShadow:"0 2px 8px rgba(26,111,168,0.08)"}}>
+            <div style={{background:dk?CAL_DK.banner.bg:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:`1px solid ${dk?CAL_DK.banner.bd:"#b0d0f0"}`,borderRadius:12,padding:"14px 18px",marginBottom:14,boxShadow:"0 2px 8px rgba(26,111,168,0.08)"}}>
               {callNowLine && (
-                <div style={{fontSize:13,fontWeight:700,color:callNowLine.backup?"#8a6a10":"#1a6e3c",marginBottom:hasCallToday?8:0}}>
+                <div style={{fontSize:13,fontWeight:700,color:callNowLine.backup?(dk?CAL_DK.banner.nowB:"#8a6a10"):(dk?CAL_DK.banner.now:"#1a6e3c"),marginBottom:hasCallToday?8:0}}>
                   {callNowLine.text}
                 </div>
               )}
               {/* Last night's APP, on until 7a (QW2): before 7a only — the chips below are today's */}
               {appUntil7a && (
-                <div style={{fontSize:13,fontWeight:700,color:"#1a6e3c",marginBottom:hasCallToday?8:0}}>
+                <div style={{fontSize:13,fontWeight:700,color:dk?CAL_DK.banner.now:"#1a6e3c",marginBottom:hasCallToday?8:0}}>
                   👩‍⚕️ APP now: {appUntil7a}, until 7a
                 </div>
               )}
               {hasCallToday && <>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,flexWrap:"wrap",gap:8}}>
-                <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a"}}>
+                <div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.title:"#1a2a3a"}}>
                   📋 On Call Today — {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][todayDow]} {new Date().getMonth()+1}/{new Date().getDate()}
                 </div>
                 {/* Share today's call (UX audit 2026-11-01, QW9): it opens the phone's share sheet, or copies the text — it
@@ -11949,30 +11968,30 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               </div>
               <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                 {todayCall.holiday && (
-                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:"#fef0e8",borderRadius:8,border:"1px solid #e0a868"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:dk?CAL_DK.tile.hol[0]:"#fef0e8",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.hol[1]:"#e0a868"}`}}>
                     <span style={{fontSize:16}}>{todayCall.holiday.emoji}</span>
                     <div>
-                      <div style={{fontSize:10,color:"#a04810",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>{todayCall.holiday.label} · 24h 7a–7a</div>
-                      <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a"}}>{todayCall.holiday.who || "Unassigned"}</div>
+                      <div style={{fontSize:10,color:dk?CAL_DK.tile.hol[2]:"#a04810",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>{todayCall.holiday.label} · 24h 7a–7a</div>
+                      <div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.who:"#1a2a3a"}}>{todayCall.holiday.who || "Unassigned"}</div>
                     </div>
                   </div>
                 )}
                 {todayCall.dayCall && (
-                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:"#f0f8ff",borderRadius:8,border:"1px solid #c0d8f0"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:dk?CAL_DK.tile.svc[0]:"#f0f8ff",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.svc[1]:"#c0d8f0"}`}}>
                     <span style={{fontSize:16}}>☀️</span>
                     <div>
                       {/* a Saturday's is the service week's 24h day, with its hours (QW1) — never the WEEKEND chip */}
-                      <div style={{fontSize:10,color:"#1a6fa8",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>{new Date().getDay() === 6 ? "Service Week · Sat 7a–Sun 7a" : "Service Week"}</div>
-                      <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a"}}>{todayCall.dayCall}</div>
+                      <div style={{fontSize:10,color:dk?CAL_DK.tile.svc[2]:"#1a6fa8",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>{new Date().getDay() === 6 ? "Service Week · Sat 7a–Sun 7a" : "Service Week"}</div>
+                      <div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.who:"#1a2a3a"}}>{todayCall.dayCall}</div>
                     </div>
                   </div>
                 )}
                 {todayCall.night && (
-                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:"#f8f0ff",borderRadius:8,border:"1px solid #d0c0f0"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:dk?CAL_DK.tile.night[0]:"#f8f0ff",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.night[1]:"#d0c0f0"}`}}>
                     <span style={{fontSize:16}}>🌙</span>
                     <div>
-                      <div style={{fontSize:10,color:"#6030a0",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>Tonight 5p–7a</div>
-                      <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a"}}>{todayCall.night}</div>
+                      <div style={{fontSize:10,color:dk?CAL_DK.tile.night[2]:"#6030a0",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>Tonight 5p–7a</div>
+                      <div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.who:"#1a2a3a"}}>{todayCall.night}</div>
                     </div>
                   </div>
                 )}
@@ -11980,20 +11999,20 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   // A handed-off Sunday: one weekend chip per half, the weekend surgeon's then the taker's (sync-guards CZ2)
                   const ho = todayCall.weekendHandoff;
                   return [[`Weekend · 7a–${ho.at}`, todayCall.weekend], [`Weekend · ${ho.at}–Mon 7a`, ho.to || "?"]].map(([lab, who]) => (
-                  <div key={lab} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:"#faf8f0",borderRadius:8,border:"1px solid #e0d8c0"}}>
+                  <div key={lab} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:dk?CAL_DK.tile.wknd[0]:"#faf8f0",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.wknd[1]:"#e0d8c0"}`}}>
                     <span style={{fontSize:16}}>🌗</span>
                     <div>
-                      <div style={{fontSize:10,color:"#7a6030",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>{lab}</div>
-                      <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a"}}>{who}</div>
+                      <div style={{fontSize:10,color:dk?CAL_DK.tile.wknd[2]:"#7a6030",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>{lab}</div>
+                      <div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.who:"#1a2a3a"}}>{who}</div>
                     </div>
                   </div>
                   ));
                 })() : (
-                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:"#faf8f0",borderRadius:8,border:"1px solid #e0d8c0"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:dk?CAL_DK.tile.wknd[0]:"#faf8f0",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.wknd[1]:"#e0d8c0"}`}}>
                     <span style={{fontSize:16}}>🌗</span>
                     <div>
-                      <div style={{fontSize:10,color:"#7a6030",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>Weekend</div>
-                      <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a"}}>{todayCall.weekend}</div>
+                      <div style={{fontSize:10,color:dk?CAL_DK.tile.wknd[2]:"#7a6030",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>Weekend</div>
+                      <div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.who:"#1a2a3a"}}>{todayCall.weekend}</div>
                     </div>
                   </div>
                 ))}
@@ -12002,18 +12021,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   // a weekday's APP starts at 5p: "tonight", so it never reads as on now (QW2 — last night's is the line above)
                   const appTimeLabel = (dow === 0 || dow === 6) ? "APP 7a–7a" : "APP tonight 5p–7a";
                   return (
-                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:"#fcf4f0",borderRadius:8,border:"1px solid #e8d0c0"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:dk?CAL_DK.tile.app[0]:"#fcf4f0",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.app[1]:"#e8d0c0"}`}}>
                     <span style={{fontSize:16}}>👩‍⚕️</span>
                     <div>
-                      <div style={{fontSize:10,color:"#985020",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>{appTimeLabel}</div>
-                      <div style={{fontSize:15,fontWeight:700,color:"#1a2a3a"}}>{todayCall.app}</div>
+                      <div style={{fontSize:10,color:dk?CAL_DK.tile.app[2]:"#985020",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5}}>{appTimeLabel}</div>
+                      <div style={{fontSize:15,fontWeight:700,color:dk?CAL_DK.banner.who:"#1a2a3a"}}>{todayCall.app}</div>
                     </div>
                   </div>
                   );
                 })()}
               </div>
               {(todayCall.fierce || todayCall.fierceBkp) && (
-                <div style={{marginTop:8,fontSize:12,fontWeight:600,color:todayCall.fierce?"#8a6a10":"#1a6fa8"}}>
+                <div style={{marginTop:8,fontSize:12,fontWeight:600,color:dk?(todayCall.fierce?CAL_DK.fierceP:CAL_DK.fierceB):(todayCall.fierce?"#8a6a10":"#1a6fa8")}}>
                   {todayCall.fierce ? "⚡ Fierce Primary Week — Group is backup" : "🛡 Fierce Backup Week"}
                 </div>
               )}
@@ -12382,17 +12401,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               let cellBg;
               let cellBorder;
               if (isFiercePrimaryWeek && calFilters.fierce) {
-                cellBg = "#fef3d0";      // warm gold — bolder, primary
-                cellBorder = "1px solid #e0c870";
+                cellBg = dk ? CAL_DK.cell.fierceP : "#fef3d0";      // warm gold — bolder, primary
+                cellBorder = `1px solid ${dk ? CAL_DK.cell.borderP : "#e0c870"}`;
               } else if (isFierceBackupWeek && calFilters.fierce) {
-                cellBg = "#e8f0fc";      // soft blue — lighter, backup
-                cellBorder = "1px solid #c8d8ec";
+                cellBg = dk ? CAL_DK.cell.fierceB : "#e8f0fc";      // soft blue — lighter, backup
+                cellBorder = `1px solid ${dk ? CAL_DK.cell.borderB : "#c8d8ec"}`;
               } else if (isWknd) {
-                cellBg = "#edf0f4";
-                cellBorder = "1px solid #e8ecf0";
+                cellBg = dk ? CAL_DK.cell.wknd : "#edf0f4";
+                cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;
               } else {
-                cellBg = "#f8f9fb";
-                cellBorder = "1px solid #e8ecf0";
+                cellBg = dk ? CAL_DK.cell.wkday : "#f8f9fb";
+                cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;
               }
 
               // Tap (or Enter, or Space on release, as a native button) opens the day sheet: the
@@ -12419,11 +12438,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     {isToday ? (
                       <span aria-hidden="true" style={{fontSize:11,fontWeight:700,color:"#ffffff",fontFamily:mono,background:"#1a6fa8",borderRadius:"50%",width:20,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>{dayN}</span>
                     ) : (
-                      <span aria-hidden="true" style={{fontSize:11,fontWeight:600,color:isWknd?"#5a7090":"#4a5868",fontFamily:mono}}>{dayN}</span>
+                      <span aria-hidden="true" style={{fontSize:11,fontWeight:600,color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd?"#5a7090":"#4a5868"),fontFamily:mono}}>{dayN}</span>
                     )}
-                    {holLbl && <span className="cal-hol" data-cal-hol={ds} title={holLbl.name} style={{flex:"1 1 0",minWidth:0,paddingLeft:4,fontSize:9,fontWeight:700,color:"#9a4a12",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{holLbl.name}</span>}
-                    {calFilters.fierce && hasFierce && <span style={{fontSize:8,fontWeight:700,color:"#8a6a10",background:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}
-                    {calFilters.fierce && hasFierceBkp && !hasFierce && <span style={{fontSize:8,fontWeight:700,color:"#1a6fa8",background:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}
+                    {holLbl && <span className="cal-hol" data-cal-hol={ds} title={holLbl.name} style={{flex:"1 1 0",minWidth:0,paddingLeft:4,fontSize:9,fontWeight:700,color:dk?CAL_DK.hol:"#9a4a12",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{holLbl.name}</span>}
+                    {calFilters.fierce && hasFierce && <span style={{fontSize:8,fontWeight:700,color:dk?CAL_DK.bkp.ink:"#8a6a10",background:dk?CAL_DK.bkp.bg:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}
+                    {calFilters.fierce && hasFierceBkp && !hasFierce && <span style={{fontSize:8,fontWeight:700,color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}
                   </div>
 
                   {/* DENY-LIST: any calData type not excluded here renders as a chip,
@@ -12447,8 +12466,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     const isD = e.type.includes("Svc");
                     const isW = e.type.includes("Wknd");
                     const label = isD?"S":isW?"W":"N";
-                    const color = isD?"#3080a8":isW?"#908050":"#6850a0";
+                    const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#3080a8":isW?"#908050":"#6850a0");
                     const highlighted = sf && e.surgeon === sf;
+                    const sc = surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx);
                     // A handed-off Sunday's half (calData's hoPart rows) shows its hours, as a holiday chip does: "W KJH 7a–5p"
                     // above "W DJA 5p–7a" (sync-guards CZ2), in the weekend ink (#7a6030, over 5:1 on the chip). Only the time is
                     // nowrap: on a 320px phone it drops whole under the name, and only that week's row grows.
@@ -12456,15 +12476,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     const hoHrs = e.hoPart === "from" ? `7a–${hoHour}` : e.hoPart === "to" ? `${hoHour}–7a` : null;
                     return (
                       <div key={j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
-                        background:highlighted?"#e0f0ff":isB?"#fef8e8":isD?"#f8f9fb":isW?"#faf8f0":"#f4f0f8",
-                        border:`1px solid ${highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#141028"}`,
+                        background:dk?(highlighted?CAL_DK.chip.hi:isB?CAL_DK.chip.backup:isD?CAL_DK.chip.svc:isW?CAL_DK.chip.wknd:CAL_DK.chip.night):(highlighted?"#e0f0ff":isB?"#fef8e8":isD?"#f8f9fb":isW?"#faf8f0":"#f4f0f8"),
+                        border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#141028")}`,
                         opacity:isB?0.85:1,
                       }}>
-                        {isB&&<span style={{color:"#8a6a10",fontWeight:700,fontSize:8,marginRight:2}}>B</span>}
+                        {isB&&<span style={{color:dk?CAL_DK.label.B:"#8a6a10",fontWeight:700,fontSize:8,marginRight:2}}>B</span>}
                         <span style={{color,fontWeight:700}}>{label}</span>
                         {" "}
-                        <span style={{color:surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868",fontWeight:highlighted?700:400}}>{sMap[e.surgeon]?.name||"?"}</span>
-                        {hoHrs && <>{" "}<span style={{color:"#7a6030",fontSize:8,whiteSpace:"nowrap"}}>{hoHrs}</span></>}
+                        <span style={{color:dk?(sc.dk||CAL_DK.name):(sc.tx||"#4a5868"),fontWeight:highlighted?700:400}}>{sMap[e.surgeon]?.name||"?"}</span>
+                        {hoHrs && <>{" "}<span style={{color:dk?CAL_DK.hoHrs:"#7a6030",fontSize:8,whiteSpace:"nowrap"}}>{hoHrs}</span></>}
                       </div>
                     );
                   })}
@@ -12472,13 +12492,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {/* Holiday coverage entries */}
                   {entries.filter(e=>e.type==="Holiday").filter(e=>!sf||e.surgeon===sf).filter(e=>!calDeptFilter||(SURGEON_DEPTS[sMap[e.surgeon]?.name]||[]).includes(calDeptFilter)).map((e,j)=>(
                     <div key={"hol"+j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
-                      background:"#fef0e8",border:"1px solid #e0a868",fontWeight:600}}>
+                      background:dk?CAL_DK.chip.hol:"#fef0e8",border:`1px solid ${dk?CAL_DK.chip.holBd:"#e0a868"}`,fontWeight:600}}>
                       <span style={{color:"#c06020",fontWeight:700}} title={e.holName||""}>{holidayEmoji(e.holName)}</span>
                       {" "}
-                      <span style={{color:surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868"}}>{sMap[e.surgeon]?.name||"?"}</span>
+                      <span style={{color:dk?(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).dk||CAL_DK.name):(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868")}}>{sMap[e.surgeon]?.name||"?"}</span>
                       {/* a space, not a margin: the cell's name read "MCC7a–7a" (UX audit 2026-10-19) */}
                       {" "}
-                      <span style={{color:"#8a5a20",fontSize:8}}>{e.hours}</span>
+                      <span style={{color:dk?CAL_DK.holHrs:"#8a5a20",fontSize:8}}>{e.hours}</span>
                     </div>
                   ))}
 
@@ -12493,8 +12513,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     return (
                       <div key="silvis" title={chip.title}
                         style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,fontWeight:600,
-                          background:P?(dk?"#1a2a4a":"#e8f0fc"):(dk?"#1e2430":"#f4f6fa"),border:`1px solid ${P?"#7a9ad0":"#c8d0dc"}`,opacity:P?1:0.85}}>
-                        <span style={{color:P?"#1a4a9a":"#7a8a98",fontWeight:700}}>{chip.label}</span>
+                          background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`,opacity:P?1:0.85}}>
+                        <span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#7a8a98"),fontWeight:700}}>{chip.label}</span>
                       </div>
                     );
                   })()}
@@ -12502,10 +12522,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {/* APP entries — hidden when filtering to a specific surgeon */}
                   {calFilters.app && !sf && calAppFilter!=="none" && !calDeptFilter && entries.filter(e=>e.type==="APP").filter(e=>calAppFilter==="all"||e.appId===calAppFilter).map((e,j)=>(
                     <div key={"app"+j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
-                      background:"#fcf4f0",border:"1px solid #281818"}}>
-                      <span style={{color:"#a86a38",fontWeight:700}}>A</span>
+                      background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#281818"}`}}>
+                      <span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>
                       {" "}
-                      <span style={{color:APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878"}}>{aMap[e.appId]?.name||"?"}</span>
+                      <span style={{color:dk?(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.dk||CAL_DK.name):(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878")}}>{aMap[e.appId]?.name||"?"}</span>
                     </div>
                   ))}
 
@@ -12524,14 +12544,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {(() => {
                     const offNames = calAppOffNames(ds);
                     return offNames.length ? (
-                      <div style={{marginTop:1,fontSize:8.5,color:"#5d6b78",whiteSpace:"nowrap"}}>
+                      <div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:"#5d6b78",whiteSpace:"nowrap"}}>
                         ☕ {offNames.join(", ")}
                       </div>
                     ) : null;
                   })()}
 
-                  {calFilters.fierce && hasFierce && <div style={{fontSize:8,color:"#8a6a10",marginTop:1,fontWeight:600}}>⚡ Fierce Primary</div>}
-                  {calFilters.fierce && hasFierceBkp && !hasFierce && <div style={{fontSize:8,color:"#1a6fa8",marginTop:1,fontWeight:600}}>🛡 Fierce Backup</div>}
+                  {calFilters.fierce && hasFierce && <div style={{fontSize:8,color:dk?CAL_DK.fierceP:"#8a6a10",marginTop:1,fontWeight:600}}>⚡ Fierce Primary</div>}
+                  {calFilters.fierce && hasFierceBkp && !hasFierce && <div style={{fontSize:8,color:dk?CAL_DK.fierceB:"#1a6fa8",marginTop:1,fontWeight:600}}>🛡 Fierce Backup</div>}
 
                   {/* (The holiday's name is in the header row — holLbl, UI review U3 — on every date it names, covered or
                       not, under any filter: it is the date's, not a surgeon's. It stood here only while nobody covered it.) */}
@@ -12575,8 +12595,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         padding: "2px 4px",
                         fontSize: 9,
                         fontWeight: 600,
-                        background: "#e4e7ec",
-                        color: "#4a5a68", // 5.7:1 on the bar (UI review U19: #5a6a78 was 4.50:1, under the 4.5 a 9px line needs)
+                        background: dk ? CAL_DK.vac.bg : "#e4e7ec",
+                        color: dk ? CAL_DK.vac.ink : "#4a5a68", // 5.7:1 on the bar (UI review U19: #5a6a78 was 4.50:1, under the 4.5 a 9px line needs)
                         borderTopLeftRadius: roundLeft ? 6 : 0,
                         borderBottomLeftRadius: roundLeft ? 6 : 0,
                         borderTopRightRadius: roundRight ? 6 : 0,
