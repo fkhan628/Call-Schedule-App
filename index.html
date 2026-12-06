@@ -37,6 +37,20 @@
       select, input[type="date"], input[type="text"], input[type="password"], input[type="email"] { font-size: 16px !important; min-height: 38px; }
       button { min-height: 36px; }
     }
+    /* The Calendar on a phone (UI review, 2026-12-05). U9: the filter bar folds behind one Filters button (shown only
+       here) and shows while open, its menus at their own width. U3: a holiday's name, beside the day number on a wider
+       screen, takes its own line under it, wrapping rather than cut ("New Ye…"). U10: a vacation bar of two or more names says "🏖 4" — the names stay for a
+       screen reader, clipped, and the day sheet lists them. */
+    .cal-filters-toggle { display: none !important; }
+    .cal-vac-count { display: none; }
+    @media (max-width: 600px) {
+      .cal-filters-toggle { display: inline-flex !important; }
+      .cal-filters:not([data-open="1"]) { display: none !important; }
+      .cal-filters select { width: auto !important; flex: 1 1 120px; }
+      .cal-hol { flex-basis: 100% !important; order: 3; padding-left: 0 !important; font-size: 8px !important; line-height: 1.15; white-space: normal !important; overflow-wrap: anywhere; }
+      .cal-vac-count { display: inline; }
+      .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    }
   </style>
   <!-- React 18.3.1, pinned with Subresource Integrity (security review 2026-12-05, C8 part 1): "@18" floated,
        so a new upstream file would have run on this origin, with both apps' sign-ins. 18.3.1 is what "@18"
@@ -52,7 +66,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05g";
+    var APP_VERSION = "2026.12.05h";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -276,6 +290,7 @@ function CallSchedule() {
   const [calSurgeonFilter, setCalSurgeonFilter] = useState("");
   const [calAppFilter, setCalAppFilter] = useState("all");
   const [calDeptFilter, setCalDeptFilter] = useState("");
+  const [calFiltersOpen, setCalFiltersOpen] = useState(false);
   const [calDayOpen, setCalDayOpen] = useState(null);
   const calDayOpenerRef = useRef(null);
   const updateBannerRef = useRef(null);
@@ -343,25 +358,52 @@ function CallSchedule() {
     if (key === "silvis") rememberSilvisToggle(v);
   };
   const calFiltersDiffer = Object.keys(CAL_FILTER_DEFAULTS).some(k => calFilters[k] !== CAL_FILTER_DEFAULTS[k]);
+  const calFiltersSet = Object.keys(CAL_FILTER_DEFAULTS).filter(k => calFilters[k] !== CAL_FILTER_DEFAULTS[k]).length + (calSurgeonFilter ? 1 : 0) + (calAppFilter !== "all" ? 1 : 0) + (calDeptFilter ? 1 : 0);
   const [holidayAssignments, setHolidayAssignments] = useState({});
   const [holidayYear, setHolidayYear] = useState(2026);
   const [holidayLockWarning, setHolidayLockWarning] = useState("");
   const [editingWeek, setEditingWeek] = useState(null);
   const [editShift, setEditShift] = useState(null);
-  const [darkMode, setDarkMode] = useState(() => {
+  const [themePref, setThemePref] = useState(() => {
     try {
-      return localStorage.getItem("dsg-dark-mode") === "true";
+      const mark = localStorage.getItem("dsg-theme"),
+        flag = localStorage.getItem("dsg-dark-mode");
+      return mark === "auto" ? "auto" : flag === "true" ? "dark" : flag === "false" ? "light" : "auto";
     } catch (e) {
-      return false;
+      return "auto";
     }
   });
+  const darkQuery = () => {
+    try {
+      return typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const [systemDark, setSystemDark] = useState(() => {
+    const q = darkQuery();
+    return !!(q && q.matches);
+  });
+  useEffect(() => {
+    if (themePref !== "auto") return;
+    const q = darkQuery();
+    if (!q) return;
+    const follow = e => setSystemDark(!!e.matches);
+    setSystemDark(!!q.matches);
+    if (typeof q.addEventListener === "function") q.addEventListener("change", follow);else if (typeof q.addListener === "function") q.addListener(follow);
+    return () => {
+      if (typeof q.removeEventListener === "function") q.removeEventListener("change", follow);else if (typeof q.removeListener === "function") q.removeListener(follow);
+    };
+  }, [themePref]);
+  const darkMode = themePref === "auto" ? systemDark : themePref === "dark";
   useEffect(() => {
     try {
-      localStorage.setItem("dsg-dark-mode", darkMode);
+      if (themePref === "auto") localStorage.setItem("dsg-theme", "auto");else localStorage.removeItem("dsg-theme");
+      localStorage.setItem("dsg-dark-mode", String(darkMode));
     } catch (e) {
       console.warn("Couldn't persist dark-mode setting:", e);
     }
-  }, [darkMode]);
+  }, [themePref, darkMode]);
   const [scheduleHistory, setScheduleHistory] = useState([]);
   const scheduleHistoryRef = useRef([]);
   scheduleHistoryRef.current = scheduleHistory;
@@ -3305,7 +3347,10 @@ function CallSchedule() {
     }, tapH);
     return false;
   };
+  const reqDecidingRef = useRef(new Set());
+  const [reqDeciding, setReqDeciding] = useState({});
   const approveVacRequest = useCallback(async req => {
+    if (reqDecidingRef.current.has(req.id)) return;
     const ep = sessionEpochRef.current,
       tapH = dbAuthHeaders();
     const live = () => sessionEpochRef.current === ep;
@@ -3322,7 +3367,14 @@ function CallSchedule() {
     }
     if (maxOff > 4) {
       if (!confirm(`Warning: Approving this would put ${maxOff} surgeons off/unavailable at the same time (max 4). Approve anyway?`)) return;
+    } else {
+      const kindLabel = isNoCall ? "no-call days" : "vacation";
+      if (!confirm(`Approve ${req.surgeon_name}'s ${kindLabel} ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} → ${req.end_date}`}? ${isNoCall ? "" : "It goes on the calendar, and "}${req.surgeon_name} and the schedulers are told.`)) return;
     }
+    reqDecidingRef.current.add(req.id);
+    setReqDeciding(p => _objectSpread(_objectSpread({}, p), {}, {
+      [req.id]: "approve"
+    }));
     try {
       var _surgeons$find5;
       const reviewerName = (userProfile === null || userProfile === void 0 ? void 0 : userProfile.display_name) || ((_surgeons$find5 = surgeons.find(s => s.id === mySurgeon)) === null || _surgeons$find5 === void 0 ? void 0 : _surgeons$find5.name) || "A colleague";
@@ -3387,6 +3439,13 @@ function CallSchedule() {
     } catch (e) {
       console.error("Approve error:", e);
       if (live()) showToast("Couldn't approve the request — check your connection and try again.", "error");
+    } finally {
+      reqDecidingRef.current.delete(req.id);
+      setReqDeciding(p => {
+        const n = _objectSpread({}, p);
+        delete n[req.id];
+        return n;
+      });
     }
   }, [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);
   const denyVacRequest = useCallback(async (req, note = "") => {
@@ -3395,10 +3454,15 @@ function CallSchedule() {
     const live = () => sessionEpochRef.current === ep;
     const isNoCall = req.request_type === "nocall";
     const kindLabel = isNoCall ? "no-call days" : "vacation";
+    if (reqDecidingRef.current.has(req.id)) return;
     const denyAudit = hdrs => logAudit("request.deny", `Denied ${req.surgeon_name}'s ${isNoCall ? "no-call" : "vacation"} request: ${req.start_date} → ${req.end_date}${note ? " (" + note + ")" : ""}`, {
       request_id: req.id,
       surgeon_id: req.surgeon_id
     }, hdrs);
+    reqDecidingRef.current.add(req.id);
+    setReqDeciding(p => _objectSpread(_objectSpread({}, p), {}, {
+      [req.id]: "deny"
+    }));
     try {
       var _surgeons$find6;
       const reviewerName = (userProfile === null || userProfile === void 0 ? void 0 : userProfile.display_name) || ((_surgeons$find6 = surgeons.find(s => s.id === mySurgeon)) === null || _surgeons$find6 === void 0 ? void 0 : _surgeons$find6.name) || "A colleague";
@@ -3455,6 +3519,13 @@ function CallSchedule() {
     } catch (e) {
       console.error("Deny error:", e);
       if (live()) showToast("Couldn't deny the request — check your connection and try again.", "error");
+    } finally {
+      reqDecidingRef.current.delete(req.id);
+      setReqDeciding(p => {
+        const n = _objectSpread({}, p);
+        delete n[req.id];
+        return n;
+      });
     }
   }, [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);
   const submitTradeRequest = useCallback(async () => {
@@ -10429,12 +10500,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       color: dkText
     }) : css.h1
   }, isPublicMode ? "DSG Call Schedule" : "Davenport Surgical Group"), React.createElement("p", {
-    style: css.sub
-  }, isPublicMode ? React.createElement(React.Fragment, null, React.createElement("span", {
-    style: {
-      color: "#7a8a98"
-    }
-  }, isOrView ? "OR board · read-only" : "Read-only view"), lastSyncRef.current && React.createElement(React.Fragment, null, " · Last updated: ", new Date(lastSyncRef.current).toLocaleString(undefined, {
+    style: _objectSpread(_objectSpread({}, css.sub), {}, {
+      color: dk ? "#8a9ab0" : "#5d6b78"
+    })
+  }, isPublicMode ? React.createElement(React.Fragment, null, React.createElement("span", null, isOrView ? "OR board · read-only" : "Read-only view"), lastSyncRef.current && React.createElement(React.Fragment, null, " · Last updated: ", new Date(lastSyncRef.current).toLocaleString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -13806,7 +13875,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         textAlign: "center",
         fontSize: 10,
         fontWeight: 700,
-        color: "#8a94a0",
+        color: dk ? "#8a94a0" : "#5d6b78",
         padding: "4px 0",
         letterSpacing: 1
       }
@@ -13896,7 +13965,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           }
         }, React.createElement("span", {
           style: {
-            color: "#c08050",
+            color: "#a86a38",
             fontWeight: 700
           }
         }, "A"), " ", React.createElement("span", {
@@ -14836,7 +14905,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 15,
       fontWeight: 700,
-      color: "#2c5a80",
+      color: dk ? "#8ab8e0" : "#2c5a80",
       minWidth: 170,
       textAlign: "center"
     }
@@ -14895,7 +14964,24 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "✕ Clear")))), searching && searching !== "more" && view === "calendar" && React.createElement(SearchProgress, {
     searchRef: searchRef,
     dk: dk
-  }), React.createElement("div", {
+  }), React.createElement("button", {
+    className: "cal-filters-toggle",
+    "aria-expanded": calFiltersOpen,
+    "aria-controls": "cal-filters",
+    onClick: () => setCalFiltersOpen(o => !o),
+    style: _objectSpread(_objectSpread({}, css.btn(calFiltersSet > 0)), {}, {
+      marginBottom: 10,
+      padding: "6px 12px",
+      fontSize: 12,
+      alignItems: "center",
+      gap: 6
+    })
+  }, "Filters", calFiltersSet ? ` (${calFiltersSet})` : "", " ", React.createElement("span", {
+    "aria-hidden": "true"
+  }, calFiltersOpen ? "▴" : "▾")), React.createElement("div", {
+    id: "cal-filters",
+    className: "cal-filters",
+    "data-open": calFiltersOpen ? "1" : undefined,
     style: {
       display: "flex",
       gap: 4,
@@ -15477,7 +15563,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       textAlign: "center",
       fontSize: 10,
       fontWeight: 700,
-      color: "#8a94a0",
+      color: dk ? "#8a94a0" : "#5d6b78",
       padding: "5px 0",
       letterSpacing: 1
     }
@@ -15520,18 +15606,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       whiteSpace: "nowrap",
       border: 0
     };
+    const lead = calGrid.indexOf(1);
     return calGrid.map((day, i) => {
-      if (!day) return React.createElement("div", {
-        key: `e${i}`,
-        style: {
-          background: "#f8f9fb",
-          minHeight: 82
-        }
-      });
-      const ds = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const outM = !day;
+      const dObj = new Date(calYear, calMonth, outM ? i - lead + 1 : day);
+      const dayN = dObj.getDate();
+      const ds = fmt(dObj);
       const isToday = ds === todayStr;
       const entries = calData[ds] || [];
-      const dObj = new Date(calYear, calMonth, day);
+      const holLbl = calHolidayLabels[ds] || null;
       const isWknd = [0, 6].includes(dObj.getDay());
       const hasFierce = entries.some(e => e.type === "Fierce");
       const hasFierceBkp = entries.some(e => e.type === "FierceBkp");
@@ -15565,6 +15648,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       return React.createElement("div", {
         key: ds,
         "data-cal-today": isToday ? "1" : undefined,
+        "data-cal-out": outM ? "1" : undefined,
         role: "button",
         tabIndex: 0,
         "aria-haspopup": "dialog",
@@ -15578,7 +15662,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         onKeyUp: e => {
           if (e.key === " ") openCalDay(ds, e.currentTarget);
         },
-        style: {
+        style: _objectSpread({
           background: cellBg,
           border: cellBorder,
           minHeight: 82,
@@ -15588,7 +15672,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           flexDirection: "column",
           minWidth: 0,
           cursor: "pointer"
-        }
+        }, outM ? {
+          opacity: 0.5
+        } : {})
       }, React.createElement("span", {
         style: SR_ONLY
       }, `${dayMonthLabel(ds)}${isToday ? ", today" : ""}: `), React.createElement("div", {
@@ -15596,6 +15682,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          flexWrap: holLbl ? "wrap" : "nowrap",
           marginBottom: 2
         }
       }, isToday ? React.createElement("span", {
@@ -15614,7 +15701,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           justifyContent: "center",
           lineHeight: 1
         }
-      }, day) : React.createElement("span", {
+      }, dayN) : React.createElement("span", {
         "aria-hidden": "true",
         style: {
           fontSize: 11,
@@ -15622,7 +15709,22 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           color: isWknd ? "#5a7090" : "#4a5868",
           fontFamily: mono
         }
-      }, day), calFilters.fierce && hasFierce && React.createElement("span", {
+      }, dayN), holLbl && React.createElement("span", {
+        className: "cal-hol",
+        "data-cal-hol": ds,
+        title: holLbl.name,
+        style: {
+          flex: "1 1 0",
+          minWidth: 0,
+          paddingLeft: 4,
+          fontSize: 9,
+          fontWeight: 700,
+          color: "#9a4a12",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis"
+        }
+      }, holLbl.name), calFilters.fierce && hasFierce && React.createElement("span", {
         style: {
           fontSize: 8,
           fontWeight: 700,
@@ -15726,7 +15828,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           }
         }, ((_sMap$e$surgeon14 = sMap[e.surgeon]) === null || _sMap$e$surgeon14 === void 0 ? void 0 : _sMap$e$surgeon14.name) || "?"), " ", React.createElement("span", {
           style: {
-            color: "#a07030",
+            color: "#8a5a20",
             fontSize: 8
           }
         }, e.hours));
@@ -15767,7 +15869,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           }
         }, React.createElement("span", {
           style: {
-            color: "#c08050",
+            color: "#a86a38",
             fontWeight: 700
           }
         }, "A"), " ", React.createElement("span", {
@@ -15781,7 +15883,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           style: {
             marginTop: 1,
             fontSize: 8.5,
-            color: "#8a94a0",
+            color: "#5d6b78",
             whiteSpace: "nowrap"
           }
         }, "☕ ", offNames.join(", ")) : null;
@@ -15799,16 +15901,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           marginTop: 1,
           fontWeight: 600
         }
-      }, "🛡 Fierce Backup"), calHolidayLabels[ds] && !entries.some(e => e.type === "Holiday") && !sf && !calDeptFilter && React.createElement("div", {
-        style: {
-          fontSize: 8,
-          color: "#c06020",
-          marginTop: 1,
-          fontStyle: "italic",
-          fontWeight: 600
-        },
-        title: calHolidayLabels[ds].name
-      }, calHolidayLabels[ds].emoji, " ", calHolidayLabels[ds].name), calFilters.vac && onVacToday.length > 0 && (() => {
+      }, "🛡 Fierce Backup"), calFilters.vac && onVacToday.length > 0 && (() => {
         const prevDs = fmt(addD(dObj, -1));
         const nextDs = fmt(addD(dObj, 1));
         const yesterdaySet = new Set(onVacToday.filter(s => isSurgeonOnVacDate(s.id, prevDs)).map(s => s.id));
@@ -15828,7 +15921,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             fontSize: 9,
             fontWeight: 600,
             background: "#e4e7ec",
-            color: "#5a6a78",
+            color: "#4a5a68",
             borderTopLeftRadius: roundLeft ? 6 : 0,
             borderBottomLeftRadius: roundLeft ? 6 : 0,
             borderTopRightRadius: roundRight ? 6 : 0,
@@ -15840,7 +15933,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             letterSpacing: 0.2
           },
           title: onVacToday.map(s => s.name).join(", ") + " on vacation"
-        }, "🏖 ", displayNames);
+        }, React.createElement("span", {
+          className: onVacToday.length > 1 ? "cal-vac-names" : undefined
+        }, "🏖 ", displayNames), onVacToday.length > 1 && React.createElement("span", {
+          className: "cal-vac-count",
+          "aria-hidden": "true"
+        }, "🏖 ", onVacToday.length));
       })());
     });
   })()), calDayOpen && (() => {
@@ -16076,7 +16174,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       display: "flex",
       gap: 12,
       fontSize: 10,
-      color: "#8a94a0",
+      color: dk ? "#8a94a0" : "#5d6b78",
       flexWrap: "wrap"
     }
   }, React.createElement("span", null, React.createElement("span", {
@@ -16086,7 +16184,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, "S"), " Service Wk"), React.createElement("span", null, React.createElement("span", {
     style: {
-      color: "#6030a0",
+      color: dk ? "#a080d8" : "#6030a0",
       fontWeight: 700
     }
   }, "N"), " Night"), React.createElement("span", null, React.createElement("span", {
@@ -16096,7 +16194,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, "W"), " Weekend (Fri night, Sun)"), React.createElement("span", null, React.createElement("span", {
     style: {
-      color: "#c08050",
+      color: dk ? "#c08050" : "#a86a38",
       fontWeight: 700
     }
   }, "A"), " APP"), React.createElement("span", null, React.createElement("span", {
@@ -19905,8 +20003,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           background: "#1b4d2c",
           border: "1px solid #3a8a55",
           color: "#d6f5e0"
-        } : {})
-      }, "✓ Approve"), React.createElement("button", {
+        } : {}),
+        disabled: !!reqDeciding[r.id]
+      }, reqDeciding[r.id] === "approve" ? "Approving…" : "✓ Approve"), React.createElement("button", {
         onClick: () => {
           const note = prompt("Reason for denial (optional):");
           if (note !== null) denyVacRequest(r, note);
@@ -19925,8 +20024,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           background: "#5c1f1f",
           border: "1px solid #a04848",
           color: "#fadada"
-        } : {})
-      }, "✕ Deny")), r.surgeon_id === mySurgeon && !isScheduler && React.createElement("span", {
+        } : {}),
+        disabled: !!reqDeciding[r.id]
+      }, reqDeciding[r.id] === "deny" ? "Denying…" : "✕ Deny")), r.surgeon_id === mySurgeon && !isScheduler && React.createElement("span", {
         style: {
           marginLeft: "auto",
           fontSize: 11,
@@ -20951,7 +21051,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       display: "flex",
       alignItems: "center",
-      gap: 12
+      gap: 12,
+      flexWrap: "wrap"
     }
   }, React.createElement("span", {
     style: {
@@ -20959,20 +21060,33 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       color: "#5a6a78"
     }
   }, "Theme"), React.createElement("button", {
-    onClick: () => setDarkMode(false),
-    "aria-pressed": !darkMode,
-    style: _objectSpread(_objectSpread({}, css.btn(!darkMode)), {}, {
+    onClick: () => setThemePref("light"),
+    "aria-pressed": themePref === "light",
+    style: _objectSpread(_objectSpread({}, css.btn(themePref === "light")), {}, {
       padding: "6px 16px",
       fontSize: 12
     })
   }, "☀️ Light"), React.createElement("button", {
-    onClick: () => setDarkMode(true),
-    "aria-pressed": darkMode,
-    style: _objectSpread(_objectSpread({}, css.btn(darkMode)), {}, {
+    onClick: () => setThemePref("dark"),
+    "aria-pressed": themePref === "dark",
+    style: _objectSpread(_objectSpread({}, css.btn(themePref === "dark")), {}, {
       padding: "6px 16px",
       fontSize: 12
     })
-  }, "🌙 Dark"))), (isScheduler || (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin") && React.createElement(Collapsible, {
+  }, "🌙 Dark"), React.createElement("button", {
+    onClick: () => setThemePref("auto"),
+    "aria-pressed": themePref === "auto",
+    style: _objectSpread(_objectSpread({}, css.btn(themePref === "auto")), {}, {
+      padding: "6px 16px",
+      fontSize: 12
+    })
+  }, "🌓 Auto")), themePref === "auto" && React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: "#5a6a78",
+      marginTop: 6
+    }
+  }, "Follows this device's light or dark setting — ", darkMode ? "dark" : "light", " now.")), (isScheduler || (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin") && React.createElement(Collapsible, {
     css: css,
     ck: "settings_audit",
     defaultOpen: false,
