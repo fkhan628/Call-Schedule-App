@@ -8,7 +8,7 @@
        for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-AGMjDSorYeUc360qN6O2c7QewKim0m5p2dug28TZ6xc=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-7Hf79AyuKcbwA825VOSYalEQFuNOZN30TvvQWiExiXQ=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src 'self'; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-2CQST1cZk9pvDVG9EHiRHbEsItNWVDrplV/vrSIuVEY=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-WMSAfMJx/BfBCCXwrVCVVMyhWR/TxfrX2/+igxUJcrg=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src 'self'; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -72,7 +72,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05i";
+    var APP_VERSION = "2026.12.05j";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -206,6 +206,86 @@ function wirePrintWindow(w) {
     console.warn("The printed calendar's buttons couldn't be wired (the browser's own Print still works):", e);
   }
 }
+const CAL_DK = Object.freeze({
+  cell: Object.freeze({
+    wkday: "#1f2a44",
+    wknd: "#243150",
+    fierceP: "#3a3220",
+    fierceB: "#1e3050",
+    border: "#2e3c5e",
+    borderP: "#6a5a30",
+    borderB: "#3a5a80"
+  }),
+  day: Object.freeze({
+    wkday: "#c8d0e0",
+    wknd: "#a8b8d8"
+  }),
+  hol: "#f0a060",
+  bkp: Object.freeze({
+    ink: "#d8b860",
+    bg: "#3a3220"
+  }),
+  fbkp: Object.freeze({
+    ink: "#7ab8e8",
+    bg: "#1e3050"
+  }),
+  chip: Object.freeze({
+    svc: "#24324f",
+    svcBd: "#3a5070",
+    wknd: "#33301f",
+    wkndBd: "#5a5030",
+    night: "#2c2648",
+    nightBd: "#4a3f70",
+    backup: "#3a3220",
+    backupBd: "#6a5a30",
+    hi: "#1a3a5a",
+    hiBd: "#4a8ac0",
+    app: "#3a2a22",
+    appBd: "#6a4a38",
+    hol: "#3e2a1c",
+    holBd: "#8a5a30"
+  }),
+  label: Object.freeze({
+    S: "#6ab4dc",
+    W: "#d0b070",
+    N: "#b8a0f0",
+    A: "#e0a070",
+    B: "#d8b860"
+  }),
+  name: "#e0e0f0",
+  hoHrs: "#d0b070",
+  holHrs: "#d8b080",
+  appOff: "#9aa4b8",
+  fierceP: "#d8b860",
+  fierceB: "#7ab8e8",
+  vac: Object.freeze({
+    bg: "#2e3a52",
+    ink: "#c8d0dc"
+  }),
+  silvis: Object.freeze({
+    p: "#8ab8f0",
+    b: "#a8b0c0",
+    pBg: "#1a2a4a",
+    bBg: "#1e2430",
+    pBd: "#4a6aa0",
+    bBd: "#3a4458"
+  }),
+  banner: Object.freeze({
+    bg: "linear-gradient(135deg,#16213e,#1a2a48)",
+    bd: "#2a4a70",
+    title: "#e0e0f0",
+    now: "#6ad08a",
+    nowB: "#d8b860",
+    who: "#e0e0f0"
+  }),
+  tile: Object.freeze({
+    hol: ["#3e2a1c", "#8a5a30", "#f0a060"],
+    svc: ["#1c2c48", "#3a5a80", "#7ab8e8"],
+    night: ["#2a2448", "#4a3f70", "#b8a0f0"],
+    wknd: ["#33301f", "#5a5030", "#d0b070"],
+    app: ["#3a2a22", "#6a4a38", "#e8a878"]
+  })
+});
 function CallSchedule() {
   var _sMap$callNow$sid, _aMap$appNow$aid, _sMap$mineViewId, _find, _surgeons$find18;
   const isPublicMode = useMemo(() => {
@@ -14601,8 +14681,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     })
   }, "Not now"))), (hasCallToday || callNowLine) && React.createElement("div", {
     style: {
-      background: "linear-gradient(135deg,#ffffff,#f0f8ff)",
-      border: "1px solid #b0d0f0",
+      background: dk ? CAL_DK.banner.bg : "linear-gradient(135deg,#ffffff,#f0f8ff)",
+      border: `1px solid ${dk ? CAL_DK.banner.bd : "#b0d0f0"}`,
       borderRadius: 12,
       padding: "14px 18px",
       marginBottom: 14,
@@ -14612,14 +14692,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 13,
       fontWeight: 700,
-      color: callNowLine.backup ? "#8a6a10" : "#1a6e3c",
+      color: callNowLine.backup ? dk ? CAL_DK.banner.nowB : "#8a6a10" : dk ? CAL_DK.banner.now : "#1a6e3c",
       marginBottom: hasCallToday ? 8 : 0
     }
   }, callNowLine.text), appUntil7a && React.createElement("div", {
     style: {
       fontSize: 13,
       fontWeight: 700,
-      color: "#1a6e3c",
+      color: dk ? CAL_DK.banner.now : "#1a6e3c",
       marginBottom: hasCallToday ? 8 : 0
     }
   }, "👩‍⚕️ APP now: ", appUntil7a, ", until 7a"), hasCallToday && React.createElement(React.Fragment, null, React.createElement("div", {
@@ -14635,7 +14715,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 15,
       fontWeight: 700,
-      color: "#1a2a3a"
+      color: dk ? CAL_DK.banner.title : "#1a2a3a"
     }
   }, "📋 On Call Today — ", ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][todayDow], " ", new Date().getMonth() + 1, "/", new Date().getDate()), !isPublicMode && React.createElement("button", {
     onClick: shareTonightMsg,
@@ -14657,9 +14737,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       alignItems: "center",
       gap: 6,
       padding: "6px 12px",
-      background: "#fef0e8",
+      background: dk ? CAL_DK.tile.hol[0] : "#fef0e8",
       borderRadius: 8,
-      border: "1px solid #e0a868"
+      border: `1px solid ${dk ? CAL_DK.tile.hol[1] : "#e0a868"}`
     }
   }, React.createElement("span", {
     style: {
@@ -14668,7 +14748,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, todayCall.holiday.emoji), React.createElement("div", null, React.createElement("div", {
     style: {
       fontSize: 10,
-      color: "#a04810",
+      color: dk ? CAL_DK.tile.hol[2] : "#a04810",
       fontWeight: 600,
       textTransform: "uppercase",
       letterSpacing: 0.5
@@ -14677,7 +14757,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 15,
       fontWeight: 700,
-      color: "#1a2a3a"
+      color: dk ? CAL_DK.banner.who : "#1a2a3a"
     }
   }, todayCall.holiday.who || "Unassigned"))), todayCall.dayCall && React.createElement("div", {
     style: {
@@ -14685,9 +14765,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       alignItems: "center",
       gap: 6,
       padding: "6px 12px",
-      background: "#f0f8ff",
+      background: dk ? CAL_DK.tile.svc[0] : "#f0f8ff",
       borderRadius: 8,
-      border: "1px solid #c0d8f0"
+      border: `1px solid ${dk ? CAL_DK.tile.svc[1] : "#c0d8f0"}`
     }
   }, React.createElement("span", {
     style: {
@@ -14696,7 +14776,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "☀️"), React.createElement("div", null, React.createElement("div", {
     style: {
       fontSize: 10,
-      color: "#1a6fa8",
+      color: dk ? CAL_DK.tile.svc[2] : "#1a6fa8",
       fontWeight: 600,
       textTransform: "uppercase",
       letterSpacing: 0.5
@@ -14705,7 +14785,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 15,
       fontWeight: 700,
-      color: "#1a2a3a"
+      color: dk ? CAL_DK.banner.who : "#1a2a3a"
     }
   }, todayCall.dayCall))), todayCall.night && React.createElement("div", {
     style: {
@@ -14713,9 +14793,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       alignItems: "center",
       gap: 6,
       padding: "6px 12px",
-      background: "#f8f0ff",
+      background: dk ? CAL_DK.tile.night[0] : "#f8f0ff",
       borderRadius: 8,
-      border: "1px solid #d0c0f0"
+      border: `1px solid ${dk ? CAL_DK.tile.night[1] : "#d0c0f0"}`
     }
   }, React.createElement("span", {
     style: {
@@ -14724,7 +14804,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "🌙"), React.createElement("div", null, React.createElement("div", {
     style: {
       fontSize: 10,
-      color: "#6030a0",
+      color: dk ? CAL_DK.tile.night[2] : "#6030a0",
       fontWeight: 600,
       textTransform: "uppercase",
       letterSpacing: 0.5
@@ -14733,7 +14813,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 15,
       fontWeight: 700,
-      color: "#1a2a3a"
+      color: dk ? CAL_DK.banner.who : "#1a2a3a"
     }
   }, todayCall.night))), todayCall.weekend && (todayCall.weekendHandoff ? (() => {
     const ho = todayCall.weekendHandoff;
@@ -14744,9 +14824,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         alignItems: "center",
         gap: 6,
         padding: "6px 12px",
-        background: "#faf8f0",
+        background: dk ? CAL_DK.tile.wknd[0] : "#faf8f0",
         borderRadius: 8,
-        border: "1px solid #e0d8c0"
+        border: `1px solid ${dk ? CAL_DK.tile.wknd[1] : "#e0d8c0"}`
       }
     }, React.createElement("span", {
       style: {
@@ -14755,7 +14835,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "🌗"), React.createElement("div", null, React.createElement("div", {
       style: {
         fontSize: 10,
-        color: "#7a6030",
+        color: dk ? CAL_DK.tile.wknd[2] : "#7a6030",
         fontWeight: 600,
         textTransform: "uppercase",
         letterSpacing: 0.5
@@ -14764,7 +14844,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontSize: 15,
         fontWeight: 700,
-        color: "#1a2a3a"
+        color: dk ? CAL_DK.banner.who : "#1a2a3a"
       }
     }, who))));
   })() : React.createElement("div", {
@@ -14773,9 +14853,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       alignItems: "center",
       gap: 6,
       padding: "6px 12px",
-      background: "#faf8f0",
+      background: dk ? CAL_DK.tile.wknd[0] : "#faf8f0",
       borderRadius: 8,
-      border: "1px solid #e0d8c0"
+      border: `1px solid ${dk ? CAL_DK.tile.wknd[1] : "#e0d8c0"}`
     }
   }, React.createElement("span", {
     style: {
@@ -14784,7 +14864,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "🌗"), React.createElement("div", null, React.createElement("div", {
     style: {
       fontSize: 10,
-      color: "#7a6030",
+      color: dk ? CAL_DK.tile.wknd[2] : "#7a6030",
       fontWeight: 600,
       textTransform: "uppercase",
       letterSpacing: 0.5
@@ -14793,7 +14873,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 15,
       fontWeight: 700,
-      color: "#1a2a3a"
+      color: dk ? CAL_DK.banner.who : "#1a2a3a"
     }
   }, todayCall.weekend)))), todayCall.app && (() => {
     const dow = new Date().getDay();
@@ -14804,9 +14884,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         alignItems: "center",
         gap: 6,
         padding: "6px 12px",
-        background: "#fcf4f0",
+        background: dk ? CAL_DK.tile.app[0] : "#fcf4f0",
         borderRadius: 8,
-        border: "1px solid #e8d0c0"
+        border: `1px solid ${dk ? CAL_DK.tile.app[1] : "#e8d0c0"}`
       }
     }, React.createElement("span", {
       style: {
@@ -14815,7 +14895,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "👩‍⚕️"), React.createElement("div", null, React.createElement("div", {
       style: {
         fontSize: 10,
-        color: "#985020",
+        color: dk ? CAL_DK.tile.app[2] : "#985020",
         fontWeight: 600,
         textTransform: "uppercase",
         letterSpacing: 0.5
@@ -14824,7 +14904,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontSize: 15,
         fontWeight: 700,
-        color: "#1a2a3a"
+        color: dk ? CAL_DK.banner.who : "#1a2a3a"
       }
     }, todayCall.app)));
   })()), (todayCall.fierce || todayCall.fierceBkp) && React.createElement("div", {
@@ -14832,7 +14912,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       marginTop: 8,
       fontSize: 12,
       fontWeight: 600,
-      color: todayCall.fierce ? "#8a6a10" : "#1a6fa8"
+      color: dk ? todayCall.fierce ? CAL_DK.fierceP : CAL_DK.fierceB : todayCall.fierce ? "#8a6a10" : "#1a6fa8"
     }
   }, todayCall.fierce ? "⚡ Fierce Primary Week — Group is backup" : "🛡 Fierce Backup Week"))), React.createElement("div", {
     style: {
@@ -15595,17 +15675,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       let cellBg;
       let cellBorder;
       if (isFiercePrimaryWeek && calFilters.fierce) {
-        cellBg = "#fef3d0";
-        cellBorder = "1px solid #e0c870";
+        cellBg = dk ? CAL_DK.cell.fierceP : "#fef3d0";
+        cellBorder = `1px solid ${dk ? CAL_DK.cell.borderP : "#e0c870"}`;
       } else if (isFierceBackupWeek && calFilters.fierce) {
-        cellBg = "#e8f0fc";
-        cellBorder = "1px solid #c8d8ec";
+        cellBg = dk ? CAL_DK.cell.fierceB : "#e8f0fc";
+        cellBorder = `1px solid ${dk ? CAL_DK.cell.borderB : "#c8d8ec"}`;
       } else if (isWknd) {
-        cellBg = "#edf0f4";
-        cellBorder = "1px solid #e8ecf0";
+        cellBg = dk ? CAL_DK.cell.wknd : "#edf0f4";
+        cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;
       } else {
-        cellBg = "#f8f9fb";
-        cellBorder = "1px solid #e8ecf0";
+        cellBg = dk ? CAL_DK.cell.wkday : "#f8f9fb";
+        cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;
       }
       return React.createElement("div", {
         key: ds,
@@ -15668,7 +15748,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 11,
           fontWeight: 600,
-          color: isWknd ? "#5a7090" : "#4a5868",
+          color: dk ? isWknd ? CAL_DK.day.wknd : CAL_DK.day.wkday : isWknd ? "#5a7090" : "#4a5868",
           fontFamily: mono
         }
       }, dayN), holLbl && React.createElement("span", {
@@ -15681,7 +15761,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           paddingLeft: 4,
           fontSize: 9,
           fontWeight: 700,
-          color: "#9a4a12",
+          color: dk ? CAL_DK.hol : "#9a4a12",
           whiteSpace: "nowrap",
           overflow: "hidden",
           textOverflow: "ellipsis"
@@ -15690,8 +15770,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 8,
           fontWeight: 700,
-          color: "#8a6a10",
-          background: "#fef8e8",
+          color: dk ? CAL_DK.bkp.ink : "#8a6a10",
+          background: dk ? CAL_DK.bkp.bg : "#fef8e8",
           borderRadius: 3,
           padding: "0 4px",
           letterSpacing: 0.5
@@ -15700,8 +15780,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 8,
           fontWeight: 700,
-          color: "#1a6fa8",
-          background: "#e8f0fc",
+          color: dk ? CAL_DK.fbkp.ink : "#1a6fa8",
+          background: dk ? CAL_DK.fbkp.bg : "#e8f0fc",
           borderRadius: 3,
           padding: "0 4px",
           letterSpacing: 0.5
@@ -15723,8 +15803,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         const isD = e.type.includes("Svc");
         const isW = e.type.includes("Wknd");
         const label = isD ? "S" : isW ? "W" : "N";
-        const color = isD ? "#3080a8" : isW ? "#908050" : "#6850a0";
+        const color = dk ? isD ? CAL_DK.label.S : isW ? CAL_DK.label.W : CAL_DK.label.N : isD ? "#3080a8" : isW ? "#908050" : "#6850a0";
         const highlighted = sf && e.surgeon === sf;
+        const sc = surgeonColors((_sMap$e$surgeon0 = sMap[e.surgeon]) === null || _sMap$e$surgeon0 === void 0 ? void 0 : _sMap$e$surgeon0.name, (_sMap$e$surgeon1 = sMap[e.surgeon]) === null || _sMap$e$surgeon1 === void 0 ? void 0 : _sMap$e$surgeon1.idx);
         const hoHour = e.hoPart ? typeof hourLabel === "function" ? hourLabel(parseInt(e.hoAt, 10)) : e.hoAt : "";
         const hoHrs = e.hoPart === "from" ? `7a–${hoHour}` : e.hoPart === "to" ? `${hoHour}–7a` : null;
         return React.createElement("div", {
@@ -15734,13 +15815,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             padding: "1px 3px",
             borderRadius: 3,
             fontSize: 10,
-            background: highlighted ? "#e0f0ff" : isB ? "#fef8e8" : isD ? "#f8f9fb" : isW ? "#faf8f0" : "#f4f0f8",
-            border: `1px solid ${highlighted ? "#80b8e0" : isB ? "#d8c880" : isD ? "#d0dce8" : isW ? "#faf0d8" : "#141028"}`,
+            background: dk ? highlighted ? CAL_DK.chip.hi : isB ? CAL_DK.chip.backup : isD ? CAL_DK.chip.svc : isW ? CAL_DK.chip.wknd : CAL_DK.chip.night : highlighted ? "#e0f0ff" : isB ? "#fef8e8" : isD ? "#f8f9fb" : isW ? "#faf8f0" : "#f4f0f8",
+            border: `1px solid ${dk ? highlighted ? CAL_DK.chip.hiBd : isB ? CAL_DK.chip.backupBd : isD ? CAL_DK.chip.svcBd : isW ? CAL_DK.chip.wkndBd : CAL_DK.chip.nightBd : highlighted ? "#80b8e0" : isB ? "#d8c880" : isD ? "#d0dce8" : isW ? "#faf0d8" : "#141028"}`,
             opacity: isB ? 0.85 : 1
           }
         }, isB && React.createElement("span", {
           style: {
-            color: "#8a6a10",
+            color: dk ? CAL_DK.label.B : "#8a6a10",
             fontWeight: 700,
             fontSize: 8,
             marginRight: 2
@@ -15752,12 +15833,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           }
         }, label), " ", React.createElement("span", {
           style: {
-            color: surgeonColors((_sMap$e$surgeon0 = sMap[e.surgeon]) === null || _sMap$e$surgeon0 === void 0 ? void 0 : _sMap$e$surgeon0.name, (_sMap$e$surgeon1 = sMap[e.surgeon]) === null || _sMap$e$surgeon1 === void 0 ? void 0 : _sMap$e$surgeon1.idx).tx || "#4a5868",
+            color: dk ? sc.dk || CAL_DK.name : sc.tx || "#4a5868",
             fontWeight: highlighted ? 700 : 400
           }
         }, ((_sMap$e$surgeon10 = sMap[e.surgeon]) === null || _sMap$e$surgeon10 === void 0 ? void 0 : _sMap$e$surgeon10.name) || "?"), hoHrs && React.createElement(React.Fragment, null, " ", React.createElement("span", {
           style: {
-            color: "#7a6030",
+            color: dk ? CAL_DK.hoHrs : "#7a6030",
             fontSize: 8,
             whiteSpace: "nowrap"
           }
@@ -15766,7 +15847,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         var _sMap$e$surgeon11;
         return !calDeptFilter || (SURGEON_DEPTS[(_sMap$e$surgeon11 = sMap[e.surgeon]) === null || _sMap$e$surgeon11 === void 0 ? void 0 : _sMap$e$surgeon11.name] || []).includes(calDeptFilter);
       }).map((e, j) => {
-        var _sMap$e$surgeon12, _sMap$e$surgeon13, _sMap$e$surgeon14;
+        var _sMap$e$surgeon12, _sMap$e$surgeon13, _sMap$e$surgeon14, _sMap$e$surgeon15, _sMap$e$surgeon16;
         return React.createElement("div", {
           key: "hol" + j,
           style: {
@@ -15774,8 +15855,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             padding: "1px 3px",
             borderRadius: 3,
             fontSize: 10,
-            background: "#fef0e8",
-            border: "1px solid #e0a868",
+            background: dk ? CAL_DK.chip.hol : "#fef0e8",
+            border: `1px solid ${dk ? CAL_DK.chip.holBd : "#e0a868"}`,
             fontWeight: 600
           }
         }, React.createElement("span", {
@@ -15786,11 +15867,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           title: e.holName || ""
         }, holidayEmoji(e.holName)), " ", React.createElement("span", {
           style: {
-            color: surgeonColors((_sMap$e$surgeon12 = sMap[e.surgeon]) === null || _sMap$e$surgeon12 === void 0 ? void 0 : _sMap$e$surgeon12.name, (_sMap$e$surgeon13 = sMap[e.surgeon]) === null || _sMap$e$surgeon13 === void 0 ? void 0 : _sMap$e$surgeon13.idx).tx || "#4a5868"
+            color: dk ? surgeonColors((_sMap$e$surgeon12 = sMap[e.surgeon]) === null || _sMap$e$surgeon12 === void 0 ? void 0 : _sMap$e$surgeon12.name, (_sMap$e$surgeon13 = sMap[e.surgeon]) === null || _sMap$e$surgeon13 === void 0 ? void 0 : _sMap$e$surgeon13.idx).dk || CAL_DK.name : surgeonColors((_sMap$e$surgeon14 = sMap[e.surgeon]) === null || _sMap$e$surgeon14 === void 0 ? void 0 : _sMap$e$surgeon14.name, (_sMap$e$surgeon15 = sMap[e.surgeon]) === null || _sMap$e$surgeon15 === void 0 ? void 0 : _sMap$e$surgeon15.idx).tx || "#4a5868"
           }
-        }, ((_sMap$e$surgeon14 = sMap[e.surgeon]) === null || _sMap$e$surgeon14 === void 0 ? void 0 : _sMap$e$surgeon14.name) || "?"), " ", React.createElement("span", {
+        }, ((_sMap$e$surgeon16 = sMap[e.surgeon]) === null || _sMap$e$surgeon16 === void 0 ? void 0 : _sMap$e$surgeon16.name) || "?"), " ", React.createElement("span", {
           style: {
-            color: "#8a5a20",
+            color: dk ? CAL_DK.holHrs : "#8a5a20",
             fontSize: 8
           }
         }, e.hours));
@@ -15807,18 +15888,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             borderRadius: 3,
             fontSize: 10,
             fontWeight: 600,
-            background: P ? dk ? "#1a2a4a" : "#e8f0fc" : dk ? "#1e2430" : "#f4f6fa",
-            border: `1px solid ${P ? "#7a9ad0" : "#c8d0dc"}`,
+            background: P ? dk ? CAL_DK.silvis.pBg : "#e8f0fc" : dk ? CAL_DK.silvis.bBg : "#f4f6fa",
+            border: `1px solid ${P ? dk ? CAL_DK.silvis.pBd : "#7a9ad0" : dk ? CAL_DK.silvis.bBd : "#c8d0dc"}`,
             opacity: P ? 1 : 0.85
           }
         }, React.createElement("span", {
           style: {
-            color: P ? "#1a4a9a" : "#7a8a98",
+            color: dk ? P ? CAL_DK.silvis.p : CAL_DK.silvis.b : P ? "#1a4a9a" : "#7a8a98",
             fontWeight: 700
           }
         }, chip.label));
       })(), calFilters.app && !sf && calAppFilter !== "none" && !calDeptFilter && entries.filter(e => e.type === "APP").filter(e => calAppFilter === "all" || e.appId === calAppFilter).map((e, j) => {
-        var _APP_PAL, _aMap$e$appId3, _aMap$e$appId4;
+        var _APP_PAL, _aMap$e$appId3, _APP_PAL2, _aMap$e$appId4, _aMap$e$appId5;
         return React.createElement("div", {
           key: "app" + j,
           style: {
@@ -15826,40 +15907,40 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             padding: "1px 3px",
             borderRadius: 3,
             fontSize: 10,
-            background: "#fcf4f0",
-            border: "1px solid #281818"
+            background: dk ? CAL_DK.chip.app : "#fcf4f0",
+            border: `1px solid ${dk ? CAL_DK.chip.appBd : "#281818"}`
           }
         }, React.createElement("span", {
           style: {
-            color: "#a86a38",
+            color: dk ? CAL_DK.label.A : "#a86a38",
             fontWeight: 700
           }
         }, "A"), " ", React.createElement("span", {
           style: {
-            color: ((_APP_PAL = APP_PAL[((_aMap$e$appId3 = aMap[e.appId]) === null || _aMap$e$appId3 === void 0 ? void 0 : _aMap$e$appId3.idx) % APP_PAL.length]) === null || _APP_PAL === void 0 ? void 0 : _APP_PAL.tx) || "#5a6878"
+            color: dk ? ((_APP_PAL = APP_PAL[((_aMap$e$appId3 = aMap[e.appId]) === null || _aMap$e$appId3 === void 0 ? void 0 : _aMap$e$appId3.idx) % APP_PAL.length]) === null || _APP_PAL === void 0 ? void 0 : _APP_PAL.dk) || CAL_DK.name : ((_APP_PAL2 = APP_PAL[((_aMap$e$appId4 = aMap[e.appId]) === null || _aMap$e$appId4 === void 0 ? void 0 : _aMap$e$appId4.idx) % APP_PAL.length]) === null || _APP_PAL2 === void 0 ? void 0 : _APP_PAL2.tx) || "#5a6878"
           }
-        }, ((_aMap$e$appId4 = aMap[e.appId]) === null || _aMap$e$appId4 === void 0 ? void 0 : _aMap$e$appId4.name) || "?"));
+        }, ((_aMap$e$appId5 = aMap[e.appId]) === null || _aMap$e$appId5 === void 0 ? void 0 : _aMap$e$appId5.name) || "?"));
       }), (() => {
         const offNames = calAppOffNames(ds);
         return offNames.length ? React.createElement("div", {
           style: {
             marginTop: 1,
             fontSize: 8.5,
-            color: "#5d6b78",
+            color: dk ? CAL_DK.appOff : "#5d6b78",
             whiteSpace: "nowrap"
           }
         }, "☕ ", offNames.join(", ")) : null;
       })(), calFilters.fierce && hasFierce && React.createElement("div", {
         style: {
           fontSize: 8,
-          color: "#8a6a10",
+          color: dk ? CAL_DK.fierceP : "#8a6a10",
           marginTop: 1,
           fontWeight: 600
         }
       }, "⚡ Fierce Primary"), calFilters.fierce && hasFierceBkp && !hasFierce && React.createElement("div", {
         style: {
           fontSize: 8,
-          color: "#1a6fa8",
+          color: dk ? CAL_DK.fierceB : "#1a6fa8",
           marginTop: 1,
           fontWeight: 600
         }
@@ -15882,8 +15963,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             padding: "2px 4px",
             fontSize: 9,
             fontWeight: 600,
-            background: "#e4e7ec",
-            color: "#4a5a68",
+            background: dk ? CAL_DK.vac.bg : "#e4e7ec",
+            color: dk ? CAL_DK.vac.ink : "#4a5a68",
             borderTopLeftRadius: roundLeft ? 6 : 0,
             borderBottomLeftRadius: roundLeft ? 6 : 0,
             borderTopRightRadius: roundRight ? 6 : 0,
