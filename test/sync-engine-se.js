@@ -5942,6 +5942,19 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     check("SE-X11 (review r3, G7) …then a REAL setting change (numWeeks 31): '" + SIGNED + "', the banner, kept pending, nothing written — and 'Sign in again' on the same account sends it once, under the renewed token, the latest (31)",
       sg.change.said === 1 && sg.change.err === true && sg.change.reauth >= 1 && sg.change.pending === 31 && sg.change.ups === 0
         && sg.how === "same" && sg.ups.length === 1 && sg.ups[0].tb === "call_schedule_data" && sg.ups[0].as === "TOK_A2" && sg.ups[0].numWeeks === 31 && sg.status.includes("Saved"), JSON.stringify(sg));
+    // (g2) 2026-12-05, review D3: the autosave's own WRITE moves the baseline — a setting change after it, signed out, is
+    // said and kept (G7c). (The mount's once-a-minute rewrite gave (g) a write before its sign-out; an unchanged setup
+    // writes nothing now, so this write is a real change's.)
+    let sg2;
+    { const { A } = await pair(); const c = mkComp(A); c.render(); await c.fire(); c.upserts.length = 0; c.status.length = 0; c.reauth = 0;
+      c.set("numWeeks")(20); await ticks(A); await c.fire();        // a change: written, the baseline moved with it
+      const wrote = c.blobs().length;
+      A.token = null;                                               // another tab signed out
+      c.set("numWeeks")(21); await ticks(A); await c.fire();        // a change after the write, signed out
+      sg2 = { wrote, said: said(c), pending: c.pendingSaveRef.current ? c.pendingSaveRef.current.numWeeks : null, ups: c.upserts.length };
+    }
+    check("SE-X11 (review r3, G7; 2026-12-05) …the autosave's own write moves the baseline: a setting change after it, signed out, is said ('" + SIGNED + "') and kept (21); nothing more is written",
+      sg2.wrote === 1 && sg2.said === 1 && sg2.pending === 21 && sg2.ups === 1, JSON.stringify(sg2));
     let sh;
     { const { t, A, P } = await pair(); const c = mkComp(A); c.render(); await c.fire(); c.upserts.length = 0; c.status.length = 0; c.reauth = 0; c.saveError = false;
       await P.eng.pull(); P.edit(X[1], w => (w.nights.wed = "s7", w)); await P.eng.push();
