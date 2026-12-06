@@ -8,7 +8,7 @@
        for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-2CQST1cZk9pvDVG9EHiRHbEsItNWVDrplV/vrSIuVEY=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-WMSAfMJx/BfBCCXwrVCVVMyhWR/TxfrX2/+igxUJcrg=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src 'self'; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-j68rgHC2ZI8xwY/BEoJLjaP3TetKKs/GNlLjJlPLKUw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-+nu4G1AIs1Ospsw4WQVPFyRj4XXk6oU7Haqd8T45YJU=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -57,6 +57,21 @@
       .cal-vac-count { display: inline; }
       .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     }
+    /* U5 (UI review, 2026-12-05 — the Silvis app's pattern, so the two match): jump to a month. A wider screen shows the
+       month and year pickers in the month row always (their wrappers are display: contents); a phone makes the month's
+       title a 44 px tap target (cal-title-btn over it, a caret beside it) that opens them on a row of their own and
+       closes them with a second tap. */
+    .cal-title, .cal-picks { display: contents; }
+    .cal-title-btn, .cal-caret { display: none; }
+    @media (max-width: 600px) {
+      .cal-title { display: flex; position: relative; align-items: center; justify-content: center; min-height: 44px; }
+      .cal-caret { display: inline-block; flex-shrink: 0; }
+      .cal-title-btn { display: block; position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; background: transparent; border: 0; padding: 0; margin: 0; cursor: pointer; }
+      .cal-picks { display: none; }
+      .cal-picks.cal-picks-open { display: flex; flex: 1 1 100%; gap: 6px; align-items: center; }
+      .cal-picks-open > select { flex: 1 1 auto; min-height: 44px; }
+      .cal-picks-open > input { min-height: 44px; font-size: 16px !important; width: 96px !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -72,7 +87,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05j";
+    var APP_VERSION = "2026.12.06a";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -188,6 +203,29 @@ const CAL_FILTER_DEFAULTS = Object.freeze({
   silvis: false
 });
 const CAL_SILVIS_STORE_KEY = "dsg-cal-silvis";
+function saveAppFile(content, filename, type, tell) {
+  if (typeof saveFile === "function") {
+    return saveFile(content, filename, type).then(r => {
+      if (r === "unsupported" && typeof tell === "function") tell("This phone can't save files from the home-screen app. Open the schedule in Safari and tap it there.", "error");
+      return r;
+    }, e => {
+      console.warn("Couldn't save " + filename + ":", e);
+      if (typeof tell === "function") tell("Couldn't save " + filename + ".", "error");
+      return "failed";
+    });
+  }
+  const url = URL.createObjectURL(new Blob([content], {
+    type
+  }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return Promise.resolve("downloaded");
+}
 function wirePrintWindow(w) {
   try {
     w.document.querySelectorAll("button[onclick]").forEach(b => {
@@ -395,6 +433,11 @@ function CallSchedule() {
   const [calAppFilter, setCalAppFilter] = useState("all");
   const [calDeptFilter, setCalDeptFilter] = useState("");
   const [calFiltersOpen, setCalFiltersOpen] = useState(false);
+  const [calPickOpen, setCalPickOpen] = useState(false);
+  const [calYearText, setCalYearText] = useState(() => String(new Date().getFullYear()));
+  useEffect(() => {
+    setCalYearText(String(calYear));
+  }, [calYear]);
   const [calDayOpen, setCalDayOpen] = useState(null);
   const calDayOpenerRef = useRef(null);
   const updateBannerRef = useRef(null);
@@ -4976,7 +5019,7 @@ function CallSchedule() {
       });
     });
     const ics = generateICS(events, `${s.name} Call Schedule`);
-    downloadICS(ics, `my-schedule-${s.name.toLowerCase()}.ics`);
+    saveAppFile(ics, `my-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);
   };
   const downloadTemplate = useCallback(() => {
     const header = "Surgeon,Service Weeks,Night Shifts,Weekend Shifts,Backup Service Week,Backup Nights,Backup Weekends";
@@ -4985,15 +5028,7 @@ function CallSchedule() {
       return `${s.name},${p.dc || 0},${p.nights || 0},${p.wknd || 0},${p.dcB || 0},${p.nightsB || 0},${p.wkndB || 0}`;
     });
     const csv = [header, ...rows].join("\n");
-    const blob = new Blob([csv], {
-      type: "text/csv"
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "call-schedule-prior-totals.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    saveAppFile(csv, "call-schedule-prior-totals.csv", "text/csv", showToast);
   }, [surgeons, priorCounts]);
   const handleTemplateUpload = useCallback(async file => {
     if (!file) return;
@@ -7340,6 +7375,29 @@ function CallSchedule() {
       floorMoved();
     };
   }, [editWeekOpen, editWeekLift]);
+  const editWeekPanelRef = useRef(null);
+  useEffect(() => {
+    if (!editWeekOpen) return;
+    const doc = typeof document !== "undefined" ? document : null;
+    if (!doc || !doc.body) return;
+    const back = doc.activeElement,
+      body = doc.body,
+      prevOverflow = body.style.overflow;
+    body.style.overflow = "hidden";
+    try {
+      if (editWeekPanelRef.current) editWeekPanelRef.current.focus({
+        preventScroll: true
+      });
+    } catch (e) {}
+    return () => {
+      body.style.overflow = prevOverflow;
+      try {
+        if (back && back !== body && back.isConnected && typeof back.focus === "function") back.focus({
+          preventScroll: true
+        });
+      } catch (e) {}
+    };
+  }, [editWeekOpen]);
   const findSwapSuggestions = useCallback((mondayStr, shift, currentSurgeonId) => {
     var _sMap$currentSurgeonI;
     if (!schedule[mondayStr]) return;
@@ -8352,17 +8410,7 @@ ${"<"}script>
 var D=${icsJSON};
 function dlCal(k){var c=D[k];if(!c){alert("Not found");return;}var f=k==="__full__"?"call-schedule-full.ics":"call-schedule-"+k.toLowerCase()+".ics";var b=new Blob([c],{type:"text/calendar;charset=utf-8"});var u=URL.createObjectURL(b);var a=document.createElement("a");a.href=u;a.download=f;document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u);},1000);}
 ${"</"}script>${"</"}body>${"</"}html>`;
-    const blob = new Blob([html], {
-      type: "text/html"
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html", "text/html", showToast);
   };
   const tallySchedule = includeWeek => {
     const s = {};
@@ -9113,15 +9161,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       return [s.name, cumDc, cumN, cumW, cumDcB, cumNB, cumWB, total1 + total2].join(",");
     });
     const csv = [header.join(","), ...rows].join("\n");
-    const blob = new Blob([csv], {
-      type: "text/csv"
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `call-schedule-running-totals-${fmt(new Date())}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveAppFile(csv, `call-schedule-running-totals-${fmt(new Date())}.csv`, "text/csv", showToast);
   }, [surgeons, priorCounts, startYear, calcShifts]);
   const dk = darkMode;
   const dkBg = dk ? "#1a1a2e" : "#f0f2f5";
@@ -9459,6 +9499,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       })
     }, a.name);
   };
+  const lastUpdatedAt = (() => {
+    let w = null;
+    try {
+      const f = schedSyncRef.current && schedSyncRef.current.knownUpdatedAt;
+      w = typeof f === "function" ? f() : null;
+    } catch (e) {
+      w = null;
+    }
+    const s0 = lastSyncRef.current;
+    return !w ? s0 : !s0 ? w : Date.parse(w) > Date.parse(s0) ? w : s0;
+  })();
   return React.createElement("div", {
     style: _objectSpread(_objectSpread({}, css.root), {}, {
       background: dkBg,
@@ -10544,7 +10595,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: _objectSpread(_objectSpread({}, css.sub), {}, {
       color: dk ? "#8a9ab0" : "#5d6b78"
     })
-  }, isPublicMode ? React.createElement(React.Fragment, null, React.createElement("span", null, isOrView ? "OR board · read-only" : "Read-only view"), lastSyncRef.current && React.createElement(React.Fragment, null, " · Last updated: ", new Date(lastSyncRef.current).toLocaleString(undefined, {
+  }, isPublicMode ? React.createElement(React.Fragment, null, React.createElement("span", null, isOrView ? "OR board · read-only" : "Read-only view"), lastSyncRef.current && React.createElement(React.Fragment, null, " · Last updated: ", new Date(lastUpdatedAt).toLocaleString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -14942,6 +14993,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     },
     style: css.btn(false)
   }, "◀"), React.createElement("span", {
+    className: "cal-title"
+  }, React.createElement("span", {
     tabIndex: -1,
     "data-cal-month": "1",
     style: {
@@ -14951,7 +15004,25 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       minWidth: 170,
       textAlign: "center"
     }
-  }, MO[calMonth], " ", calYear), React.createElement("button", {
+  }, MO[calMonth], " ", calYear), React.createElement("span", {
+    className: "cal-caret",
+    "aria-hidden": "true",
+    style: {
+      width: 0,
+      height: 0,
+      borderLeft: "4px solid transparent",
+      borderRight: "4px solid transparent",
+      borderTop: `5px solid ${dk ? "#8ab8e0" : "#2c5a80"}`,
+      marginLeft: 6
+    }
+  }), React.createElement("button", {
+    type: "button",
+    className: "cal-title-btn",
+    "aria-controls": "cal-picks",
+    "aria-expanded": calPickOpen,
+    "aria-label": `${MO[calMonth]} ${calYear} — choose a month and year`,
+    onClick: () => setCalPickOpen(o => !o)
+  })), React.createElement("button", {
     "aria-label": "Next month",
     onClick: () => {
       if (calMonth === 11) {
@@ -14982,7 +15053,47 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         padding: "7px 10px"
       })
     }, "Today");
-  })()), React.createElement("div", {
+  })(), React.createElement("div", {
+    id: "cal-picks",
+    className: "cal-picks" + (calPickOpen ? " cal-picks-open" : "")
+  }, React.createElement("select", {
+    "aria-label": "Month",
+    value: calMonth,
+    onChange: e => setCalMonth(Number(e.target.value)),
+    style: _objectSpread(_objectSpread({}, css.inp), {}, {
+      fontSize: 12,
+      padding: "4px 6px"
+    })
+  }, MO.map((m, i) => React.createElement("option", {
+    key: m,
+    value: i
+  }, m))), React.createElement("input", {
+    "aria-label": "Year",
+    type: "number",
+    inputMode: "numeric",
+    min: "2020",
+    max: "2100",
+    value: calYearText,
+    onChange: e => {
+      const t = e.target.value;
+      setCalYearText(t);
+      const y = Number(t);
+      if (/^\d{4}$/.test(t) && y >= 2020 && y <= 2100) setCalYear(y);
+    },
+    onBlur: () => setCalYearText(String(calYear)),
+    onKeyDown: e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        setCalYearText(String(calYear));
+        e.currentTarget.blur();
+      }
+    },
+    style: _objectSpread(_objectSpread({}, css.inp), {}, {
+      width: 78,
+      fontSize: 12,
+      padding: "4px 6px"
+    })
+  }))), React.createElement("div", {
     style: {
       display: "flex",
       gap: 5,
@@ -15816,8 +15927,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             borderRadius: 3,
             fontSize: 10,
             background: dk ? highlighted ? CAL_DK.chip.hi : isB ? CAL_DK.chip.backup : isD ? CAL_DK.chip.svc : isW ? CAL_DK.chip.wknd : CAL_DK.chip.night : highlighted ? "#e0f0ff" : isB ? "#fef8e8" : isD ? "#f8f9fb" : isW ? "#faf8f0" : "#f4f0f8",
-            border: `1px solid ${dk ? highlighted ? CAL_DK.chip.hiBd : isB ? CAL_DK.chip.backupBd : isD ? CAL_DK.chip.svcBd : isW ? CAL_DK.chip.wkndBd : CAL_DK.chip.nightBd : highlighted ? "#80b8e0" : isB ? "#d8c880" : isD ? "#d0dce8" : isW ? "#faf0d8" : "#141028"}`,
-            opacity: isB ? 0.85 : 1
+            border: `1px solid ${dk ? highlighted ? CAL_DK.chip.hiBd : isB ? CAL_DK.chip.backupBd : isD ? CAL_DK.chip.svcBd : isW ? CAL_DK.chip.wkndBd : CAL_DK.chip.nightBd : highlighted ? "#80b8e0" : isB ? "#d8c880" : isD ? "#d0dce8" : isW ? "#faf0d8" : "#d0c0f0"}`
           }
         }, isB && React.createElement("span", {
           style: {
@@ -15889,12 +15999,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             fontSize: 10,
             fontWeight: 600,
             background: P ? dk ? CAL_DK.silvis.pBg : "#e8f0fc" : dk ? CAL_DK.silvis.bBg : "#f4f6fa",
-            border: `1px solid ${P ? dk ? CAL_DK.silvis.pBd : "#7a9ad0" : dk ? CAL_DK.silvis.bBd : "#c8d0dc"}`,
-            opacity: P ? 1 : 0.85
+            border: `1px solid ${P ? dk ? CAL_DK.silvis.pBd : "#7a9ad0" : dk ? CAL_DK.silvis.bBd : "#c8d0dc"}`
           }
         }, React.createElement("span", {
           style: {
-            color: dk ? P ? CAL_DK.silvis.p : CAL_DK.silvis.b : P ? "#1a4a9a" : "#7a8a98",
+            color: dk ? P ? CAL_DK.silvis.p : CAL_DK.silvis.b : P ? "#1a4a9a" : "#5d6b78",
             fontWeight: 700
           }
         }, chip.label));
@@ -15908,7 +16017,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             borderRadius: 3,
             fontSize: 10,
             background: dk ? CAL_DK.chip.app : "#fcf4f0",
-            border: `1px solid ${dk ? CAL_DK.chip.appBd : "#281818"}`
+            border: `1px solid ${dk ? CAL_DK.chip.appBd : "#e8d0c0"}`
           }
         }, React.createElement("span", {
           style: {
@@ -16780,7 +16889,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           nameOf
         });
         const ics = generateICS(events, `Call Schedule — ${s.name}`);
-        downloadICS(ics, `call-schedule-${s.name.toLowerCase()}.ics`);
+        saveAppFile(ics, `call-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);
       },
       style: _objectSpread(_objectSpread({}, css.badge(((_sMap$s$id3 = sMap[s.id]) === null || _sMap$s$id3 === void 0 ? void 0 : _sMap$s$id3.idx) || 0, (_sMap$s$id4 = sMap[s.id]) === null || _sMap$s$id4 === void 0 ? void 0 : _sMap$s$id4.name)), {}, {
         cursor: "pointer",
@@ -16806,7 +16915,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       });
       allEvents.push(...buildAppICSEvents(appShifts, aMap));
       const ics = generateICS(allEvents, "Full Call Schedule");
-      downloadICS(ics, "call-schedule-full.ics");
+      saveAppFile(ics, "call-schedule-full.ics", "text/calendar;charset=utf-8", showToast);
     },
     style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
       padding: "6px 16px"
@@ -16999,6 +17108,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         overflowY: "auto"
       }
     }, React.createElement("div", {
+      ref: editWeekPanelRef,
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "edit-week-title",
+      tabIndex: -1,
+      onKeyDown: e => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          closeEditor();
+        } else sheetTabTrap(e);
+      },
       onClick: e => e.stopPropagation(),
       style: {
         background: dk ? "#1a1f2a" : "#fff",
@@ -17006,7 +17126,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         maxWidth: 520,
         width: "100%",
         padding: 20,
-        boxShadow: "0 10px 40px rgba(0,0,0,0.3)"
+        boxShadow: "0 10px 40px rgba(0,0,0,0.3)",
+        outline: "none"
       }
     }, React.createElement("div", {
       style: {
@@ -17016,6 +17137,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         marginBottom: 6
       }
     }, React.createElement("div", {
+      id: "edit-week-title",
       style: {
         fontSize: 16,
         fontWeight: 700,
@@ -17643,15 +17765,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           return [s.name, ...m1, t1, ...m2, t2, t1 + t2].join(",");
         });
         const csv = [header.join(","), ...rows].join("\n");
-        const blob = new Blob([csv], {
-          type: "text/csv"
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `monthly-call-summary-${startYear}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+        saveAppFile(csv, `monthly-call-summary-${startYear}.csv`, "text/csv", showToast);
       },
       style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
         padding: "5px 14px",
@@ -25205,6 +25319,10 @@ function createSchedSync(deps) {
     knownData: k => known[k] ? clone(known[k].data) : undefined,
     knownVersion: k => known[k] ? known[k].version : undefined,
     knownSchedule: () => Object.keys(known).sort().reduce((o, k) => (o[k] = clone(known[k].data), o), {}),
+    knownUpdatedAt: () => Object.keys(known).reduce((m, k) => {
+      const u = known[k] && known[k].updated_at;
+      return u && !isNaN(Date.parse(u)) && (!m || Date.parse(u) > Date.parse(m)) ? u : m;
+    }, null),
     keepaliveRequests,
     idle: () => chain
   };
