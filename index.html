@@ -8,7 +8,7 @@
        for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-u+xafomMNGciMiYNcNUVQH01QF4VRj/TOs3mH1OfhpM=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-WUrn+yTOH66HNs/UiEBL9XlEJyTpFQfsiEksH98QDIk=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-fehnugHo6SuHrb8vbpt289mXgmsS5hOK1M5up88yTHQ=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-eNySWT5fT74qz/9jw+IDXw576cemxeWq0CD362UNWgE=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -87,7 +87,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06b";
+    var APP_VERSION = "2026.12.06c";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -1617,6 +1617,10 @@ function CallSchedule() {
     sessionBoundary();
     await auth.signOut();
     auth.bindUser(null);
+    sessionEpochRef.current++;
+    setVacRequests([]);
+    setTradeRequests([]);
+    setNotifications([]);
     biometric.unenroll();
     const me = (userProfile === null || userProfile === void 0 ? void 0 : userProfile.person_id) || mySurgeon;
     try {
@@ -2193,29 +2197,32 @@ function CallSchedule() {
           console.error("APP day-off load failed (editing stays disabled):", e);
         }
         try {
+          const ep = sessionEpochRef.current;
           const reqs = await readSignedIn("vacation_requests", {
             order: "submitted_at.desc",
             limit: 100
           });
-          if (Array.isArray(reqs)) setVacRequests(reqs);
+          if (ep === sessionEpochRef.current && Array.isArray(reqs)) setVacRequests(reqs);
         } catch (e) {
           console.error("Vacation requests load failed:", e);
         }
         try {
+          const ep = sessionEpochRef.current;
           const trades = await readSignedIn("shift_trade_requests", {
             order: "submitted_at.desc",
             limit: 100
           });
-          if (Array.isArray(trades)) setTradeRequests(trades);
+          if (ep === sessionEpochRef.current && Array.isArray(trades)) setTradeRequests(trades);
         } catch (e) {
           console.error("Trade requests load failed:", e);
         }
         try {
+          const ep = sessionEpochRef.current;
           const notifs = await readSignedIn("notifications", {
             order: "created_at.desc",
             limit: 50
           });
-          if (Array.isArray(notifs)) setNotifications(notifs);
+          if (ep === sessionEpochRef.current && Array.isArray(notifs)) setNotifications(notifs);
         } catch (e) {
           console.error("Notifications load failed:", e);
         }
@@ -2313,33 +2320,36 @@ function CallSchedule() {
     };
     const refreshVacReqs = async () => {
       try {
+        const ep = sessionEpochRef.current;
         const reqs = await readSignedIn("vacation_requests", {
           order: "submitted_at.desc",
           limit: 100
         });
-        if (Array.isArray(reqs)) setVacRequests(reqs);
+        if (ep === sessionEpochRef.current && Array.isArray(reqs)) setVacRequests(reqs);
       } catch (e) {
         console.warn("Background vacation-requests refresh failed:", e);
       }
     };
     const refreshTradeReqs = async () => {
       try {
+        const ep = sessionEpochRef.current;
         const trades = await readSignedIn("shift_trade_requests", {
           order: "submitted_at.desc",
           limit: 100
         });
-        if (Array.isArray(trades)) setTradeRequests(trades);
+        if (ep === sessionEpochRef.current && Array.isArray(trades)) setTradeRequests(trades);
       } catch (e) {
         console.warn("Background trade-requests refresh failed:", e);
       }
     };
     const refreshNotifs = async () => {
       try {
+        const ep = sessionEpochRef.current;
         const notifs = await readSignedIn("notifications", {
           order: "created_at.desc",
           limit: 50
         });
-        if (Array.isArray(notifs)) setNotifications(notifs);
+        if (ep === sessionEpochRef.current && Array.isArray(notifs)) setNotifications(notifs);
       } catch (e) {
         console.warn("Background notifications refresh failed:", e);
       }
