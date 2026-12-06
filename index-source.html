@@ -1938,6 +1938,12 @@ function CallSchedule() {
     sessionBoundary();
     await auth.signOut(); // (this tab's session only — another account's, stored by another tab, is left alone: review r4 branch-4)
     auth.bindUser(null);  // …and unbound: the sign-in form's requests run as nobody's
+    // The session moves again HERE, with the three lists' clears, in one synchronous step (DAV, 2026-12-06):
+    // auth.signOut posts the logout first and clears the stored token only after it, so a poll read that left during
+    // that wait went out with this account's token AND sessionBoundary's epoch — it would land after the boundary's
+    // clears with this account's rows. This bump drops it (and anything else tapped in that window), and the lists
+    // are emptied once more. The first bump, in sessionBoundary, stays.
+    sessionEpochRef.current++; setVacRequests([]); setTradeRequests([]); setNotifications([]);
     biometric.unenroll();
     // This browser stops getting this person's pushes, and no longer signs itself back in as them on its next open
     // (review of the quick wins, 2026-11-02 — a shared front-desk PC kept the Clinic Manager's): OneSignal's identity
@@ -2522,22 +2528,29 @@ function CallSchedule() {
           adoptDayOffRow(offRow); // shared guard: dirty-skip + staleness check + gate arming
         } catch(e) { console.error("APP day-off load failed (editing stays disabled):", e); }
 
+        // The three signed-in lists (DAV, 2026-12-06 — the gap Silvis's R1b closed): each read takes the session
+        // (sessionEpochRef) when it leaves and sets nothing once it has moved. A read out across a sign-out or an
+        // account switch left with the previous account's token, and would put that account's rows back after the
+        // boundary's clears (signed out, nothing reads them again). The same session's reads land as before.
         // Load vacation requests
         try {
+          const ep = sessionEpochRef.current;
           const reqs = await readSignedIn("vacation_requests", { order: "submitted_at.desc", limit: 100 });
-          if (Array.isArray(reqs)) setVacRequests(reqs);
+          if (ep === sessionEpochRef.current && Array.isArray(reqs)) setVacRequests(reqs);
         } catch(e) { console.error("Vacation requests load failed:", e); }
 
         // Load shift trade requests
         try {
+          const ep = sessionEpochRef.current;
           const trades = await readSignedIn("shift_trade_requests", { order: "submitted_at.desc", limit: 100 });
-          if (Array.isArray(trades)) setTradeRequests(trades);
+          if (ep === sessionEpochRef.current && Array.isArray(trades)) setTradeRequests(trades);
         } catch(e) { console.error("Trade requests load failed:", e); }
 
         // Load recent notifications
         try {
+          const ep = sessionEpochRef.current;
           const notifs = await readSignedIn("notifications", { order: "created_at.desc", limit: 50 });
-          if (Array.isArray(notifs)) setNotifications(notifs);
+          if (ep === sessionEpochRef.current && Array.isArray(notifs)) setNotifications(notifs);
         } catch(e) { console.error("Notifications load failed:", e); }
       } catch (e) {
         console.error("Supabase load error:", e);
@@ -2662,24 +2675,29 @@ function CallSchedule() {
       } catch(e) { console.warn("Background APP-shifts refresh failed:", e); }
     };
 
+    // As the load's three reads (DAV, 2026-12-06): each takes the session when it leaves and sets nothing once it has
+    // moved (sessionEpochRef) — a poll read out across a sign-out or an account switch is dropped when it lands.
     const refreshVacReqs = async () => {
       try {
+        const ep = sessionEpochRef.current;
         const reqs = await readSignedIn("vacation_requests", { order: "submitted_at.desc", limit: 100 });
-        if (Array.isArray(reqs)) setVacRequests(reqs);
+        if (ep === sessionEpochRef.current && Array.isArray(reqs)) setVacRequests(reqs);
       } catch(e) { console.warn("Background vacation-requests refresh failed:", e); }
     };
 
     const refreshTradeReqs = async () => {
       try {
+        const ep = sessionEpochRef.current;
         const trades = await readSignedIn("shift_trade_requests", { order: "submitted_at.desc", limit: 100 });
-        if (Array.isArray(trades)) setTradeRequests(trades);
+        if (ep === sessionEpochRef.current && Array.isArray(trades)) setTradeRequests(trades);
       } catch(e) { console.warn("Background trade-requests refresh failed:", e); }
     };
 
     const refreshNotifs = async () => {
       try {
+        const ep = sessionEpochRef.current;
         const notifs = await readSignedIn("notifications", { order: "created_at.desc", limit: 50 });
-        if (Array.isArray(notifs)) setNotifications(notifs);
+        if (ep === sessionEpochRef.current && Array.isArray(notifs)) setNotifications(notifs);
       } catch(e) { console.warn("Background notifications refresh failed:", e); }
     };
 
