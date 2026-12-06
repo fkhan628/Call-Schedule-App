@@ -1535,12 +1535,13 @@ function swapMsg(s) {
 }
 // The question asked before a two-way swap is made (review D10, 2026-12-05).
 // One tap on a "↔" chip used to make it at once, and only the scheduler can
-// undo one. The question names both legs, dated as swapMsg dates them, and any
-// rule the swap bends (s.bends: lines, from findSwapSuggestions). It says who is
-// told: both people and the scheduler, in the app, by push and by e-mail.
+// undo one. Its first line is the decision — both legs, dated as swapMsg dates
+// them — so a phone shows it without scrolling (DAV's review, release C); then
+// any rule the swap bends (s.bends: lines, from findSwapSuggestions); then who
+// is told: both people and the scheduler, in the app, by push and by e-mail.
 // s.member adds that only the scheduler can undo it.
 function swapAskText(s) {
-  const lines = ["Make this swap?", "", `${s.newName} takes ${slotLabel(s.targetMon, s.targetShift)}.`, `${s.oldName} takes ${slotLabel(s.returnMon, s.returnShift)}.`];
+  const lines = [`Swap? ${s.newName} takes ${slotLabel(s.targetMon, s.targetShift)}; ${s.oldName} takes ${slotLabel(s.returnMon, s.returnShift)}.`];
   const bends = Array.isArray(s.bends) ? s.bends.filter(Boolean) : [];
   if (bends.length) lines.push("", ...bends.map(b => `⚠ ${b}`));
   lines.push("", `${s.oldName}, ${s.newName} and the scheduler are told in the app, by push and by e-mail.${s.member ? " Only the scheduler can undo it." : ""}`);

@@ -5864,7 +5864,7 @@ await (async () => {
   const SN0 = "  const saveNotifPref = useCallback(", iSN = nsrcBH.indexOf(SN0), iSNE = iSN < 0 ? -1 : nsrcBH.indexOf("\n  }, []);\n", iSN);
   const snBody = iSN >= 0 && iSNE > iSN && nsrcBH.indexOf(SN0, iSN + 1) < 0 ? nsrcBH.slice(iSN + SN0.length, iSNE + "\n  }".length) : null;
   let snMk = null;
-  try { snMk = snBody ? vm.runInContext(`(function (env) { const { setNotifPrefs, notifPrefsRef, notifSaveTimerRef, setTimeout, clearTimeout, setNotifPrefsSaving, setNotifPrefsSaved, db, auditRef, showToast, console, sessionEpochRef, dbAuthHeaders } = env; return (${snBody}); })`, sandbox) : null; } catch (ex) { snMk = null; }
+  try { snMk = snBody ? vm.runInContext(`(function (env) { const { setNotifPrefs, notifPrefsRef, notifSaveTimerRef, setTimeout, clearTimeout, setNotifPrefsSaving, setNotifPrefsSaved, db, auditRef, showToast, console, sessionEpochRef, dbAuthHeaders, notifDirtyRef = { current: {} }, notifReadRef = { current: { ok: true, rows: new Set() } } } = env; return (${snBody}); })`, sandbox) : null; } catch (ex) { snMk = null; }
   // o: { fail, cross: "write" | "debounce", who: whose prefs are saved (s3, or s1's e-mail from the scheduler's list), box: the screen's saved state }
   const snRun = async (o) => {
     if (!snMk) return "not extracted";
@@ -14296,7 +14296,7 @@ await (async () => {
   // (2026-11-02, on purpose — DC: + markPublishTold, the publish's Undo step remembers the group was told; a no-op here, DC runs it)
   const njMk = fnCH("justPublished, notifiedRef, setJustPublished, notifyPublished, sessionEpochRef, showToast, document, setTimeout, markPublishTold", njBody === null ? null : "async () => {" + njBody + "\n  }");
   const sbBody = bodyCH("  const sessionBoundary = ", "\n  };\n");
-  const sbMk = fnCH("searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, sessionEpochRef, forgetDayOffs, setJustPublished", sbBody === null ? null : sbBody + "\n  }");
+  const sbMk = fnCH("searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, sessionEpochRef, forgetDayOffs, setJustPublished, setVacRequests = () => {}, setTradeRequests = () => {}, setNotifications = () => {}", sbBody === null ? null : sbBody + "\n  }");
   const B_OPEN = "\n          {isScheduler && justPublished && (\n", bAt = nsrcCH.indexOf(B_OPEN), bEnd = bAt < 0 ? -1 : nsrcCH.indexOf("\n          )}", bAt + B_OPEN.length);
   const banCH = bAt < 0 || bEnd < 0 || nsrcCH.indexOf(B_OPEN, bAt + 1) !== -1 ? "" : nsrcCH.slice(bAt + B_OPEN.length, bEnd);
   const notNowCH = (banCH.match(/<button onClick=\{(\(\)=>[^}]*)\}/) || [])[1] || null;
@@ -14712,7 +14712,7 @@ await (async () => {
 
   // CD5 — the REAL session boundary between the publish and the tap
   const sbBody = afterCD("  const sessionBoundary = ", "\n  };\n");
-  const sbMk = fnCD("searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, sessionEpochRef, forgetDayOffs, setJustPublished", sbBody === null ? null : sbBody + "\n  }");
+  const sbMk = fnCD("searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, sessionEpochRef, forgetDayOffs, setJustPublished, setVacRequests = () => {}, setTradeRequests = () => {}, setNotifications = () => {}", sbBody === null ? null : sbBody + "\n  }");
   let cd5 = null;
   if (sbMk && njMk && npMk && apMk) {
     try {
@@ -18196,7 +18196,7 @@ console.log("\nAZ. Mine works for an APP");
       // an ALLOWLIST of the keys the app may write (anything else — a helper that stashes "a value", a new key — must be reviewed here first)
       // (2026-10-19, reviewed ON PURPOSE: "dsg-hidden-warnings" — the Schedule Warnings lines hidden on THIS phone, [{ key, text,
       // at }] of warning keys and their text, never a schedule or the search's result; section BL owns it.)
-      const STORE_KEYS = ["AUTH_TOKEN_KEY", "AUTH_REFRESH_KEY", "BIOMETRIC_CRED_KEY", "BIOMETRIC_USER_KEY", '"dsg_collapse_" + ck', '"dsg-notif-seen"', '"dsg-notif-cleared"', "CAL_SILVIS_STORE_KEY", '"dsg-dark-mode"', '"dsg-my-surgeon"', '"dsg_app_version"', '"dsg-hidden-warnings"'];
+      const STORE_KEYS = ["AUTH_TOKEN_KEY", "AUTH_REFRESH_KEY", "BIOMETRIC_CRED_KEY", "BIOMETRIC_USER_KEY", '"dsg_collapse_" + ck', '"dsg-notif-seen"', '"dsg-notif-cleared"', "CAL_SILVIS_STORE_KEY", '"dsg-dark-mode"', '"dsg-my-surgeon"', '"dsg_app_version"', '"dsg-hidden-warnings"', '"dsg-popups"']; // (dsg-popups: release C, review D111 — "Show pop-up alerts on this device", this device's choice)
       for (const f in fs_) writes(fs_[f]).filter(w => /Storage\.setItem/.test(w)).forEach(w => { const k = w.slice(w.indexOf("(") + 1).split(",")[0].trim(); if (!STORE_KEYS.includes(k)) bad.push(`${f}: a storage key not on the allowlist — ${k}`); });
       const n = Object.values(fs_).reduce((t, x) => t + writes(x).length, 0);
       return { ok: bad.length === 0 && n > 0, why: bad.join(" | ") || `${n} storage writes scanned` };
@@ -20061,6 +20061,12 @@ await (async () => {
   const byTextD = (tree, t) => findD(tree, (n) => textD(n).replace(/\s+/g, " ").trim() === t);
   // Notification Settings' personal block: the box whose first line is "My Email for Notifications"
   const blockOf = (t) => (t && !t.threw ? findD(t, (n) => n.kids.length > 2 && n.kids[0] && n.kids[0].tag === "div" && textD(n.kids[0]) === "My Email for Notifications")[0] || null : null);
+  // The personal AREA (release C, 2026-12-05): today the block's controls sit in a fieldset — disabled until this
+  // account's settings are read (review D11) — inside the area that also holds its status line; main's block was that
+  // area itself. cutAreaD puts one placeholder where it was, so two cards compare outside it.
+  const parentOfD = (tree, node) => (node ? findD(tree, (n) => (n.kids || []).includes(node))[0] || null : null);
+  const areaOf = (t) => { const b = blockOf(t); return b && b.tag === "fieldset" ? parentOfD(t, b) : b; };
+  const cutAreaD = (t, area) => (!t || typeof t !== "object" ? t : t === area ? { tag: "PERSONAL-AREA", props: {}, kids: [] } : Object.assign({}, t, { kids: (t.kids || []).map((k) => cutAreaD(k, area)) }));
   const SURGD = ["DJA", "MCC", "RPC", "KJH", "REH", "FAK", "ARW"].map((name, i) => ({ id: "s" + (i + 1), name }));
   const APPSD = ["MA", "SJ", "MS", "SS", "JH"].map((name, i) => ({ id: "a" + (i + 1), name }));
   const nameOfD = (id) => (SURGD.find((s) => s.id === id) || APPSD.find((a) => a.id === id) || {}).name || id || "?";
@@ -20079,7 +20085,8 @@ await (async () => {
   const SET_NAMES = "css, dk, dkText, dkSubtext, dkCardBorder, mono, font, openSettingsCards, toggleSettingsCard, settingsCardKey, oneSignalSubscribed, pushPermission, requestPushPermission, pushDiag, refreshPushDiag, resetPushSubscription, "
     + "isScheduler, userProfile, sendTestNotification, notifTestSent, edgeFunctionUrl, setEdgeFunctionUrl, sessionEpochRef, fetch, dbAuthHeaders, alert, confirm, mySurgeon, notifPrefs, saveNotifPref, authUser, notifPrefsSaving, notifPrefsSaved, "
     + "surgeons, apps, edgeUrlDraft, setEdgeUrlDraft, edgeUrlErr, setEdgeUrlErr, saveEdgeUrlDraft, sendTestPush, nameOf, sendOfficeDigestNow, officeNotifBusy, officeContacts, newOfficeName, setNewOfficeName, newOfficeEmail, setNewOfficeEmail, "
-    + "newOfficeDepts, setNewOfficeDepts, addOfficeContact, toggleOfficeContactDept, updateOfficeContact, deleteOfficeContact, openPublishDialog, triggerDigestTest, showPublishDialog, setShowPublishDialog, publishLabel, setPublishLabel, triggerPublishNotify";
+    + "newOfficeDepts, setNewOfficeDepts, addOfficeContact, toggleOfficeContactDept, updateOfficeContact, deleteOfficeContact, openPublishDialog, triggerDigestTest, showPublishDialog, setShowPublishDialog, publishLabel, setPublishLabel, triggerPublishNotify, "
+    + "notifRead = \"ok\", popupsHere = null, setPopupsHere = () => {}"; // (release C: D11's read state — read, by default — and D111's device choice)
   const OFFICE = [{ id: 1, name: "Front Office", email: "office@dsg.test", active: true, departments: [] }, { id: 2, name: "Weight Management Desk", email: "wm@dsg.test", active: true, departments: ["CWM"] },
     { id: 3, name: "Breast Health Coordinator", email: "bh@dsg.test", active: false, departments: ["CBH"] }];
   // one Settings env: who, the open cards, the URL, light / dark (every handler a named stub)
@@ -20122,9 +20129,13 @@ await (async () => {
     for (const who of ["sched", "admin"]) for (const dk of [false, true]) {
       const o = { open: OPEN_ALL, dk }, nw = V.notifNew(setEnvD(who, o)), od = V.notifOld(setEnvD(who, o));
       let want = textD(od); for (const m of MOVED) want = want.split(m).join("");
-      // (the Clinic Manager's personal block is new — DE2 — so it is taken out of today's card before the two compare)
-      const cmB = who === "admin" && !nw.threw ? blockOf(nw) : null, got = cmB ? textD(nw).replace(textD(cmB), "") : textD(nw);
-      const ok = !nw.threw && !od.threw && got === want && inputsD(nw) - (cmB ? inputsD(cmB) : 0) === inputsD(od) - 1 && !MOVED.some((m) => textD(nw).includes(m))
+      // (the Clinic Manager's personal block is new — DE2 — so it is taken out of today's card before the two compare;
+      // release C, 2026-12-05, ON PURPOSE: everyone's personal area changed — D11's read notice and fieldset, D12's hint,
+      // D111's device switch — and is pinned on its own (DE2e), so it is taken out of both cards)
+      const aO = !od.threw ? areaOf(od) : null, aN = !nw.threw ? areaOf(nw) : null;
+      if (aO) want = want.replace(textD(aO), "");
+      const got = aN ? textD(nw).replace(textD(aN), "") : textD(nw);
+      const ok = !nw.threw && !od.threw && got === want && inputsD(nw) - (aN ? inputsD(aN) : 0) === inputsD(od) - (aO ? inputsD(aO) : 0) - 1 && !MOVED.some((m) => textD(nw).includes(m))
         && !findD(nw, (n) => Object.values(n.props).some((v) => STUBS.get(v) === "setEdgeFunctionUrl" || (typeof v === "function" && /setEdgeFunctionUrl|send-push|vacation-deadline-reminder/.test(String(v))))).length;
       if (!ok) nb.push({ who, dk, nw: nw.threw || textD(nw).slice(0, 300), want: want.slice(0, 300) });
     }
@@ -20135,7 +20146,8 @@ await (async () => {
     const same = [];
     for (const who of ["member", "app", "ms"]) for (const open of [{}, OPEN_ALL]) for (const dk of [false, true]) for (const url of [EDGE, ""]) {
       const nw = V.notifNew(setEnvD(who, { open, dk, url })), od = V.notifOld(setEnvD(who, { open, dk, url }));
-      if (nw.threw || sigD(nw) !== sigD(od)) same.push({ who, open: !!open.notifSettings, dk, url: !!url, nw: nw.threw || null });
+      // (release C, ON PURPOSE: outside the personal area, pinned on its own — DE2e)
+      if (nw.threw || sigD(cutAreaD(nw, areaOf(nw))) !== sigD(cutAreaD(od, areaOf(od)))) same.push({ who, open: !!open.notifSettings, dk, url: !!url, nw: nw.threw || null });
     }
     check("DE1c …a member (RPC), an APP (MA) and MS: Notification Settings byte for byte main's (its handlers by their source) — closed and opened, light and dark, with and without the URL (24 renders)",
       same.length === 0, J(same.slice(0, 3)));
@@ -20258,11 +20270,49 @@ await (async () => {
     check("DE2a Notification Settings for the Clinic Manager (\"admin\"): the personal block everyone has — \"My Email for Notifications\" (their own row's e-mail), the Email / Push choices for schedule changes and for vacation requests — less what never applies to them (no Shift reminders row, no reminder times; a member's block has all of it), and its changes save the \"admin\" row (main showed them none of it)",
       !!cmB && !!rpcB && cmIn.length === 6 && rpcIn.length === 8 && findD(cmB, (n) => n.tag === "select").length === 0 && findD(rpcB, (n) => n.tag === "select").length === 2
         && NO_CM.every((t) => !textD(cmB).includes(t) && textD(rpcB).includes(t)) && ["My Email for Notifications", "Schedule changes & swaps", "Vacation requests & approvals", "this device"].every((t) => textD(cmB).includes(t))
-        && cmIn[0].props.value === "x@dsg.test" && cmIn[0].props.placeholder === "signin@dsg.test"
+        && cmIn[0].props.value === "x@dsg.test" && cmIn[0].props.placeholder === "email@example.com" // (release C, review D12, ON PURPOSE: never the sign-in address — it read as if in use)
         && J(cmCalls) === J([["saveNotifPref", "admin", { email: "new@dsg.test" }], ["saveNotifPref", "admin", { schedule_changes_email: false }]])
         && !cmOld.threw && !textD(cmOld).includes("My Email for Notifications")
         && !!rpcStripped && sigD(cmB) === sigD(rpcStripped) && findD(rpcStripped, (n) => n.tag === "input").length === 6 && findD(rpcStripped, (n) => n.tag === "select").length === 0,
       J({ cm: !!cmB, rpc: !!rpcB, same: !!cmB && !!rpcStripped && sigD(cmB) === sigD(rpcStripped), inputs: [cmIn.length, rpcIn.length], selects: cmB && rpcB ? [findD(cmB, (n) => n.tag === "select").length, findD(rpcB, (n) => n.tag === "select").length] : null, cmCalls, old: cmOld.threw || textD(cmOld).includes("My Email for Notifications") }));
+
+    // DE2e (release C, review D11 + D12 + D111, 2026-12-05) — the personal area, rendered
+    //   D11  nothing in it changes until this account's settings have been read: the controls sit in a fieldset that is
+    //        disabled before the read ends and after one that failed; a failed read says so (role alert); the
+    //        scheduler's address list the same
+    //   D12  a blank address means no e-mail at all (the hint promised the sign-up address): said in amber, with one tap
+    //        to use the sign-in address; the placeholder never shows the sign-in address (it read as if in use)
+    //   D111 "Show pop-up alerts on this device" is this device's: it follows popupsHere (the account's old flag only
+    //        while this device has none), and its change goes to this browser's storage, never to the account's row
+    {
+      const areaRun = (who, o) => V.notifNew(Object.assign(setEnvD(who, Object.assign({ open: OPEN_N }, o || {})), SAME_SIGNIN, o && o.env ? o.env : {}));
+      const fsOf = (t) => (t && !t.threw ? findD(t, (n) => n.tag === "fieldset") : []);
+      const ALERT = "⚠ Your notification settings didn't load, so they can't be changed right now. Reload the app to try again.";
+      const st = ["", "failed", "ok"].map((r) => { const t = areaRun("sched", { prefs: { s6: PREF }, env: { notifRead: r } }); const a = areaOf(t), f = fsOf(t); return { r, threw: t.threw || null, fs: f.map((x) => !!x.props.disabled), alert: a ? findD(a, (n) => n.props && n.props.role === "alert").map(textD) : null }; });
+      check("DE2e (D11) the personal block's controls and the scheduler's address list sit in fieldsets disabled until this account's settings are read — before the read ends and after one that failed; a failed read says why (role alert); once read, both open",
+        J(st) === J([{ r: "", threw: null, fs: [true, true], alert: [] }, { r: "failed", threw: null, fs: [true, true], alert: [ALERT] }, { r: "ok", threw: null, fs: [false, false], alert: [] }]), J(st));
+      const blank = areaRun("member", { prefs: { s3: Object.assign({}, PREF, { email: "" }) } }), set = areaRun("member", { prefs: { s3: PREF } });
+      const hintOf = (t) => { const b = blockOf(t); const p = b ? findD(b, (n) => n.tag === "p")[0] : null; return p ? textD(p).trim() : null; };
+      const useBtn = (() => { const b = blockOf(blank); return b ? findD(b, (n) => n.tag === "button")[0] || null : null; })();
+      callsD.length = 0; if (useBtn) tryD(() => useBtn.props.onClick()); const useCalls = callsD.slice(); callsD.length = 0;
+      const inBlank = blockOf(blank) ? findD(blockOf(blank), (n) => n.tag === "input")[0] : null;
+      check("DE2e (D12) a blank address says it means no e-mail at all — 'No address: you get no e-mails at all, the daily call reminder included. Use signin@dsg.test' — and the button saves the sign-in address to this person's row; with an address: 'E-mails go to this address.'; the placeholder is never the sign-in address",
+        hintOf(blank) === "No address: you get no e-mails at all, the daily call reminder included. Use signin@dsg.test" && hintOf(set) === "E-mails go to this address."
+          && J(useCalls) === J([["saveNotifPref", "s3", { email: "signin@dsg.test" }]]) && !!inBlank && inBlank.props.placeholder === "email@example.com" && !textD(blank).includes("Leave blank to use"),
+        J({ blank: hintOf(blank), set: hintOf(set), useCalls, ph: inBlank && inBlank.props.placeholder }));
+      const popOf = (t) => { const b = blockOf(t); return b ? findD(b, (n) => n.tag === "input" && n.props.type === "checkbox").slice(-1)[0] || null : null; };
+      const accOff = { s3: Object.assign({}, PREF, { browser_push: false }) };
+      const chk = [null, true, false].map((here) => [areaRun("member", { prefs: { s3: PREF }, env: { popupsHere: here } }), areaRun("member", { prefs: accOff, env: { popupsHere: here } })].map((t) => { const c = popOf(t); return c ? c.props.checked : "none"; }));
+      const ls = sandbox.localStorage, wrote = [];
+      sandbox.localStorage = { getItem: () => null, setItem: (k, v) => wrote.push([k, v]), removeItem() {} };
+      const setHere = []; callsD.length = 0;
+      const tg = areaRun("member", { prefs: { s3: PREF }, env: { popupsHere: null, setPopupsHere: (v) => setHere.push(v) } }), cb = popOf(tg);
+      if (cb) { tryD(() => cb.props.onChange({ target: { checked: false } })); tryD(() => cb.props.onChange({ target: { checked: true } })); }
+      const popCalls = callsD.slice(); callsD.length = 0; sandbox.localStorage = ls;
+      check("DE2e (D111) 'Show pop-up alerts on this device' follows this device's choice (on / off) and the account's old flag only while this device has none; its change is kept in this browser (dsg-popups: off, on) and never saved to the account",
+        J(chk) === J([[true, false], [true, true], [false, false]]) && J(setHere) === J([false, true]) && J(wrote) === J([["dsg-popups", "off"], ["dsg-popups", "on"]]) && popCalls.every((c) => c[0] !== "saveNotifPref"),
+        J({ chk, setHere, wrote, popCalls }));
+    }
 
     // DE2b — this device's push is signed in as "admin" too (the effect and the Enable button), everyone else's as before
     const osNew = (() => { const A = "window.OneSignal.login(mySurgeon).catch(", i = nsrcD.indexOf(A); if (i < 0 || nsrcD.indexOf(A, i + 1) !== -1) return null; return nsrcD.slice(nsrcD.lastIndexOf("useEffect(", i), nsrcD.indexOf("]);", i) + 3); })();
@@ -20335,8 +20385,10 @@ await (async () => {
     const RS = "  useEffect(() => { notifPrefsRef.current = notifPrefs; }, [notifPrefs]);\n";
     const iRS = nsrcD.indexOf(RS), iLD = nsrcD.indexOf("  // ─── Load Notification Preferences ───\n  useEffect("), iPF = nsrcD.indexOf("  const adminPrefillRef = useRef(false);\n  useEffect(");
     const snSrc = cutD("  const saveNotifPref = useCallback(", "\n  }, []);\n");
-    const LD_NAMES = "loaded, authUser, prefsLoadsRef, db, setNotifPrefs, supabase, setEdgeFunctionUrl, setNotifPrefsLoaded, setNotifPrefsLoadedAs, console";
-    const SN_NAMES = "setNotifPrefs, notifPrefsRef, notifSaveTimerRef, setTimeout, clearTimeout, setNotifPrefsSaving, setNotifPrefsSaved, db, auditRef, showToast, console, sessionEpochRef, dbAuthHeaders";
+    // (release C, review D11: the load records what it read, and the save what it owes — defaulted here, where the
+    // db stubs are an older config.js's: the whole-row path, as these checks pin it)
+    const LD_NAMES = "loaded, authUser, prefsLoadsRef, db, setNotifPrefs, supabase, setEdgeFunctionUrl, setNotifPrefsLoaded, setNotifPrefsLoadedAs, console, notifReadRef = { current: { ok: false, rows: new Set() } }, setNotifRead = () => {}, refreshPrefsRef = { current: null }";
+    const SN_NAMES = "setNotifPrefs, notifPrefsRef, notifSaveTimerRef, setTimeout, clearTimeout, setNotifPrefsSaving, setNotifPrefsSaved, db, auditRef, showToast, console, sessionEpochRef, dbAuthHeaders, notifDirtyRef = { current: {} }, notifReadRef = { current: { ok: true, rows: new Set() } }";
     const mkLD = mkD(LD_NAMES, ldSrc && ldSrc + "\n  }", "de-prefsload.js"), mkSN = mkD(SN_NAMES, snSrc && snSrc + "\n  }", "de-savepref.js");
     const rsOk = count(RS.trim()) === 1 && iRS >= 0 && iRS < iLD && iLD < iPF;
     const unlock = async (noWait) => {
@@ -23728,8 +23780,9 @@ const harnessWatch = () => {
     count("confirmReloadWithPending(") === 3 && count("const reloadToResync = () => { if (confirmReloadWithPending()) window.location.reload(); };") === 1 // reloadToResync is executed in SE-A
       && /searchRef\.current = null; setSearching\(null\); setSearchStats\(null\); setPreviewSchedule\(null\); setShowPreview\(false\);[^\n]*\n\s*schedSyncRef\.current\.reset\(\);/.test(nsrcW)
       // the boundary is ONE helper, crossed by sign-out (before signing out) and by a re-auth that lands on a different account (both executed in SE-R)
-      // (17/n P4: the boundary's last line clears the scheduler flag and disarms the setup autosave — executed in SE-X11 / SE-R)
-      && /const sessionBoundary = \(\) => \{\n[^\n]*\n\s*schedSyncRef\.current\.reset\(\);\s*setScheduleHistory\(\[\]\); setEditWeekModal\(null\);[^\n]*\n    setIsScheduler\(false\); setupReadRef\.current = false; lastSyncRef\.current = null;\n  \};\n  const handleSignOut = async \(\) => \{[\s\S]{0,900}\n    sessionBoundary\(\);\n    await auth\.signOut\(\);/.test(nsrcW)
+      // (17/n P4: the boundary's last line clears the scheduler flag and disarms the setup autosave — executed in SE-X11 / SE-R;
+      // release C, DAV's review of B: then one more line empties the requests, trades and bell — executed in SC5)
+      && /const sessionBoundary = \(\) => \{\n[^\n]*\n\s*schedSyncRef\.current\.reset\(\);\s*setScheduleHistory\(\[\]\); setEditWeekModal\(null\);[^\n]*\n    setIsScheduler\(false\); setupReadRef\.current = false; lastSyncRef\.current = null;\n    setVacRequests\(\[\]\); setTradeRequests\(\[\]\); setNotifications\(\[\]\);[^\n]*\n  \};\n  const handleSignOut = async \(\) => \{[\s\S]{0,900}\n    sessionBoundary\(\);\n    await auth\.signOut\(\);/.test(nsrcW)
       && count("sessionBoundary();") === 2);
   check("SE-W Undo is all-or-nothing through the engine's undoPlan (each step carries its epoch)",
     count("const plan = schedSyncRef.current.undoPlan(step.sched, step.epoch);") === 1 && count("epoch: schedSyncRef.current ? schedSyncRef.current.epochNow() : 0") === 1
@@ -23886,7 +23939,7 @@ await (async () => {
   // sheet — every branch is executed in SE-R).
   const raSrc = after("  const reauthForSync = ", "\n  };\n"), rlSrc = after("  const reauthLanded = ", "\n  };\n");
   const raFn = raSrc ? fnIn("reauthBusy, setReauthBusy, auth, authUser, reauthLanded, setReauthPassword, setReauthError, setReauthSheet", raSrc + "\n  }") : null;
-  const rlFn = rlSrc ? fnIn("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, refreshListsRef = { current: null }", rlSrc + "\n  }") : null;
+  const rlFn = rlSrc ? fnIn("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, refreshListsRef = { current: null }, refreshPrefsRef = { current: null }", rlSrc + "\n  }") : null;
   if (!raFn || !rlFn) { check("SE-A reauthForSync and reauthLanded are extractable", false, "anchor / compile"); return; }
   const ra = async (res) => {
     const r = { warn: [], need: [], pulls: 0, toasts: [], sheet: [], err: [] };
@@ -23912,7 +23965,7 @@ await (async () => {
     ge(false).ok === true && ge(false).toasts === 0 && ge(true).ok === false, JSON.stringify([ge(false), ge(true)]));
   check("SE-A A7(3) signing out (the session boundary, crossed before signing out) and a renewed sign-in both drop the soft warning",
     count("setReauthNeeded(false); setStaleTokenWarn(false);") === 2
-      && /const sessionBoundary = \(\) => \{[\s\S]{0,400}setReauthNeeded\(false\); setStaleTokenWarn\(false\);\n    setIsScheduler\(false\); setupReadRef\.current = false; lastSyncRef\.current = null;\n  \};\n  const handleSignOut = async \(\) => \{[\s\S]{0,900}\n    sessionBoundary\(\);\n    await auth\.signOut\(\);/.test(nsrcA)
+      && /const sessionBoundary = \(\) => \{[\s\S]{0,400}setReauthNeeded\(false\); setStaleTokenWarn\(false\);\n    setIsScheduler\(false\); setupReadRef\.current = false; lastSyncRef\.current = null;\n    setVacRequests\(\[\]\); setTradeRequests\(\[\]\); setNotifications\(\[\]\);[^\n]*\n  \};\n  const handleSignOut = async \(\) => \{[\s\S]{0,900}\n    sessionBoundary\(\);\n    await auth\.signOut\(\);/.test(nsrcA)
       && /const reauthLanded = async \(user\) => \{\n[^\n]*\n[^\n]*\n      setReauthNeeded\(false\); setStaleTokenWarn\(false\);/.test(nsrcA));
 
   // ── A13: an out-of-date swap also drops the stale suggestions ──
@@ -24035,11 +24088,11 @@ await (async () => {
   // ── the component's re-auth, for real ──
   const sbSrc = after("  const sessionBoundary = ", "\n  };\n"), soSrc = after("  const handleSignOut = ", "\n  };\n"),
     rlSrc = after("  const reauthLanded = ", "\n  };\n"), raSrc = after("  const reauthForSync = ", "\n  };\n"), smSrc = after("  const submitReauth = ", "\n  };\n");
-  const sbFn = sbSrc && fnR("searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, sessionEpochRef, forgetDayOffs, setJustPublished", sbSrc + "\n  }"); // (23/n: + the day-off forget — review r6 fix-3; 2026-10-20: + the Calendar's "Published" banner, cleared — sync-guards CD)
+  const sbFn = sbSrc && fnR("searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, sessionEpochRef, forgetDayOffs, setJustPublished, setVacRequests = () => {}, setTradeRequests = () => {}, setNotifications = () => {}", sbSrc + "\n  }"); // (23/n: + the day-off forget — review r6 fix-3; 2026-10-20: + the Calendar's "Published" banner, cleared — sync-guards CD)
   // (+ userProfile, mySurgeon: changed ON PURPOSE 2026-11-02, review of the quick wins — sign-out drops this browser's
   // push identity and remembered name only while they are this tab's person; here no profile: nothing of OneSignal's)
   const soFn = soSrc && fnR("schedSyncRef, confirm, sessionBoundary, auth, biometric, setAuthUser, setUserProfile, setNeedsProfile, setMySurgeon, setBiometricEnrolled, setBiometricPending, userProfile, mySurgeon", soSrc + "\n  }");
-  const rlFn = rlSrc && fnR("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, handleSignOut, auth, pendingSaveRef, setSetupSaveNudge, refreshListsRef = { current: null }", rlSrc + "\n  }");
+  const rlFn = rlSrc && fnR("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, handleSignOut, auth, pendingSaveRef, setSetupSaveNudge, refreshListsRef = { current: null }, refreshPrefsRef = { current: null }", rlSrc + "\n  }");
   const raFn = raSrc && fnR("reauthBusy, setReauthBusy, auth, authUser, reauthLanded, setReauthPassword, setReauthError, setReauthSheet", raSrc + "\n  }");
   const smFn = smSrc && fnR("reauthBusy, setReauthBusy, authUser, reauthPassword, setReauthError, auth, setReauthSheet, setReauthPassword, reauthLanded", smSrc + "\n  }");
   if (!sbFn || !soFn || !rlFn || !raFn || !smFn) { check("SE-R the re-auth wiring is extractable (sessionBoundary, handleSignOut, reauthLanded, reauthForSync, submitReauth)", false, JSON.stringify({ sbFn: !!sbFn, soFn: !!soFn, rlFn: !!rlFn, raFn: !!raFn, smFn: !!smFn })); return; }
@@ -25625,7 +25678,10 @@ await (async () => {
 
   // SY2 — the setup autosave, executed: the REAL effect over a fake setup row that does the compare-and-swap
   const A0 = "  // ─── Supabase: Auto-save on changes ───\n  useEffect(() => {", aBody = between(A0, "\n  }, [loaded, surgeons, apps,");
-  const AUTO_NAMES = "loaded, isPublicMode, loadedAtRef, loadFailedRef, setSaveError, setSaveStatus, setupReadRef, auth, buildStateBundle, pendingSaveRef, payloadLooksWiped, everHadRealDataRef, setTimeout, clearTimeout, allowWipeSaveRef, canWriteBlob, supabase, lastSyncRef, showToast, console, setReauthNeeded, setupBaseRef, setupSig, resetBusyRef, setupSyncRef, setupKeySigs, sessionEpochRef, setSetupSaveNudge";
+  const AUTO_NAMES = "loaded, isPublicMode, loadedAtRef, loadFailedRef, setSaveError, setSaveStatus, setupReadRef, auth, buildStateBundle, pendingSaveRef, payloadLooksWiped, everHadRealDataRef, setTimeout, clearTimeout, allowWipeSaveRef, canWriteBlob, supabase, lastSyncRef, showToast, console, setReauthNeeded, setupBaseRef, setupSig, resetBusyRef, setupSyncRef, setupKeySigs, sessionEpochRef, setSetupSaveNudge, setupKeysSaid";
+  // (release C, DAV's review of release A: the setup keys as the screen names them — the REAL map and wording)
+  const saidMapSrc = between("  const SETUP_KEY_SAID = ", ";\n"), saidFnSrc = between("  const setupKeysSaid = ", ";\n");
+  let saidOf = null; try { saidOf = saidMapSrc && saidFnSrc ? vm.runInContext(`(function () { const SETUP_KEY_SAID = ${saidMapSrc}; return (${saidFnSrc}); })()`, sandbox) : null; } catch (ex) { saidOf = null; }
   let mkAuto = null;
   try { mkAuto = aBody && vm.runInContext(`(function (env) { const { ${AUTO_NAMES} } = env; return () => {${aBody}\n  }; })`, sandbox, { filename: "sy-autosave.js" }); } catch (ex) { mkAuto = null; }
   check("SY2 the setup autosave effect is extractable", typeof mkAuto === "function");
@@ -25660,7 +25716,7 @@ await (async () => {
       pendingSaveRef: { current: null }, payloadLooksWiped: () => false, everHadRealDataRef: { current: true },
       setTimeout: (f, ms) => { st.timers.push({ f, ms }); return st.timers.length; }, clearTimeout: () => {}, allowWipeSaveRef: { current: false },
       canWriteBlob: !o.member, supabase: o.srv.supabase, lastSyncRef: o.last, showToast: (m) => st.toasts.push(String(m)), console: quietC, setReauthNeeded: () => {},
-      setupBaseRef: o.base, setupSig: sigOf, resetBusyRef: { current: false }, setupSyncRef: sync, setupKeySigs: keySigsOf, sessionEpochRef: { current: 0 }, setSetupSaveNudge: () => { st.nudges++; } };
+      setupBaseRef: o.base, setupSig: sigOf, resetBusyRef: { current: false }, setupSyncRef: sync, setupKeySigs: keySigsOf, sessionEpochRef: { current: 0 }, setSetupSaveNudge: () => { st.nudges++; }, setupKeysSaid: saidOf };
     if (!mkAuto) return st;
     try { mkAuto(env)(); } catch (ex) { st.threw = String(ex); return st; }
     if (o.between) o.between();   // (what lands during the 800-ms debounce)
@@ -25701,12 +25757,26 @@ await (async () => {
     !re.threw && se2.writes.length === 2 && se2.row.data.numWeeks === 14 && JSON.stringify(se2.row.data.dismissedWarnings) === "[\"w1\"]"
       && re.adopted.length === 1 && JSON.stringify(re.adopted[0].dismissedWarnings) === "[\"w1\"]" && !("numWeeks" in re.adopted[0]) && be.current.at === null && re.toasts.length === 0 && re.status.includes("Saved"),
     JSON.stringify({ row: se2.row.data, adopted: re.adopted, base: be.current && be.current.at, st: re.status }).slice(0, 500));
+  // (m) (release C, DAV's review of release A, 2026-12-05) another device changed the SAME key meanwhile, differently:
+  // this device's value is kept, as before — and now said, naming the setting; their other keys still come on screen
+  const theirsSame = Object.assign(clone(OLD), { numWeeks: 15, dismissedWarnings: ["w2"] });
+  const sm = mkSrv(theirsSame, T(5)), lm = { current: T(1) }, bm = baseOf(OLD, T(1));
+  const rm = await runAuto({ srv: sm, last: lm, base: bm, local: changed });
+  check("SY2m (release C) another device changed the SAME setting since this setup was read: this device's value is kept on the server (as before) and it is said — 'Saved. Another device changed the period settings at the same time; this device's version was kept.' — their other keys still come on screen",
+    !rm.threw && !!saidOf && sm.row.data.numWeeks === 14 && JSON.stringify(sm.row.data.dismissedWarnings) === "[\"w2\"]" && JSON.stringify(rm.toasts) === JSON.stringify(["Saved. Another device changed the period settings at the same time; this device's version was kept."])
+      && rm.adopted.length === 1 && JSON.stringify(rm.adopted[0].dismissedWarnings) === "[\"w2\"]" && rm.status.includes("Saved"),
+    JSON.stringify({ row: sm.row.data, toasts: rm.toasts, adopted: rm.adopted }).slice(0, 500));
+  check("SY2m …the setup keys as the screen names them: two settings joined with 'and', the four period keys said once, an unknown key as itself",
+    !!saidOf && saidOf(["holidayAssignments", "surgeons"]) === "the holiday assignments and the surgeon roster" && saidOf(["startMonth", "numWeeks", "startYear", "startMondayOverride"]) === "the period settings"
+      && saidOf(["pendingLocks", "silvisRule", "backupMondays"]) === "the shift locks, the Silvis rule and the Backup weeks" && saidOf(["somethingNew"]) === "somethingNew");
   // (f) zero rows and the row unmoved: the update was refused (RLS) — said as permission, no retry
   const sf = mkSrv(OLD, T(1)); sf.rls = true; const lf = { current: T(1) };
   const rf = await runAuto({ srv: sf, last: lf, base: baseOf(OLD, T(1)), local: changed });
   check("SY2f a write refused by row-level security (zero rows, the row unmoved) reads as no permission — never 'retrying', no retry timer; the change stays pending",
     !rf.threw && sf.writes.length === 1 && rf.status.includes("⚠ Not saved — no permission") && !rf.status.some(s => /retrying/.test(s)) && rf.retry.length === 0 && rf.pending
       && rf.toasts.some(t => /permission/.test(t)), JSON.stringify({ st: rf.status, retry: rf.retry, toasts: rf.toasts }));
+  check("SY2f …(release C, DAV's review of release A) its toast says how to see the saved setup: 'Couldn't save the shared setup — your account doesn't have permission. Reload to see the saved setup, and ask the scheduler.'",
+    JSON.stringify(rf.toasts) === JSON.stringify(["Couldn't save the shared setup — your account doesn't have permission. Reload to see the saved setup, and ask the scheduler."]), JSON.stringify(rf.toasts));
   // (g) a forced write (the reset's stop path) goes over a cleared row
   const sg = mkSrv({ _intentionalClear: true }, T(5)), lg = { current: T(1) }, syncG = mkSync(); syncG.current.force = 0;
   const rg = await runAuto({ srv: sg, last: lg, base: baseOf(OLD, T(1)), local: OLD, sync: syncG });
@@ -25958,7 +26028,7 @@ await (async () => {
 
   // SZ3 — "Sign in again" on the same account re-reads the lists; another account doesn't (its reload does)
   const rlBody = between("  const reauthLanded = ", "\n  };\n");
-  const RL_NAMES = "schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, auth, refreshListsRef";
+  const RL_NAMES = "schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, auth, refreshListsRef, refreshPrefsRef = { current: null }";
   let mkRL = null;
   try { mkRL = rlBody && vm.runInContext(`(function (env) { const { ${RL_NAMES} } = env; return ${rlBody}\n  }; })`, sandbox, { filename: "sz-reauth.js" }); } catch (ex) { mkRL = null; }
   if (!mkRL) check("SZ3 reauthLanded is extractable", false);
@@ -26262,7 +26332,8 @@ ${fssSrc}
     const RS = { mondayStr: W1, shift: "mon", label: "Mon Dec 21 — Night", bends: ["S5 would have Tue night + that same weekend", "S1 would have weekend + that week's Mon night (double duty)"] };
     const ask = (f, member, answer) => { const asked = []; let r = null; try { r = f({ confirm: (m) => { asked.push(m); return answer; }, swapTarget: T, isScheduler: !member })(S, RS); } catch (ex) { r = "threw: " + ex; } return { r, asked }; };
     const m1 = aN && ask(aN, true, true), m0 = aN && ask(aN, true, false), sch = aN && ask(aN, false, true), old = aO && ask(aO, true, true);
-    const Q_MEMBER = "Make this swap?\n\nS5 takes Tue Jan 5 — Night.\nS1 takes Mon Dec 21 — Night.\n\n⚠ S5 would have Tue night + that same weekend\n⚠ S1 would have weekend + that week's Mon night (double duty)\n\nS1, S5 and the scheduler are told in the app, by push and by e-mail. Only the scheduler can undo it.";
+    // (release C, DAV's review: the first line is the decision — both legs and their dates — so a phone shows it unscrolled)
+    const Q_MEMBER = "Swap? S5 takes Tue Jan 5 — Night; S1 takes Mon Dec 21 — Night.\n\n⚠ S5 would have Tue night + that same weekend\n⚠ S1 would have weekend + that week's Mon night (double duty)\n\nS1, S5 and the scheduler are told in the app, by push and by e-mail. Only the scheduler can undo it.";
     check("SW9 (D10) the real askSwap asks before a two-way swap: both legs with their dates, each bend the leg carries, who is told and how, and — to a member — that only the scheduler can undo it; its answer is the chip's",
       !!m1 && m1.r === true && J(m1.asked) === J([Q_MEMBER]) && !!m0 && m0.r === false && !!sch && J(sch.asked) === J([Q_MEMBER.replace(" Only the scheduler can undo it.", "")]),
       J({ m1, sch }).slice(0, 900));
@@ -26283,6 +26354,217 @@ ${fssSrc}
     /if \(shiftStartDate\(swapTarget\.mondayStr, swapTarget\.shift\) < fmt\(new Date\(\)\)\) \{ showToast\("This trade's shift has already passed — propose a new one\.", "error"\); return; \}\n[^\n]*\n\s*if \(typeof slotHidden === "function" && slotHidden\(swapTarget\.mondayStr, scheduleRef\.current\[swapTarget\.mondayStr\], swapTarget\.shift\)\) \{ showToast\("A holiday 24h row holds that date: the calendar shows its surgeon there, so this shift isn't one to swap\.", "error"\); return; \}\n\s*if \(!confirm\(`⚠️ Emergency one-way swap/.test(IS)
       && !/slotHidden/.test(after("  const swapShift = ", "\n  };\n") || "slotHidden"));
 })().catch(ex => check("SW harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ══════════════════════════════════════════════════════════════
+// SC. Settings that save only what changed (release C, review D11 + D42 + DAV's re-read, 2026-12-05)
+// ══════════════════════════════════════════════════════════════
+// D11 Every change on the notification card saved the whole row from this device's copy, read once per app open: a read
+//     that failed (or went as anon: 200 + []) put the defaults over the stored address and every opt-out while it said
+//     "Saved ✓", and a tab left open for days put its old copy over changes made since. Now a save writes only the
+//     fields it changed onto a row this tab has read (config.js db.patchWhere), inserts a complete row only where none
+//     exists (an insert never goes over a row: 409 → the change goes onto it), and writes nothing before a read lands
+//     (the sign-up and Clinic Manager fills excepted: each read first, with this account, and found none). The read
+//     uses querySignedIn (null: "not read"), and "Sign in again" on the same account reads again.
+// D42 The APP-access switch upserted the whole profile row as the list loaded it: a role or name changed since was put
+//     back. Now it writes only can_assign_apps (config.js dbAuth.patchProfile) and takes the row back.
+// Each by the REAL code; "main" is the same code with an older config.js's db (the whole row).
+console.log("\nSC. Settings saves (release C, 2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const between = (a, b) => { const i = IS.indexOf(a); if (i < 0 || IS.indexOf(a, i + 1) !== -1) return null; const e = IS.indexOf(b, i + a.length); return e < 0 ? null : IS.slice(i + a.length, e); };
+  const J = JSON.stringify, clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+  const quiet = { error() {}, warn() {}, log() {}, info() {} };
+
+  // ── SC1 config.js db.patchWhere and dbAuth.patchProfile, the REAL ones, on a recorded fetch ──
+  {
+    const C = vm.runInContext("({ db, dbAuth })", sandbox);
+    const calls = [], answer = { status: 200, body: "[]" };
+    setFetch(async (url, init) => { calls.push({ url: String(url), method: init && init.method, prefer: init && init.headers && init.headers.Prefer, body: init && init.body }); return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, text: async () => answer.body, json: async () => JSON.parse(answer.body) }; });
+    answer.body = J([{ surgeon_id: "s3", daily_reminder_hour: 6 }]);
+    const a = await C.db.patchWhere("notification_preferences", "surgeon_id", "s3", { daily_reminder_hour: 6, updated_at: "T" });
+    answer.body = "[]"; const b = await C.db.patchWhere("notification_preferences", "surgeon_id", "s3", { email: "x" });
+    answer.status = 401; answer.body = "{\"message\":\"JWT expired\"}"; const c = await C.db.patchWhere("notification_preferences", "surgeon_id", "a b", { email: "x" });
+    check("SC1 (D11) config.js db.patchWhere PATCHes only the fields given, where the column equals the value (URL-encoded), asking for the rows back: the rows written; [] when none matched (the row gone, or RLS: 200 + []); an HTTP failure as { error, status }",
+      J(a) === J({ rows: [{ surgeon_id: "s3", daily_reminder_hour: 6 }], error: null, status: 200 }) && J(b) === J({ rows: [], error: null, status: 200 }) && c.rows === null && c.status === 401 && /JWT expired/.test(c.error)
+        && calls[0].method === "PATCH" && /\/rest\/v1\/notification_preferences\?surgeon_id=eq\.s3$/.test(calls[0].url) && calls[0].prefer === "return=representation" && calls[0].body === J({ daily_reminder_hour: 6, updated_at: "T" }) && /surgeon_id=eq\.a%20b$/.test(calls[2].url),
+      J({ a, b, c, calls }).slice(0, 700));
+    calls.length = 0; answer.status = 200;
+    answer.body = J([{ id: "u1", role: "scheduler", can_assign_apps: true }]); const p1 = await C.dbAuth.patchProfile("u1", { can_assign_apps: true });
+    answer.body = "[]"; const p2 = await C.dbAuth.patchProfile("u1", { can_assign_apps: true });
+    answer.status = 403; answer.body = "denied"; const p3 = await C.dbAuth.patchProfile("u1", { can_assign_apps: false });
+    check("SC1 (D42) config.js dbAuth.patchProfile writes only the fields given to that one profile and takes the row back; none matched is an error (RLS), never a success; an HTTP failure is an error",
+      J(p1) === J({ data: { id: "u1", role: "scheduler", can_assign_apps: true }, error: null }) && !!p2.error && !p2.data && p3.error === "denied"
+        && calls[0].method === "PATCH" && /\/rest\/v1\/user_profiles\?id=eq\.u1$/.test(calls[0].url) && calls[0].body === J({ can_assign_apps: true }) && calls[0].prefer === "return=representation",
+      J({ p1, p2, p3, call: calls[0] }));
+  }
+
+  // ── SC2 the REAL saveNotifPref ──
+  {
+    const SN0 = "  const saveNotifPref = useCallback(", i = IS.indexOf(SN0), e = i < 0 ? -1 : IS.indexOf("\n  }, []);\n", i);
+    const body = i >= 0 && e > i ? IS.slice(i + SN0.length, e + "\n  }".length) : null;
+    let mk = null; try { mk = body ? vm.runInContext(`(function (env) { const { setNotifPrefs, notifPrefsRef, notifSaveTimerRef, setTimeout, clearTimeout, setNotifPrefsSaving, setNotifPrefsSaved, db, auditRef, showToast, console, sessionEpochRef, dbAuthHeaders, notifDirtyRef, notifReadRef } = env; return (${body}); })`, sandbox, { filename: "sc-save.js" }) : null; } catch (ex) { mk = null; }
+    check("SC2 saveNotifPref is extractable", typeof mk === "function");
+    // o.srv: the server's rows; o.local: this tab's copy; o.read: what this tab read; o.old: an older config.js (no patchWhere)
+    const world = (o) => {
+      const log = [], timers = [], srv = clone(o.srv || {});
+      const db = {
+        insert: async (t, row) => { log.push("insert " + J(Object.keys(row).filter((k) => k !== "updated_at").sort())); if (srv[row.surgeon_id]) return { data: null, error: { code: "23505" }, status: 409 }; srv[row.surgeon_id] = clone(row); return { data: clone(row), error: null, status: 201 }; },
+        patchWhere: async (t, col, val, fields) => {
+          log.push("patch " + val + " " + J(Object.keys(fields).filter((k) => k !== "updated_at").sort()));
+          if (o.during) { const d = o.during; o.during = null; d(); }
+          if (!srv[val] || o.rls) return { rows: [], error: null, status: 200 };
+          Object.assign(srv[val], clone(fields)); return { rows: [clone(srv[val])], error: null, status: 200 };
+        },
+        upsert: async (t, row) => { log.push("upsert " + J(row.email)); srv[row.surgeon_id] = clone(row); return { error: null }; },
+      };
+      if (o.old) delete db.patchWhere;
+      let tid = 0; const live = new Map(); // (timers as the browser keeps them: clearTimeout cancels one — the debounce)
+      const env = { notifPrefsRef: { current: clone(o.local || {}) }, notifSaveTimerRef: { current: {} }, setTimeout: (fn) => { live.set(++tid, fn); timers.push(tid); return tid; }, clearTimeout: (id) => { live.delete(id); },
+        setNotifPrefsSaving: () => {}, setNotifPrefsSaved: (v) => { if (v) log.push("saved " + v.id); }, db,
+        auditRef: { current: { logAudit: (a) => log.push("audit " + a), nameOf: (x) => x } }, showToast: (m) => log.push("toast: " + m), console: quiet,
+        sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({ Authorization: "Bearer T" }), notifDirtyRef: { current: {} },
+        notifReadRef: { current: o.read || { ok: true, rows: new Set(Object.keys(o.srv || {})) } } };
+      env.setNotifPrefs = (u) => { u(env.notifPrefsRef.current); };
+      const save = mk(env);
+      const flush = async () => { while (timers.length) { const id = timers.shift(); const fn = live.get(id); live.delete(id); if (fn) await fn(); } };
+      return { save, log, srv, env, flush };
+    };
+    const STORED = { s3: { surgeon_id: "s3", email: "c@dsg.test", daily_reminder_hour: 7, schedule_changes_email: false, vacation_updates_push: false } };
+    const STALE = { s3: { surgeon_id: "s3", email: "", daily_reminder_hour: 7 } }; // this tab's copy: a read that failed, or one days old
+    if (mk) {
+      // (a) a known row, a stale copy: only the change goes
+      const a = world({ srv: STORED, local: STALE }); a.save("s3", { daily_reminder_hour: 6 }); await a.flush();
+      const am = world({ srv: STORED, local: STALE, old: true }); am.save("s3", { daily_reminder_hour: 6 }); await am.flush();
+      check("SC2 (D11) one change on a row this tab has read writes ONLY that field: the stored address and opt-outs stay (this tab's copy was stale); 'Saved ✓' after the write and its audit line; main's whole row put the blank address and every opt-in back over them",
+        J(a.log) === J(["patch s3 [\"daily_reminder_hour\"]", "audit prefs.save", "saved s3"]) && a.srv.s3.email === "c@dsg.test" && a.srv.s3.schedule_changes_email === false && a.srv.s3.vacation_updates_push === false && a.srv.s3.daily_reminder_hour === 6
+          && am.srv.s3.email === "" && am.srv.s3.schedule_changes_email === true, J({ a: a.log, srv: a.srv.s3, main: am.srv.s3 }));
+      // (b) two changes in one debounce: one write, both fields
+      const b = world({ srv: STORED, local: STORED }); b.save("s3", { email: "new@dsg.test" }); b.save("s3", { schedule_changes_push: false }); await b.flush();
+      check("SC2 …two changes within the debounce: one write carrying both fields, nothing else",
+        J(b.log) === J(["patch s3 [\"email\",\"schedule_changes_push\"]", "audit prefs.save", "saved s3"]) && b.srv.s3.email === "new@dsg.test" && b.srv.s3.schedule_changes_push === false && b.srv.s3.daily_reminder_hour === 7, J(b.log));
+      // (c) no row yet (the read landed, none for this person): a complete row, inserted
+      const ALL = J(["browser_push", "daily_reminder_hour", "email", "email_notifs", "schedule_changes", "schedule_changes_email", "schedule_changes_push", "shift_reminders", "shift_reminders_email", "shift_reminders_push", "surgeon_id", "vac_deadline_hour", "vacation_updates", "vacation_updates_email", "vacation_updates_push"]);
+      const c = world({ srv: {}, read: { ok: true, rows: new Set() } }); c.save("s4", { email: "d@dsg.test" }); await c.flush();
+      check("SC2 …no row for this person after a read that landed: a complete row is inserted (every column, the change in it); the next change to it is a field write",
+        J(c.log) === J(["insert " + ALL, "audit prefs.save", "saved s4"]) && c.srv.s4.email === "d@dsg.test" && c.env.notifReadRef.current.rows.has("s4"), J(c.log));
+      // (d) none read, but one was made meanwhile (another device): the insert answers 409 and the change goes onto it
+      const d = world({ srv: STORED, read: { ok: true, rows: new Set() }, local: STALE }); d.save("s3", { vacation_updates_email: false }); await d.flush();
+      check("SC2 …a row made meanwhile (none when this tab read): the insert is refused (409) — never over it — and only the change is written onto it",
+        J(d.log) === J(["insert " + ALL, "patch s3 [\"vacation_updates_email\"]", "audit prefs.save", "saved s3"]) && d.srv.s3.email === "c@dsg.test" && d.srv.s3.vacation_updates_email === false, J({ log: d.log, srv: d.srv.s3 }));
+      // (e) nothing read (the read failed): no write, said; the fills (each read with this account first) still insert
+      const e1 = world({ srv: STORED, read: { ok: false, rows: new Set() }, local: STALE }); e1.save("s3", { email: "x@dsg.test" }); await e1.flush();
+      const e2 = world({ srv: {}, read: { ok: false, rows: new Set() } }); e2.save("admin", { email: "cm@dsg.test", email_notifs: true }, "prefill"); await e2.flush();
+      const e3 = world({ srv: {}, read: { ok: false, rows: new Set() } }); e3.save("s5", { email: "e@dsg.test", email_notifs: true }, "signup"); await e3.flush();
+      check("SC2 …before a read has landed a change writes nothing and says so ('Your notification settings didn't load, so nothing was saved. Reload the app, then try again.'); the Clinic Manager's and the sign-up's fills (each read first, with this account, and found none) insert their complete row",
+        J(e1.log) === J(["toast: Your notification settings didn't load, so nothing was saved. Reload the app, then try again."]) && e1.srv.s3.email === "c@dsg.test"
+          && J(e2.log) === J(["insert " + ALL, "audit prefs.save", "saved admin"]) && J(e3.log) === J(["insert " + ALL, "audit prefs.signup_populate", "saved s5"]),
+        J({ e1: e1.log, e2: e2.log, e3: e3.log }));
+      // (f) a field write that matched no row (RLS: 200 + []) is a failure: said, no 'Saved ✓', no audit line
+      const f = world({ srv: STORED, local: STORED, rls: true }); f.save("s3", { email: "y@dsg.test" }); await f.flush();
+      check("SC2 …a field write that matched no row (RLS refused it: 200 + []) never says 'Saved ✓': the failure toast, no audit line",
+        J(f.log) === J(["patch s3 [\"email\"]", "toast: Couldn't save notification settings — check your connection and try again."]), J(f.log));
+      // (g) a change made while the write is out stays owed: the next write carries it, and only it
+      const g2 = world({ srv: STORED, local: STORED, during: () => g2.save("s3", { email: "z@dsg.test" }) }); g2.save("s3", { daily_reminder_hour: 5 }); await g2.flush();
+      check("SC2 …a change made while a write is out is owed, not lost: the next write carries it, and only it (the field that landed is owed no more)",
+        J(g2.log) === J(["patch s3 [\"daily_reminder_hour\"]", "audit prefs.save", "saved s3", "patch s3 [\"email\"]", "audit prefs.save", "saved s3"]) && g2.srv.s3.email === "z@dsg.test" && g2.srv.s3.daily_reminder_hour === 5
+          && J(g2.env.notifDirtyRef.current) === "{}", J(g2.log));
+    }
+  }
+
+  // ── SC3 the REAL preferences load (D11): read signed in, or not at all ──
+  {
+    const ld = between("  // ─── Load Notification Preferences ───\n  useEffect(", "\n  }, [loaded, reloadTrigger]);");
+    const NAMES = "loaded, authUser, prefsLoadsRef, db, setNotifPrefs, supabase, setEdgeFunctionUrl, setNotifPrefsLoaded, setNotifPrefsLoadedAs, console, notifReadRef, setNotifRead, refreshPrefsRef";
+    let mk = null; try { mk = ld ? vm.runInContext(`(function (env) { const { ${NAMES} } = env; return (${ld}\n  }); })`, sandbox, { filename: "sc-load.js" }) : null; } catch (ex) { mk = null; }
+    check("SC3 the preferences load is extractable", typeof mk === "function");
+    const run = async (o) => {
+      const st = { set: [], read: [], q: [] };
+      const env = { loaded: true, authUser: { id: "u1" }, prefsLoadsRef: { current: { out: 0, n: 0 } },
+        db: Object.assign({ query: async (t) => { st.q.push("query " + t); if (o.queryThrows) throw new Error("db.query failed: HTTP 500"); return clone(o.rows || []); } },
+          o.old ? {} : { querySignedIn: async (t) => { st.q.push("signedIn " + t); if (o.throws) throw new Error("db.query failed: HTTP 500"); return o.notRead ? null : clone(o.rows || []); } }),
+        setNotifPrefs: (v) => st.set.push(v), supabase: { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null }) }) }) }) }, setEdgeFunctionUrl: () => {},
+        setNotifPrefsLoaded: () => {}, setNotifPrefsLoadedAs: () => {}, console: quiet, notifReadRef: { current: { ok: false, rows: new Set() } }, setNotifRead: (r) => st.read.push(r), refreshPrefsRef: { current: null } };
+      mk(env)(); for (let k = 0; k < 8; k++) await null;
+      return { st, ref: { ok: env.notifReadRef.current.ok, rows: [...env.notifReadRef.current.rows] }, env };
+    };
+    if (mk) {
+      const ROWS = [{ surgeon_id: "s3", email: "c@dsg.test" }];
+      const nr = await run({ notRead: true }), ok = await run({ rows: ROWS }), none = await run({ rows: [] }), th = await run({ throws: true }), old = await run({ old: true, rows: ROWS });
+      check("SC3 (D11) the load reads through querySignedIn: 'not read' (no live sign-in) and a failed read mark the card failed and adopt nothing; a read that lands records whose rows it read (one, or none) and adopts them; an older config.js reads with db.query, as before",
+        J(nr.st.read) === J(["failed"]) && nr.st.set.length === 0 && nr.ref.ok === false && J(nr.st.q) === J(["signedIn notification_preferences"])
+          && J(ok.st.read) === J(["ok"]) && J(ok.ref) === J({ ok: true, rows: ["s3"] }) && J(ok.st.set) === J([{ s3: ROWS[0] }])
+          && J(none.st.read) === J(["ok"]) && J(none.ref) === J({ ok: true, rows: [] }) && none.st.set.length === 0
+          && J(th.st.read) === J(["failed"]) && th.ref.ok === false && J(old.st.q) === J(["query notification_preferences"]) && J(old.ref) === J({ ok: true, rows: ["s3"] }),
+        J({ nr: nr.st, ok: ok.ref, none: none.ref, th: th.st.read, old: old.st.q }));
+      // the re-read "Sign in again" calls: after a failed read, a live sign-in reads them
+      const again = await run({ notRead: true }); again.env.db.querySignedIn = async () => clone(ROWS); await again.env.refreshPrefsRef.current(); for (let k = 0; k < 4; k++) await null;
+      check("SC3 …the load leaves its read as refreshPrefsRef: called after a failed read with a live sign-in, it reads them and opens the card",
+        J(again.st.read) === J(["failed", "ok"]) && again.env.notifReadRef.current.ok === true, J(again.st.read));
+    }
+    // reauthLanded: the same account → the preferences are read again too; another account → its reload reads them
+    const rlBody = between("  const reauthLanded = ", "\n  };\n");
+    const RL = "schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, auth, refreshListsRef, refreshPrefsRef";
+    let mkRL = null; try { mkRL = rlBody ? vm.runInContext(`(function (env) { const { ${RL} } = env; return ${rlBody}\n  }; })`, sandbox, { filename: "sc-reauth.js" }) : null; } catch (ex) { mkRL = null; }
+    const runRL = async (userId) => {
+      let prefs = 0; const noop = () => {};
+      await mkRL({ schedSyncRef: { current: { pending: () => [], report: noop, pull: noop } }, authUser: { id: "auth-a" }, setReauthNeeded: noop, setStaleTokenWarn: noop, showToast: noop, sessionBoundary: noop,
+        biometric: { unenroll: noop }, setBiometricEnrolled: noop, setBiometricPending: noop, setAuthUser: noop, dbAuth: { getProfile: async () => null }, setUserProfile: noop, setMySurgeon: noop, setNeedsProfile: noop,
+        setIsScheduler: noop, setReloadTrigger: noop, pendingSaveRef: { current: null }, setSetupSaveNudge: noop, auth: { bindUser: noop }, refreshListsRef: { current: noop }, refreshPrefsRef: { current: () => { prefs++; } } })({ id: userId });
+      return prefs;
+    };
+    const sameRL = mkRL ? await runRL("auth-a") : null, otherRL = mkRL ? await runRL("auth-b") : null;
+    check("SC3 (D11) 'Sign in again' landing on the SAME account reads the notification settings again (once); another account doesn't (its reload reads them)", sameRL === 1 && otherRL === 0, J({ sameRL, otherRL }));
+  }
+
+  // ── SC4 the REAL APP-access switch (D42) ──
+  {
+    const H0 = "<input type=\"checkbox\" checked={!!p.can_assign_apps} onChange={async (e)=>{", H1 = "}} style={{cursor:\"pointer\",width:16,height:16}}/>";
+    const hb = between(H0, H1);
+    const NAMES = "p, sessionEpochRef, dbAuth, console, alert, setAllProfiles, authUser, setUserProfile";
+    let mk = null; try { mk = hb ? vm.runInContext(`(function (env) { const { ${NAMES} } = env; return (async (e)=>{${hb}}); })`, sandbox, { filename: "sc-app-access.js" }) : null; } catch (ex) { mk = null; }
+    const STALE_P = { id: "u2", display_name: "MS", person_id: "a3", role: "member", can_assign_apps: false }; // as the list loaded it
+    const SERVER = { id: "u2", display_name: "MS", person_id: "a3", role: "scheduler", can_assign_apps: true };  // since then: made scheduler elsewhere
+    const run = async (o) => {
+      const w = { calls: [], list: [clone(STALE_P)], alerts: [], me: null };
+      const dbAuth = { upsertProfile: async (row) => { w.calls.push(["upsertProfile", clone(row)]); return { data: clone(row), error: null }; } };
+      if (!o.old) dbAuth.patchProfile = async (id, fields) => { w.calls.push(["patchProfile", id, clone(fields)]); return o.fail ? { error: "no profile was updated (permission, or the account is gone)" } : { data: Object.assign(clone(SERVER), fields), error: null }; };
+      try {
+        await mk({ p: clone(STALE_P), sessionEpochRef: { current: 0 }, dbAuth, console: quiet, alert: (m) => w.alerts.push(String(m)),
+          setAllProfiles: (f) => { w.list = f(w.list); }, authUser: { id: o.self ? "u2" : "u1" }, setUserProfile: (v) => { w.me = v; } })({ target: { checked: true } });
+      } catch (ex) { w.threw = String(ex).slice(0, 160); }
+      return w;
+    };
+    if (!mk) check("SC4 the APP-access switch's handler is extractable", false);
+    else {
+      const nw = await run({}), self = await run({ self: true }), old = await run({ old: true }), fail = await run({ fail: true });
+      check("SC4 (D42) the APP-access switch writes ONLY can_assign_apps (patchProfile) — never the row as the list loaded it — and shows the row the server answers (a role changed elsewhere since stays); main upserted the stale row, putting 'member' back",
+        J(nw.calls) === J([["patchProfile", "u2", { can_assign_apps: true }]]) && nw.list[0].role === "scheduler" && nw.list[0].can_assign_apps === true && nw.me === null && nw.alerts.length === 0
+          && self.me && self.me.role === "scheduler" && J(old.calls) === J([["upsertProfile", Object.assign(clone(STALE_P), { can_assign_apps: true })]]),
+        J({ nw: nw.calls, list: nw.list, old: old.calls }));
+      check("SC4 …a write that matched no profile (RLS) is a failure: said, and the list keeps what it showed",
+        J(fail.alerts) === J(["Failed to update: no profile was updated (permission, or the account is gone)"]) && fail.list[0].can_assign_apps === false, J(fail));
+    }
+  }
+
+  // ── SC5 (DAV's review of release B) a session boundary empties the requests, trades and bell ──
+  // Since release B no anon read empties them (the minute's poll used to, as a side effect, within a minute of a sign-out):
+  // the boundary itself does now, so a sign-out or another account never shows the last account's lists.
+  {
+    const sbSrc = between("  const sessionBoundary = ", "\n  };\n");
+    const NAMES = "searchRef, setSearching, setSearchStats, setPreviewSchedule, setShowPreview, schedSyncRef, setScheduleHistory, setEditWeekModal, setReauthNeeded, setStaleTokenWarn, setIsScheduler, setupReadRef, lastSyncRef, sessionEpochRef, forgetDayOffs, setJustPublished, setVacRequests, setTradeRequests, setNotifications";
+    let mk = null; try { mk = sbSrc ? vm.runInContext(`(function (env) { const { ${NAMES} } = env; return (${sbSrc}\n  }); })`, sandbox, { filename: "sc-boundary.js" }) : null; } catch (ex) { mk = null; }
+    const got = [], noop = () => {};
+    if (mk) {
+      try {
+        mk({ searchRef: { current: null }, setSearching: noop, setSearchStats: noop, setPreviewSchedule: noop, setShowPreview: noop, schedSyncRef: { current: { reset: noop } }, setScheduleHistory: noop, setEditWeekModal: noop,
+          setReauthNeeded: noop, setStaleTokenWarn: noop, setIsScheduler: noop, setupReadRef: { current: true }, lastSyncRef: { current: "T" }, sessionEpochRef: { current: 0 }, forgetDayOffs: noop, setJustPublished: noop,
+          setVacRequests: (v) => got.push(["vac", v]), setTradeRequests: (v) => got.push(["trades", v]), setNotifications: (v) => got.push(["bell", v]) })();
+      } catch (ex) { got.push(["threw", String(ex).slice(0, 120)]); }
+    }
+    check("SC5 (DAV's review of release B) a session boundary (sign-out, or another account) empties the requests, the trades and the bell; the next account's own signed-in read fills them",
+      !!mk && J(got) === J([["vac", []], ["trades", []], ["bell", []]]), J(got));
+  }
+})().catch(ex => check("SC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;
