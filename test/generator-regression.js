@@ -584,6 +584,103 @@ function runSilvis() {
 }
 const silvis = runSilvis();
 
+// E2: THE SILVIS DAY COVER (2026-12-05; owner: "block only the overlap"). A
+//    cover takes the DAY PART of a Silvis primary day; FAK covering is on
+//    Silvis primary call for those HOURS only, so the floor blocks exactly the
+//    Davenport slots whose hours overlap the cover — never the whole day (a
+//    cover is never folded into `vac`). The app hands the generator the
+//    blocked (week, slot) pairs as opts.silvisPrimary.coverBlocked
+//    (silvis-feed.js sfCoverBlockedSlots); generator.js slotFloorOk reads them.
+//    The hour table is RE-STATED here (not silvis-feed.js): service days
+//    Mon–Fri 7a–5p, the service Saturday 7a → Sun 7a, weeknights 5p → 7a, the
+//    weekend's Friday 5p → Sat 7a and Sunday 7a → Mon 7a; two windows overlap
+//    when each starts before the other ends. Six covers, one of each kind:
+//      Mon 2026-01-12 17:00–22:00  an evening cover → the Mon night only; the
+//                                   service week (its Monday ends 17:00) OPEN
+//      Tue 2026-01-27 07:00–17:00  → the service week of 01-26; the Tue night
+//                                   (17:00 →) and the Mon night (→ 07:00) OPEN
+//      Thu 2026-02-19 09:00–19:00  → the service week of 02-16 AND the Thu
+//                                   night (17:00–19:00 overlap); Wed night OPEN
+//      Fri 2026-03-06 07:00–17:00  → the service week of 03-02; that weekend
+//                                   (its Friday night starts 17:00) OPEN
+//      Sat 2026-03-21 07:00–17:00  → the service week of 03-16 (its Saturday
+//                                   24h); the weekend of 03-16 OPEN
+//      Sun 2026-04-05 07:00–12:00  → the weekend of 03-30 (its Sunday 24h);
+//                                   the service week of 03-30 (ends Sun 07:00) OPEN
+//    GREEN: with coverBlocked FAK holds none of the blocked slots in any roll,
+//    and each OPEN neighbor is still his in some roll (an over-block on any leg
+//    fails on its own line). RED: without it he lands on a blocked slot.
+//    The app's sfCoverBlockedSlots must agree with the table, pair for pair.
+function coverBlockedRestated(covers) {
+  // -> sorted ["Monday|slot"] by explicit minute arithmetic (day index × 1440)
+  const dn = (ds) => Math.round(Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10)) / 864e5);
+  const hm = (s) => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+  const windows = (m) => { // [slot, startAbs, endAbs] for the week of Monday m
+    const b = dn(m) * 1440, w = [];
+    for (let o = 0; o < 5; o++) w.push(["dayCall", b + o * 1440 + 420, b + o * 1440 + 1020]);
+    w.push(["dayCall", b + 5 * 1440 + 420, b + 6 * 1440 + 420]);
+    ["mon", "tue", "wed", "thu"].forEach((k, o) => w.push([k, b + o * 1440 + 1020, b + (o + 1) * 1440 + 420]));
+    w.push(["wknd", b + 4 * 1440 + 1020, b + 5 * 1440 + 420]);
+    w.push(["wknd", b + 6 * 1440 + 420, b + 7 * 1440 + 420]);
+    return w;
+  };
+  const out = new Set();
+  covers.forEach(c => {
+    const d = parse(c.day), m = fmt(addD(d, -((d.getDay() + 6) % 7)));
+    const ca = dn(c.day) * 1440 + hm(c.start), cb = dn(c.day) * 1440 + hm(c.end);
+    [m, fmt(addD(parse(m), -7))].forEach(mm => windows(mm).forEach(([k, a, b]) => { if (a < cb && ca < b) out.add(mm + "|" + k); }));
+  });
+  return [...out].sort();
+}
+function runCover() {
+  const FAK = SURGEONS.find(s => (s.name || "").toUpperCase() === "FAK")?.id;
+  const failures = [];
+  if (!FAK) { failures.push("cover: no roster entry with name FAK — the fixture cannot run"); return { name: "cover", failures, redFired: 0, given: "" }; }
+  const COVERS = [
+    { day: "2026-01-12", start: "17:00", end: "22:00" }, { day: "2026-01-27", start: "07:00", end: "17:00" },
+    { day: "2026-02-19", start: "09:00", end: "19:00" }, { day: "2026-03-06", start: "07:00", end: "17:00" },
+    { day: "2026-03-21", start: "07:00", end: "17:00" }, { day: "2026-04-05", start: "07:00", end: "12:00" },
+  ];
+  const EXPECT = ["2026-01-12|mon", "2026-01-26|dayCall", "2026-02-16|dayCall", "2026-02-16|thu", "2026-03-02|dayCall", "2026-03-16|dayCall", "2026-03-30|wknd"];
+  const blocked = coverBlockedRestated(COVERS);
+  if (JSON.stringify(blocked) !== JSON.stringify(EXPECT)) failures.push(`cover: the restated hour table gives ${JSON.stringify(blocked)}, the fixture expects ${JSON.stringify(EXPECT)}`);
+  // the app's own builder (silvis-feed.js, require()-able) must agree pair for pair
+  let appBlocked = null;
+  try {
+    const sfm = require(path.join(ROOT, "silvis-feed.js"));
+    appBlocked = sfm.sfCoverBlockedSlots(new Map(COVERS.map(c => [c.day, { start: c.start, end: c.end }]))).slice().sort();
+  } catch (ex) { failures.push("cover: silvis-feed.js sfCoverBlockedSlots could not run — " + String(ex)); }
+  if (appBlocked && JSON.stringify(appBlocked) !== JSON.stringify(EXPECT)) failures.push(`cover: silvis-feed.js sfCoverBlockedSlots gives ${JSON.stringify(appBlocked)}, the hour table ${JSON.stringify(EXPECT)}`);
+  const openNeighbors = [
+    ["2026-01-12", "dayCall", "the service week whose Monday has an evening cover (17:00–22:00)"],
+    ["2026-01-26", "tue", "the night of a 07:00–17:00 cover"],
+    ["2026-01-26", "mon", "the night before a cover (ends 07:00)"],
+    ["2026-02-16", "wed", "the Wed night before a Thursday cover"],
+    ["2026-03-02", "wknd", "the weekend of a 07:00–17:00 Friday cover (its Friday night starts 17:00)"],
+    ["2026-03-16", "wknd", "the weekend around a Saturday cover"],
+    ["2026-03-30", "dayCall", "the service week ending the morning a Sunday cover starts"],
+  ];
+  const given = openNeighbors.map(() => 0);
+  const sp = { id: FAK, dates: [], coverBlocked: EXPECT };
+  const holds = (g, key) => { const [m, k] = key.split("|"); return (k === "dayCall" ? g[m]?.dayCall : g[m]?.nights?.[k]) === FAK; };
+  let redFired = 0;
+  const N = 40;
+  for (let roll = 0; roll < N; roll++) {
+    seedRoll("cover", roll);
+    const g = generate(SURGEONS, MONDAYS, LIGHT_VACATIONS, new Set(), {}, {}, new Set(), null, [], null, LIGHT_VACATIONS, COUNTS_1YR, { silvisPrimary: sp });
+    const on = EXPECT.filter(key => holds(g, key));
+    if (on.length) failures.push(`cover roll ${roll}: FAK on ${on.join(", ")} — inside a Silvis day cover's hours`);
+    openNeighbors.forEach(([m, k], i) => { if (holds(g, m + "|" + k)) given[i]++; });
+    const r = generate(SURGEONS, MONDAYS, LIGHT_VACATIONS, new Set(), {}, {}, new Set(), null, [], null, LIGHT_VACATIONS, COUNTS_1YR);
+    if (EXPECT.some(key => holds(r, key))) redFired++;
+    if (failures.length > 25) break;
+  }
+  if (redFired === 0) failures.push(`cover: WITHOUT coverBlocked FAK never landed on a blocked slot in ${N} rolls — the fixture is vacuous, tighten it`);
+  openNeighbors.forEach(([m, k, why], i) => { if (given[i] === 0) failures.push(`cover: ${k}@${m} (${why}) was NEVER given to FAK in ${N} rolls — a cover must block only the hours it overlaps`); });
+  return { name: "cover", failures, rolls: N, redFired, given: openNeighbors.map(([m, k], i) => `${k}@${m}=${given[i]}`).join(" ") };
+}
+const cover = runCover();
+
 // F: LIVE PERIOD — the real next period (14 weeks from 2026-11-16) on its live
 //    inputs (test/fixtures/generator-live-2026-11-16.json: codes + dates only)
 //    PLUS the two locks of the owner's brief of 2026-10-12 (owner 2026-10-12):
@@ -898,8 +995,9 @@ console.log(`soft      ${softJ.rolls} rolls (2 backup weeks + DJA avoids Thu, MC
 console.log(`fuzz      ${FUZZ_N} broken copies of a live schedule — listScheduleBends and the test agree on every count; schedules with each finding: ${JSON.stringify(fuzz.cover)}`);
 console.log(`silvis    ${ROLLS} rolls — FAK off every overlapping slot (6 Silvis days: Mon/Tue/Wed/Sun/Fri/Sat); control without them put him on one in ${silvis.redFired}/${ROLLS} rolls; open neighbor legs given to him: ${silvis.given}`);
 console.log(`          rule 2 across the two jobs (opts.silvisPrimary): no Davenport overnight next to a Silvis day in ${silvis.cleanWith}/${ROLLS} rolls (${silvis.adjWith} in all; without it ${silvis.adjWithout}); service week after the Silvis Sunday still his ×${silvis.dayMonWith}`);
+console.log(`cover     ${cover.rolls} rolls — FAK off every slot a Silvis day cover's hours overlap (6 covers: Mon evening / Tue / Thu to 7p / Fri / Sat / Sun morning); control without them put him on one in ${cover.redFired}/${cover.rolls} rolls; open legs given to him: ${cover.given}`);
 
-const failures = [...clean.failures, ...cleanProxy.failures, ...light.failures, ...squeeze.failures, ...stress.failures, ...silvis.failures, ...live.failures, ...sunday.failures, ...fuzz.failures, ...lastResort.failures, ...softJ.failures];
+const failures = [...clean.failures, ...cleanProxy.failures, ...light.failures, ...squeeze.failures, ...stress.failures, ...silvis.failures, ...cover.failures, ...live.failures, ...sunday.failures, ...fuzz.failures, ...lastResort.failures, ...softJ.failures];
 if (failures.length) {
   console.error(`\nFAIL — ${failures.length} violation(s) at seed ${RUN_SEED} (replay: REGRESSION_SEED=${RUN_SEED} node test/generator-regression.js):`);
   failures.slice(0, 25).forEach(f => console.error("  • " + f));

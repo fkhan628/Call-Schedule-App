@@ -2182,7 +2182,7 @@ function CallSchedule() {
         ? "Silvis was re-pulled on the server, but this device could not re-read the cache — still showing the previous days (see the Silvis feed card)."
         : r && r.skipped
           ? `Silvis feed is already fresh (${r.reason || "cache < 15 min old"}) — cache re-read, nothing re-pulled.`
-          : `Silvis feed refreshed — ${r.days} days cached, ${silvisRule.code} primary on ${r.fak_primary}, backup on ${r.fak_backup}.`, ok ? "success" : "error");
+          : `Silvis feed refreshed — ${r.days} days cached, ${silvisRule.code} primary on ${r.fak_primary}, backup on ${r.fak_backup}${typeof r.fak_cover === "number" ? `, day cover on ${r.fak_cover}` : ""}.`, ok ? "success" : "error");
     } catch (e) {
       console.warn("Silvis feed refresh failed — cache kept", e);
       if (sessionEpochRef.current === ep && !quiet) showToast("Silvis feed refresh FAILED — the cached Silvis days are kept and nothing changed (a failed fetch never means 'no Silvis call'). " + String(e?.message || e).slice(0, 120), "error");
@@ -2215,7 +2215,14 @@ function CallSchedule() {
     // Warnings net uses: a holiday 24h held by someone else, or a Service Day
     // overridden to someone else, is not his — no false refusal there.
     const d = sfConflictDay(silvisDays.primary, sfHeldDays(wk, mondayStr, slotKey, id));
-    return d ? `${nameOf(id)} is Silvis PRIMARY on ${d} (07:00 → 07:00 next day), which overlaps ${slotLabel(mondayStr, slotKey)}` : null;
+    // His Silvis DAY COVER (owner 2026-12-05: "block only the overlap"): the cover's hours against the hours of the
+    // shift he would actually hold — a 7a–5p cover leaves that night and the night before free. (An old cached
+    // silvis-feed.js has no sfCoverConflict: the primary days only, as before.)
+    const c = !d && typeof sfCoverConflict === "function" ? sfCoverConflict(silvisDays.cover, wk, mondayStr, slotKey, id) : null;
+    if (!d && !c) return null;
+    const where = slotLabel(mondayStr, slotKey);
+    return d ? `${nameOf(id)} is Silvis PRIMARY on ${d} (07:00 → 07:00 next day), which overlaps ${where}`
+      : `${nameOf(id)} covers Silvis ${c.start}–${c.end} on ${c.day} (acting primary${c.swap ? ", a swap" : ""}), which overlaps ${where}`;
   }, [silvisActive, silvisFakId, silvisDays]);
   // Refuse-with-override. Returns true when the caller must STOP. Schedulers
   // and admins may override with the reason on screen (as for other hard
@@ -6396,7 +6403,10 @@ function CallSchedule() {
   // (owner 2026-10-13): a Davenport overnight of his right before or after
   // one is two overnights in a row across the two jobs — his LAST RESORT
   // (generator.js scheduleRules). ONE builder, like buildGenAvailability.
-  const buildSilvisPrimary = () => (silvisActive && silvisFakId) ? { id: silvisFakId, dates: [...(silvisDays.primary || [])] } : null;
+  // coverBlocked (2026-12-05): the "Monday|slot" pairs whose hours overlap one of his Silvis DAY COVERS — part of the
+  // generator's floor (generator.js slotFloorOk), never folded into `availability` (a whole-day block there would take
+  // his nights too; owner: "block only the overlap").
+  const buildSilvisPrimary = () => (silvisActive && silvisFakId) ? { id: silvisFakId, dates: [...(silvisDays.primary || [])], coverBlocked: typeof sfCoverBlockedSlots === "function" ? sfCoverBlockedSlots(silvisDays.cover) : [] } : null;
   // Does FAK take his Christmas design week's weekend (decision 3)? The
   // generator's own pins answer — holidayDesign with christmasSlotOk on
   // today's time off and Silvis days — for a holiday card's weekend eve
@@ -7695,6 +7705,12 @@ function CallSchedule() {
           if (sA === silvisFakId) { const h = sfConflictDay(silvisDays.primary, holDatesFor(hol, sA, "A")); if (h) ph.push(h); }
           if (sB === silvisFakId) { const h = sfConflictDay(silvisDays.primary, holDatesFor(hol, sB, "B")); if (h) ph.push(h); }
           if (ph.length) lockWarning = `⚠ ${hol.name} ${year} preset puts ${nameMap[silvisFakId]} on a Silvis PRIMARY day (${ph.join(", ")}) — kept as written; resolve with Silvis or change it via the swap controls.`;
+          // His Silvis DAY COVERS too (2026-12-05): a cover lies inside its day, so it always overlaps that day's 24h —
+          // the same check by the day, on the cover days (sfConflictDay reads the cover Map's days).
+          else {
+            const pc = !silvisDays.cover ? [] : [[sA, "A"], [sB, "B"]].filter(([s]) => s === silvisFakId).map(([s, r]) => sfConflictDay(silvisDays.cover, holDatesFor(hol, s, r))).filter(Boolean);
+            if (pc.length) lockWarning = `⚠ ${hol.name} ${year} preset puts ${nameMap[silvisFakId]} on a Silvis day cover (${pc.join(", ")}) — kept as written; resolve with Silvis or change it via the swap controls.`;
+          }
         }
         const c = card(hol, sA, sB);
         assignments.push(c); fixedCards.push(c);
@@ -7728,6 +7744,14 @@ function CallSchedule() {
             lockWarning = `⚠ Christmas ${year} was NOT auto-assigned: ${nameMap[fakId]} is Silvis PRIMARY on ${hit} (rule silvisBusy). Resolve it with Silvis or assign manually via the swap controls.`;
             return;
           }
+          // a Silvis DAY COVER of his on a Christmas date (2026-12-05): it always overlaps that day's 24h — the same path
+          const covHit = silvisDays.cover ? sfConflictDay(silvisDays.cover, holDatesFor(hol, silvisFakId, "both")) : null;
+          if (covHit) {
+            const cv = silvisDays.cover.get(covHit);
+            console.error(`Christmas lock: ${nameMap[fakId]} covers Silvis ${cv.start}–${cv.end} on ${covHit} — Christmas ${year} left unassigned.`);
+            lockWarning = `⚠ Christmas ${year} was NOT auto-assigned: ${nameMap[fakId]} covers Silvis ${cv.start}–${cv.end} on ${covHit} (rule silvisBusy). Resolve it with Silvis or assign manually via the swap controls.`;
+            return;
+          }
         }
         assignments.push(card(hol, fakId, fakId));
         return;
@@ -7748,6 +7772,7 @@ function CallSchedule() {
       }
       if (days.some(ds => onVac(id, ds, vacations) || onVac(id, ds, noCallDays))) return true;
       if (days.some(ds => onVac(id, fmt(addD(parse(ds), 1)), vacations))) return true;
+      if (silvisActive && id === silvisFakId && silvisDays.cover && sfConflictDay(silvisDays.cover, holDatesFor(hol, silvisFakId, role))) return true; // his Silvis day cover (2026-12-05)
       return !!(silvisActive && id === silvisFakId && sfConflictDay(silvisDays.primary, holDatesFor(hol, id, role)) !== null);
     };
     // The lifetime RATE of the group — assignments ÷ holidays they were
@@ -7802,7 +7827,10 @@ function CallSchedule() {
         const days = new Set(mine);
         mine.forEach(ds => { const dow = parse(ds).getDay(); if (dow === 5) days.add(fmt(addD(parse(ds), 2))); if (dow === 0) days.add(fmt(addD(parse(ds), -2))); });
         const hit = sfConflictDay(silvisDays.primary, [...days]);
-        if (hit && silvisRefuse([`${nameOf(newSurgeonId)} is Silvis PRIMARY on ${hit}, which overlaps ${targetHol.name} 24h coverage (${slot === "surgeonA" ? "surgeon A" : "surgeon B"})`])) return;
+        // a Silvis DAY COVER of his on one of those dates (2026-12-05): it always overlaps that day's 24h
+        const covHit = hit || !silvisDays.cover ? null : sfConflictDay(silvisDays.cover, [...days]), cv = covHit ? silvisDays.cover.get(covHit) : null;
+        if ((hit || covHit) && silvisRefuse([hit ? `${nameOf(newSurgeonId)} is Silvis PRIMARY on ${hit}, which overlaps ${targetHol.name} 24h coverage (${slot === "surgeonA" ? "surgeon A" : "surgeon B"})`
+          : `${nameOf(newSurgeonId)} covers Silvis ${cv.start}–${cv.end} on ${covHit}, which overlaps ${targetHol.name} 24h coverage (${slot === "surgeonA" ? "surgeon A" : "surgeon B"})`])) return;
       }
     }
     logAudit("holiday.swap", `Changed ${targetHol?.name || "holiday"} ${slot === "surgeonA" ? "surgeon A" : "surgeon B"} to ${nameOf(newSurgeonId)} (${year})`, { year, holiday: targetHol?.name, slot, newSurgeonId });
@@ -7972,6 +8000,7 @@ function CallSchedule() {
     // `skip` (the leg they give away). An old cached generator.js has none of these names: the checks below, as before.
     const genRules = typeof slotFloorOk === "function" && typeof sameWeekBendKey === "function" && typeof crossWeekBendKey === "function" && typeof HARD_BEND_KEYS !== "undefined" && Array.isArray(HARD_BEND_KEYS);
     const genAvail = genRules ? buildGenAvailability() : null;
+    const genSilvis = genRules ? buildSilvisPrimary() : null; // its coverBlocked: his Silvis day covers' hours (2026-12-05)
     // Rule 2 itself is read off the calendar where helpers.js can (overnightClashes, release D2, DAV's review of D): the
     // schedule as the swap would leave it — id on slot k of week m, the leg they give away (skip) no longer theirs — and
     // id's overnights next to the slot's own, holiday 24h rows included (the slot-level pairs can't see those). Without
@@ -7979,7 +8008,7 @@ function CallSchedule() {
     const setSlot = (s, w, kk, v) => { const wk = s[w]; if (wk) s[w] = kk === "dayCall" ? Object.assign({}, wk, { dayCall: v }) : Object.assign({}, wk, { nights: Object.assign({}, wk.nights, { [kk]: v }) }); };
     const judge = (id, m, k, skip) => {
       if (!genRules) return { ok: true, bends: [] };
-      if (!slotFloorOk(id, m, k, genAvail, vacations)) return { ok: false, bends: [] };
+      if (!slotFloorOk(id, m, k, genAvail, vacations, genSilvis)) return { ok: false, bends: [] };
       const keys = [];
       [-7, 0, 7].forEach(dd => {
         const w = fmt(addD(parse(m), dd)), wk = schedule[w];
@@ -8024,8 +8053,10 @@ function CallSchedule() {
         const nextDay = fmt(addD(mon, dayOffset + 1));
         if (onVac(candId, shiftDate, vacations) || onVac(candId, nextDay, vacations)) eligible = false;
       }
-      // silvisBusy: never even suggest FAK for a slot on a Silvis primary day.
+      // silvisBusy: never even suggest FAK for a slot on a Silvis primary day,
+      // or one whose hours overlap a Silvis day cover of his (2026-12-05).
       if (eligible && silvisActive && candId === silvisFakId && sfConflict(silvisDays.primary, mondayStr, shift)) eligible = false;
+      if (eligible && silvisActive && candId === silvisFakId && typeof sfCoverHit === "function" && sfCoverHit(silvisDays.cover, sfSlotSpans(mondayStr, shift))) eligible = false;
       if (!eligible) return;
 
       // 2. Check if candidate is already assigned DC that week (can't do night + DC)
@@ -8084,7 +8115,8 @@ function CallSchedule() {
       const rsTodayStr = fmt(new Date());
       // silvisBusy: never offer FAK a return leg on his own Silvis primary day
       // (executeTwoWaySwap would only refuse it a click later).
-      const silvisRet = (m, slot) => silvisActive && currentSurgeonId === silvisFakId && !!sfConflict(silvisDays.primary, m, slot);
+      const silvisRet = (m, slot) => silvisActive && currentSurgeonId === silvisFakId && (!!sfConflict(silvisDays.primary, m, slot)
+        || (typeof sfCoverHit === "function" && !!sfCoverHit(silvisDays.cover, sfSlotSpans(m, slot)))); // nor one his Silvis day cover's hours overlap
       // D8 + D9 on a return leg: never a hidden copy under a holiday 24h row, and the floor and rule 2's hard pairs
       // for the current surgeon, judged without the shift they give away. null drops the leg. Otherwise the leg keeps
       // what each person would bend with it, for the question its chip asks (D10).
@@ -8353,6 +8385,12 @@ function CallSchedule() {
       const before = coveredBy(oldWk.dayCall, oldWk.dayCallOverrides);
       coveredBy(next.dayCall, next.dayCallOverrides).forEach(ds => {
         if (!before.has(ds) && silvisDays.primary.has(ds)) hits.push(`${nameOf(silvisFakId)} is Silvis PRIMARY on ${ds} (07:00 → 07:00 next day), which overlaps Service Day ${ds}`);
+        // his Silvis day cover on that Service Day (2026-12-05): its hours against the day's own (Mon–Fri 7a–5p, the
+        // service Saturday 7a → Sun 7a)
+        else if (!before.has(ds) && typeof sfCoverHit === "function") {
+          const c = sfCoverHit(silvisDays.cover, sfSlotSpans(mondayStr, "dayCall", [ds]));
+          if (c) hits.push(`${nameOf(silvisFakId)} covers Silvis ${c.start}–${c.end} on ${c.day} (acting primary${c.swap ? ", a swap" : ""}), which overlaps Service Day ${ds}`);
+        }
       });
       ["mon","tue","wed","thu","wknd"].forEach(nk => {
         if (next.nights?.[nk] === silvisFakId && oldWk.nights?.[nk] !== silvisFakId) { const r = silvisBlock(silvisFakId, mondayStr, nk, oldWk); if (r) hits.push(r); }
@@ -9168,6 +9206,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
     const hard = sfOverlaps(schedule, silvisDays.primary, silvisFakId).filter(inScope)
       .map(o => ({ key: `silvis|${silvisFakId}|${o.mondayStr}|${o.slot}|${o.day}`, severity: "error", week: o.mondayStr, message: `${who}: Silvis primary + Davenport ${o.label}, ${md(o.day)}` }));
+    // His Silvis DAY COVERS (2026-12-05): a Davenport shift of his whose HOURS overlap one — the same hard net, by the
+    // hour (a 7a–5p cover and that day's night do not overlap). Its own key, so a hidden primary line never hides it.
+    const coverHard = typeof sfCoverOverlaps !== "function" ? [] : sfCoverOverlaps(schedule, silvisDays.cover, silvisFakId).filter(inScope)
+      .map(o => ({ key: `silvis-cover|${silvisFakId}|${o.mondayStr}|${o.slot}|${o.spanDay}|${o.day}|${o.start}-${o.end}`, severity: "error", week: o.mondayStr,
+        message: `${who}: Silvis day cover ${o.start}–${o.end} ${md(o.day)}${o.swap ? " (a swap)" : ""} + Davenport ${o.label}, ${md(o.spanDay)}` }));
     // RULE 1 (owner 2026-10-12): a Silvis primary on the SUNDAY after his
     // Davenport service week (the service-week surgeon must be free that Sunday).
     const sunday = Object.keys(schedule).filter(m => /^\d{4}-\d{2}-\d{2}$/.test(m) && schedule[m] && schedule[m].dayCall === silvisFakId && inScope({ mondayStr: m }))
@@ -9186,7 +9229,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         message: o < 0 ? `${who}: Davenport overnight ${dayMonthLabel(N)} → Silvis primary ${dayMonthLabel(D)} — two overnights in a row across the two jobs`
                        : `${who}: Silvis primary ${dayMonthLabel(D)} → Davenport overnight ${dayMonthLabel(N)} — two overnights in a row across the two jobs` });
     }));
-    return health.concat(hard, sunday, adj);
+    return health.concat(hard, coverHard, sunday, adj);
   }, [schedule, silvisActive, silvisDays, silvisFakId, surgeons, isPublicMode, silvisRows, silvisLoadError]);
   // Silvis BACKUP touches — standby, never a block, never a warning: shown
   // on the Silvis feed card only (they used to summon the warning panel).
@@ -12581,7 +12624,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {(() => {
                     const chip = calSilvisChip(ds);
                     if (!chip) return null;
-                    const P = chip.role === "P";
+                    const P = chip.role === "P" || chip.role === "C"; // a day cover blocks its hours: as strong as a primary day
                     return (
                       <div key="silvis" title={chip.title}
                         style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,fontWeight:600,
@@ -12758,7 +12801,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   )}
                   {chip && (
                     <div style={row}><span style={ico}>🚑</span><span style={{flex:1,minWidth:0,overflowWrap:"anywhere"}}>
-                      <b style={{color:chip.role==="P"?(dk?"#8ab0f0":"#1a4a9a"):dkSubtext}}>{chip.label.replace(/^🚑\s*/, "")}</b>
+                      <b style={{color:chip.role!=="B"?(dk?"#8ab0f0":"#1a4a9a"):dkSubtext}}>{chip.label.replace(/^🚑\s*/, "")}</b>
                       <span style={{display:"block",fontSize:12,color:dkSubtext,marginTop:1}}>{chip.title}</span>
                     </span></div>
                   )}
@@ -12802,7 +12845,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {silvisRows.length === 0
                     ? <span style={{color:"#c04040",fontWeight:600}}>No cached Silvis days{silvisLoadError ? " — last read: " + silvisLoadError : ""}. Rule silvisBusy is BLIND until {authUser ? "a refresh succeeds (↻ above)" : "a signed-in user refreshes"}.</span>
                     : <>
-                        <b>{silvisRuleRows.length}</b> days cached · FAK Silvis <b>primary</b> on <b>{silvisDays.primary.size}</b>, backup on {silvisDays.backup.size}
+                        <b>{silvisRuleRows.length}</b> days cached · FAK Silvis <b>primary</b> on <b>{silvisDays.primary.size}</b>, backup on {silvisDays.backup.size}{silvisDays.cover && silvisDays.cover.size > 0 && <>, <b>day cover</b> on <b>{silvisDays.cover.size}</b></>}
                         {" · "}fetched {st.ageHours === null ? "?" : st.ageHours + "h ago"}{st.stale && <span style={{color:"#c06020",fontWeight:700}}> · STALE</span>}
                         {silvisLoadError && <span style={{color:"#c04040"}}> · last load failed ({silvisLoadError}) — showing the previous cache</span>}
                         {silvisDays.from && silvisDays.to && <span> · covers {rangeText(silvisDays.from, silvisDays.to)}</span>}
@@ -14314,7 +14357,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       {note && <div style={{fontSize:11,color:note.kind==="stale"?"#a06020":"#c04040",marginBottom:4}}>{note.text}</div>}
                       {up.length === 0 && <div style={{fontSize:12,color:"#8a94a0"}}>No upcoming Silvis days.</div>}
                       {shownS.map(it => (
-                        <div key={it.day} style={{fontSize:12,padding:"3px 0",color:it.role==="P"?(dk?"#c8d8f0":"#1a2a4a"):"#7a8a98",fontWeight:it.role==="P"?600:400}}>{sfRowLabel(it)}</div>
+                        <div key={it.day} style={{fontSize:12,padding:"3px 0",color:it.role!=="B"?(dk?"#c8d8f0":"#1a2a4a"):"#7a8a98",fontWeight:it.role!=="B"?600:400}}>{sfRowLabel(it)}</div>
                       ))}
                       {up.length > LIMIT && (
                         <button onClick={()=>setShowAllMySilvis(v=>!v)} style={{marginTop:4,background:"none",border:"none",color:"#1a6fa8",fontSize:11,cursor:"pointer",padding:"6px 0",fontFamily:font}}>

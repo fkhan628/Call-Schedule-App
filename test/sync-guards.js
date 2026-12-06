@@ -2818,7 +2818,8 @@ ${chainSrc}
     setFetch(async (url) => { seenUrl = String(url); return { ok: false, status: 500, json: async () => ({}) }; });
     try { await sf.sfLoadFeed("https://x.supabase.co", {}); } catch (e) { rejected = /HTTP 500/.test(String(e.message)); }
     check("sfLoadFeed: HTTP 500 → REJECTS (a failed read never resolves to 'no Silvis days')", rejected);
-    check("sfLoadFeed reads THIS project's silvis_feed cache (never the Silvis project)", /\/rest\/v1\/silvis_feed\?select=day,primary_code,backup_code,fetched_at/.test(seenUrl), seenUrl);
+    // (changed on purpose 2026-12-05, section DV: the read names the day cover's three columns too)
+    check("sfLoadFeed reads THIS project's silvis_feed cache (never the Silvis project)", /^https:\/\/x\.supabase\.co\/rest\/v1\/silvis_feed\?select=day,primary_code,backup_code,cover_code,cover_start,cover_end,fetched_at&/.test(seenUrl), seenUrl);
     setFetch(async () => ({ ok: true, status: 200, json: async () => ({ message: "not an array" }) }));
     rejected = false;
     try { await sf.sfLoadFeed("https://x.supabase.co", {}); } catch (e) { rejected = /non-array/.test(String(e.message)); }
@@ -3452,7 +3453,7 @@ console.log("\nBF. toasts stack (up to 3), errors stay longer, no doubled ⚠");
     return { body: src.slice(s0 + START.length, e0), deps: src.slice(e0, src.indexOf("]);", e0) + 3) };
   };
   const PRODUCERS = [
-    ["silvisConflicts", "  const silvisConflicts = useMemo(() => {", 7], // +1 Silvis on the service week's Sunday (2026-10-12); +1 a Davenport overnight next to a Silvis 24h (2026-10-13)
+    ["silvisConflicts", "  const silvisConflicts = useMemo(() => {", 8], // +1 Silvis on the service week's Sunday (2026-10-12); +1 a Davenport overnight next to a Silvis 24h (2026-10-13); +1 a Silvis day cover's hours (2026-12-05, section DV)
     ["conflicts", "  const conflicts = useMemo(() => {", 9], // +2 time-off lines (2026-10-11); +2 rule 1 Sunday / rule 2 Thu → weekend (2026-10-12)
     ["vacOverlapWarnings", "  const vacOverlapWarnings = useMemo(() => {", 3],
   ];
@@ -20725,9 +20726,9 @@ console.log("\nAJ. owner decisions 2026-10-13");
       hs.join(",") === "s2,s3,s6,s5,s7,s4,s7" && none === null, JSON.stringify([hs, none]));
     // the app wires it everywhere a schedule is read, and Warnings says it for published weeks
     check("AJ1 the app hands FAK's Silvis primaries to BOTH searches, the G&P gate and the preview's Needs your OK (one builder), and Warnings lists a published Davenport overnight next to one",
-      count("const buildSilvisPrimary = () => (silvisActive && silvisFakId) ? { id: silvisFakId, dates: [...(silvisDays.primary || [])] } : null;") === 1
+      count("const buildSilvisPrimary = () => (silvisActive && silvisFakId) ? { id: silvisFakId, dates: [...(silvisDays.primary || [])], coverBlocked: typeof sfCoverBlockedSlots === \"function\" ? sfCoverBlockedSlots(silvisDays.cover) : [] } : null;") === 1 // (+ coverBlocked on purpose, 2026-12-05, section DV)
         && count(", { silvisPrimary: buildSilvisPrimary() });") === 2 && count("silvisPrimary: buildSilvisPrimary() }).items.length;") === 1 && count("silvisPrimary: buildSilvisPrimary(), // FAK's Davenport night next to his Silvis 24h") === 1
-        && count("if (overnightHolderOn(schedule, N) !== silvisFakId) return;") === 1 && count("return health.concat(hard, sunday, adj);") === 1);
+        && count("if (overnightHolderOn(schedule, N) !== silvisFakId) return;") === 1 && count("return health.concat(hard, coverHard, sunday, adj);") === 1); // (+ coverHard on purpose, 2026-12-05, section DV)
   }
   // ── AJ1b: decision 3 only where FAK can work it — else New Year's Monday convention stands, for every reader ──
   {
@@ -26272,17 +26273,19 @@ await (async () => {
   const fssSrc = span("  const findSwapSuggestions = useCallback(", "\n\n  // ─── Execute a two-way swap ───");
   const mpmSrc = after("  const madePeriodMondays = ", "\n  const openPublishDialog = ");
   const bgaSrc = span("  const buildGenAvailability = () => {", "\n  };\n");
-  const mkFss = (ctx) => { try { return fssSrc && mpmSrc && bgaSrc ? vm.runInContext(`(function (env) { const { schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays, sfConflict, sfBusyRanges, Date, showToast } = env;
+  const bspSrc = span("  const buildSilvisPrimary = () => ", "\n"); // the judge's floor reads it too (2026-12-05: his Silvis day covers, section DV)
+  const mkFss = (ctx) => { try { return fssSrc && mpmSrc && bgaSrc && bspSrc ? vm.runInContext(`(function (env) { const { schedule, mondays, surgeons, sMap, vacations, noCallDays, priorCounts, silvisActive, silvisFakId, silvisDays, sfConflict, sfBusyRanges, Date, showToast } = env;
   const useCallback = (f) => f; const out = {};
   const setSwapTarget = (x) => { out.target = x; }; const setSwapSuggestions = (x) => { out.list = x; };
   const madePeriodMondays = ${mpmSrc}
 ${bgaSrc}
   };
+${bspSrc}
 ${fssSrc}
   return (m, sh, who) => { delete out.target; delete out.list; findSwapSuggestions(m, sh, who); return out; };
 })`, ctx, { filename: "sw-swap.js" }) : null; } catch (ex) { return null; } };
   const fssNew = mkFss(NEW), fssOld = mkFss(OLD);
-  check("SW2 the real findSwapSuggestions, madePeriodMondays and buildGenAvailability slice and compile (with generator.js, and without it: main's behaviour)", !!fssNew && !!fssOld, J({ fss: !!fssSrc, mpm: !!mpmSrc, bga: !!bgaSrc }));
+  check("SW2 the real findSwapSuggestions, madePeriodMondays and buildGenAvailability slice and compile (with generator.js, and without it: main's behaviour)", !!fssNew && !!fssOld, J({ fss: !!fssSrc, mpm: !!mpmSrc, bga: !!bgaSrc, bsp: !!bspSrc }));
   const Dec5 = class extends Date { constructor(...a) { if (a.length) super(...a); else super(2026, 11, 5, 12, 0, 0); } };
   const runF = (fss, o = {}) => {
     const toasts = [];
@@ -27526,6 +27529,175 @@ await (async () => {
     J({ cy, st, eff }));
 })().catch(ex => check("UH harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
+// ─── DV. The Silvis day cover (2026-12-05) ───
+// Silvis lets one of its six take the DAY PART of a primary day (Silvis revisions ad/ae). Since silvis-feed v7 the cache
+// carries cover_code / cover_start / cover_end, and the owner's rule (2026-12-05 23:05 CT) is "block only the overlap":
+// FAK covering is on Silvis primary call for those HOURS only, so silvisBusy blocks exactly the Davenport shifts whose
+// hours overlap them; a cover never relieves his primary days. This section pins:
+//   DV1 the rows → the cover Map (silvis-feed.js sfDaysFromRows);
+//   DV2 the overlap by the hour, the generator's pairs, the held hours and the Warnings net (pure helpers);
+//   DV3 the chip, Mine and the hour labels;
+//   DV4 the REAL silvisBlock + the week editor's block, executed with a cover (member refused, the open legs pass);
+//   DV5 generator.js: slotFloorOk reads coverBlocked, and listScheduleBends says "covering Silvis", not "time off";
+//   DV6 source pins: one builder, every rule site, the fold stays primary-only, the feed's select.
+// The generator side is pinned two-sided in test/generator-regression.js scenario E2.
+console.log("\nDV. The Silvis day cover (2026-12-05: block only the overlap)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const GS = fs.readFileSync(path.join(ROOT, "generator.js"), "utf8").replace(/\r\n/g, "\n");
+  const SFS = fs.readFileSync(path.join(ROOT, "silvis-feed.js"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n, s) => (s || IS).split(n).length - 1;
+  const J = JSON.stringify;
+  const sf = require(path.join(ROOT, "silvis-feed.js"));
+  const ROWS = [
+    { day: "2026-01-20", primary_code: "NF", backup_code: "AFP", cover_code: "fak", cover_start: "07:00:00", cover_end: "17:00:00", fetched_at: "2026-01-10T12:00:00Z" }, // Tue, a plain cover
+    { day: "2026-01-22", primary_code: "NF", backup_code: "FAK", cover_code: "FAK", cover_start: "09:00:00", cover_end: "19:00:00", fetched_at: "2026-01-10T12:00:00Z" }, // Thu, a swap to 7p
+    { day: "2026-01-23", primary_code: "FAK", backup_code: "AFP", cover_code: "MAB", cover_start: "07:00:00", cover_end: "17:00:00", fetched_at: "2026-01-10T12:00:00Z" }, // his primary day, covered by MAB
+    { day: "2026-01-24", primary_code: "NF", backup_code: "AFP", cover_code: "FAK", cover_start: "06:00:00", cover_end: "17:00:00", fetched_at: "2026-01-10T12:00:00Z" }, // hours that are not a day part
+    { day: "2026-01-25", primary_code: "NF", backup_code: "AFP", fetched_at: "2026-01-10T12:00:00Z" },                                                                     // a row cached before the cover
+  ];
+  const D = sf.sfDaysFromRows(ROWS, "FAK");
+
+  // ── DV1 the rows → the cover Map ──
+  check("DV1 sfDaysFromRows: FAK's covers become the cover Map ('HH:MM' from the database's 'HH:MM:SS', the code case-blind, swap = he is that day's backup too); his own primary day covered by someone else stays a whole primary day (a cover never relieves it); hours that are not a day part read as 07:00–17:00, both; a row without the cover keys has none",
+    J([...D.cover]) === J([["2026-01-20", { start: "07:00", end: "17:00", swap: false }], ["2026-01-22", { start: "09:00", end: "19:00", swap: true }], ["2026-01-24", { start: "07:00", end: "17:00", swap: false }]])
+      && J([...D.primary]) === J(["2026-01-23"]) && J([...D.backup]) === J(["2026-01-22"]),
+    J({ cover: [...D.cover], primary: [...D.primary], backup: [...D.backup] }));
+
+  // ── DV2 the overlap, by the hour ──
+  {
+    const C = (day, start, end) => new Map([[day, { start, end }]]);
+    const hit = (cover, m, slot) => !!sf.sfCoverHit(cover, sf.sfSlotSpans(m, slot));
+    const M = "2026-01-19";
+    const tue = C("2026-01-20", "07:00", "17:00"), fri = C("2026-01-23", "07:00", "17:00"), friLate = C("2026-01-23", "07:00", "18:00");
+    const sat = C("2026-01-24", "07:00", "17:00"), sun = C("2026-01-25", "07:00", "12:00"), eve = C("2026-01-19", "17:00", "22:00");
+    const got = {
+      tueSvc: hit(tue, M, "dayCall"), tueNight: hit(tue, M, "tue"), monNight: hit(tue, M, "mon"),
+      friSvc: hit(fri, M, "dayCall"), friNight: hit(fri, M, "wknd"), friLateNight: hit(friLate, M, "wknd"),
+      satSvc: hit(sat, M, "dayCall"), satWknd: hit(sat, M, "wknd"),
+      sunWknd: hit(sun, M, "wknd"), sunSvc: hit(sun, M, "dayCall"), sunNextMon: hit(sun, "2026-01-26", "mon"),
+      eveSvc: hit(eve, M, "dayCall"), eveMon: hit(eve, M, "mon"),
+      hol24: !!sf.sfCoverHit(tue, [sf.sfDaySpan24("2026-01-20")]), holBefore: !!sf.sfCoverHit(tue, [sf.sfDaySpan24("2026-01-19")]), holAfter: !!sf.sfCoverHit(tue, [sf.sfDaySpan24("2026-01-21")]),
+    };
+    const want = { tueSvc: true, tueNight: false, monNight: false, friSvc: true, friNight: false, friLateNight: true, satSvc: true, satWknd: false, sunWknd: true, sunSvc: false, sunNextMon: false, eveSvc: false, eveMon: true, hol24: true, holBefore: false, holAfter: false };
+    check("DV2 a cover blocks only the Davenport hours it overlaps (owner 2026-12-05): a 7a–5p cover on D blocks D's service day, a Saturday 24h, a Sunday 24h and a holiday 24h on D — never the night of D (5p → 7a), the night before D or a Friday night (a cover to 6p does take the Friday night); a 5p–10p cover takes that night, not the service day",
+      J(got) === J(want), J(got));
+    const pairs = sf.sfCoverBlockedSlots(new Map([...tue, ...C("2026-01-22", "09:00", "19:00"), ...sun]));
+    check("DV2 sfCoverBlockedSlots: the generator's (week, slot) pairs — exactly the overlapping ones (the Tue service day, the Thu 5p–7p night, the Sunday 24h)",
+      J(pairs) === J(["2026-01-19|dayCall", "2026-01-19|thu", "2026-01-19|wknd"]) && J(sf.sfCoverBlockedSlots(new Map())) === "[]" && J(sf.sfCoverBlockedSlots(undefined)) === "[]", J(pairs));
+    const late = C("2026-01-20", "09:00", "19:00");
+    check("DV2 sfCoverConflict reads the hours he would actually hold (sfHeldDays): the covered service day overridden to someone else releases the service week; a holiday 24h held by someone else on D takes D's night off him",
+      sf.sfCoverConflict(tue, { dayCall: "s6", dayCallOverrides: { "2026-01-20": "s2" }, nights: {} }, M, "dayCall", "s6") === null
+        && !!sf.sfCoverConflict(tue, { dayCall: "s6", nights: {} }, M, "dayCall", "s6")
+        && sf.sfCoverConflict(late, { nights: { tue: "s6" }, holidayCoverage: { "2026-01-20": { surgeonId: "s3" } } }, M, "tue", "s6") === null
+        && !!sf.sfCoverConflict(late, { nights: { tue: "s6" } }, M, "tue", "s6"));
+    const sched = { [M]: { dayCall: "s6", nights: { mon: "s6", tue: "s1", wed: "s2", thu: "s3", wknd: "s4" }, holidayCoverage: {} } };
+    const ov = sf.sfCoverOverlaps(sched, tue, "s6");
+    check("DV2 sfCoverOverlaps (the Warnings net): FAK's service week over his Tuesday cover is one dated hard line; his Mon night (ends 07:00 Tue) is none",
+      J(ov.map(o => [o.slot, o.day, o.spanDay, o.start, o.end])) === J([["dayCall", "2026-01-20", "2026-01-20", "07:00", "17:00"]]), J(ov));
+  }
+
+  // ── DV3 the chip, Mine, the labels ──
+  {
+    const chip = sf.sfCellChip(D, "2026-01-22", "s6", { on: true, fakName: "FAK", ruleOn: true });
+    const prim = sf.sfCellChip(D, "2026-01-23", "s6", { on: true, fakName: "FAK" });
+    const up = sf.sfUpcoming(D, "2026-01-01");
+    check("DV3 the 🚑 chip names the cover and its hours (role C; a primary day stays P); Mine lists a cover once, as C, even on a swap where he is the backup too, with its hours",
+      chip.role === "C" && chip.label === "🚑 Silvis C · FAK 9a–7p" && /a swap/.test(chip.title) && prim.role === "P"
+        && J(up.map(i => i.role + i.day.slice(8))) === J(["C20", "C22", "P23", "C24"])
+        && sf.sfRowLabel(up[1]) === "Thu Jan 22 · COVER 9a–7p, a swap · no Davenport shift in those hours"
+        && sf.sfHourLabel(810) === "1:30p" && sf.sfHourLabel(0) === "12a" && sf.sfHourLabel(720) === "12p",
+      J({ chip, prim, up }));
+    check("DV3 the calendar cell, the day sheet and Mine show a cover as strongly as a primary day (only B is quiet)",
+      cnt('const P = chip.role === "P" || chip.role === "C";') === 1 && cnt('<b style={{color:chip.role!=="B"?') === 1 && cnt('color:it.role!=="B"?') === 1 && cnt('fontWeight:it.role!=="B"?600:400') === 1);
+  }
+
+  // ── DV4 the REAL silvisBlock + the week editor's block, executed with a cover ──
+  {
+    const cut = (a, b) => { const s0 = IS.indexOf(a), e0 = s0 < 0 ? -1 : IS.indexOf(b, s0); return s0 < 0 || e0 < 0 || IS.indexOf(a, s0 + 1) !== -1 ? null : IS.slice(s0 + a.length, e0); };
+    const blockBody = cut("const silvisBlock = useCallback((id, mondayStr, slotKey, wk) => {", "}, [silvisActive, silvisFakId, silvisDays]);");
+    const refuseBody = cut("const silvisRefuse = useCallback((reasons) => {", "}, [isScheduler, userProfile]);");
+    const editorBody = cut("    // silvisBusy: any change that puts FAK on a Silvis primary day is refused", "    // Safety confirmation if many changes at once");
+    let mk = null, err = null;
+    try {
+      mk = blockBody && refuseBody && editorBody ? vm.runInContext(`(function (env) {
+        const { silvisActive, silvisFakId, silvisDays, nameOf, isScheduler, userProfile, showToast, confirm, alert, logAudit } = env;
+        const silvisBlock = (id, mondayStr, slotKey, wk) => {${blockBody}};
+        const silvisRefuse = (reasons) => {${refuseBody}};
+        return (next, oldWk, mondayStr) => {${editorBody}
+          return "CONTINUED"; };
+      })`, sandbox, { filename: "dv-editor.js" }) : null;
+    } catch (ex) { err = String(ex); }
+    check("DV4 the real silvisBlock, silvisRefuse and the editor's silvisBusy block slice and compile", !!mk, err || J({ block: !!blockBody, refuse: !!refuseBody, editor: !!editorBody }));
+    if (mk) {
+      const FAK = "s6";
+      const days = sf.sfDaysFromRows([ROWS[0], Object.assign({}, ROWS[1], { day: "2026-01-29", backup_code: "AFP" })], "FAK"); // Tue 1/20 7a–5p; Thu 1/29 9a–7p
+      const run = (draft, oldWk, mondayStr) => {
+        const log = { confirms: [], alerts: [], toasts: [], audits: [] };
+        const env = { silvisActive: true, silvisFakId: FAK, silvisDays: days, nameOf: (id) => (id === FAK ? "FAK" : id), isScheduler: false, userProfile: { role: "member" },
+          showToast: (m) => log.toasts.push(m), confirm: (m) => { log.confirms.push(m); return false; }, alert: (m) => log.alerts.push(m), logAudit: () => log.audits.push(1) };
+        let out, threw = null;
+        try { out = mk(env)(draft, oldWk, mondayStr); } catch (ex) { threw = String(ex); }
+        return { out, log, threw };
+      };
+      const wk = (o) => Object.assign({ dayCall: "s1", nights: { mon: "s2", tue: "s3", wed: "s4", thu: "s5", wknd: "s7" }, dayCallOverrides: {}, apps: {} }, o || {});
+      const base = wk(), N = (o) => Object.assign({}, base.nights, o);
+      const svc = run(wk({ dayCall: FAK }), base, "2026-01-19");
+      const tueN = run(wk({ nights: N({ tue: FAK }) }), base, "2026-01-19");
+      const monN = run(wk({ nights: N({ mon: FAK }) }), base, "2026-01-19");
+      const ovr = run(wk({ dayCall: FAK, dayCallOverrides: { "2026-01-20": "s2" } }), base, "2026-01-19");
+      const base2 = wk(), thuN = run(Object.assign(wk(), { nights: Object.assign({}, base2.nights, { thu: FAK }) }), base2, "2026-01-26");
+      const quiet = (r) => r.out === "CONTINUED" && !r.threw && !r.log.alerts.length && !r.log.confirms.length && !r.log.toasts.length;
+      check("DV4 editor, a MEMBER, a FAK 7a–5p cover on Tue 1/20: FAK as that week's Service Week → REFUSED with the modal, naming the cover's hours and day; FAK on the Tue night (5p →) or the Mon night (→ 7a Tue) → saved, nothing said; the covered Tuesday overridden to someone else → saved",
+        !svc.threw && svc.out === undefined && svc.log.alerts.length === 1 && /covers Silvis 07:00–17:00 on 2026-01-20 \(acting primary\), which overlaps Service Day 2026-01-20/.test(svc.log.alerts[0])
+          && quiet(tueN) && quiet(monN) && quiet(ovr), J({ svc: svc.threw || svc.log, tueN: tueN.threw || tueN.log, monN: monN.threw || monN.log, ovr: ovr.threw || ovr.log }));
+      check("DV4 editor: a 9a–7p cover on Thu 1/29 → FAK on that Thu night (5p–7p overlap) is REFUSED through the shared silvisBlock reason",
+        !thuN.threw && thuN.out === undefined && thuN.log.alerts.length === 1 && /covers Silvis 09:00–19:00 on 2026-01-29 \(acting primary\), which overlaps/.test(thuN.log.alerts[0]), J(thuN.threw || thuN.log));
+    }
+  }
+
+  // ── DV5 generator.js: the floor reads coverBlocked; the list says why ──
+  {
+    const c = { console: { error() {}, warn() {}, log() {}, info() {} }, window: {}, document: undefined, navigator: { userAgent: "node-test" }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, fetch: () => { throw new Error("no fetch in DV"); }, setTimeout, clearTimeout };
+    c.globalThis = c; vm.createContext(c);
+    for (const f of ["config.js", "helpers.js", "generator.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), c, { filename: f });
+    const G = vm.runInContext("({ slotFloorOk, listScheduleBends, parse })", c);
+    const sp = { id: "s6", dates: [], coverBlocked: ["2026-01-19|dayCall"] }, spSet = { id: "s6", dates: [], coverBlocked: new Set(["2026-01-19|dayCall"]) };
+    const fl = {
+      blocked: G.slotFloorOk("s6", "2026-01-19", "dayCall", {}, {}, sp), blockedDate: G.slotFloorOk("s6", G.parse("2026-01-19"), "dayCall", {}, {}, sp), blockedSet: G.slotFloorOk("s6", "2026-01-19", "dayCall", {}, {}, spSet),
+      night: G.slotFloorOk("s6", "2026-01-19", "tue", {}, {}, sp), other: G.slotFloorOk("s1", "2026-01-19", "dayCall", {}, {}, sp), none: G.slotFloorOk("s6", "2026-01-19", "dayCall", {}, {}),
+    };
+    check("DV5 slotFloorOk reads silvisPrimary.coverBlocked (an array or a Set; a Monday as a string or a Date): FAK is off exactly the listed (week, slot); the night that week, another surgeon and a call without it are untouched",
+      J(fl) === J({ blocked: false, blockedDate: false, blockedSet: false, night: true, other: true, none: true }), J(fl));
+    const S7 = [["s1", "DJA"], ["s2", "MCC"], ["s3", "RPC"], ["s4", "KJH"], ["s5", "REH"], ["s6", "FAK"], ["s7", "ARW"]].map(([id, name]) => ({ id, name }));
+    const sched = { "2026-01-19": { dayCall: "s6", nights: { mon: "s1", tue: "s2", wed: "s3", thu: "s4", wknd: "s5" }, holidayCoverage: {}, dayCallOverrides: {} } };
+    const ctx = (silvisPrimary) => ({ surgeons: S7, mondays: [G.parse("2026-01-19")], vac: {}, vacationsOnly: {}, holAssignments: null, prevWeekSeed: null, silvisPrimary });
+    let withIt = null, without = null, err = null;
+    try { withIt = G.listScheduleBends(sched, ctx(sp)).items.filter(i => i.kind === "timeoff"); without = G.listScheduleBends(sched, ctx(null)).items.filter(i => i.kind === "timeoff"); } catch (ex) { err = String(ex); }
+    check("DV5 listScheduleBends (Needs your OK, the G&P gate): FAK on a service week his Silvis day cover overlaps is a floor item that says so — \"covering Silvis in those hours\", never \"on time off\"; without coverBlocked there is no item",
+      !err && withIt.length === 1 && withIt[0].who === "s6" && /covering Silvis in those hours/.test(withIt[0].text) && !/time off/.test(withIt[0].text) && without.length === 0, err || J({ withIt, without }));
+    check("DV5 every floor read in generator.js passes silvisPrimary: the rules engine's table, generateOnce's floorOk (both legs of its memo) and christmasSlotOk",
+      cnt("slotFloorOk(ids[p], mStrs[w], BEND_SLOTS[s], vac, vacOnly, c.silvisPrimary)", GS) === 1 && cnt("slotFloorOk(id, monday, slot, vac, vacOnly, silvisP)", GS) === 2
+        && cnt("if (!slotFloorOk(id, mondayStr, slot, vac, vacOnly, silvisPrimary)) return false;", GS) === 1 && cnt("slotFloorOk(id, monday, slot, vac, vacOnly)", GS) === 0);
+  }
+
+  // ── DV6 source pins ──
+  check("DV6 one builder: buildSilvisPrimary carries coverBlocked (sfCoverBlockedSlots, guarded for an old cached silvis-feed.js) to both searches, the preview's Needs your OK, the G&P gate, the Christmas pins and the swap judge (genSilvis)",
+    cnt("coverBlocked: typeof sfCoverBlockedSlots === \"function\" ? sfCoverBlockedSlots(silvisDays.cover) : [] } : null;") === 1
+      && cnt("const genSilvis = genRules ? buildSilvisPrimary() : null;") === 1 && cnt("if (!slotFloorOk(id, m, k, genAvail, vacations, genSilvis)) return { ok: false, bends: [] };") === 1);
+  check("DV6 a cover is NEVER folded into the availability map (a whole-day block would take his nights too): the fold stays his primary days only",
+    cnt("...sfBusyRanges(silvisDays.primary)];") === 1 && cnt("sfBusyRanges(silvisDays.cover") === 0 && cnt("sfBusyRanges(") === 1);
+  check("DV6 every per-slot rule site reads the cover by the hour: silvisBlock (editor, trades, swaps, locks), the editor's Service Days, the swap candidates and FAK's return legs; the holiday sites by the day (preset, Christmas, the planner, the holiday swap)",
+    cnt("sfCoverConflict(silvisDays.cover, wk, mondayStr, slotKey, id)") === 1 && cnt('sfCoverHit(silvisDays.cover, sfSlotSpans(mondayStr, "dayCall", [ds]))') === 1
+      && cnt("sfCoverHit(silvisDays.cover, sfSlotSpans(mondayStr, shift))) eligible = false;") === 1 && cnt("sfCoverHit(silvisDays.cover, sfSlotSpans(m, slot))") === 1
+      && cnt("sfConflictDay(silvisDays.cover, ") === 4);
+  check("DV6 Warnings: the cover's hard lines are their own keyed objects, concatenated with the rest; the refresh toast and the feed card count his covers",
+    cnt("sfCoverOverlaps(schedule, silvisDays.cover, silvisFakId)") === 1 && cnt("return health.concat(hard, coverHard, sunday, adj);") === 1
+      && cnt("day cover on ${r.fak_cover}") === 1 && cnt("<b>day cover</b> on <b>{silvisDays.cover.size}</b>") === 1);
+  check("DV6 silvis-feed.js reads the three cover columns from THIS project's cache and exports the cover helpers for Node",
+    cnt("/rest/v1/silvis_feed?select=day,primary_code,backup_code,cover_code,cover_start,cover_end,fetched_at&order=day.asc", SFS) === 1
+      && ["sfCoverHit", "sfCoverConflict", "sfCoverBlockedSlots", "sfHolidayBusy", "sfCoverOverlaps", "sfSlotSpans", "sfCoverHours"].every(n => typeof sf[n] === "function"));
+})().catch(ex => check("DV harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;
