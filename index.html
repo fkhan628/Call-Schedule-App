@@ -3,6 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- Content-Security-Policy (security review 2026-12-05, release E, M30). build.js writes it in place of the marker:
+       each inline script by its sha256 (so CI's APP_VERSION bump is hashed as built), this folder, OneSignal and SheetJS
+       for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
+       sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
+       be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-AGMjDSorYeUc360qN6O2c7QewKim0m5p2dug28TZ6xc=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-7Hf79AyuKcbwA825VOSYalEQFuNOZN30TvvQWiExiXQ=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src 'self'; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -52,21 +58,21 @@
       .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     }
   </style>
-  <!-- React 18.3.1, pinned with Subresource Integrity (security review 2026-12-05, C8 part 1): "@18" floated,
-       so a new upstream file would have run on this origin, with both apps' sign-ins. 18.3.1 is what "@18"
-       served that day, byte for byte (checked against the npm tarballs). A new version means a new pin AND
-       new hashes (openssl dgst -sha384 -binary FILE | openssl base64 -A), checked on a local serve first:
-       a wrong hash stops React loading, for everyone.
-       The unused supabase-js module that stood below (floating, from jsDelivr; nothing called it: Realtime
-       never started, see setupRealtime) was removed the same day. Reviving Realtime means adding a pinned SDK. -->
-  <script crossorigin="anonymous" src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z"></script>
-  <script crossorigin="anonymous" src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1"></script>
+  <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
+       Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
+       for it). The files are the npm tarballs' umd builds, byte for byte (the same sha384 as the unpkg pin; React's
+       MIT license beside them). A new version means new files under a new name AND new hashes (openssl dgst -sha384
+       -binary FILE | openssl base64 -A), checked on a local serve first: a wrong hash stops React loading, for everyone.
+       The unused supabase-js module (floating, from jsDelivr) was removed the same day, and with release E the
+       Realtime code that waited for it. Reviving Realtime means a pinned SDK, under the CSP above. -->
+  <script src="vendor/react-18.3.1.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z"></script>
+  <script src="vendor/react-dom-18.3.1.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.05h";
+    var APP_VERSION = "2026.12.05i";
     (function() {
       var stored = localStorage.getItem("dsg_app_version");
       var mismatch = stored && stored !== APP_VERSION;
@@ -182,6 +188,24 @@ const CAL_FILTER_DEFAULTS = Object.freeze({
   silvis: false
 });
 const CAL_SILVIS_STORE_KEY = "dsg-cal-silvis";
+function wirePrintWindow(w) {
+  try {
+    w.document.querySelectorAll("button[onclick]").forEach(b => {
+      const code = b.getAttribute("onclick") || "";
+      b.removeAttribute("onclick");
+      if (/window\.print\(\)/.test(code)) b.addEventListener("click", () => w.print());else if (/window\.close\(\)/.test(code)) b.addEventListener("click", () => {
+        try {
+          w.close();
+        } catch (e) {}
+        setTimeout(() => {
+          if (!w.closed) w.document.body.innerHTML = '<div style="text-align:center;padding:60px 20px;font-family:Arial,Helvetica,sans-serif;color:#5a6a78">You can close this tab now.</div>';
+        }, 100);
+      });
+    });
+  } catch (e) {
+    console.warn("The printed calendar's buttons couldn't be wired (the browser's own Print still works):", e);
+  }
+}
 function CallSchedule() {
   var _sMap$callNow$sid, _aMap$appNow$aid, _sMap$mineViewId, _find, _surgeons$find18;
   const isPublicMode = useMemo(() => {
@@ -2198,72 +2222,9 @@ function CallSchedule() {
     const refreshAll = async () => {
       await Promise.allSettled([schedSyncRef.current.pull(), refreshScheduleRow(), refreshConfigRow(), refreshAppShifts(), refreshVacReqs(), refreshTradeReqs(), refreshNotifs(), USE_TIME_OFF ? loadTimeOff(true) : Promise.resolve(), loadSilvisFeed(true)]);
     };
-    let rtChannel = null;
-    let rtClient = null;
-    const setupRealtime = () => {
-      try {
-        rtClient = typeof getSupabaseRT === "function" ? getSupabaseRT() : null;
-        if (!rtClient) return false;
-        rtChannel = rtClient.channel("dsg-schedule-sync").on("postgres_changes", {
-          event: "*",
-          schema: "public",
-          table: "call_schedule_data"
-        }, refreshScheduleRow).on("postgres_changes", {
-          event: "*",
-          schema: "public",
-          table: "call_schedule_config"
-        }, refreshConfigRow).on("postgres_changes", {
-          event: "*",
-          schema: "public",
-          table: "app_shifts_data"
-        }, refreshAppShifts).on("postgres_changes", {
-          event: "*",
-          schema: "public",
-          table: "vacation_requests"
-        }, refreshVacReqs).on("postgres_changes", {
-          event: "*",
-          schema: "public",
-          table: "time_off"
-        }, () => {
-          if (USE_TIME_OFF) loadTimeOff();
-        }).on("postgres_changes", {
-          event: "*",
-          schema: "public",
-          table: "shift_trade_requests"
-        }, refreshTradeReqs).on("postgres_changes", {
-          event: "*",
-          schema: "public",
-          table: "notifications"
-        }, refreshNotifs).subscribe(status => {
-          if (status === "SUBSCRIBED") refreshAll();
-        });
-        return true;
-      } catch (e) {
-        console.warn("Realtime subscribe failed, falling back to poll:", e);
-        return false;
-      }
-    };
-    if (!setupRealtime()) {
-      const onReady = () => {
-        window.removeEventListener("supabase-sdk-ready", onReady);
-        setupRealtime();
-      };
-      window.addEventListener("supabase-sdk-ready", onReady);
-      setTimeout(() => {
-        window.removeEventListener("supabase-sdk-ready", onReady);
-        if (!rtChannel) setupRealtime();
-      }, 5000);
-    }
     const pollInterval = setInterval(refreshAll, 60000);
     return () => {
       clearInterval(pollInterval);
-      if (rtChannel && rtClient) {
-        try {
-          rtClient.removeChannel(rtChannel);
-        } catch (e) {
-          console.warn("Realtime channel cleanup failed:", e);
-        }
-      }
     };
   }, [reloadTrigger]);
   const [toasts, setToasts] = useState([]);
@@ -13699,6 +13660,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           }
           w.document.write(html);
           w.document.close();
+          wirePrintWindow(w);
         } catch (e) {
           alert("Print failed: " + ((e === null || e === void 0 ? void 0 : e.message) || e));
         }
@@ -16863,6 +16825,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         w.document.open();
         w.document.write(html);
         w.document.close();
+        wirePrintWindow(w);
       } catch (err) {
         console.error("Print generation failed:", err);
         alert("Failed to generate printable calendar: " + (err.message || err));
