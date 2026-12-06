@@ -56,7 +56,9 @@ param matches the code against `name` (or id).
   origin) plus OneSignal's root worker, so a local serve needs
   `CSP_LOCAL=1 node build.js` (writes `'self'`; never commit that build).
   React is vendored in `vendor/` (pinned by SRI): a new version is a new file
-  name and new hashes.
+  name and new hashes. So is SheetJS since 2026-12-06 (`vendor/xlsx-0.20.3.mjs`,
+  the Excel import's `import()`; its sha384 is in `vendor/README.md` and pinned by
+  sync-guards XG1): OneSignal is the only third-party script host left.
 - Branch + PR for anything touching destructive paths, sync/state, or many call
   sites; trivial/cosmetic changes may go straight to main. **A push to main is a
   live deploy to 7 users.**
