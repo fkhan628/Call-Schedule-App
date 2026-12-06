@@ -456,7 +456,8 @@ const MUTANTS = [
   { id: "P4d", app: true, what: "P4: the load's setup read doesn't arm the autosave (after a boundary it never writes again — silently)",
     from: "        setupReadRef.current = true; // .single() throws on failure", to: "        // .single() throws on failure" },
   { id: "P4e", app: true, what: "P4: the poll's setup read doesn't arm the autosave (a failed load after a boundary leaves it dead)",
-    from: "        setupReadRef.current = true; // adopted just below, in the same render (after a session boundary", to: "        // adopted just below, in the same render (after a session boundary" },
+    // (re-anchored 2026-12-05, review D3/M35: the poll arms saving once its adoption completes — the same mutation)
+    from: "        setupReadRef.current = true; // (after a session boundary lastSyncRef is null, so the first read lands here)", to: "        // (after a session boundary lastSyncRef is null, so the first read lands here)" },
   { id: "P4f", app: true, what: "P4: the session boundary keeps this session's blob row (the next read of it isn't adopted, so it never arms)",
     from: "    setIsScheduler(false); setupReadRef.current = false; lastSyncRef.current = null;", to: "    setIsScheduler(false); setupReadRef.current = false;" },
   { id: "P4g", app: true, what: "P4: the edge-URL save runs across the boundary (this page's URL echoed as the next account when its role arrives)",
@@ -464,7 +465,8 @@ const MUTANTS = [
   { id: "P5a", app: true, what: "P5: the clear's setup save after its job is built from the tap's render (a setting changed / adopted meanwhile is reverted)",
     from: "stateBundleRef.current(Object.assign({ schedule: {}, _intentionalClear: true }", to: "buildStateBundle(Object.assign({ schedule: {}, _intentionalClear: true }" }, // (2026-10-26: + the counts it set — sync-guards CW5)
   { id: "P5b", app: true, what: "P4/P5: the clear's setup save is made across the session boundary (signed out during the job: an anon upsert)",
-    from: "        if (!setupReadRef.current || !auth.getSession()) return;\n        const ts = new Date().toISOString();", to: "        const ts = new Date().toISOString();" },
+    // (re-anchored 2026-12-05, review D3: the clear's save is fenced from the poll now — the same mutation)
+    from: "      if (!setupReadRef.current || !auth.getSession()) return;\n      const sw = setupWritesRef.current;", to: "      const sw = setupWritesRef.current;" },
   { id: "P6a", app: true, what: "P6: Clear shows its own 'Clearing…' beside the engine's busy line",
     from: '    const cr = await runAuthoritativeSchedule({}, "clear", undoStep, before, (r) =>', to: '    setSaveStatus("Clearing… keep the app open");\n    const cr = await runAuthoritativeSchedule({}, "clear", undoStep, before, (r) =>' },
   { id: "P6b", app: true, what: "P6: Accept & Publish shows its own 'Publishing…' beside the engine's busy line",
@@ -550,7 +552,9 @@ const MUTANTS = [
   { id: "P8d", app: true, what: "P8: a restore whose weeks job was refused says 'Restore failed' and doesn't adopt the setup it wrote (the next autosave writes the pre-restore setup over it)",
     from: "    if (!r.ok && !r.running && !r.blobRestored) {", to: "    if (!r.ok && !r.running) {" },
   { id: "P8d2", app: true, what: "P8 (variant, the new message kept): a refused restore says the setup was restored — but doesn't adopt it",
-    from: "    const d = r.blob || {};\n", to: "    if (!r.ok && !r.running) { setSaveStatus(\"\"); showToast(weeksNotRestored(weeksR || { ok: false, error: r.error }), \"error\"); return; }\n    const d = r.blob || {};\n" },
+    // (re-anchored 2026-12-05, review D4: the restored setup is adopted when the blob is written — the bug again is both adoptions gone)
+    edits: [["        onBlobWritten: (blob, ts) => adoptRestored(blob || {}, ts, true),\n", "        onBlobWritten: () => {},\n"],
+      ["    adoptRestored(r.blob || {}, r.ts, false);\n", "    if (!r.ok && !r.running) { setSaveStatus(\"\"); showToast(weeksNotRestored(weeksR || { ok: false, error: r.error }), \"error\"); return; }\n    adoptRestored(r.blob || {}, r.ts, false);\n"]] },
   { id: "P8e", app: true, what: "P8: a restore refused for the sign-in keeps the engine's ' Nothing was changed.' (after the setup was restored)",
     from: 'const whyNot = ar.error && String(ar.error).replace(/ — nothing was changed\\./, ".").replace(/ Nothing was changed\\./, "");', to: 'const whyNot = ar.error && String(ar.error).replace(/ — nothing was changed\\./, ".");' },
   { id: "P8f", app: true, what: "P8: a restore whose weeks job partly failed says 'Restore failed' (its setup and most weeks restored)",
@@ -569,7 +573,8 @@ const MUTANTS = [
   { id: "P9e", app: true, what: "P9 (variant, the nudge kept): the setup autosave doesn't depend on it (the bump re-runs nothing)",
     from: "schedule, setupSaveNudge, priorCounts", to: "schedule, priorCounts" },
   { id: "P9f", app: true, what: "P9 (variant): the pending save isn't recorded while signed out (the change is said, but the sign-in sends nothing)",
-    edits: [["    if (setupChanged || auth.getSession()) pendingSaveRef.current = payload;\n", ""],
+    // (re-anchored 2026-12-05, review D3: only a change — or a forced write — is pending now; the same mutation)
+    edits: [["    pendingSaveRef.current = setupChanged || forced ? payload : null;\n", ""],
       ["    if (!auth.getSession()) { if (setupChanged) signedOut(); return; }\n    // Arm the guard", "    if (!auth.getSession()) { if (setupChanged) signedOut(); return; }\n    pendingSaveRef.current = payload;\n    // Arm the guard"]] },
   { id: "P9g", app: true, what: "P9 (over-reach): a MEMBER with no session is told 'Not saved — you're signed out' (a member never writes the setup)",
     from: "const signedOut = () => { if (canWriteBlob) { setSaveError(true);", to: "const signedOut = () => { if (true) { setSaveError(true);" },
@@ -674,8 +679,9 @@ const MUTANTS = [
     from: "      if (!auth.getSession()) { if (setupChanged) signedOut(); else pendingSaveRef.current = null; return; }", to: "      if (!auth.getSession()) { signedOut(); return; }" },
   { id: "G7e", app: true, what: "G7: the clear's own setup save is taken for a read (a setting change after it, signed out, not said)",
     // (re-anchored 2026-11-01 round 2: saveFlipCounts now sets the same line once its save lands — the clear's is the one after its bare lastSyncRef pre-set)
-    from: "        lastSyncRef.current = ts;\n        // (Our own write, not a read: the setup as last written or read stays the autosave's baseline — review r3.)\n        if (setupBaseRef.current) setupBaseRef.current = { at: ts, sig: setupBaseRef.current.sig };\n",
-    to: "        lastSyncRef.current = ts;\n        // (Our own write, not a read: the setup as last written or read stays the autosave's baseline — review r3.)\n" },
+    // (re-anchored 2026-12-05, review D3: the clear's save is stamped once it lands, with the server's stamp — the same mutation)
+    from: "          // (Our own write, not a read: the setup as last written or read stays the autosave's baseline — review r3.)\n          if (setupBaseRef.current) setupBaseRef.current = Object.assign({}, setupBaseRef.current, { at: lastSyncRef.current });\n",
+    to: "          // (Our own write, not a read: the setup as last written or read stays the autosave's baseline — review r3.)\n" },
   // T4 (review r1 tests-5): the engine's token() as the app wires it — killed in SE-X14.
   { id: "N19", app: true, what: "T4: the engine's token() is a constant, not the stored session's (writes stay blocked after 'Sign in again')",
     from: "    token: () => auth.getSession()?.access_token || null,", to: "    token: () => \"T\"," },
@@ -995,7 +1001,8 @@ const MUTANTS = [
   { id: "R6b", app: true, what: "r6-broke-1: the autosave's timer doesn't check the reset's hold (the gap's debounce writes the OLD setup over the cleared blob)",
     from: "      if (resetBusyRef.current) return;\n      // Never across the session boundary", to: "      // Never across the session boundary" },
   { id: "R6c", app: true, what: "r6-broke-1: the reset's final run doesn't disarm the guard again (a time-off read in its gaps armed it: every setup change after the reset '⚠ Save blocked')",
-    from: "    everHadRealDataRef.current = false;\n    resetSetupHere(); setAppShifts({});\n", to: "    resetSetupHere(); setAppShifts({});\n" },
+    // (re-anchored 2026-12-05, review D3: the reset's final write is forced — the same mutation)
+    from: "    everHadRealDataRef.current = false;\n    setupSyncRef.current.force = ep;", to: "    setupSyncRef.current.force = ep;" },
   { id: "R6d", app: true, what: "r6-broke-1: the reset's final run keeps its hold on the setup autosave (nothing written after a successful reset)",
     from: "    resetBusyRef.current = false;\n    everHadRealDataRef.current = false;\n", to: "    everHadRealDataRef.current = false;\n" },
   { id: "R6e", app: true, what: "r6-broke-1: unarm() keeps the reset's hold on the setup autosave (after a reset that stopped, no setup change is ever written)",
@@ -1019,8 +1026,9 @@ const MUTANTS = [
       ["        carried.splice(0, auditCount).forEach(a =>", "        dayOffPendingAuditRef.current.splice(0, auditCount).forEach(a =>"]] },
   // 24/n — review round 7's test gap (r7-fix-5): the hold read when the timer fires, not when it was scheduled — SE-X21 (j) capture.
   { id: "R6m", app: true, what: "r7-fix-5: the autosave's timer reads the reset's hold as it was when it was SCHEDULED (a render during the reset's snapshot capture, before the hold: its debounce fires in a clear's gap and writes the OLD setup over the cleared blob)",
-    edits: [["    if (!payloadLooksWiped(payload)) everHadRealDataRef.current = true;\n    const timer = setTimeout(async () => {\n      // Never while a factory reset is under way",
-      "    if (!payloadLooksWiped(payload)) everHadRealDataRef.current = true;\n    const busyAtRender = resetBusyRef.current;\n    const timer = setTimeout(async () => {\n      const resetBusyRef = { current: busyAtRender };\n      // Never while a factory reset is under way"]] },
+    // (re-anchored 2026-12-05, review D3: the content gate sits before the timer now — the same mutation)
+    edits: [["    if (!setupChanged && !forced) return;\n    const timer = setTimeout(async () => {\n      // Never while a factory reset is under way",
+      "    if (!setupChanged && !forced) return;\n    const busyAtRender = resetBusyRef.current;\n    const timer = setTimeout(async () => {\n      const resetBusyRef = { current: busyAtRender };\n      // Never while a factory reset is under way"]] },
   // 25/n — the 24/n verification's variant hunt (v24 hunt-5): the hold covers a setup CHANGE too — SE-X21 v24-hunt-5 (j).
   { id: "R6n", app: true, what: "v24 hunt-5: the autosave's timer honours the reset's hold only for an UNCHANGED setup (a setup change made while a clear is out writes the OLD setup with it over the cleared blob)",
     edits: [["    // guard is otherwise set.\n    if (!payloadLooksWiped(payload)) everHadRealDataRef.current = true;", "    const busyRef0 = resetBusyRef;\n    // guard is otherwise set.\n    if (!payloadLooksWiped(payload)) everHadRealDataRef.current = true;"],
@@ -1048,7 +1056,8 @@ const MUTANTS = [
   { id: "R7f", app: true, what: "r7-broke-2: the time-off clear alone unbounded",
     from: "    const toClear = await bounded(toClearAll(undefined, { quiet: true }), lateTimeOff);\n", to: "    const toClear = await (toClearAll(undefined, { quiet: true }));\n" },
   { id: "R7g", app: true, what: "r7-broke-2: unarm() doesn't nudge the setup change the hold kept back (after the setup clear's stop path it is written only at the next poll — lost if the page closes first)",
-    from: "everHadRealDataRef.current = true; if (pendingSaveRef.current) setSetupSaveNudge(n => n + 1); };", to: "everHadRealDataRef.current = true; };" },
+    // (re-anchored 2026-12-05, review D3: unarm()'s nudge is a forced write now — the same mutation)
+    from: "everHadRealDataRef.current = true; setupSyncRef.current.force = ep; setSetupSaveNudge(n => n + 1); };", to: "everHadRealDataRef.current = true; };" },
   // r7-fix-2: the time-off reads' sequence, moved by deleteTimeOff — SE-X21 r7-fix-2 (j).
   { id: "R7h", app: true, what: "r7-fix-2: loadTimeOff takes in an answer a time_off DELETE answered during (a poll served before the reset's DELETE committed puts the time off back and re-arms the guard: '⚠ Save blocked')",
     from: "      if (del !== sq.del) { await readTimeOff(quiet); return; } // a DELETE answered meanwhile — read again\n", to: "" },
@@ -4934,6 +4943,13 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
   const sess = (mk) => (mk ? (env) => mk(Object.assign({}, env, {
     sessionEpochRef: env.sessionEpochRef || (env.schedSyncRef && env.schedSyncRef.sessionEpochRef) || { current: 0 },
     setupBaseRef: env.setupBaseRef || { current: null },
+    // (2026-12-05, review D3/D4: the setup save's own state — its chain, a forced write, its retry — the poll fence the
+    // publish / clear / reset / restore writes now take, the session's last setup stamp, and the per-key signatures;
+    // a slice run alone gets private ones, a component passes its own)
+    setupSyncRef: env.setupSyncRef || { current: { chain: Promise.resolve(), force: null, fails: 0, retry: null, loadFail: false, adopt: null } },
+    setupWritesRef: env.setupWritesRef || { current: { seq: 0, n: 0 } }, lastSyncRef: env.lastSyncRef || { current: null },
+    setupKeySigs: env.setupKeySigs || (G.setupKeySigs ? G.setupKeySigs({}) : null), setupSig: env.setupSig || (G.setupSig ? G.setupSig({}) : (() => "")),
+    stateBundleRef: env.stateBundleRef || { current: () => ({}) },
     resetBusyRef: env.resetBusyRef || { current: false }, forgetDayOffs: env.forgetDayOffs || (() => {}), // (23/n: the reset's hold on the setup autosave — review r6 broke-1; the boundary's day-off forget — r6 fix-3)
     pendingSaveRef: env.pendingSaveRef || { current: null }, setSetupSaveNudge: env.setSetupSaveNudge || (() => {}), // (the reset's unarm() nudges a held setup change — review r7 broke-2)
     setJustPublished: env.setJustPublished || (() => {}), // (2026-10-20: Accept & Publish's landed publish raises the Calendar's "nobody notified yet" banner; the boundary clears it — sync-guards CD runs both)
@@ -4959,7 +4975,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     undo: sess(fnX("scheduleHistory, schedEditable, schedSyncRef, showToast, commitSchedule, setPriorCounts, setYear1Counts, setScheduleHistory, setJustPublished, publishUndoneRef, flipGate", wrap("() => {", after("  const undoLastChange = () => {", "\n  };\n"), "\n  }"))),
     unload: fnX("isPublicMode, dayOffDirtyRef, dayOffSaveTimerRef, clearTimeout, dayOffEnqueueRef, console, schedSyncRef, fetch, document, window",
       wrap("() => {\n    // (The blob keepalive is gone", after("  useEffect(() => {\n    // (The blob keepalive is gone", "\n  }, []);"), "\n  }")),
-    load: sess(fnX("loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval",
+    load: sess(fnX("loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval",
       wrap("() => {", after("  // ─── Supabase: Load on mount + real-time sync ───\n  useEffect(() => {", "\n  }, [reloadTrigger]);"), "\n  }"))), // (sess: round 2's setupWritesRef — none of this session's flip counts saves out here; sync-guards CX22 runs it)
     swapOne: fnX("fmt, shiftStartDate, swapMsg, SHIFT_LABELS, schedEditable, schedule, scheduleRef, showToast, silvisActive, silvisBlock, silvisRefuse, pushUndo, updateSchedule, surgeons, setEditShift, setEditingWeek, setSwapSuggestions, setSwapTarget, sMap, schedulerAdminIds, addNotification, sendEmailNotif",
       wrap("", after("  const swapShift = ", "\n  };\n"), "\n  }")),
@@ -4996,7 +5012,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     reauth: fnX("schedSyncRef, authUser, setReauthNeeded, setStaleTokenWarn, showToast, sessionBoundary, biometric, setBiometricEnrolled, setBiometricPending, setAuthUser, dbAuth, setUserProfile, setMySurgeon, setNeedsProfile, setIsScheduler, setReloadTrigger, pendingSaveRef, setSetupSaveNudge, auth",
       decl("reauthLanded", "\n  };\n")),
     // the setup autosave effect and the edge-URL save effect (P4), and the bundle they write — with the latest-render ref (P5)
-    autosave: sess(fnX("loaded, isPublicMode, loadedAtRef, loadFailedRef, setSaveError, setSaveStatus, setupReadRef, auth, buildStateBundle, pendingSaveRef, payloadLooksWiped, everHadRealDataRef, setTimeout, clearTimeout, allowWipeSaveRef, canWriteBlob, supabase, lastSyncRef, showToast, console, setReauthNeeded, setupBaseRef, setupSig, resetBusyRef",
+    autosave: sess(fnX("loaded, isPublicMode, loadedAtRef, loadFailedRef, setSaveError, setSaveStatus, setupReadRef, auth, buildStateBundle, pendingSaveRef, payloadLooksWiped, everHadRealDataRef, setTimeout, clearTimeout, allowWipeSaveRef, canWriteBlob, supabase, lastSyncRef, showToast, console, setReauthNeeded, setupBaseRef, setupSig, resetBusyRef, setupSyncRef, setupKeySigs, sessionEpochRef, setSetupSaveNudge",
       wrap("() => {", after("  // ─── Supabase: Auto-save on changes ───\n  useEffect(() => {", "\n  }, [loaded, surgeons, apps,"), "\n  }"))),
     urlSave: fnX("loaded, isPublicMode, loadFailedRef, edgeFunctionUrl, canWriteBlob, setupReadRef, setTimeout, clearTimeout, supabase, showToast, console",
       wrap("() => {", after("  // ─── Supabase: Save edge function URL ───\n  useEffect(() => {", "\n  }, [loaded, edgeFunctionUrl, canWriteBlob]);"), "\n  }")),
@@ -5008,14 +5024,14 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     runAuth: sess(fnX("schedSyncRef, setScheduleHistory, sessionEpochRef, setJustPublished", decl("runAuthoritativeSchedule", "\n  };\n"))),
     // (2026-10-26: ✕ Clear takes its weeks off the counts once it stands — uncountWeeks; sess() gives it, and these
     // runs move no counts — sync-guards CW runs the real one)
-    clear: sess(fnX("schedEditable, confirm, snapshots, schedSyncRef, showToast, scheduleRef, pushUndo, commitSchedule, setSaveStatus, runAuthoritativeSchedule, setTimeout, lastSyncRef, buildStateBundle, stateBundleRef, setupReadRef, auth, supabase, console, sessionEpochRef, setupBaseRef, uncountWeeks",
+    clear: sess(fnX("schedEditable, confirm, snapshots, schedSyncRef, showToast, scheduleRef, pushUndo, commitSchedule, setSaveStatus, runAuthoritativeSchedule, setTimeout, lastSyncRef, buildStateBundle, stateBundleRef, setupReadRef, auth, supabase, console, sessionEpochRef, setupBaseRef, uncountWeeks, setupWritesRef",
       decl("clearSchedule", "\n  };\n\n  // ─── Snapshot restore"))),
-    reset: sess(fnX("isScheduler, userProfile, alert, schedEditable, prompt, setSaveStatus, setTimeout, snapshots, schedSyncRef, showToast, logAudit, allowWipeSaveRef, everHadRealDataRef, supabase, console, setSurgeons, INIT_SURGEONS, setApps, INIT_APPS, toClearAll, setBackupMondaySet, setFierceBackupSet, scheduleRef, commitSchedule, runAuthoritativeSchedule, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, sessionEpochRef, resetBusyRef, pendingSaveRef, setSetupSaveNudge, jobClaimRef",
+    reset: sess(fnX("isScheduler, userProfile, alert, schedEditable, prompt, setSaveStatus, setTimeout, snapshots, schedSyncRef, showToast, logAudit, allowWipeSaveRef, everHadRealDataRef, supabase, console, setSurgeons, INIT_SURGEONS, setApps, INIT_APPS, toClearAll, setBackupMondaySet, setFierceBackupSet, scheduleRef, commitSchedule, runAuthoritativeSchedule, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, sessionEpochRef, resetBusyRef, pendingSaveRef, setSetupSaveNudge, jobClaimRef, setupSyncRef, lastSyncRef, setupBaseRef",
       decl("resetAllData", "\n  };\n\n  // ─── Push Notifications"))),
-    restore: sess(fnX("schedEditable, isScheduler, userProfile, setRestoreBusyId, setSaveStatus, snapshots, scheduleRef, pushUndo, commitSchedule, runAuthoritativeSchedule, schedSyncRef, confirm, snapshotReasonLabel, showToast, setSurgeons, setApps, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, SF_RULE_DEFAULT, setDismissedWarnings, lastSyncRef, everHadRealDataRef, logAudit, loadSnapshots, setTimeout, alert, sessionEpochRef, jobClaimRef",
+    restore: sess(fnX("schedEditable, isScheduler, userProfile, setRestoreBusyId, setSaveStatus, snapshots, scheduleRef, pushUndo, commitSchedule, runAuthoritativeSchedule, schedSyncRef, confirm, snapshotReasonLabel, showToast, setSurgeons, setApps, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, SF_RULE_DEFAULT, setDismissedWarnings, lastSyncRef, everHadRealDataRef, logAudit, loadSnapshots, setTimeout, alert, sessionEpochRef, jobClaimRef, setupWritesRef",
       wrap("(() => { const restoreConfirmText = ", after("  const restoreConfirmText = ", "\n  // ─── Roll forward counts"), "\n  return restoreSnapshot; })()"))),
     // (2026-10-26: commitGenerated re-reads publishUndoneRef when it reads the job's answer — sess() gives it a default)
-    genCommit: sess(fnX("publishWeeks, numWeeks, MO, startMonth, startYear, runPublish, setPreviewSchedule, setShowPreview, setSaveStatus, lastSyncRef, buildStateBundle, supabase, console, showToast, setTimeout, publishNotLanded, sessionEpochRef, publishUndoneRef",
+    genCommit: sess(fnX("publishWeeks, numWeeks, MO, startMonth, startYear, runPublish, setPreviewSchedule, setShowPreview, setSaveStatus, lastSyncRef, buildStateBundle, supabase, console, showToast, setTimeout, publishNotLanded, sessionEpochRef, publishUndoneRef, setupWritesRef, setupBaseRef",
       wrap("async (result, via) => {", after("  const commitGenerated = async (result, via) => {", "\n  };\n  genFinishRef.current = finishGenerate;"), "\n  }"))),
     // Generate & Publish's end (after its search) and its click — as sync-guards AH9 runs them (19/n P7: the job gate)
     finish: sess(fnX("pendingLocks, nameOf, slotLabel, showToast, setPreviewSchedule, setPreviewOrigin, setShowPreview, genInputsSig, listScheduleBends, surgeons, mondays, buildGenAvailability, buildSilvisPrimary, vacations, holidayAssignments, buildPrevWeekSeed, publishingRef, setPublishing, setSaveStatus, snapshots, genCommitRef, previewEpochRef, schedEditable, schedSyncRef, sessionEpochRef, view, previewMarksMoved, marksMovedText",
@@ -5032,6 +5048,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     // (2026-11-02, on purpose: + generateAndPublishDone — sess() gives it its no-op; sync-guards DC runs the real one)
     notify: sess(fnX("sessionEpochRef, doGenerate, addNotification, sendEmailNotif, MO, startMonth, endMoIdx, startYear, mondays, periodLabel, periodText, justPublished, notifiedRef, setJustPublished, generateAndPublishDone", decl("doGenerateAndNotify", "\n  };\n") && wrap("(() => { const notifyPublished = ", after("  const notifyPublished = ", "\n  };\n"), "\n  };\n  return " + decl("doGenerateAndNotify", "\n  };\n") + "; })()"))), // (mondays, periodLabel: the e-mail's period since sync-guards BD — UX audit 2026-10-19; periodText, the component's one guarded line for it, since the review fixes; 2026-10-20: + notifyPublished, the one sender it and Accept & Publish's banner share — sync-guards CD)
     setupSig: fnX("", after("  const setupSig = ", ";\n")),
+    setupKeySigs: fnX("", after("  const setupKeySigs = ", ";\n")), // (2026-12-05, review D3: each key's own signature)
     gen: fnX("searchRef, showToast, schedEditable, schedSyncRef, buildPrefs, USE_TIME_OFF, timeOffLoadSeqRef", decl("doGenerate", "\n  };\n")), // (only its first statements are reached here: the gates, then buildPrefs) (2026-12-05, ON PURPOSE: + USE_TIME_OFF and timeOffLoadSeqRef — Generate waits for time off, sync-guards SR3; handed in as loaded)
     // (21/n) the trade's decline, and the notice paths (addNotification, sendPushNotif, sendEmailNotif) — review r4 branch-2 / fixes-3
     decline: sess(fnX("fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, setTradeRequests, tradeDeclineMsg, logAudit, addNotification, sendEmailNotif, sessionEpochRef, userProfile, surgeons, mySurgeon",
@@ -5499,7 +5516,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
   const mkComp = (A, o = {}) => {
     const c = { st: Object.assign({ loaded: true, isScheduler: true, numWeeks: 13, surgeons: S7, schedule: A.ref.current, edgeFunctionUrl: "https://fn.test/functions/v1/send-notification", setupSaveNudge: 0 }, o.st || {}),
       upserts: [], status: [], timers: new Map(), tid: 0, renders: 0, queued: false, reloads: 0, roles: [], saveError: false, reauth: 0,
-      setupReadRef: { current: true }, lastSyncRef: { current: "2026-10-01T08:00:00+00:00" }, loadedAtRef: { current: 1 }, loadFailedRef: { current: false }, everRef: { current: true }, bundleRef: { current: null }, pendingSaveRef: { current: null }, setupBaseRef: { current: null } };
+      setupReadRef: { current: true }, lastSyncRef: { current: "2026-10-01T08:00:00+00:00" }, loadedAtRef: { current: 1 }, loadFailedRef: { current: false }, everRef: { current: true }, bundleRef: { current: null }, pendingSaveRef: { current: null }, setupBaseRef: { current: null },
+      setupSyncRef: { current: { chain: Promise.resolve(), force: null, fails: 0, retry: null, loadFail: false, adopt: null } } }; // (2026-12-05, review D3: the setup save's own state — one per component)
     c.setTimeout = (f) => { const id = ++c.tid; c.timers.set(id, f); return id; };
     c.clearTimeout = (id) => { c.timers.delete(id); };
     c.fire = async () => { for (let n = 0; n < 5 && c.timers.size; n++) { const fs = [...c.timers.values()]; c.timers.clear(); for (const f of fs) await f(); } }; // (and the timers those set: "Saved" clears itself after 2 s)
@@ -5531,7 +5549,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
         aClean = G.autosave({ loaded: s.loaded, isPublicMode: false, loadedAtRef: c.loadedAtRef, loadFailedRef: c.loadFailedRef, setSaveError: (x) => { c.saveError = x; }, setSaveStatus: (x) => c.status.push(x), setupReadRef: c.setupReadRef, auth: A.auth,
           buildStateBundle: c.bundle, pendingSaveRef: c.pendingSaveRef, payloadLooksWiped: HX.payloadLooksWiped, everHadRealDataRef: c.everRef, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, allowWipeSaveRef: { current: false },
           canWriteBlob: s.isScheduler, supabase: c.supabase, lastSyncRef: c.lastSyncRef, showToast: A.showToast, console: A.console, setReauthNeeded: (v) => { if (v) c.reauth++; },
-          setupBaseRef: c.setupBaseRef, setupSig: SETUP_SIG })() || null;
+          setupBaseRef: c.setupBaseRef, setupSig: SETUP_SIG, setupSyncRef: c.setupSyncRef, sessionEpochRef: A.sessionEpochRef, setSetupSaveNudge: c.set("setupSaveNudge") })() || null;
       }
       const ud = [s.loaded, s.edgeFunctionUrl, s.isScheduler];
       if (!uDeps || ud.some((v, i) => v !== uDeps[i])) {
@@ -5783,7 +5801,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       sa = { base, ups: c.upserts.slice(), toasts: A.toasts.slice(), roles: c.roles.slice(), isScheduler: c.st.isScheduler, armed: c.setupReadRef.current, last: c.lastSyncRef.current, signOuts: A.signOuts, renders: c.renders, shown: Object.keys(A.ref.current).length };
     }
     check("SE-X11 17/n P4 a scheduler with nothing pending signs out — the real sessionBoundary + handleSignOut (the engine resets and reloads the table: the schedule changes twice under the setup autosave): no setup write at all — none as anon, none under the old token — and no 'no permission' toast; the scheduler flag cleared at the boundary (the next account's profile sets it again), the setup autosave disarmed and its row forgotten",
-      sa.base === "call_schedule_data:TOK_A,call_schedule_config:TOK_A" && sa.ups.length === 0 && !sa.toasts.some(x => /permission|Couldn't save/.test(x[0])) && sa.roles.join() === "false" && sa.isScheduler === false
+      // (re-pinned 2026-12-05, review D3: the mount writes no setup — nothing changed — only the edge URL; it used to rewrite the blob)
+      sa.base === "call_schedule_config:TOK_A" && sa.ups.length === 0 && !sa.toasts.some(x => /permission|Couldn't save/.test(x[0])) && sa.roles.join() === "false" && sa.isScheduler === false
         && sa.armed === false && sa.last === null && sa.signOuts === 1 && sa.renders >= 3 && sa.shown === 4, JSON.stringify(sa));
     // (b) no stored session, no boundary crossed here (another tab signed out) — 19/n P9 (review r2 regress-2, R2-1):
     // still never written (not as anon), but never silently: kept pending and SAID — "⚠ Not saved — you're signed out.
@@ -5926,13 +5945,17 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     let sh;
     { const { t, A, P } = await pair(); const c = mkComp(A); c.render(); await c.fire(); c.upserts.length = 0; c.status.length = 0; c.reauth = 0; c.saveError = false;
       await P.eng.pull(); P.edit(X[1], w => (w.nights.wed = "s7", w)); await P.eng.push();
-      await A.eng.pull(); await ticks(A);                          // signed in: a peer's week adopted — the autosave's timer armed (an unchanged setup)
+      await A.eng.pull(); await ticks(A);                          // signed in: a peer's week adopted — an unchanged setup: nothing armed (D3)
+      const byWeek = c.timers.size;
+      // (re-pinned 2026-12-05, review D3: only a change or a FORCED write arms the timer now — the factory reset's stop path
+      // forces this screen's unchanged setup; its timer's own signed-out branch is what this check runs)
+      c.setupSyncRef.current.force = A.sessionEpochRef.current; c.set("setupSaveNudge")(n => n + 1); await ticks(A);
       const armed = c.timers.size;
       A.token = null; await c.fire();                              // …and the session goes within its 800 ms
-      sh = { armed, said: said(c), err: c.saveError, reauth: c.reauth, pending: c.pendingSaveRef.current, ups: c.upserts.length };
+      sh = { byWeek, armed, said: said(c), err: c.saveError, reauth: c.reauth, pending: c.pendingSaveRef.current, ups: c.upserts.length };
     }
-    check("SE-X11 (review r3, G7) …the session going DURING the autosave's debounce of an UNCHANGED setup (a peer's week adopted): nothing said, nothing kept, nothing written",
-      sh.armed === 1 && sh.said === 0 && sh.err === false && sh.reauth === 0 && sh.pending === null && sh.ups === 0, JSON.stringify(sh));
+    check("SE-X11 (review r3, G7) …the session going DURING the autosave's debounce of an UNCHANGED setup (a forced write — a peer's week adopted arms nothing): nothing said, nothing kept, nothing written",
+      sh.byWeek === 0 && sh.armed === 1 && sh.said === 0 && sh.err === false && sh.reauth === 0 && sh.pending === null && sh.ups === 0, JSON.stringify(sh));
     // (21/n, H5 — review r4 fixes-1: this control used to depend on the clock. A write before the clear (the mount's
     // autosave) and the clear's own write landing in the SAME millisecond made the G7e mutant behave like the real
     // code, so nothing killed it — a random red CI gate on a clean tree. Now there is no write before the clear: the
@@ -6536,7 +6559,9 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       return { t, A, c, rec, orig, atDeadline, toasts: A.toasts.map(x => x.join(":")), blobs: c.blobs(), numWeeks: c.st.numWeeks, table: dc(tableOf(t)), rows: t.rows().length };
     };
     const showR = (x) => JSON.stringify({ toasts: x.toasts, atDeadline: x.atDeadline, blobs: x.blobs, numWeeks: x.numWeeks, table: x.table, orig: x.orig, alerts: x.rec.alerts });
-    const setupKept = (x) => x.numWeeks === 20 && x.blobs.length >= 1 && x.blobs.every(b => b.numWeeks === 20 && b.as === "TOK_A");
+    // (re-pinned 2026-12-05, review D3/D4: the adopted restore is the setup as last written — its own blob — so nothing is written
+    // after it; it used to be rewritten at once. Never the pre-restore one.)
+    const setupKept = (x) => x.numWeeks === 20 && x.blobs.every(b => b.numWeeks === 20 && b.as === "TOK_A");
     const inTime = await restoreIn({ inject: (t) => t.control.fail({ method: "GET", week: WHOLE, kind: "5xx-before", count: 1 }) });
     check("SE-X16 19/n P8 a restore whose weeks job is refused IN time (its read fails): ONE message — '" + RESTORE_NOT(READ_WHY) + "' (never 'Restore failed … nothing was changed': the roster and setup were written first); the restored setup is ADOPTED (numWeeks 20), so the setup autosave writes it — never the pre-restore one; the weeks unchanged",
       inTime.toasts.join("|") === RESTORE_NOT(READ_WHY) + ":error" && setupKept(inTime) && inTime.table === inTime.orig && inTime.rec.alerts === 0, showR(inTime));
@@ -6566,6 +6591,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       const rec = mkRec(), J = appJobs(A, rec, { env: { setSaveStatus: (s) => c.status.push(s), lastSyncRef: c.lastSyncRef, stateBundleRef: c.bundleRef, setupReadRef: c.setupReadRef, supabase: c.supabase } });
       const hold = t.control.pause({ method: "DELETE", count: 1 });  // the clear's first DELETE on the wire: its job runs
       const p = J.clear(); await hold.arrived;
+      c.set("numWeeks")(c.st.numWeeks + 1);                        // (re-pinned 2026-12-05, review D3: a setting changed while the job runs — an unchanged setup saves nothing now)
       for (let j = 0; j < 6; j++) await null; await c.fireOnce();   // the autosave's 800 ms pass while the job runs: it saves the setup
       const kind = LV(A.sync).split(":")[0], last = c.status[c.status.length - 1], saved = c.blobs().length;
       const shown = G.saveShown({ saveStatus: last, saveError: c.saveError, schedLineKind: kind });
@@ -7135,7 +7161,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
         backupMondaySet: new Set([X[0]]), fierceBackupSet: new Set(), schedule: o.noWeeks ? {} : A.ref.current, setupSaveNudge: 0, priorCounts: { s1: { dc: 3 } }, year1Counts: { s1: { dc: 1 } },   // (o.noWeeks, 26/n: a season with no weeks on screen)
         startMonth: 0, startYear: 2030, numWeeks: 13, holidayAssignments: {}, startMondayOverride: "", pendingLocks: [], silvisRule: null, dismissedWarnings: [], appShifts: { "2030-01-08": "a1" } };
       const refs = { ever: { current: true }, allow: { current: false }, setupRead: { current: true }, lastSync: { current: "2026-10-01T08:00:00+00:00" }, loadedAt: { current: 1 }, loadFailed: { current: false },
-        pending: { current: null }, base: { current: null }, bundle: { current: null }, busy: { current: false }, toSeq: { current: { read: 0, del: 0, shown: 0 } } };
+        pending: { current: null }, base: { current: null }, bundle: { current: null }, busy: { current: false }, toSeq: { current: { read: 0, del: 0, shown: 0 } },
+        sync: { current: { chain: Promise.resolve(), force: null, fails: 0, retry: null, loadFail: false, adopt: null } } }; // (2026-12-05, review D3: shared by the reset's unarm / lateBlob and the autosave — its forced write)
       let serverTO = OLD_TO();   // (26/n) the time_off table as the server holds it: emptied when the reset's DELETE lands
       const timers = new Map(); let tid = 0;
       const sT = (f, ms) => { const id = ++tid; timers.set(id, { f, ms: ms || 0 }); return id; }, cT = (id) => { timers.delete(id); };
@@ -7160,7 +7187,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
           aDeps = ad; if (aClean) aClean();
           aClean = G.autosave({ loaded: st.loaded, isPublicMode: false, loadedAtRef: refs.loadedAt, loadFailedRef: refs.loadFailed, setSaveError: (x) => { saveError = x; }, setSaveStatus: (x) => status.push(x), setupReadRef: refs.setupRead,
             auth: A.auth, buildStateBundle: bundle, pendingSaveRef: refs.pending, payloadLooksWiped: HX.payloadLooksWiped, everHadRealDataRef: refs.ever, setTimeout: sT, clearTimeout: cT, allowWipeSaveRef: refs.allow,
-            canWriteBlob: true, supabase: sup, lastSyncRef: refs.lastSync, showToast: A.showToast, console: quiet, setReauthNeeded: noopX, setupBaseRef: refs.base, setupSig: SETUP_SIG, resetBusyRef: refs.busy })() || null;
+            canWriteBlob: true, supabase: sup, lastSyncRef: refs.lastSync, showToast: A.showToast, console: quiet, setReauthNeeded: noopX, setupBaseRef: refs.base, setupSig: SETUP_SIG, resetBusyRef: refs.busy,
+            setupSyncRef: refs.sync, sessionEpochRef: A.sessionEpochRef, setSetupSaveNudge: set("setupSaveNudge") })() || null;
         }
       };
       A.onSchedule = set("schedule");
@@ -7180,7 +7208,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
         snapshots: { capture }, schedSyncRef: A.schedSyncRef, showToast: A.showToast, logAudit: noopX, allowWipeSaveRef: refs.allow, everHadRealDataRef: refs.ever, supabase: sup, console: quiet,
         setSurgeons: set("surgeons"), INIT_SURGEONS: [{ id: "s1", name: "AAA" }, { id: "s2", name: "BBB" }], setApps: set("apps"), INIT_APPS: [], toClearAll: tca, setBackupMondaySet: set("backupMondaySet"), setFierceBackupSet: set("fierceBackupSet"),
         scheduleRef: A.ref, commitSchedule: A.commitSchedule, runAuthoritativeSchedule: (...a) => (jobP = ra(...a)), setAppShifts: set("appShifts"), setPriorCounts: set("priorCounts"), setYear1Counts: set("year1Counts"),
-        setStartMonth: set("startMonth"), setStartYear: set("startYear"), sessionEpochRef: A.sessionEpochRef, resetBusyRef: refs.busy, pendingSaveRef: refs.pending, setSetupSaveNudge: set("setupSaveNudge") })();
+        setStartMonth: set("startMonth"), setStartYear: set("startYear"), sessionEpochRef: A.sessionEpochRef, resetBusyRef: refs.busy, pendingSaveRef: refs.pending, setSetupSaveNudge: set("setupSaveNudge"),
+        setupSyncRef: refs.sync, lastSyncRef: refs.lastSync, setupBaseRef: refs.base })();
       const vacLog = [];   // (26/n) every time-off map the poll puts on screen (its row count) — a stale one set and replaced at once never renders here
       const poll = (rows, held) => LT.load({ db: { query: async () => { const r0 = rows(); if (held) await held; return r0; } }, buildTimeOffMaps: LT.maps({}), setVacations: (v) => { vacLog.push(Object.keys(v).length); set("vacations")(v); }, setNoCallDays: set("noCallDays"),
         everHadRealDataRef: refs.ever, console: quiet, showToast: A.showToast, timeOffLoadSeqRef: refs.toSeq })(true);   // the 60-s poll's loadTimeOff (the real one): served at the call, answered once `held` opens

@@ -126,7 +126,30 @@ const supabase = {
       limit: _notImpl(".select().limit()"),
       in: _notImpl(".select().in()"),
     }),
-    upsert: async (row) => {
+    // upsert(row, { ifStamp }) — the shared setup's compare-and-swap (review
+    // D3, 2026-12-05; as the Silvis app's saveBlobOnce): a PATCH of the row
+    // id=row.id ONLY while its updated_at is still ifStamp — URL-encoded (the
+    // "+" of "+00:00" reads as a space otherwise); a null stamp matches a NULL
+    // updated_at. Prefer: return=representation, so the rows it changed come
+    // back: { error: null, rows: [row] } with the server's own stamp, or
+    // rows: [] when the row moved since (PostgREST answers 200 + zero rows).
+    // { error } on an HTTP failure and a throw on a network one, as below.
+    // An older index.html never passes it (a plain upsert, as before); an older
+    // config.js ignores it (no `rows` in the answer: written as before).
+    upsert: async (row, opts) => {
+      if (opts && Object.prototype.hasOwnProperty.call(opts, "ifStamp")) {
+        const body = Object.assign({}, row); delete body.id;
+        const at = opts.ifStamp;
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${encodeURIComponent(row.id)}&updated_at=${at ? "eq." + encodeURIComponent(at) : "is.null"}`, {
+          method: "PATCH", headers: { ...dbAuthHeaders(), Prefer: "return=representation" },
+          body: JSON.stringify(body),
+        });
+        const text = await res.text().catch(() => "");
+        if (!res.ok) return { error: text || `HTTP ${res.status}` };
+        let rows = [];
+        try { rows = text ? JSON.parse(text) : []; } catch (e) { rows = []; }
+        return { error: null, rows: Array.isArray(rows) ? rows : [] };
+      }
       const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
         method: "POST", headers: { ...dbAuthHeaders(), Prefer: "resolution=merge-duplicates" },
         body: JSON.stringify(row),
@@ -457,6 +480,15 @@ const snapshots = {
       const ts = new Date().toISOString();
       const up = await db.upsert("call_schedule_data", { id: "main", data: blob, updated_at: ts });
       if (up && up.error) return { ok: false, error: "Config write failed: " + up.error };
+      // The restored setup goes back to the caller NOW, before the weeks job
+      // (review D4, 2026-12-05; the Silvis app's onBlobWritten): adopted only
+      // after the job, the pre-restore setup on screen was saved back over it
+      // meanwhile. Optional both ways — an older index.html passes none (it
+      // adopts after the job, as before), and a throw here never stops the
+      // restore: the blob is written, the weeks job goes on.
+      if (opts && typeof opts.onBlobWritten === "function") {
+        try { opts.onBlobWritten(blob, ts); } catch (e) { console.warn("restore: onBlobWritten threw (the blob is written; the weeks job goes on):", e); }
+      }
       const applied = await applySchedule(schedule);
       // Still writing past its deadline (A5(f)): the blob is back, the
       // schedule's outcome comes later — the caller adopts the blob as on success.
