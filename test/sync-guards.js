@@ -15405,7 +15405,9 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
       && count('<span aria-hidden="true" style={{fontSize:11,fontWeight:') === 2 && count("<span style={SR_ONLY}>") === 1
       && !!srStyle && srStyle.position === "absolute" && srStyle.width === 1 && srStyle.height === 1 && srStyle.overflow === "hidden" && /^rect\(0/.test(srStyle.clip) && srStyle.whiteSpace === "nowrap",
     JSON.stringify({ tag: cellTag.slice(0, 120), first: afterTag.slice(0, 40), sr: srFn && srFn(dmlX, "2026-10-20", false), srStyle }));
-  const KD = nsrcX.match(/onKeyDown=\{(e=>\{ if \(e\.key === "Enter"\)[^\n]*?)\}\n/), KU = nsrcX.match(/onKeyUp=\{(e=>\{ if \(e\.key === " "\)[^\n]*?)\}\n/);
+  // (changed ON PURPOSE 2026-12-06, U5: the month row's year field has an Enter handler of the same shape, above the grid —
+  // the cell's is the one that opens a day: openCalDay in it)
+  const KD = nsrcX.match(/onKeyDown=\{(e=>\{ if \(e\.key === "Enter"\)[^\n]*?openCalDay[^\n]*?)\}\n/), KU = nsrcX.match(/onKeyUp=\{(e=>\{ if \(e\.key === " "\)[^\n]*?)\}\n/);
   const keyRun = (m1, key) => {
     if (!m1) return "handler not found";
     const log = []; let prevented = false; const cell = { id: "the cell" };
@@ -17661,7 +17663,8 @@ await (async () => {
       // (review fix 2026-10-20, on purpose: the month is focusable — tabIndex -1, data-cal-month — for 📣 Notify everyone to
       // move the focus to once its banner is gone, sync-guards CD3; its style, and so its width, unchanged)
       // (2026-12-05, on purpose — UI review U19: the dark-mode ink only; its width unchanged)
-      iCal > 0 && nsrcBK.split(CALROW).length === 2 && iToday > iCal && iTools > iToday && iTools - iToday < 900 && nsrcBK.includes('<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>'),
+      // (2026-12-06, on purpose — U5: the month / year pickers sit between Today and the scheduler's group: #cal-picks in that span)
+      iCal > 0 && nsrcBK.split(CALROW).length === 2 && iToday > iCal && iTools > iToday && iTools - iToday < 2000 && nsrcBK.indexOf('<div id="cal-picks"', iToday) > iToday && nsrcBK.indexOf('<div id="cal-picks"', iToday) < iTools && nsrcBK.includes('<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>'),
       J({ iCal, iToday, iTools }));
   }
 })();
