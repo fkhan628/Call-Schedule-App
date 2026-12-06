@@ -2405,9 +2405,9 @@ ${chainSrc}
   const VREQ_BE = (status) => ({ id: 7, surgeon_id: "s3", surgeon_name: "CCC", start_date: "2099-03-02", end_date: "2099-03-06", request_type: "vacation", reason: "trip", status, reviewed_at: status === "approved" ? "2099-01-01T08:00:00Z" : null });
   {
     const mk = {
-      approve: fnBE("sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif",
+      approve: fnBE("sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
         afterBE("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);")),
-      deny: fnBE("sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif",
+      deny: fnBE("sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
         afterBE("  const denyVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);")),
       accept: fnBE("showToast, schedEditable, scheduleRef, surgeons, schedule, detectCascadeChanges, silvisActive, silvisBlock, silvisRefuse, confirm, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, logAudit, pushUndo, updateSchedule, schedulerAdminIds, sessionEpochRef, addNotification, sendEmailNotif, fetch",
         afterBE("  const acceptTradeRequest = useCallback(", ", [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);")),
@@ -7720,6 +7720,16 @@ ${nsrcX.slice(iM, eM)}
       && J(cx13.prevDec.rows) === J([["2027-01-04", false, false]]) && /^this week starts Dec 28 2026 — it belongs to 2026's table/.test(cx13.prevDec.refused[0] || "")
       && cx13.renamedComma === true,
     J(cx13).slice(0, 1600));
+  // CX13b (review M117, UI batch 2026-12-05) an unreadable FIRST line is said as what it is: no quote was ever left open, so
+  // never "the rest of a cell from line 0" (openAt started at 0, which line 1's "line - 1" matched); line 2 as before
+  const cx13b = !H.P ? { threw: "parseFierceWeeks missing" } : await tryX(async () => {
+    const why = (x) => H.P(x, 2027).refused.map((q) => [q.line, q.why]);
+    return { hdr: why("Dates\t1st call\t2nd call\nJan 04-10\tFierce\tAlder"), slash: why("1/4-1/10\tFierce\tAlder"), second: why("Jan 04-10\tFierce\tAlder\n1/11-1/17\tAlder\tBirch") };
+  });
+  const NOT_WEEK = 'this isn\'t a week like "Jan 04-10"';
+  check("CX13b (review M117) a first line that isn't a week — a header with none of Week / Primary / Backup, or \"1/4-1/10\" — is refused as \"this isn't a week like \\\"Jan 04-10\\\"\", never as \"the rest of a cell from line 0\"; the same text on line 2 says the same",
+    !cx13b.threw && J(cx13b.hdr) === J([[1, NOT_WEEK]]) && J(cx13b.slash) === J([[1, NOT_WEEK]]) && J(cx13b.second) === J([[2, NOT_WEEK]]) && !/line 0/.test(J(cx13b)),
+    J(cx13b));
 
   // CX14 Undo steps older than a publish or clear step keep their copy (the patch stops at the newest counts / clear step)
   const NW14 = Object.assign(clone(WEEKS0[W14]), { dayCall: "s1", nights: Object.assign({}, WEEKS0[W14].nights, { wed: "s7" }) }); // a re-generated copy: DJA on service, ARW Wed
@@ -9195,25 +9205,65 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
       && count("Find all Mondays whose week STARTS in the viewed calendar month") === 0 && count("while (mon.getMonth() === calMonth && mon.getFullYear() === calYear)") === 0
       && count('useEffect(() => { setEditWeekPick(""); }, [calMonth, calYear]);') === 1);
 
-  // BI3 — Light / Dark
+  // BI3 — Light / Dark / Auto (re-pinned ON PURPOSE 2026-12-05, UI U1: a third button, Auto, follows the device; each
+  // button still sets its own theme whatever is on — no toggle — and is pressed while that theme is the choice)
   const themeBtn = (label) => {
-    const m = nsrcBI.match(new RegExp('<button onClick=\\{(\\(\\)=>setDarkMode\\([^\\n]*?\\))\\}(?: aria-pressed=\\{([^}\\n]*)\\})? style=\\{(\\{[^\\n]*?\\})\\}>\\n\\s*' + label + "\\n"));
+    const m = nsrcBI.match(new RegExp('<button onClick=\\{(\\(\\)=>setThemePref\\([^\\n]*?\\))\\}(?: aria-pressed=\\{([^}\\n]*)\\})? style=\\{(\\{[^\\n]*?\\})\\}>\\n\\s*' + label + "\\n"));
     if (!m) return null;
     try {
-      const click = (cur) => { const calls = []; vm.runInContext(`(function (setDarkMode) { return (${m[1]}); })`, bisb)((v) => calls.push(v))(); return calls.map((v) => (typeof v === "function" ? v(cur) : v)); };
-      const pressed = (dm) => (m[2] ? vm.runInContext(`(function (darkMode) { return (${m[2]}); })`, bisb)(dm) : "none");
-      const style = (dm) => vm.runInContext(`(function (darkMode) { return (${m[3]}); })`, bisb)(dm);
-      return { fromLight: click(false), fromDark: click(true), pressedLight: pressed(false), pressedDark: pressed(true), style };
+      const click = () => { const calls = []; vm.runInContext(`(function (setThemePref) { return (${m[1]}); })`, bisb)((v) => calls.push(v))(); return calls; };
+      const pressed = (tp) => (m[2] ? vm.runInContext(`(function (themePref) { return (${m[2]}); })`, bisb)(tp) : "none");
+      const style = (tp) => vm.runInContext(`(function (themePref) { return (${m[3]}); })`, bisb)(tp);
+      return { sets: click(), pressed: ["light", "dark", "auto"].map(pressed), style };
     } catch (ex) { return { threw: String(ex).slice(0, 120) }; }
   };
-  const lightB = themeBtn("☀️ Light"), darkB = themeBtn("🌙 Dark");
-  const sum3 = (b) => (b && !b.threw ? { fromLight: b.fromLight, fromDark: b.fromDark, pressed: [b.pressedLight, b.pressedDark] } : b);
-  check("BI3 the real Light / Dark buttons, executed from either theme: Light sets light (false) and Dark sets dark (true) whichever is on — a tap on the theme already on keeps it (main toggled: Dark tapped while dark went light); aria-pressed is on for the theme in use",
-    !!lightB && !!darkB && !lightB.threw && !darkB.threw && J(lightB.fromLight) === "[false]" && J(lightB.fromDark) === "[false]" && J(darkB.fromLight) === "[true]" && J(darkB.fromDark) === "[true]"
-      && lightB.pressedLight === true && lightB.pressedDark === false && darkB.pressedLight === false && darkB.pressedDark === true,
-    J({ light: sum3(lightB), dark: sum3(darkB) }));
-  check("BI3 no toggle left: setDarkMode(d=>!d) appears nowhere; one ☀️ Light and one 🌙 Dark button, each with aria-pressed",
-    count("setDarkMode(d=>!d)") === 0 && count("aria-pressed={!darkMode}") === 1 && count("aria-pressed={darkMode}") === 1 && (nsrcBI.match(/\n\s*☀️ Light\n/g) || []).length === 1 && (nsrcBI.match(/\n\s*🌙 Dark\n/g) || []).length === 1);
+  const lightB = themeBtn("☀️ Light"), darkB = themeBtn("🌙 Dark"), autoB = themeBtn("🌓 Auto");
+  check("BI3 the real Light / Dark / Auto buttons, executed: each sets its own theme (light, dark, auto) whatever is on — a tap on the theme already on keeps it (main toggled once); aria-pressed is on for the theme chosen",
+    !!lightB && !!darkB && !!autoB && J(lightB.sets) === "[\"light\"]" && J(darkB.sets) === "[\"dark\"]" && J(autoB.sets) === "[\"auto\"]"
+      && J(lightB.pressed) === "[true,false,false]" && J(darkB.pressed) === "[false,true,false]" && J(autoB.pressed) === "[false,false,true]",
+    J({ light: lightB, dark: darkB, auto: autoB }));
+  check("BI3 no toggle left: setDarkMode appears nowhere; one ☀️ Light, one 🌙 Dark and one 🌓 Auto button, each with aria-pressed",
+    count("setDarkMode") === 0 && count('aria-pressed={themePref === "light"}') === 1 && count('aria-pressed={themePref === "dark"}') === 1 && count('aria-pressed={themePref === "auto"}') === 1
+      && (nsrcBI.match(/\n\s*☀️ Light\n/g) || []).length === 1 && (nsrcBI.match(/\n\s*🌙 Dark\n/g) || []).length === 1 && (nsrcBI.match(/\n\s*🌓 Auto\n/g) || []).length === 1);
+  // (UI U1) the theme's own code, run: the stored choice read back, Auto following the device and changing with it, and
+  // what is stored — Silvis's two keys: "dsg-dark-mode" always what this device shows (all an older build reads), and
+  // "dsg-theme" = "auto" marking Auto
+  {
+    const tb = (() => { const a = nsrcBI.indexOf("  // ─── Dark Mode ───\n"), b = nsrcBI.indexOf("\n  // ─── Undo History ───", a); return a < 0 || b < 0 ? null : nsrcBI.slice(a, b); })();
+    let mkT = null; try { mkT = tb ? vm.runInContext(`(function (env) { const { useState, useEffect, localStorage, window, console } = env; ${tb}\n return { themePref, setThemePref, darkMode }; })`, bisb) : null; } catch (ex) { mkT = null; }
+    const runT = (stored, sysDark, act) => {
+      const st = { store: Object.assign({}, stored), effects: [], listeners: [] };
+      const q = { matches: sysDark, addEventListener: (t, f) => st.listeners.push(f), removeEventListener: (t, f) => { st.listeners = st.listeners.filter((x) => x !== f); } };
+      const hooks = []; let i = 0;
+      const env = { console: { warn() {} }, window: { matchMedia: () => q },
+        localStorage: { getItem: (k) => (k in st.store ? st.store[k] : null), setItem: (k, v) => { st.store[k] = String(v); }, removeItem: (k) => { delete st.store[k]; } },
+        useState: (init) => { const k = i++; if (!(k in hooks)) hooks[k] = typeof init === "function" ? init() : init; return [hooks[k], (v) => { hooks[k] = typeof v === "function" ? v(hooks[k]) : v; }]; },
+        useEffect: (fn) => { st.effects.push(fn); } };
+      const render = () => { i = 0; st.effects = []; const r = mkT(env); const cleanups = st.effects.map((f) => f()).filter((f) => typeof f === "function"); return { r, cleanups }; };
+      let out = render();
+      if (act) { act(out.r, q, st); out.cleanups.forEach((f) => f()); out = render(); }
+      const sorted = Object.keys(st.store).sort().reduce((o, k) => { o[k] = st.store[k]; return o; }, {}); // (key order apart)
+      return { pref: out.r.themePref, dark: out.r.darkMode, store: sorted, listening: st.listeners.length };
+    };
+    const F = (v) => ({ "dsg-dark-mode": v }), A = (v) => ({ "dsg-dark-mode": v, "dsg-theme": "auto" });
+    const cases = mkT ? {
+      oldDark: runT(F("true"), false), oldLight: runT(F("false"), true), none: runT({}, true), autoNight: runT(A("false"), true), autoDay: runT(A("true"), false),
+      turnsDark: runT(A("false"), false, (r, q, st) => { q.matches = true; st.listeners.forEach((f) => f({ matches: true })); }),
+      toAuto: runT(F("false"), true, (r) => r.setThemePref("auto")), toDark: runT(A("false"), false, (r) => r.setThemePref("dark")), toLight: runT(A("true"), true, (r) => r.setThemePref("light")),
+    } : null;
+    // an older cached build, run after Auto was picked: it reads the flag (=== "true") and writes it back — the mark stays
+    const oldBuild = (store) => { const s2 = Object.assign({}, store); const dark = s2["dsg-dark-mode"] === "true"; s2["dsg-dark-mode"] = String(dark); return { dark, store: s2 }; };
+    const afterOld = cases ? oldBuild(cases.toAuto.store) : null, backNew = afterOld ? runT(afterOld.store, true) : null;
+    check("BI3 (UI U1) the theme's real code: a stored flag \"true\" is Dark and \"false\" Light, as before; nothing stored (a device that never ran the app) is Auto; Auto follows the device (dark at night, light by day) and changes with it; the flag is always what the device shows and \"dsg-theme\" = \"auto\" marks Auto (Light / Dark remove it); only Auto listens to the device",
+      !!cases && J(cases.oldDark) === J({ pref: "dark", dark: true, store: F("true"), listening: 0 }) && J(cases.oldLight) === J({ pref: "light", dark: false, store: F("false"), listening: 0 })
+        && J(cases.none) === J({ pref: "auto", dark: true, store: A("true"), listening: 1 }) && J(cases.autoNight) === J({ pref: "auto", dark: true, store: A("true"), listening: 1 }) && J(cases.autoDay) === J({ pref: "auto", dark: false, store: A("false"), listening: 1 })
+        && cases.turnsDark.dark === true && J(cases.turnsDark.store) === J(A("true")) && J(cases.toAuto) === J({ pref: "auto", dark: true, store: A("true"), listening: 1 })
+        && J(cases.toDark) === J({ pref: "dark", dark: true, store: F("true"), listening: 0 }) && J(cases.toLight) === J({ pref: "light", dark: false, store: F("false"), listening: 0 }),
+      J(cases));
+    check("BI3 (UI U1) an older cached build after Auto was picked shows what the device showed (it reads the flag) and its write-back leaves the Auto mark — this build then reads Auto again",
+      !!afterOld && afterOld.dark === true && afterOld.store["dsg-theme"] === "auto" && !!backNew && backNew.pref === "auto",
+      J({ afterOld, back: backNew && backNew.pref }));
+  }
 
   // The real dark sheet (DARK_SHEET's text, comments off), its selector lists split bracket-aware: the new
   // selector's attribute value holds commas (rgb(240, 242, 245)), which DARK_SHEET's split(",") cuts apart.
@@ -9266,7 +9316,7 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
   // BI5 — the secondary buttons
   const SEC = H.css.btn(false), PRI = H.css.btn(true), textForced = DARK_SHEET.forced("button", "color");
   const sec = onTag("button", SEC, RULES), pri = onTag("button", PRI, RULES);
-  const lightBtnDark = lightB && !lightB.threw ? onTag("button", lightB.style(true), RULES) : null;
+  const lightBtnDark = lightB && !lightB.threw ? onTag("button", lightB.style("dark"), RULES) : null; // (UI U1: the ☀️ Light button while Dark is the choice)
   const MAIN_RULES = RULES.filter((r) => !r.sels.some((s) => /^button\[style\*=/.test(s) && declBI(r.decl, "background")));
   const secMain = onTag("button", SEC, MAIN_RULES);
   const bi5 = { sec, crSec: cr(sec.color, sec.bg), lightBtnDark, crMain: cr(secMain.color, secMain.bg), pri, textForced };
@@ -9313,7 +9363,9 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
   let hrsSt = null;
   try { hrsSt = hrsM ? vm.runInContext(`(${hrsM[1]})`, bisb) : null; } catch (ex) { hrsSt = null; }
   check("BI6 a holiday chip in the calendar cell, its real children evaluated: \"🦃 MCC 7a–7a\" and \"🎄 FAK 24h\" — the holder and the hours are separate words (main ran them together: \"🦃 MCC7a–7a\"); the space replaces the hours' 2px margin, so the gap looks the same",
-    count("{/* Holiday coverage entries */}") === 1 && t6a === "🦃 MCC 7a–7a" && t6b === "🎄 FAK 24h" && !!hrsSt && J(hrsSt) === J({ color: "#a07030", fontSize: 8 }),
+    // (changed ON PURPOSE 2026-12-05, UI review U19: the hours' ink darkened, #a07030 → #8a5a20 — 3.9:1 → 5.3:1 on the chip;
+    // the space and the size as before)
+    count("{/* Holiday coverage entries */}") === 1 && t6a === "🦃 MCC 7a–7a" && t6b === "🎄 FAK 24h" && !!hrsSt && J(hrsSt) === J({ color: "#8a5a20", fontSize: 8 }),
     J({ t6a, t6b, hrsSt }));
 }
 
@@ -12337,7 +12389,9 @@ console.log("\nAQ. calendar says why a month is blank");
     lineCases.length === 14 && lineBad.length === 0, lineFn ? lineBad.join(" | ") : "the line's code was not found exactly once in index-source.html");
 
   // AQ4 — placement and render-only
-  const HDR = '{DAY_HDR.map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:"#8a94a0",padding:"5px 0",letterSpacing:1}}>{d}</div>)}';
+  // (changed ON PURPOSE 2026-12-05, UI review U19: the weekday header's grey is #5d6b78 in light mode, 4.9:1 on the page
+  // where #8a94a0 was 2.7:1; dark mode keeps #8a94a0 — the same header, the same place)
+  const HDR = '{DAY_HDR.map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:dk?"#8a94a0":"#5d6b78",padding:"5px 0",letterSpacing:1}}>{d}</div>)}';
   const iCal = src.indexOf('{view==="calendar"&&<>'), iNext = iCal < 0 ? -1 : src.indexOf("{view===", iCal + 5);
   const iWarn = src.indexOf("⚠️ Schedule Warnings — {shownTotal}"), iUse = src.indexOf("calMonthStatus(schedule, calYear, calMonth)"), iHdr = src.indexOf(HDR);
   const iOpen = src.lastIndexOf("{(() => {", iUse), iClose = iUse < 0 ? -1 : src.indexOf("})()}", iUse);
@@ -14682,7 +14736,9 @@ await (async () => {
     !!cd3 && !cd3.threw && J(cd3.oneFocus) === J(['[data-cal-month="1"]']) && J(cd3.oneTimers) === J([0]) && cd3.noneFocus.length === 0
       // (2026-11-02, on purpose — DC: 4, Generate & Publish's end brings the same heading's row into view —
       // generateAndPublishDone — and 📣 "Tell everyone it was withdrawn" moves the focus to it, as this tap does — notifyWithdrawn)
-      && count('<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>') === 1 && count('data-cal-month="1"') === 5, // (5: changed ON PURPOSE 2026-11-02, review of the quick wins — a bell notice's row, tapped, focuses it too)
+      // (2026-12-05, on purpose — UI review U19: the month's dark-mode ink, #2c5a80 at 2.3:1 on the dark page → #8ab8e0, 8.1:1;
+      // light mode unchanged)
+      && count('<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>') === 1 && count('data-cal-month="1"') === 5, // (5: changed ON PURPOSE 2026-11-02, review of the quick wins — a bell notice's row, tapped, focuses it too)
     cd3 ? J({ focus: cd3.oneFocus, timers: cd3.oneTimers, none: cd3.noneFocus }) : "not run");
   check("CD3 nothing to send (no banner) → nothing at all; the notice not saved → no \"Everyone has been notified.\" (addNotification says what failed)",
     !!cd3 && !cd3.threw && cd3.none.length === 0 && J(cd3.unsaved) === J(["banner null", NOTICE(0), EMAIL(P1, 0)]), J(cd3));
@@ -15419,7 +15475,9 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
       && count("aria-pressed={meOn} aria-label={meLabel} title={meLabel}") === 1 && count('aria-label="Me — show only my call"') === 0,
     JSON.stringify([meLabelOf("s3"), meLabelOf("a1")]));
   const meStyleM = nsrcX.match(/<button onClick=\{toggleMe\} aria-pressed=\{meOn\} aria-label=\{meLabel\} title=\{meLabel\}\n\s*style=\{(\{[^\n]*\})\}>/);
-  const barBgM = nsrcX.match(/\{\/\* Calendar Filters \*\/\}\n\s*<div style=\{\{[^\n]*background:dk\?"(#[0-9a-fA-F]{6})":"#fff"/);
+  // (changed ON PURPOSE 2026-12-05, UI review U9: the bar's comment grew and a phone's Filters button stands before it;
+  // the bar is found by its own id — the same fill read)
+  const barBgM = nsrcX.match(/\n\s*<div id="cal-filters" className="cal-filters" data-open=\{calFiltersOpen \? "1" : undefined\} style=\{\{[^\n]*background:dk\?"(#[0-9a-fA-F]{6})":"#fff"/);
   let meSt = null;
   try { meSt = meStyleM ? vm.runInContext(`(function (meOn, dk, dkSubtext, font) { return (${meStyleM[1]}); })`, axsb) : null; } catch (ex) { meSt = null; }
   const btnText = DARK_SHEET.forced("button", "color"), barBg = barBgM && barBgM[1];
@@ -17575,7 +17633,8 @@ await (async () => {
     check("BK7 (review fix) the Calendar's ◀ month ▶ Today row wraps (flexWrap, minWidth 0, at most its row) so a 320px phone no longer scrolls sideways — Today drops below the arrows, which keep their places (the month's minWidth 170 kept); the scheduler's Setup / Regenerate / Clear group beside it wraps too",
       // (review fix 2026-10-20, on purpose: the month is focusable — tabIndex -1, data-cal-month — for 📣 Notify everyone to
       // move the focus to once its banner is gone, sync-guards CD3; its style, and so its width, unchanged)
-      iCal > 0 && nsrcBK.split(CALROW).length === 2 && iToday > iCal && iTools > iToday && iTools - iToday < 900 && nsrcBK.includes('<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>'),
+      // (2026-12-05, on purpose — UI review U19: the dark-mode ink only; its width unchanged)
+      iCal > 0 && nsrcBK.split(CALROW).length === 2 && iToday > iCal && iTools > iToday && iTools - iToday < 900 && nsrcBK.includes('<span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>'),
       J({ iCal, iToday, iTools }));
   }
 })();
@@ -18196,7 +18255,8 @@ console.log("\nAZ. Mine works for an APP");
       // an ALLOWLIST of the keys the app may write (anything else — a helper that stashes "a value", a new key — must be reviewed here first)
       // (2026-10-19, reviewed ON PURPOSE: "dsg-hidden-warnings" — the Schedule Warnings lines hidden on THIS phone, [{ key, text,
       // at }] of warning keys and their text, never a schedule or the search's result; section BL owns it.)
-      const STORE_KEYS = ["AUTH_TOKEN_KEY", "AUTH_REFRESH_KEY", "BIOMETRIC_CRED_KEY", "BIOMETRIC_USER_KEY", '"dsg_collapse_" + ck', '"dsg-notif-seen"', '"dsg-notif-cleared"', "CAL_SILVIS_STORE_KEY", '"dsg-dark-mode"', '"dsg-my-surgeon"', '"dsg_app_version"', '"dsg-hidden-warnings"', '"dsg-popups"']; // (dsg-popups: release C, review D111 — "Show pop-up alerts on this device", this device's choice)
+      // (2026-12-05, reviewed ON PURPOSE: "dsg-theme" — UI U1's Auto mark, "auto" or absent, this device's theme choice; never a schedule)
+      const STORE_KEYS = ["AUTH_TOKEN_KEY", "AUTH_REFRESH_KEY", "BIOMETRIC_CRED_KEY", "BIOMETRIC_USER_KEY", '"dsg_collapse_" + ck', '"dsg-notif-seen"', '"dsg-notif-cleared"', "CAL_SILVIS_STORE_KEY", '"dsg-dark-mode"', '"dsg-my-surgeon"', '"dsg_app_version"', '"dsg-hidden-warnings"', '"dsg-popups"', '"dsg-theme"']; // (dsg-popups: release C, review D111 — "Show pop-up alerts on this device", this device's choice)
       for (const f in fs_) writes(fs_[f]).filter(w => /Storage\.setItem/.test(w)).forEach(w => { const k = w.slice(w.indexOf("(") + 1).split(",")[0].trim(); if (!STORE_KEYS.includes(k)) bad.push(`${f}: a storage key not on the allowlist — ${k}`); });
       const n = Object.values(fs_).reduce((t, x) => t + writes(x).length, 0);
       return { ok: bad.length === 0 && n > 0, why: bad.join(" | ") || `${n} storage writes scanned` };
@@ -19918,8 +19978,10 @@ await (async () => {
   // as the trade buttons were. They get the trade buttons' dark fills; read as BA4 reads those, against the app's real dark sheet.
   const vacStyleBA = (re) => { const m = nsrcBA.match(re); if (!m) return null; try { const f = vm.runInContext(`(function (dk, font) { return (${m[1]}); })`, sandbox); return { light: f(false, "F"), dark: f(true, "F") }; } catch (ex) { return null; } };
   const VAC_BA = {
-    approve: vacStyleBA(/<button onClick=\{\(\)=>approveVacRequest\(r\)\} style=\{(\{[^\n]*?\})\}>✓ Approve<\/button>/),
-    deny: vacStyleBA(/<button onClick=\{\(\)=>\{const note=prompt\("Reason for denial \(optional\):"\); if\(note!==null\) denyVacRequest\(r,note\);\}\} style=\{(\{[^\n]*?\})\}>✕ Deny<\/button>/),
+    // (changed ON PURPOSE 2026-12-05, review M78 / UI U15: each button is disabled while its row's decision is out, and the
+    // one tapped says "Approving…" / "Denying…" — the same style objects, read as before)
+    approve: vacStyleBA(/<button onClick=\{\(\)=>approveVacRequest\(r\)\} style=\{(\{[^\n]*?\})\} disabled=\{!!reqDeciding\[r\.id\]\}>\{reqDeciding\[r\.id\] === "approve" \? "Approving…" : "✓ Approve"\}<\/button>/),
+    deny: vacStyleBA(/<button onClick=\{\(\)=>\{const note=prompt\("Reason for denial \(optional\):"\); if\(note!==null\) denyVacRequest\(r,note\);\}\} style=\{(\{[^\n]*?\})\} disabled=\{!!reqDeciding\[r\.id\]\}>\{reqDeciding\[r\.id\] === "deny" \? "Denying…" : "✕ Deny"\}<\/button>/),
   };
   const VAC_LIGHT_BA = {
     approve: { background: "#e8f8e8", border: "1px solid #a0d8a0", color: "#1a8040", borderRadius: 6, padding: "4px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "F" },
@@ -21302,7 +21364,7 @@ console.log("\nDB. Quick wins: the bell, Stats for APPs and members, \"This year
     // a pending request opened, and a reviewed one, rendered (the real JSX) — no raw date left
     const PD = cutDB('{expanded && <div style={{borderTop:"1px solid #e8d8c0",padding:"4px 12px 8px"}}>', "\n                    </div>}", true);
     const RD = cutDB('{expanded && <div style={{borderTop:"1px solid #d8e0d8",padding:"4px 12px 6px"}}>', "\n                      </div>}", true);
-    const pendOf = PD ? viewDB("h, expanded, reqs, editingVacReq, canChangeVacRequest, setEditingVacReq, isScheduler, dk, css, updateBannerRef, updateAvailable, saveVacRequestEdit, mono, rangeText, stampText, dayText, mySurgeon, approveVacRequest, font, denyVacRequest, prompt, deleteVacRequest, vacRequestCoverage, surgeons, MIN_AVAILABLE_SURGEONS, sMap",
+    const pendOf = PD ? viewDB("h, expanded, reqs, editingVacReq, canChangeVacRequest, setEditingVacReq, isScheduler, dk, css, updateBannerRef, updateAvailable, saveVacRequestEdit, mono, rangeText, stampText, dayText, mySurgeon, approveVacRequest, font, denyVacRequest, prompt, deleteVacRequest, vacRequestCoverage, surgeons, MIN_AVAILABLE_SURGEONS, sMap, reqDeciding = {}",
       PD.slice(1) + "\n                    </div>", "db3-pending.js") : null;
     const revOf = RD ? viewDB("h, expanded, reqs, editingVacReq, canChangeVacRequest, setEditingVacReq, dk, css, updateBannerRef, updateAvailable, saveVacRequestEdit, mono, rangeText, stampText, isScheduler, font, revokeApprovedVac, deleteVacRequest",
       RD.slice(1) + "\n                      </div>", "db3-reviewed.js") : null;
@@ -22143,9 +22205,9 @@ await (async () => {
     const Nov2DF = class extends Date { constructor(...a) { if (a.length) super(...a); else super(2026, 10, 2, 12, 0, 0); } };
     const SUB_ENV = "vacReqSurgeon, vacReqStart, vacReqEnd, vacReqReason, vacReqType, surgeons, apps, showToast, db, setVacRequests, addNotification, schedulerAdminIds, sendEmailNotif, setVacReqStart, setVacReqEnd, setVacReqReason, setVacReqType, vacSubmitBusyRef, sessionEpochRef, setVacSubmitting, console, Date";
     const subCode = afterDF("  const submitVacRequest = useCallback(", ", [vacReqSurgeon, vacReqStart, vacReqEnd, vacReqReason, vacReqType, surgeons, apps, addNotification, sendEmailNotif, schedulerAdminIds]);");
-    const APR_ENV = "sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, Date";
+    const APR_ENV = "sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, Date, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}";
     const aprCode = afterDF("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);");
-    const DENY_ENV = "sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, Date";
+    const DENY_ENV = "sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, Date, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}";
     const denyCode = afterDF("  const denyVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);");
     const MK = (ctx) => ({ submit: fnDF(SUB_ENV, subCode, ctx, wfrDF), approve: fnDF(APR_ENV, aprCode, ctx), deny: fnDF(DENY_ENV, denyCode, ctx) });
     const mkNew = MK(sandbox), mkOld = MK(OLD_DF);
@@ -26623,6 +26685,181 @@ await (async () => {
       !!mk && J(got) === J([["vac", []], ["trades", []], ["bell", []]]), J(got));
   }
 })().catch(ex => check("SC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UB. UI batch 1 (2026-12-05): a holiday's name, the neighbouring months' days, the Calendar on a phone, Approve's busy state, contrast ───
+// From the review doc's "UI improvements" tab (U1, the Auto theme, is BI3's; M117, Fierce paste's "line 0", is CX13b's):
+// U3  a covered holiday showed only its chip's emoji: its name is in the cell's header on every date calHolidayLabels names
+// U4  the first and last week rows' blanks hid who is on call at the turn of the month: each draws its own date, faded
+// U9  on a phone the filter bar took three rows and cut "All Surgeons" off: one Filters button (how many settings differ
+//     from the defaults), and the bar while it is open
+// U10 on a phone a vacation bar of two or more names wrapped to three or four lines: "🏖 4" there, the names kept for a
+//     screen reader (clipped), the day sheet listing them
+// U15 Approve acted on one tap with no busy state (review M78): it asks first, naming the person and the dates; the row's
+//     Approve and Deny are disabled while either decision is out, the one tapped saying so; a second tap sends nothing
+// U19 the read-only line, the legend, the weekday headers, the month's dark-mode ink and the cells' small texts, measured
+//     (WCAG 2.x: words 4.5:1; bold one-letter glyphs 3:1, the Silvis app's "label" class)
+console.log("\nUB. UI batch 1 (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const between = (a, b) => { const i = IS.indexOf(a); if (i < 0 || IS.indexOf(a, i + 1) !== -1) return null; const e = IS.indexOf(b, i + a.length); return e < 0 ? null : IS.slice(i + a.length, e); };
+  const J = JSON.stringify;
+  const quiet = { error() {}, warn() {}, log() {}, info() {} };
+  const lum = (h) => { const c = String(h).replace("#", ""); const v = [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const CELL_BGS = ["#f8f9fb", "#edf0f4", "#fef3d0", "#e8f0fc"]; // weekday, weekend, Fierce primary week, Fierce backup week (light in both themes)
+  const PAGE = { light: "#f0f2f5", dark: "#1a1a2e" }, CARD = { light: "#ffffff", dark: "#16213e" };
+
+  // ── UB1 (U4) the grid's cells, executed: calGrid's real memo body and the cell's real first lines ──
+  {
+    const gb = between("  const calGrid = useMemo(() => {\n", "\n  }, [calYear,calMonth]);");
+    const LEAD = "              const lead = calGrid.indexOf(1);\n";
+    const pre = between("              return calGrid.map((day,i)=>{\n", "              const isToday = ds === todayStr;\n");
+    let run = null;
+    try { run = gb && cnt(LEAD) === 1 && pre ? vm.runInContext(`(function (calYear, calMonth) { const calGrid = (() => {\n${gb}\n})();\n${LEAD} return calGrid.map((day,i)=>{\n${pre} return [ds, dayN, outM]; }); })`, sandbox, { filename: "ub-grid.js" }) : null; } catch (ex) { run = null; }
+    const old = (y, m, day) => `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const shape = (y, m) => { if (!run) return null; const cells = run(y, m); const step = cells.every((c, i) => !i || vm.runInContext("fmt", sandbox)(vm.runInContext("addD", sandbox)(vm.runInContext("parse", sandbox)(cells[i - 1][0]), 1)) === c[0]);
+      return { n: cells.length, first: cells[0], last: cells[cells.length - 1], outs: cells.filter((c) => c[2]).map((c) => c[0]), step, inMonthSame: cells.filter((c) => !c[2]).every((c) => c[0] === old(y, m, c[1])), uniq: new Set(cells.map((c) => c[0])).size === cells.length }; };
+    const dec = shape(2026, 11), aug = shape(2026, 7), feb = shape(2026, 1);
+    check("UB1 (U4) the grid's cells, executed (calGrid's memo and the cell's first lines, as written): December 2026 draws Sun 11/29 and Mon 11/30 before the 1st and Fri 1/1 and Sat 1/2 after the 31st, each its own date, marked outside the month; August 2026 (a Saturday 1st, six rows) draws Jul 26–31 and Sep 1–5; February 2026 (a Sunday 1st, four rows) draws none — every cell one day after the last, every date once, each in-month date as before",
+      !!dec && dec.n === 35 && J(dec.first) === J(["2026-11-29", 29, true]) && J(dec.last) === J(["2027-01-02", 2, true]) && J(dec.outs) === J(["2026-11-29", "2026-11-30", "2027-01-01", "2027-01-02"])
+        && !!aug && aug.n === 42 && aug.outs.length === 11 && aug.outs[0] === "2026-07-26" && aug.outs[10] === "2026-09-05" && !!feb && feb.n === 28 && feb.outs.length === 0
+        && [dec, aug, feb].every((x) => x.step && x.uniq && x.inMonthSame),
+      J({ dec, aug: aug && aug.outs, feb: feb && feb.n }));
+    const tagA = IS.indexOf("<div key={ds} data-cal-today="), tag = tagA < 0 ? "" : IS.slice(tagA, IS.indexOf("}}>", tagA) + 3);
+    const gA = IS.indexOf("              return calGrid.map((day,i)=>{\n"), grid = gA < 0 ? "" : IS.slice(gA, IS.indexOf("{calDayOpen && (() => {", gA)); // (Generate's preview grid keeps its blanks)
+    check("UB1 (U4) such a cell is the same cell, faded: its tag marks it (data-cal-out) and its style adds opacity 0.5 — the same chips, filters and vacation bar, and a tap opens its own day's sheet (openCalDay(ds)); the blank div it replaced is gone, and calGrid keeps its blanks (BK2)",
+      tag.includes('data-cal-out={outM ? "1" : undefined}') && tag.includes("...(outM ? { opacity: 0.5 } : {}),") && tag.includes("onClick={e=>openCalDay(ds, e.currentTarget)}")
+        && !!grid && !grid.includes("<div key={`e${i}`}") && !grid.includes("if(!day) return") && cnt("{dayN}</span>") === 2 && cnt("{day}</span>") === 0,
+      tag.slice(0, 200));
+  }
+
+  // ── UB2 (U3) a holiday's name in the cell's header, on its date, covered or not ──
+  {
+    const HL = "  const calHolidayLabels = useMemo(() => {", h0 = IS.indexOf(HL), h1 = h0 < 0 ? -1 : IS.indexOf("\n  }, [calYear]);", h0);
+    // (a context with generator.js, whose getHolidays the memo reads — without it the memo answers {} by design)
+    const ubsb = { console: quiet, window: {}, document: undefined, navigator: { userAgent: "node-test" }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, fetch: () => { throw new Error("no fetch in UB"); }, setTimeout, clearTimeout };
+    ubsb.globalThis = ubsb; vm.createContext(ubsb);
+    for (const f of ["helpers.js", "config.js", "generator.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), ubsb, { filename: f });
+    let labelsOf = null;
+    try { labelsOf = h0 >= 0 && h1 > h0 ? vm.runInContext(`(function (calYear) { return (() => {${IS.slice(h0 + HL.length, h1)}})(); })`, ubsb, { filename: "ub-hollabels.js" }) : null; } catch (ex) { labelsOf = null; }
+    const l26 = labelsOf ? labelsOf(2026) : null, l27 = labelsOf ? labelsOf(2027) : null;
+    const name = (l, ds) => (l && l[ds] ? l[ds].name : null);
+    const SPAN = '{holLbl && <span className="cal-hol" data-cal-hol={ds} title={holLbl.name} style={{flex:"1 1 0",minWidth:0,paddingLeft:4,fontSize:9,fontWeight:700,color:"#9a4a12",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{holLbl.name}</span>}';
+    const hdrA = IS.indexOf("<span style={SR_ONLY}>"), hdr = hdrA < 0 ? "" : IS.slice(hdrA, IS.indexOf("\n                  </div>", hdrA));
+    check("UB2 (U3) the cell's header names the date's holiday — calHolidayLabels' label, read on its date whether or not someone covers it and under any filter (it is the date's): between the day number and the Fierce badges, in the holiday ink; the old line at the cell's foot, shown only while nobody covered it and no filter was on, is gone",
+      cnt("              const holLbl = calHolidayLabels[ds] || null;\n") === 1 && cnt(SPAN) === 1 && hdr.indexOf("{dayN}</span>") >= 0 && hdr.indexOf(SPAN) > hdr.lastIndexOf("{dayN}</span>") && hdr.indexOf(SPAN) < hdr.indexOf("BKP</span>")
+        && cnt("{calHolidayLabels[ds].emoji} {calHolidayLabels[ds].name}") === 0 && cnt('!entries.some(e => e.type === "Holiday") && !sf && !calDeptFilter') === 0
+        && cnt('<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:holLbl?"wrap":"nowrap",marginBottom:2}}>') === 1,
+      J({ hdr: hdr.slice(0, 160) }));
+    check("UB2 (U3) the names, executed (calHolidayLabels' real body): Christmas Day on Fri 12/25, New Year's on Thu 12/31, and New Year's Day on Fri 1/1/2027 — one of December's faded days, named from 2026's New Year's; January 2027's grid names its faded Thu 12/31 from 2026's too; Thanksgiving 2026 is Thu 11/26",
+      name(l26, "2026-12-25") === "Christmas Day" && name(l26, "2026-12-31") === "New Year's" && name(l26, "2027-01-01") === "New Year's Day" && name(l27, "2026-12-31") === "New Year's" && name(l26, "2026-11-26") === "Thanksgiving",
+      J([name(l26, "2026-12-25"), name(l26, "2026-12-31"), name(l26, "2027-01-01"), name(l27, "2026-12-31"), name(l26, "2026-11-26")]));
+    const css = between("  <style>\n", "  </style>") || "";
+    check("UB2 (U3) on a phone the name takes its own line under the day number and wraps rather than cut (\"New Ye…\"); the header row wraps only on a holiday (a Fierce badge beside \"13\" stays on its line); the ink is ≥ 4.5:1 on every cell fill",
+      css.includes(".cal-hol { flex-basis: 100% !important; order: 3; padding-left: 0 !important; font-size: 8px !important; line-height: 1.15; white-space: normal !important; overflow-wrap: anywhere; }")
+        && css.indexOf(".cal-hol {") > css.indexOf("@media (max-width: 600px) {\n      .cal-filters-toggle") && CELL_BGS.every((b) => cr("#9a4a12", b) >= 4.5),
+      J(CELL_BGS.map((b) => cr("#9a4a12", b).toFixed(2))));
+  }
+
+  // ── UB3 (U9) the phone's Filters button ──
+  {
+    const DEF = (IS.match(/\nconst CAL_FILTER_DEFAULTS = (Object\.freeze\(\{[^\n]*\}\));\n/) || [])[1];
+    const SET = between("  const calFiltersSet = ", ";\n");
+    let setOf = null;
+    try { setOf = DEF && SET ? vm.runInContext(`(function (calFilters, calSurgeonFilter, calAppFilter, calDeptFilter) { const CAL_FILTER_DEFAULTS = ${DEF}; return (${SET}); })`, sandbox, { filename: "ub-filters.js" }) : null; } catch (ex) { setOf = null; }
+    const D = DEF ? vm.runInContext(`(${DEF})`, sandbox) : {};
+    const cases = setOf ? [setOf({ ...D }, "", "all", ""), setOf({ ...D, vac: false }, "s3", "all", ""), setOf({ ...D, silvis: true }, "", "all", ""), setOf({ ...D }, "", "none", "CWM"), setOf({ ...D, svc: false, night: false, wknd: false }, "s1", "a2", "CBH")] : null;
+    check("UB3 (U9) the Filters button's count, executed (calFiltersSet as written): how many settings differ from the defaults — 0 as they are; Vacations off and a surgeon picked, 2; Silvis on, 1; No APPs and a department, 2; three Show switches off, a surgeon, an APP and a department, 6 — what the bar's Reset puts back",
+      J(cases) === J([0, 2, 1, 2, 6]), J(cases));
+    const css = between("  <style>\n", "  </style>") || "";
+    const BTN = '<button className="cal-filters-toggle" aria-expanded={calFiltersOpen} aria-controls="cal-filters" onClick={()=>setCalFiltersOpen(o=>!o)}';
+    check("UB3 (U9) the button stands before the bar, says its count (\"Filters (2)\") and whether the bar is open (aria-expanded, ▾ / ▴), and opens or closes it; the bar carries its id, class and open state; the page CSS shows the button only at 600px and under, where the bar shows only while open and its menus take their own width; the desktop bar is as it was",
+      cnt("  const [calFiltersOpen, setCalFiltersOpen] = useState(false);") === 1 && cnt(BTN) === 1 && cnt('Filters{calFiltersSet ? ` (${calFiltersSet})` : ""} <span aria-hidden="true">{calFiltersOpen ? "▴" : "▾"}</span>') === 1
+        && cnt('<div id="cal-filters" className="cal-filters" data-open={calFiltersOpen ? "1" : undefined} style={{display:"flex",gap:4,alignItems:"center",flexWrap:"wrap",marginBottom:10,') === 1 && IS.indexOf(BTN) < IS.indexOf('<div id="cal-filters"')
+        && css.includes("    .cal-filters-toggle { display: none !important; }\n") && /@media \(max-width: 600px\) \{\n      \.cal-filters-toggle \{ display: inline-flex !important; \}\n      \.cal-filters:not\(\[data-open="1"\]\) \{ display: none !important; \}\n      \.cal-filters select \{ width: auto !important; flex: 1 1 120px; \}/.test(css),
+      css.slice(css.indexOf(".cal-filters-toggle"), css.indexOf(".cal-filters-toggle") + 120));
+  }
+
+  // ── UB4 (U10) the vacation bar on a phone ──
+  {
+    const css = between("  <style>\n", "  </style>") || "";
+    check("UB4 (U10) a vacation bar of two or more names: the names in .cal-vac-names and \"🏖 N\" in .cal-vac-count (hidden from a screen reader); one name stands alone, as before. The page CSS hides the count on a wider screen; at 600px and under it shows the count and clips the names to 1px (still read by a screen reader, never display:none); the bar's text is ≥ 4.5:1 on its fill",
+      cnt('<span className={onVacToday.length > 1 ? "cal-vac-names" : undefined}>🏖 {displayNames}</span>') === 1 && cnt('{onVacToday.length > 1 && <span className="cal-vac-count" aria-hidden="true">🏖 {onVacToday.length}</span>}') === 1
+        && css.includes("    .cal-vac-count { display: none; }\n") && css.includes("      .cal-vac-count { display: inline; }\n")
+        && css.includes("      .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }\n") && !/\.cal-vac-names \{[^}]*display: ?none/.test(css)
+        && cnt('color: "#4a5a68", // 5.7:1 on the bar') === 1 && cr("#4a5a68", "#e4e7ec") >= 4.5 && cr("#5a6a78", "#e4e7ec") < 4.5,
+      J({ bar: cr("#4a5a68", "#e4e7ec").toFixed(2), was: cr("#5a6a78", "#e4e7ec").toFixed(3) }));
+  }
+
+  // ── UB5 (U15 / M78) Approve asks first; a row's decision in flight disables both its buttons; a second tap sends nothing ──
+  {
+    const APR = "sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef, setReqDeciding";
+    const DENY = "sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef, setReqDeciding";
+    const mk = (names, code) => { if (!code) return null; try { return vm.runInContext(`(function (env) { const { ${names} } = env; return (${code}); })`, sandbox, { filename: "ub-decide.js" }); } catch (ex) { return null; } };
+    const approveMk = mk(APR, between("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);"));
+    const denyMk = mk(DENY, between("  const denyVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);"));
+    const SURG = ["DJA", "MCC", "RPC", "KJH", "REH", "FAK", "ARW"].map((name, i) => ({ id: "s" + (i + 1), name }));
+    const REQ = { id: 7, surgeon_id: "s3", surgeon_name: "RPC", start_date: "2099-03-02", end_date: "2099-03-06", request_type: "vacation", status: "pending" };
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const world = (o) => {
+      const w = { asked: [], calls: [], toasts: [], marks: [], state: {}, ref: { current: new Set() }, release: null };
+      const held = o.hold ? new Promise((r) => { w.release = r; }) : null;
+      w.env = { sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({ Authorization: "Bearer T" }), surgeons: SURG, vacations: o.vacations || {}, noCallDays: {},
+        confirm: (m) => { w.asked.push(m); return o.answer !== false; }, userProfile: { display_name: "FAK" }, mySurgeon: "s6",
+        fetch: async (url, init) => { w.calls.push((init && init.method) + " " + String(url).split("?")[0].replace(/^https:\/\/[^/]+/, "")); if (held) await held; return { ok: o.ok !== false, status: o.ok === false ? 500 : 200, json: async () => [{ id: 7 }], text: async () => "" }; },
+        SUPABASE_URL: "https://x", console: quiet, showToast: (m) => w.toasts.push(m), setBackRequest: async () => true, setVacRequests: () => {}, toAdd: () => {}, logAudit: () => {}, schedulerAdminIds: ["s6"],
+        addNotification: async () => {}, sendEmailNotif: () => {}, reqDecidingRef: w.ref, setReqDeciding: (f) => { w.state = typeof f === "function" ? f(w.state) : f; w.marks.push(J(w.state)); } };
+      return w;
+    };
+    const runA = async (o) => { const w = world(o); if (!approveMk) return null; const ap = approveMk(w.env); const p1 = ap(REQ); await tick(); const mid = { busy: w.ref.current.has(7), state: J(w.state) };
+      // the second tap, raced against a short wait: one that went on to its own write would wait on the held one (a hang, not a pass)
+      let p2 = null; if (o.hold) { p2 = ap(REQ); await Promise.race([p2, new Promise((r) => setTimeout(r, 30))]); w.callsMid = w.calls.length; w.release(); } await p1; if (p2) await p2;
+      return { asked: w.asked, calls: w.calls, callsMid: w.callsMid, mid, marks: w.marks, after: { busy: w.ref.current.size, state: J(w.state) }, toasts: w.toasts }; };
+    const runD = async (o) => { const w = world(o); if (!denyMk) return null; const dn = denyMk(w.env); const p1 = dn(REQ, "no"); await tick(); const mid = { busy: w.ref.current.has(7), state: J(w.state) };
+      let p2 = null; if (o.hold) { p2 = dn(REQ, "no"); await Promise.race([p2, new Promise((r) => setTimeout(r, 30))]); w.callsMid = w.calls.length; w.release(); } await p1; if (p2) await p2;
+      return { calls: w.calls, callsMid: w.callsMid, mid, marks: w.marks, after: { busy: w.ref.current.size, state: J(w.state) } }; };
+    const four = Object.fromEntries(["s1", "s2", "s4", "s5"].map((id) => [id, [["2099-03-01", "2099-03-10"]]]));
+    const a1 = await runA({ hold: true }), a2 = await runA({ answer: false }), a3 = await runA({ vacations: four }), a4 = await runA({ ok: false }), d1 = await runD({ hold: true });
+    const NC = Object.assign({}, REQ, { id: 8, request_type: "nocall" }), wNC = world({});
+    if (approveMk) await approveMk(wNC.env)(NC);
+    const Q = /^Approve RPC's vacation Mon 3\/2\/2099 → Fri 3\/6\/2099\? It goes on the calendar, and RPC and the schedulers are told\.$/;
+    check("UB5 (M78) the real approveVacRequest asks first, naming the person and the dates — \"Approve RPC's vacation Mon 3/2/2099 → Fri 3/6/2099? It goes on the calendar, and RPC and the schedulers are told.\" (no-call days: \"… RPC and the schedulers are told.\", as they aren't on the calendar) — and No sends nothing and marks nothing; over the limit (four others off) the warning alone is the question, asked once",
+      !!a1 && a1.asked.length === 1 && Q.test(a1.asked[0]) && !!a2 && a2.asked.length === 1 && a2.calls.length === 0 && a2.marks.length === 0 && a2.after.busy === 0
+        && !!a3 && a3.asked.length === 1 && /^Warning: Approving this would put 5 surgeons off\/unavailable at the same time \(max 4\)\. Approve anyway\?$/.test(a3.asked[0])
+        && J(wNC.asked) === J(["Approve RPC's no-call days Mon 3/2/2099 → Fri 3/6/2099? RPC and the schedulers are told."]), // (no-call days aren't on the calendar)
+      J({ a1: a1 && a1.asked, a2: a2 && [a2.calls, a2.marks], a3: a3 && a3.asked, nc: wNC.asked }));
+    check("UB5 (U15) while its status write is out, the row is marked {7: \"approve\"} (the ref holds 7); a second tap then asks nothing and sends nothing (one PATCH); when it lands the mark is cleared — after a success and after a failure (\"Couldn't approve…\") alike",
+      !!a1 && a1.mid.busy && a1.mid.state === J({ 7: "approve" }) && a1.callsMid === 1 && a1.calls.filter((c) => /^PATCH \/rest\/v1\/vacation_requests$/.test(c)).length === 1 && a1.after.busy === 0 && a1.after.state === "{}"
+        && !!a4 && J(a4.marks) === J([J({ 7: "approve" }), "{}"]) && a4.after.busy === 0 && a4.toasts.some((t) => /^Couldn't approve the request/.test(t)),
+      J({ a1: a1 && { mid: a1.mid, callsMid: a1.callsMid, calls: a1.calls, after: a1.after }, a4: a4 && a4.marks }));
+    check("UB5 (U15) the real denyVacRequest the same: marked {7: \"deny\"} while out, a second tap sends nothing, cleared when it lands",
+      !!d1 && d1.mid.busy && d1.mid.state === J({ 7: "deny" }) && d1.callsMid === 1 && d1.calls.length === 1 && d1.after.busy === 0 && d1.after.state === "{}",
+      J(d1));
+    check("UB5 (U15) the row: Approve and Deny are disabled while either decision is out (reqDeciding[r.id]), the one tapped saying \"Approving…\" / \"Denying…\"; their fills and inks unchanged (BA6 reads them)",
+      cnt('disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "approve" ? "Approving…" : "✓ Approve"}</button>') === 1 && cnt('disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "deny" ? "Denying…" : "✕ Deny"}</button>') === 1
+        && cnt("  const reqDecidingRef = useRef(new Set());\n  const [reqDeciding, setReqDeciding] = useState({});\n  const approveVacRequest = useCallback(") === 1);
+  }
+
+  // ── UB6 (U19) the pale texts, measured ──
+  {
+    const sub = IS.includes('            <p style={{...css.sub, color: dk ? "#8a9ab0" : "#5d6b78"}}>\n') && cnt('<span style={{color:"#7a8a98"}}>{isOrView') === 0;
+    const WD = 'color:dk?"#8a94a0":"#5d6b78",padding:"';
+    const legA = IS.indexOf('<div style={{marginTop:10,display:"flex",gap:12,fontSize:10,color:dk?"#8a94a0":"#5d6b78",flexWrap:"wrap"}}>'), leg = legA < 0 ? "" : IS.slice(legA, IS.indexOf("\n          </div>", legA));
+    const letters = [...leg.matchAll(/<span style=\{\{color:([^,}]+),fontWeight:700\}\}>([A-Z])<\/span>/g)].map((m) => { let f = null; try { f = vm.runInContext(`(function (dk) { return (${m[1]}); })`, sandbox); } catch (ex) { f = null; } return { L: m[2], light: f && f(false), dark: f && f(true) }; });
+    const lettersOk = letters.length === 5 && letters.every((x) => cr(x.light, PAGE.light) >= 3 && cr(x.dark, PAGE.dark) >= 3);
+    check("UB6 (U19) the header's line (\"Read-only view · Last updated …\") is #5d6b78 in light mode (≥ 4.5:1 on the header, #7a8a98 was 3.4:1) and #8a9ab0 in dark (≥ 4.5:1); the weekday headers (Calendar and Generate's preview) #5d6b78 / #8a94a0 — ≥ 4.5:1 on the page and on a card in both themes (#8a94a0 was 2.7:1 on the light page); the legend's words the same, its letters ≥ 3:1 in both themes (N was 2.0:1 in dark, A 2.9:1 in light); the month's title #2c5a80 / #8ab8e0 (2.3:1 → 8.1:1 in dark)",
+      sub && cr("#5d6b78", "#ffffff") >= 4.5 && cr("#5d6b78", "#f8f9fb") >= 4.5 && cr("#8a9ab0", CARD.dark) >= 4.5
+        && cnt(WD) === 2 && ["light", "dark"].every((t) => cr(t === "light" ? "#5d6b78" : "#8a94a0", PAGE[t]) >= 4.5 && cr(t === "light" ? "#5d6b78" : "#8a94a0", CARD[t]) >= 4.5) && cr("#8a94a0", PAGE.light) < 3
+        && !!leg && lettersOk && cr("#2c5a80", PAGE.light) >= 4.5 && cr("#8ab8e0", PAGE.dark) >= 4.5 && cnt('data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",') === 1,
+      J({ sub, letters: letters.map((x) => [x.L, x.light, cr(x.light, PAGE.light).toFixed(2), x.dark, cr(x.dark, PAGE.dark).toFixed(2)]) }));
+    const cellInks = { appA: ['<span style={{color:"#a86a38",fontWeight:700}}>A</span>', "#a86a38", ["#fcf4f0"], 3], holHrs: ['<span style={{color:"#8a5a20",fontSize:8}}>{e.hours}</span>', "#8a5a20", ["#fef0e8"], 4.5],
+      appOff: ['<div style={{marginTop:1,fontSize:8.5,color:"#5d6b78",whiteSpace:"nowrap"}}>', "#5d6b78", CELL_BGS, 4.5] };
+    const inkBad = Object.entries(cellInks).filter(([, [needle, ink, bgs, min]]) => cnt(needle) < 1 || !bgs.every((b) => cr(ink, b) >= min)).map(([k]) => k);
+    check("UB6 (U19) the cells' small inks (the cells stay light in both themes): the APP chip's \"A\" #a86a38 (≥ 3:1 on its chip; it was 3.0), a holiday chip's hours #8a5a20 (≥ 4.5:1; 3.9), the APP day-offs line #5d6b78 (≥ 4.5:1 on every cell fill; 2.9) — and no cell text left at #8a94a0 or #a07030",
+      inkBad.length === 0 && cnt('<span style={{color:"#a86a38",fontWeight:700}}>A</span>') === 2 && cnt('fontSize:8.5,color:"#8a94a0"') === 0 && cnt('color:"#a07030",fontSize:8}}') === 0, J(inkBad));
+  }
+})().catch(ex => check("UB harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

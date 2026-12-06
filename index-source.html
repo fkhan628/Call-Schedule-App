@@ -37,6 +37,20 @@
       select, input[type="date"], input[type="text"], input[type="password"], input[type="email"] { font-size: 16px !important; min-height: 38px; }
       button { min-height: 36px; }
     }
+    /* The Calendar on a phone (UI review, 2026-12-05). U9: the filter bar folds behind one Filters button (shown only
+       here) and shows while open, its menus at their own width. U3: a holiday's name, beside the day number on a wider
+       screen, takes its own line under it, wrapping rather than cut ("New Ye…"). U10: a vacation bar of two or more names says "🏖 4" — the names stay for a
+       screen reader, clipped, and the day sheet lists them. */
+    .cal-filters-toggle { display: none !important; }
+    .cal-vac-count { display: none; }
+    @media (max-width: 600px) {
+      .cal-filters-toggle { display: inline-flex !important; }
+      .cal-filters:not([data-open="1"]) { display: none !important; }
+      .cal-filters select { width: auto !important; flex: 1 1 120px; }
+      .cal-hol { flex-basis: 100% !important; order: 3; padding-left: 0 !important; font-size: 8px !important; line-height: 1.15; white-space: normal !important; overflow-wrap: anywhere; }
+      .cal-vac-count { display: inline; }
+      .cal-vac-names { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    }
   </style>
   <!-- React 18.3.1, pinned with Subresource Integrity (security review 2026-12-05, C8 part 1): "@18" floated,
        so a new upstream file would have run on this origin, with both apps' sign-ins. 18.3.1 is what "@18"
@@ -427,6 +441,7 @@ function CallSchedule() {
   const [calSurgeonFilter, setCalSurgeonFilter] = useState(""); // "" = all, or surgeon ID
   const [calAppFilter, setCalAppFilter] = useState("all"); // "all" | "none" | APP id
   const [calDeptFilter, setCalDeptFilter] = useState(""); // "" = no dept filter, "CWM" or "CBH"
+  const [calFiltersOpen, setCalFiltersOpen] = useState(false); // a phone's Filters panel (UI review U9): the bar shows only while open
   // The Calendar's day sheet (UX audit 2026-10-19): the date ("YYYY-MM-DD") a tap
   // opened, or null. Escape closes it (as do its ✕ and the backdrop). Review
   // fixes: closing puts the focus back on the day cell that opened it (it fell
@@ -485,6 +500,10 @@ function CallSchedule() {
     if (key === "silvis") rememberSilvisToggle(v);
   };
   const calFiltersDiffer = Object.keys(CAL_FILTER_DEFAULTS).some(k => calFilters[k] !== CAL_FILTER_DEFAULTS[k]);
+  // The phone's Filters button says how many settings differ from the defaults (UI review U9): each Show switch
+  // flipped, and a surgeon, APP or department picked — what the bar's Reset puts back.
+  const calFiltersSet = Object.keys(CAL_FILTER_DEFAULTS).filter(k => calFilters[k] !== CAL_FILTER_DEFAULTS[k]).length
+    + (calSurgeonFilter ? 1 : 0) + (calAppFilter !== "all" ? 1 : 0) + (calDeptFilter ? 1 : 0);
 
   // ─── Holiday Assignments ───
   const [holidayAssignments, setHolidayAssignments] = useState({}); // { "2026": [ { name, date, type, surgeonA, surgeonB, coverage } ] }
@@ -497,12 +516,34 @@ function CallSchedule() {
   const [editShift, setEditShift] = useState(null);
 
   // ─── Dark Mode ───
-  const [darkMode, setDarkMode] = useState(() => {
-    try { return localStorage.getItem("dsg-dark-mode") === "true"; } catch(e) { return false; }
+  // Light, Dark, or Auto — Auto follows this device's own light / dark setting, and changes with it (UI U1, 2026-12-05:
+  // Silvis's Auto, ported with its storage; Davenport stayed bright at night unless switched). Per device, two keys:
+  //   "dsg-dark-mode"  "true" while this device shows the dark theme, else "false" — all an older cached build reads
+  //                    (=== "true"), so it shows the same theme, and its write-back of the flag leaves the Auto mark;
+  //   "dsg-theme"      "auto" marks Auto (removed for Light / Dark).
+  // Read back: the Auto mark, else the flag's Light / Dark, else — nothing stored, a device that never ran the app (every
+  // build writes the flag on start) — Auto. darkMode is the theme in use, for everything that styles by it.
+  const [themePref, setThemePref] = useState(() => {
+    try { const mark = localStorage.getItem("dsg-theme"), flag = localStorage.getItem("dsg-dark-mode"); return mark === "auto" ? "auto" : flag === "true" ? "dark" : flag === "false" ? "light" : "auto"; } catch(e) { return "auto"; }
   });
+  const darkQuery = () => { try { return typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null; } catch (e) { return null; } };
+  const [systemDark, setSystemDark] = useState(() => { const q = darkQuery(); return !!(q && q.matches); });
   useEffect(() => {
-    try { localStorage.setItem("dsg-dark-mode", darkMode); } catch(e) { console.warn("Couldn't persist dark-mode setting:", e); }
-  }, [darkMode]);
+    if (themePref !== "auto") return;
+    const q = darkQuery(); if (!q) return;
+    const follow = (e) => setSystemDark(!!e.matches);
+    setSystemDark(!!q.matches);
+    if (typeof q.addEventListener === "function") q.addEventListener("change", follow); else if (typeof q.addListener === "function") q.addListener(follow);
+    return () => { if (typeof q.removeEventListener === "function") q.removeEventListener("change", follow); else if (typeof q.removeListener === "function") q.removeListener(follow); };
+  }, [themePref]);
+  const darkMode = themePref === "auto" ? systemDark : themePref === "dark";
+  useEffect(() => {
+    // Auto's mark first (a refused write then changes nothing), then the flag: what this device shows
+    try {
+      if (themePref === "auto") localStorage.setItem("dsg-theme", "auto"); else localStorage.removeItem("dsg-theme");
+      localStorage.setItem("dsg-dark-mode", String(darkMode));
+    } catch(e) { console.warn("Couldn't persist dark-mode setting:", e); }
+  }, [themePref, darkMode]);
 
   // ─── Undo History ───
   const [scheduleHistory, setScheduleHistory] = useState([]);
@@ -3955,6 +3996,12 @@ function CallSchedule() {
   };
 
   // ─── Vacation Request: Approve ───
+  // A pending request's decision in flight (review M78 / UI review U15, 2026-12-05): its row's Approve says
+  // "Approving…", its Deny "Denying…", and both are disabled until the decision lands — a second tap sent the status
+  // write again, and its "already handled or withdrawn" error landed beside the first tap's "Approved". The ref
+  // (request ids) is the double-tap gate, as vacSubmitBusyRef is the submit's; the state is what the row shows.
+  const reqDecidingRef = useRef(new Set());
+  const [reqDeciding, setReqDeciding] = useState({});
   const approveVacRequest = useCallback(async (req) => {
     // This session, at the tap (review r5 fix-1 — H2's pattern, as the
     // trade's accept), and its headers: after EVERY await below, a session
@@ -3964,6 +4011,7 @@ function CallSchedule() {
     // notice or e-mail, nothing said on the next session's screen. A request
     // this tap already marked approved is set back to pending with the tap's
     // headers (setBackRequest: logged and audited as this account if it can't be).
+    if (reqDecidingRef.current.has(req.id)) return; // a second tap while this row's decision is out (the row says so)
     const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
     const live = () => sessionEpochRef.current === ep;
     const isNoCall = req.request_type === "nocall";
@@ -3980,7 +4028,14 @@ function CallSchedule() {
     }
     if (maxOff > 4) {
       if (!confirm(`Warning: Approving this would put ${maxOff} surgeons off/unavailable at the same time (max 4). Approve anyway?`)) return;
+    } else {
+      // Asked first (review M78, 2026-12-05): one tap approved it — on the calendar, the requester told, no way back for
+      // the colleague who tapped. Named and dated, as the revoke asks. (Over the limit, the warning above is the question.)
+      const kindLabel = isNoCall ? "no-call days" : "vacation";
+      // (A vacation shows on the calendar; no-call days don't — the generator reads them.)
+      if (!confirm(`Approve ${req.surgeon_name}'s ${kindLabel} ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} → ${req.end_date}`}? ${isNoCall ? "" : "It goes on the calendar, and "}${req.surgeon_name} and the schedulers are told.`)) return;
     }
+    reqDecidingRef.current.add(req.id); setReqDeciding(p => ({ ...p, [req.id]: "approve" }));
     try {
       const reviewerName = userProfile?.display_name || surgeons.find(s => s.id === mySurgeon)?.name || "A colleague";
       // Fail-closed status write with a pending precondition — same pattern
@@ -4030,6 +4085,7 @@ function CallSchedule() {
       if (!live()) return; // (review r5 fix-1) another session now: no e-mail sent from it
       sendEmailNotif("vacation_approved", { surgeon_name: req.surgeon_name, surgeon_id: req.surgeon_id, start_date: req.start_date, end_date: req.end_date, request_type: req.request_type, dates: typeof requestDates === "function" ? requestDates(req.start_date, req.end_date, fmt(new Date())) : undefined }, approveTargets, ep);
     } catch(e) { console.error("Approve error:", e); if (live()) showToast("Couldn't approve the request — check your connection and try again.", "error"); }
+    finally { reqDecidingRef.current.delete(req.id); setReqDeciding(p => { const n = { ...p }; delete n[req.id]; return n; }); }
   }, [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);
 
   // ─── Vacation Request: Deny ───
@@ -4043,7 +4099,9 @@ function CallSchedule() {
     const live = () => sessionEpochRef.current === ep;
     const isNoCall = req.request_type === "nocall";
     const kindLabel = isNoCall ? "no-call days" : "vacation";
+    if (reqDecidingRef.current.has(req.id)) return; // a second tap while this row's decision is out (review M78)
     const denyAudit = (hdrs) => logAudit("request.deny", `Denied ${req.surgeon_name}'s ${isNoCall ? "no-call" : "vacation"} request: ${req.start_date} → ${req.end_date}${note ? " (" + note + ")" : ""}`, { request_id: req.id, surgeon_id: req.surgeon_id }, hdrs);
+    reqDecidingRef.current.add(req.id); setReqDeciding(p => ({ ...p, [req.id]: "deny" }));
     try {
       const reviewerName = userProfile?.display_name || surgeons.find(s => s.id === mySurgeon)?.name || "A colleague";
       // Fail-closed status write — same pattern as approve above (no bucket
@@ -4076,6 +4134,7 @@ function CallSchedule() {
       if (!live()) return; // (review r5 fix-1) another session now: no e-mail sent from it
       sendEmailNotif("vacation_denied", { surgeon_name: req.surgeon_name, surgeon_id: req.surgeon_id, start_date: req.start_date, end_date: req.end_date, note, request_type: req.request_type, dates: typeof requestDates === "function" ? requestDates(req.start_date, req.end_date, fmt(new Date())) : undefined }, denyTargets, ep);
     } catch(e) { console.error("Deny error:", e); if (live()) showToast("Couldn't deny the request — check your connection and try again.", "error"); }
+    finally { reqDecidingRef.current.delete(req.id); setReqDeciding(p => { const n = { ...p }; delete n[req.id]; return n; }); }
   }, [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);
 
   // ─── Shift Trade Request: Submit ───
@@ -10153,10 +10212,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           </div>
           <div>
             <h1 style={dk ? {...css.h1, color:dkText} : css.h1}>{isPublicMode ? "DSG Call Schedule" : "Davenport Surgical Group"}</h1>
-            <p style={css.sub}>
+            <p style={{...css.sub, color: dk ? "#8a9ab0" : "#5d6b78"}}>
               {isPublicMode ? (
                 <>
-                  <span style={{color:"#7a8a98"}}>{isOrView ? "OR board · read-only" : "Read-only view"}</span>
+                  <span>{isOrView ? "OR board · read-only" : "Read-only view"}</span>
                   {lastSyncRef.current && <> · Last updated: {new Date(lastSyncRef.current).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}
                   {!lastSyncRef.current && <> · Loading schedule…</>}
                   {schedLineKind === "loadFailed" && <span style={{color:"#c04040",fontWeight:700}}> · ⚠ The schedule didn't load — retrying. What's shown may be incomplete.</span>}
@@ -11529,7 +11588,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       column and pushed the week past the screen edge (2026-10-11). Rows
                       wrap at their space instead of clipping on the narrowest phones. */}
                   <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1,marginBottom:1}}>
-                    {DAY_HDR.map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:"#8a94a0",padding:"4px 0",letterSpacing:1}}>{d}</div>)}
+                    {DAY_HDR.map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:dk?"#8a94a0":"#5d6b78",padding:"4px 0",letterSpacing:1}}>{d}</div>)}
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1,marginBottom:14}}>
                     {pmGrid.map((day,i)=>{
@@ -11560,7 +11619,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           })}
                           {entries.filter(e=>e.type==="APP").map((e,j)=>(
                             <div key={"a"+j} style={{fontSize:9,marginBottom:1,padding:"0 1px",overflowWrap:"anywhere"}}>
-                              <span style={{color:"#c08050",fontWeight:700}}>A</span>
+                              <span style={{color:"#a86a38",fontWeight:700}}>A</span>
                               {" "}
                               <span style={{color:"#8a6040"}}>{aMap[e.appId]?.name||"?"}</span>
                             </div>
@@ -11975,7 +12034,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}}>
             <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",minWidth:0,maxWidth:"100%"}}>
               <button aria-label="Previous month" onClick={()=>{if(calMonth===0){setCalMonth(11);setCalYear(y=>y-1);}else setCalMonth(m=>m-1);}} style={css.btn(false)}>◀</button>
-              <span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>
+              <span tabIndex={-1} data-cal-month="1" style={{fontSize:15,fontWeight:700,color:dk?"#8ab8e0":"#2c5a80",minWidth:170,textAlign:"center"}}>{MO[calMonth]} {calYear}</span>
               <button aria-label="Next month" onClick={()=>{if(calMonth===11){setCalMonth(0);setCalYear(y=>y+1);}else setCalMonth(m=>m+1);}} style={css.btn(false)}>▶</button>
               {/* Back to today (owner 2026-10-14): today's month, then today's cell scrolled into view (a long grid on a phone).
                   Blue while another month is showing. */}
@@ -11995,8 +12054,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           </div>
 
           {searching && searching !== "more" && view === "calendar" && <SearchProgress searchRef={searchRef} dk={dk} />}
-          {/* Calendar Filters */}
-          <div style={{display:"flex",gap:4,alignItems:"center",flexWrap:"wrap",marginBottom:10,padding:"8px 12px",background:dk?"#16213e":"#fff",border:`1px solid ${dkCardBorder}`,borderRadius:8}}>
+          {/* Calendar Filters. On a phone (UI review U9, 2026-12-05) the bar took three rows and cut "All Surgeons" off
+              mid-word: there it folds behind one Filters button, which says how many settings differ from the defaults
+              (calFiltersSet). The page CSS shows .cal-filters-toggle only at 600px and under, where .cal-filters shows only
+              while open (data-open) and its menus take their own width. The desktop bar is as it was. */}
+          <button className="cal-filters-toggle" aria-expanded={calFiltersOpen} aria-controls="cal-filters" onClick={()=>setCalFiltersOpen(o=>!o)}
+            style={{...css.btn(calFiltersSet > 0),marginBottom:10,padding:"6px 12px",fontSize:12,alignItems:"center",gap:6}}>
+            Filters{calFiltersSet ? ` (${calFiltersSet})` : ""} <span aria-hidden="true">{calFiltersOpen ? "▴" : "▾"}</span>
+          </button>
+          <div id="cal-filters" className="cal-filters" data-open={calFiltersOpen ? "1" : undefined} style={{display:"flex",gap:4,alignItems:"center",flexWrap:"wrap",marginBottom:10,padding:"8px 12px",background:dk?"#16213e":"#fff",border:`1px solid ${dkCardBorder}`,borderRadius:8}}>
             <span style={{fontSize:11,fontWeight:600,color:dkSubtext,marginRight:4}}>Show:</span>
             {[
               {key:"svc",label:"Service Wk",color:"#3080a8",icon:"S"},
@@ -12241,7 +12307,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           })()}
 
           <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1,marginBottom:1}}>
-            {DAY_HDR.map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:"#8a94a0",padding:"5px 0",letterSpacing:1}}>{d}</div>)}
+            {DAY_HDR.map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:dk?"#8a94a0":"#5d6b78",padding:"5px 0",letterSpacing:1}}>{d}</div>)}
           </div>
 
           <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1}}>
@@ -12281,13 +12347,22 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               // Read only by a screen reader (review fix): a day cell is a button, and a button's name
               // is its content — so the cell's full date leads it, and its chips follow as before.
               const SR_ONLY = {position:"absolute",width:1,height:1,padding:0,margin:-1,overflow:"hidden",clip:"rect(0 0 0 0)",whiteSpace:"nowrap",border:0};
+              // The neighbouring months' days, faded (UI review U4, 2026-12-05 — as the Silvis app's grid): a blank there hid
+              // who is on call at the turn of the month. calGrid keeps its blanks (BK2: monthCells IS calGrid); a blank at
+              // index i draws its own date — lead blanks the days before the 1st, the trailing ones the days after the last —
+              // as the same cell at half opacity: the same chips, filters and vacation bar, and a tap opens that day's sheet.
+              const lead = calGrid.indexOf(1);
 
               return calGrid.map((day,i)=>{
-              if(!day) return <div key={`e${i}`} style={{background:"#f8f9fb",minHeight:82}}/>;
-              const ds=`${calYear}-${String(calMonth+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+              const outM = !day;
+              const dObj = new Date(calYear, calMonth, outM ? i - lead + 1 : day);
+              const dayN = dObj.getDate();
+              const ds = fmt(dObj);
               const isToday = ds === todayStr;
               const entries=calData[ds]||[];
-              const dObj = new Date(calYear,calMonth,day);
+              // The holiday's name on its date (UI review U3: the Silvis app writes "Christmas" on the day; a covered
+              // holiday showed only its chip's emoji). calHolidayLabels: the label of the date, covered or not.
+              const holLbl = calHolidayLabels[ds] || null;
               const isWknd=[0,6].includes(dObj.getDay());
               const hasFierce = entries.some(e=>e.type==="Fierce");
               const hasFierceBkp = entries.some(e=>e.type==="FierceBkp");
@@ -12335,7 +12410,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               // name is the content — a hidden full date first (the visible day number is hidden from
               // it), then the chips the cell shows. The cell is kept to put the focus back on close.
               return (
-                <div key={ds} data-cal-today={isToday ? "1" : undefined}
+                <div key={ds} data-cal-today={isToday ? "1" : undefined} data-cal-out={outM ? "1" : undefined}
                   role="button" tabIndex={0} aria-haspopup="dialog"
                   onClick={e=>openCalDay(ds, e.currentTarget)}
                   onKeyDown={e=>{ if (e.key === "Enter") { e.preventDefault(); openCalDay(ds, e.currentTarget); } else if (e.key === " ") e.preventDefault(); }}
@@ -12345,14 +12420,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   border: cellBorder,
                   minHeight:82, padding:"3px 4px", borderRadius:2,
                   display:"flex", flexDirection:"column", minWidth:0, cursor:"pointer",
+                  ...(outM ? { opacity: 0.5 } : {}),
                 }}>
                   <span style={SR_ONLY}>{`${dayMonthLabel(ds)}${isToday ? ", today" : ""}: `}</span>
-                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:holLbl?"wrap":"nowrap",marginBottom:2}}>
                     {isToday ? (
-                      <span aria-hidden="true" style={{fontSize:11,fontWeight:700,color:"#ffffff",fontFamily:mono,background:"#1a6fa8",borderRadius:"50%",width:20,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>{day}</span>
+                      <span aria-hidden="true" style={{fontSize:11,fontWeight:700,color:"#ffffff",fontFamily:mono,background:"#1a6fa8",borderRadius:"50%",width:20,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>{dayN}</span>
                     ) : (
-                      <span aria-hidden="true" style={{fontSize:11,fontWeight:600,color:isWknd?"#5a7090":"#4a5868",fontFamily:mono}}>{day}</span>
+                      <span aria-hidden="true" style={{fontSize:11,fontWeight:600,color:isWknd?"#5a7090":"#4a5868",fontFamily:mono}}>{dayN}</span>
                     )}
+                    {holLbl && <span className="cal-hol" data-cal-hol={ds} title={holLbl.name} style={{flex:"1 1 0",minWidth:0,paddingLeft:4,fontSize:9,fontWeight:700,color:"#9a4a12",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{holLbl.name}</span>}
                     {calFilters.fierce && hasFierce && <span style={{fontSize:8,fontWeight:700,color:"#8a6a10",background:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}
                     {calFilters.fierce && hasFierceBkp && !hasFierce && <span style={{fontSize:8,fontWeight:700,color:"#1a6fa8",background:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}
                   </div>
@@ -12409,7 +12486,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       <span style={{color:surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868"}}>{sMap[e.surgeon]?.name||"?"}</span>
                       {/* a space, not a margin: the cell's name read "MCC7a–7a" (UX audit 2026-10-19) */}
                       {" "}
-                      <span style={{color:"#a07030",fontSize:8}}>{e.hours}</span>
+                      <span style={{color:"#8a5a20",fontSize:8}}>{e.hours}</span>
                     </div>
                   ))}
 
@@ -12434,7 +12511,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {calFilters.app && !sf && calAppFilter!=="none" && !calDeptFilter && entries.filter(e=>e.type==="APP").filter(e=>calAppFilter==="all"||e.appId===calAppFilter).map((e,j)=>(
                     <div key={"app"+j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
                       background:"#fcf4f0",border:"1px solid #281818"}}>
-                      <span style={{color:"#c08050",fontWeight:700}}>A</span>
+                      <span style={{color:"#a86a38",fontWeight:700}}>A</span>
                       {" "}
                       <span style={{color:APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878"}}>{aMap[e.appId]?.name||"?"}</span>
                     </div>
@@ -12455,7 +12532,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {(() => {
                     const offNames = calAppOffNames(ds);
                     return offNames.length ? (
-                      <div style={{marginTop:1,fontSize:8.5,color:"#8a94a0",whiteSpace:"nowrap"}}>
+                      <div style={{marginTop:1,fontSize:8.5,color:"#5d6b78",whiteSpace:"nowrap"}}>
                         ☕ {offNames.join(", ")}
                       </div>
                     ) : null;
@@ -12464,17 +12541,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {calFilters.fierce && hasFierce && <div style={{fontSize:8,color:"#8a6a10",marginTop:1,fontWeight:600}}>⚡ Fierce Primary</div>}
                   {calFilters.fierce && hasFierceBkp && !hasFierce && <div style={{fontSize:8,color:"#1a6fa8",marginTop:1,fontWeight:600}}>🛡 Fierce Backup</div>}
 
-                  {/* Holiday name label — shows on calendar even when no coverage
-                      has been assigned yet. Hidden if a coverage entry already
-                      exists for this day (it already shows the name). Also
-                      hidden if a surgeon filter is active and no coverage entry
-                      links this holiday to that surgeon — avoids showing the
-                      holiday label in the filtered view for non-relevant surgeons. */}
-                  {calHolidayLabels[ds] && !entries.some(e => e.type === "Holiday") && !sf && !calDeptFilter && (
-                    <div style={{fontSize:8,color:"#c06020",marginTop:1,fontStyle:"italic",fontWeight:600}} title={calHolidayLabels[ds].name}>
-                      {calHolidayLabels[ds].emoji} {calHolidayLabels[ds].name}
-                    </div>
-                  )}
+                  {/* (The holiday's name is in the header row — holLbl, UI review U3 — on every date it names, covered or
+                      not, under any filter: it is the date's, not a surgeon's. It stood here only while nobody covered it.) */}
 
                   {/* Vacation bar — renders as a continuous bar across consecutive
                       vacation days. Corners round based on whether today is the
@@ -12516,7 +12584,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         fontSize: 9,
                         fontWeight: 600,
                         background: "#e4e7ec",
-                        color: "#5a6a78",
+                        color: "#4a5a68", // 5.7:1 on the bar (UI review U19: #5a6a78 was 4.50:1, under the 4.5 a 9px line needs)
                         borderTopLeftRadius: roundLeft ? 6 : 0,
                         borderBottomLeftRadius: roundLeft ? 6 : 0,
                         borderTopRightRadius: roundRight ? 6 : 0,
@@ -12527,7 +12595,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         lineHeight: 1.25,
                         letterSpacing: 0.2,
                       }} title={onVacToday.map(s => s.name).join(", ") + " on vacation"}>
-                        🏖 {displayNames}
+                        {/* On a phone (UI review U10, 2026-12-05) two or more names wrapped to three or four lines and stretched
+                            the whole week row: there the bar says "🏖 4" (.cal-vac-count, page CSS) and the names stay for a
+                            screen reader (.cal-vac-names, clipped) — a tap opens the day sheet, which lists them. One name fits. */}
+                        <span className={onVacToday.length > 1 ? "cal-vac-names" : undefined}>🏖 {displayNames}</span>
+                        {onVacToday.length > 1 && <span className="cal-vac-count" aria-hidden="true">🏖 {onVacToday.length}</span>}
                       </div>
                     );
                   })()}
@@ -12615,12 +12687,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             );
           })()}
 
-          <div style={{marginTop:10,display:"flex",gap:12,fontSize:10,color:"#8a94a0",flexWrap:"wrap"}}>
+          <div style={{marginTop:10,display:"flex",gap:12,fontSize:10,color:dk?"#8a94a0":"#5d6b78",flexWrap:"wrap"}}>
             <span><span style={{color:"#3080a8",fontWeight:700}}>S</span> Service Wk</span>
-            <span><span style={{color:"#6030a0",fontWeight:700}}>N</span> Night</span>
+            <span><span style={{color:dk?"#a080d8":"#6030a0",fontWeight:700}}>N</span> Night</span>
             {/* the service Saturday is an S now (QW1): W is the weekend surgeon's Friday night and Sunday */}
             <span><span style={{color:"#908050",fontWeight:700}}>W</span> Weekend (Fri night, Sun)</span>
-            <span><span style={{color:"#c08050",fontWeight:700}}>A</span> APP</span>
+            <span><span style={{color:dk?"#c08050":"#a86a38",fontWeight:700}}>A</span> APP</span>
             <span><span style={{color:"#8a6a10",fontWeight:700}}>B</span> Backup</span>
             <span><span style={{color:"#8a6a10"}}>⚡</span> Fierce Primary</span>
             <span><span style={{color:"#1a6fa8"}}>🛡</span> Fierce Backup</span>
@@ -14509,10 +14581,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             <span style={{fontSize:11,color:"#a0a8b0"}}>Submitted {stampText(r.submitted_at)}</span>
                             {(r.surgeon_id !== mySurgeon || isScheduler) && (
                               <div style={{marginLeft:"auto",display:"flex",gap:6}}>
-                                <button onClick={()=>approveVacRequest(r)} style={{background:"#e8f8e8",border:"1px solid #a0d8a0",color:"#1a8040",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#1b4d2c",border:"1px solid #3a8a55",color:"#d6f5e0"} : {})}}>✓ Approve</button>
-                                <button onClick={()=>{const note=prompt("Reason for denial (optional):"); if(note!==null) denyVacRequest(r,note);}} style={{background:"#fce8e8",border:"1px solid #e0b0b0",color:"#c04040",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#5c1f1f",border:"1px solid #a04848",color:"#fadada"} : {})}}>✕ Deny</button>
+                                <button onClick={()=>approveVacRequest(r)} style={{background:"#e8f8e8",border:"1px solid #a0d8a0",color:"#1a8040",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#1b4d2c",border:"1px solid #3a8a55",color:"#d6f5e0"} : {})}} disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "approve" ? "Approving…" : "✓ Approve"}</button>
+                                <button onClick={()=>{const note=prompt("Reason for denial (optional):"); if(note!==null) denyVacRequest(r,note);}} style={{background:"#fce8e8",border:"1px solid #e0b0b0",color:"#c04040",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#5c1f1f",border:"1px solid #a04848",color:"#fadada"} : {})}} disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "deny" ? "Denying…" : "✕ Deny"}</button>
                                 {/* Dark mode (review fix): the dark sheet forces every button's text to #c0c8d8, which read ~1.5:1 on
                                     these two light fills — they get the same dark fills as the trade's Accept / Decline. */}
+                                {/* While one of them is out (review M78 / UI U15), both are disabled and the one tapped says so. */}
                               </div>
                             )}
                             {r.surgeon_id === mySurgeon && !isScheduler && <span style={{marginLeft:"auto",fontSize:11,color:"#c09030",fontWeight:600,background:"#fef8e8",padding:"2px 8px",borderRadius:4,border:"1px solid #e8d090"}}>Pending review</span>}
@@ -14923,15 +14996,19 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {/* Dark / Light Mode */}
           <div style={css.card}>
             <div style={css.cardT}>🎨 Appearance</div>
-            <div style={{display:"flex",alignItems:"center",gap:12}}>
+            <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
               <span style={{fontSize:13,color:"#5a6a78"}}>Theme</span>
-              <button onClick={()=>setDarkMode(false)} aria-pressed={!darkMode} style={{...css.btn(!darkMode),padding:"6px 16px",fontSize:12}}>
+              <button onClick={()=>setThemePref("light")} aria-pressed={themePref === "light"} style={{...css.btn(themePref === "light"),padding:"6px 16px",fontSize:12}}>
                 ☀️ Light
               </button>
-              <button onClick={()=>setDarkMode(true)} aria-pressed={darkMode} style={{...css.btn(darkMode),padding:"6px 16px",fontSize:12}}>
+              <button onClick={()=>setThemePref("dark")} aria-pressed={themePref === "dark"} style={{...css.btn(themePref === "dark"),padding:"6px 16px",fontSize:12}}>
                 🌙 Dark
               </button>
+              <button onClick={()=>setThemePref("auto")} aria-pressed={themePref === "auto"} style={{...css.btn(themePref === "auto"),padding:"6px 16px",fontSize:12}}>
+                🌓 Auto
+              </button>
             </div>
+            {themePref === "auto" && <div style={{fontSize:11,color:"#5a6a78",marginTop:6}}>Follows this device's light or dark setting — {darkMode ? "dark" : "light"} now.</div>}
           </div>
 
           {(isScheduler || userProfile?.role === "admin") && (
