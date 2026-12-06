@@ -15416,7 +15416,7 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
   };
   check("AX6 keys, executed: Enter opens the sheet with the cell as its opener (default prevented); Space only prevents the page scroll on keydown and opens on keyup, as a native button (so the focused ✕ never gets it); other keys do nothing",
     keyRun(KD, "Enter") === '{"log":[["2026-10-20",true]],"prevented":true}' && keyRun(KD, " ") === '{"log":[],"prevented":true}' && keyRun(KU, " ") === '{"log":[["2026-10-20",true]],"prevented":false}'
-      && keyRun(KD, "a") === '{"log":[],"prevented":false}' && keyRun(KU, "Enter") === '{"log":[],"prevented":false}' && count("onKeyDown={e=>{ if (e.key === \"Enter\")") === 1,
+      && keyRun(KD, "a") === '{"log":[],"prevented":false}' && keyRun(KU, "Enter") === '{"log":[],"prevented":false}' && count("onKeyDown={e=>{ if (e.key === \"Enter\") { e.preventDefault(); openCalDay(") === 1,
     JSON.stringify([keyRun(KD, "Enter"), keyRun(KD, " "), keyRun(KU, " ")]));
   // The sheet's open / close / Escape / scroll lock, the real lines (from the calDayOpen state through its effect), executed
   const DS0 = nsrcX.indexOf("  const [calDayOpen, setCalDayOpen] = useState(null);"), DSE = "  }, [calDayOpen]);", DS1 = DS0 < 0 ? -1 : nsrcX.indexOf(DSE, DS0);
@@ -27466,7 +27466,13 @@ await (async () => {
     !!cases && J(cases) === J(["2026-12-05T09:30:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T08:00:00+00:00", "2026-12-05T09:30:00+00:00"])
       && cnt('{lastSyncRef.current && <> · Last updated: {new Date(lastUpdatedAt).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}') === 1
       && cnt("{!lastSyncRef.current && <> · Loading schedule…</>}") === 1 && cnt("Last updated: {new Date(lastSyncRef.current)") === 0
-      && IS.indexOf("  const lastUpdatedAt = (() => {") > IS.indexOf("  const schedSyncRef = useRef(null);"),
+      && IS.indexOf("  const lastUpdatedAt = (() => {") > IS.indexOf("  const schedSyncRef = useRef(null);")
+      // (changed ON PURPOSE 2026-12-06, release 06b: it was declared inside the sync line's decision block — from
+      // "const reloadToResync" to "// The amber", which SE-A, SE-C and SE-H run whole without the refs — and the save
+      // status block after it (SCHED_LINE_RED … saveStatusShown, which SE-X13 and SE-X17 run whole); it sits just before
+      // the render now, outside both)
+      && [["  const reloadToResync = ", "\n  // The amber"], ["  const SCHED_LINE_RED = ", "\n  // Clear / factory reset / restore: an authoritative"]].every(([s, e]) => { const a = IS.indexOf(s), b = a < 0 ? -1 : IS.indexOf(e, a); return a >= 0 && b > a && !IS.slice(a, b).includes("lastUpdatedAt"); })
+      && IS.indexOf("  const lastUpdatedAt = (() => {") < IS.indexOf("\n  return (\n    <div style={{...css.root,background:dkBg,color:dkText}}>"),
     J({ found: !!LU, cases }));
 })().catch(ex => check("UG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
