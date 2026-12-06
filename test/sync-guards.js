@@ -8518,6 +8518,17 @@ console.log("\nCZ2. Sunday handoff: the calendar and On Call Today");
     chips: mkZ(() => vm.runInContext(`(function (env) { const { h, todayCall, dk = false, CAL_DK = null } = env; const Date = env.Date; return ${jsxZ(stripZ(P.bannerChips))}; })`, ctx, { filename: "cz2-banner.js" })),
   });
   const KN = kitZ(sandbox, NEW), KO = kitZ(sandbox, OLD);
+  // (changed ON PURPOSE 2026-12-05, UI batch 3: a backup chip is no longer faded — opacity 0.85 dropped, its B and
+  // gold fill mark it — and a night chip's light border is #d0c0f0, where main drew a near-black #141028. Main's chips
+  // are read with exactly those two changes; everything else in them is still main's, byte for byte. UD measures why.)
+  const batch3 = (nodes) => (Array.isArray(nodes) ? nodes : []).map((n) => {
+    if (!n || typeof n !== "object" || !n.props || !n.props.style || n.tag === "threw") return n;
+    const st = Object.assign({}, n.props.style);
+    if (st.opacity === 0.85 || st.opacity === 1) delete st.opacity;
+    if (st.border === "1px solid #141028") st.border = "1px solid #d0c0f0";
+    return Object.assign({}, n, { props: Object.assign({}, n.props, { style: st }) });
+  });
+  if (KO.cells) { const mainCells = KO.cells; KO.cells = (env) => batch3(mainCells(env)); }
   // (changed ON PURPOSE 2026-11-02, section DA — the UX quick wins change these pieces for every week, handoff or not:
   // main's output is compared after exactly these rewrites, and everything else still byte for byte)
   //   QW1 the service Saturday is a Svc row (main: Wknd) — so main's own todayCall, given the row, already says
@@ -23106,6 +23117,17 @@ await (async () => {
     chips: mkD(() => vm.runInContext(`(function (env) { const { h, todayCall, dk = false, CAL_DK = null } = env; const Date = env.Date; return ${jsxD(stripD(P.bannerChips))}; })`, sandbox, { filename: "da-banner.js" })),
   });
   const KD = kitD(NEWD), KM = kitD(OLDD);
+  // (changed ON PURPOSE 2026-12-05, UI batch 3: a backup chip is no longer faded — opacity 0.85 dropped, its B and
+  // gold fill mark it — and a night chip's light border is #d0c0f0, where main drew a near-black #141028. Main's chips
+  // are read with exactly those two changes; everything else in them is still main's, byte for byte. UD measures why.)
+  const batch3D = (nodes) => (Array.isArray(nodes) ? nodes : []).map((n) => {
+    if (!n || typeof n !== "object" || !n.props || !n.props.style || n.tag === "threw") return n;
+    const st = Object.assign({}, n.props.style);
+    if (st.opacity === 0.85 || st.opacity === 1) delete st.opacity;
+    if (st.border === "1px solid #141028") st.border = "1px solid #d0c0f0";
+    return Object.assign({}, n, { props: Object.assign({}, n.props, { style: st }) });
+  });
+  if (KM.cells) { const mainCellsD = KM.cells; KM.cells = (env) => batch3D(mainCellsD(env)); }
   const prevRun = prevRows ? mkD(() => vm.runInContext(`(function (previewSchedule, appShifts) { ${prevRows}\n return pCalData; })`, sandbox, { filename: "da-preview.js" })) : null;
   const prevChipRun = prevChips ? mkD(() => vm.runInContext(`(function (env) { const { h, entries, sMap } = env; return ${jsxD(stripD(prevChips))}; })`, sandbox, { filename: "da-preview-chip.js" })) : null;
   const okD = (k) => !!(k.cal && k.cells && k.today && k.chips);
@@ -26992,7 +27014,7 @@ await (async () => {
 // often since Auto (UI U1). CAL_DK (index-source.html) holds the dark fills and inks; each palette in config.js gains
 // `dk`, a name's ink there. Light mode is unchanged: every light literal stays, behind `dk ?`.
 // UC1 every dark pair, measured (WCAG 2.x): text ≥ 4.5:1 on each fill it can sit on, the bold one-letter glyphs ≥ 3:1
-//     (the Silvis app's "label" class); a backup chip's and the Silvis backup chip's 0.85 opacity composited over each cell
+//     (the Silvis app's "label" class); the backup chips unfaded since UI batch 3
 // UC2 the source, site by site: the dark value behind `dk ?` and the light literal as it was; CAL_DK is module-level
 //     (above the component: no TDZ); an older cached config.js (no `dk`) falls back to CAL_DK.name
 // UC3 rendered — DA's real cell chips and On Call Today tiles (UC_KIT), every day of the week of 11/2 (plain, a backup
@@ -27006,8 +27028,6 @@ await (async () => {
   const hexU = (h) => (String(h).replace("#", "").match(/../g) || []).map((x) => parseInt(x, 16));
   const lum = (h) => { const v = hexU(h).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  // a layer at opacity a over bg, as the browser composites it
-  const over = (fg, bg, a) => "#" + hexU(fg).map((c, i) => Math.round(a * c + (1 - a) * hexU(bg)[i]).toString(16).padStart(2, "0")).join("");
   const DKsrc = (IS.match(/\nconst CAL_DK = (Object\.freeze\(\{[\s\S]*?\n\}\));\n/) || [])[1];
   let D = null; try { D = DKsrc ? vm.runInContext(`(${DKsrc})`, sandbox) : null; } catch (ex) { D = null; }
   const P = vm.runInContext("({ SURGEON_COLOR_BY_NAME, PAL, APP_PAL })", sandbox);
@@ -27019,23 +27039,23 @@ await (async () => {
   if (D) {
     const cells = [D.cell.wkday, D.cell.wknd, D.cell.fierceP, D.cell.fierceB];
     const chips = [D.chip.svc, D.chip.wknd, D.chip.night, D.chip.hi, D.chip.app, D.chip.hol];
-    const bk = cells.map((c) => [over(D.chip.backup, c, 0.85), c]); // the backup chip (opacity 0.85), over each cell
+    const bk = cells.map((c) => [D.chip.backup, c]); // the backup chip (no fade since UI batch 3: its own fill)
     [...Object.values(P.SURGEON_COLOR_BY_NAME), ...P.PAL].map((c) => c.dk).concat([D.name]).forEach((n) => {
-      need("name " + n, n, chips, 4.5); bk.forEach(([f, c]) => need("name on a backup chip " + n, over(n, c, 0.85), [f], 4.5));
+      need("name " + n, n, chips, 4.5); bk.forEach(([f]) => need("name on a backup chip " + n, n, [f], 4.5));
     });
     P.APP_PAL.forEach((c) => need("APP name " + c.dk, c.dk, [D.chip.app], 4.5));
-    Object.entries(D.label).forEach(([k, v]) => { need("glyph " + k, v, chips, 3); bk.forEach(([f, c]) => need("glyph on a backup chip " + k, over(v, c, 0.85), [f], 3)); });
+    Object.entries(D.label).forEach(([k, v]) => { need("glyph " + k, v, chips, 3); bk.forEach(([f]) => need("glyph on a backup chip " + k, v, [f], 3)); });
     [["day number (weekday)", D.day.wkday], ["day number (weekend)", D.day.wknd], ["holiday name", D.hol], ["APP day-offs", D.appOff], ["Fierce Primary line", D.fierceP], ["Fierce Backup line", D.fierceB]].forEach(([w, c]) => need(w, c, cells, 4.5));
-    need("handoff hours", D.hoHrs, [D.chip.wknd, D.chip.hi], 4.5); bk.forEach(([f, c]) => need("handoff hours on a backup chip", over(D.hoHrs, c, 0.85), [f], 4.5));
+    need("handoff hours", D.hoHrs, [D.chip.wknd, D.chip.hi, D.chip.backup], 4.5);
     need("holiday hours", D.holHrs, [D.chip.hol], 4.5);
     need("BKP badge", D.bkp.ink, [D.bkp.bg], 4.5); need("F·BKP badge", D.fbkp.ink, [D.fbkp.bg], 4.5); need("vacation bar", D.vac.ink, [D.vac.bg], 4.5);
-    need("Silvis primary chip", D.silvis.p, [D.silvis.pBg], 4.5); cells.forEach((c) => need("Silvis backup chip (0.85)", over(D.silvis.b, c, 0.85), [over(D.silvis.bBg, c, 0.85)], 4.5));
+    need("Silvis primary chip", D.silvis.p, [D.silvis.pBg], 4.5); need("Silvis backup chip", D.silvis.b, [D.silvis.bBg], 4.5);
     const ends = D.banner.bg.match(/#[0-9a-f]{6}/gi) || [];
     if (ends.length !== 2) bad.push("the card's gradient: " + D.banner.bg);
     [["title", D.banner.title], ["now", D.banner.now], ["now (backup week)", D.banner.nowB], ["Fierce Primary", D.fierceP], ["Fierce Backup", D.fierceB]].forEach(([w, c]) => need("banner " + w, c, ends, 4.5));
     Object.entries(D.tile).forEach(([k, [bg, , ink]]) => { need("tile " + k + " label", ink, [bg], 4.5); need("tile " + k + " name", D.banner.who, [bg], 4.5); });
   }
-  check("UC1 every dark-mode pair, measured (WCAG 2.x): each surgeon's, APP's and the fallback name ink (config.js `dk`, all three palettes) ≥ 4.5:1 on every dark chip — a backup chip's 0.85 opacity composited over each cell —; the S / W / N / A / B glyphs ≥ 3:1 on every chip; the day numbers, the holiday's name, the APP day-offs line and the Fierce lines ≥ 4.5:1 on every dark cell; the handoff and holiday hours, the BKP / F·BKP badges, the vacation bar and both Silvis chips on their own fills; On Call Today's title, its \"now\" lines and its Fierce line on both ends of the card's gradient, each role tile's label and name on its tile",
+  check("UC1 every dark-mode pair, measured (WCAG 2.x): each surgeon's, APP's and the fallback name ink (config.js `dk`, all three palettes) ≥ 4.5:1 on every dark chip, the backup chip's included (no fade since UI batch 3); the S / W / N / A / B glyphs ≥ 3:1 on every chip; the day numbers, the holiday's name, the APP day-offs line and the Fierce lines ≥ 4.5:1 on every dark cell; the handoff and holiday hours, the BKP / F·BKP badges, the vacation bar and both Silvis chips on their own fills; On Call Today's title, its \"now\" lines and its Fierce line on both ends of the card's gradient, each role tile's label and name on its tile",
     !!D && bad.length === 0 && pal.every((c) => /^#[0-9a-f]{6}$/i.test(c.dk || "")), J(bad.slice(0, 12)));
 
   // ── UC2 the source, site by site ──
@@ -27049,16 +27069,16 @@ await (async () => {
     ['color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}', 1],
     ['const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#3080a8":isW?"#908050":"#6850a0");', 1],
     ['background:dk?(highlighted?CAL_DK.chip.hi:isB?CAL_DK.chip.backup:isD?CAL_DK.chip.svc:isW?CAL_DK.chip.wknd:CAL_DK.chip.night):(highlighted?"#e0f0ff":isB?"#fef8e8":isD?"#f8f9fb":isW?"#faf8f0":"#f4f0f8"),', 1],
-    ['border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#141028")}`,', 1],
+    ['border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#d0c0f0")}`,', 1],
     ['{isB&&<span style={{color:dk?CAL_DK.label.B:"#8a6a10",fontWeight:700,fontSize:8,marginRight:2}}>B</span>}', 1],
     ['<span style={{color:dk?(sc.dk||CAL_DK.name):(sc.tx||"#4a5868"),fontWeight:highlighted?700:400}}>{sMap[e.surgeon]?.name||"?"}</span>', 1],
     ['<span style={{color:dk?CAL_DK.hoHrs:"#7a6030",fontSize:8,whiteSpace:"nowrap"}}>{hoHrs}</span>', 1],
     ['background:dk?CAL_DK.chip.hol:"#fef0e8",border:`1px solid ${dk?CAL_DK.chip.holBd:"#e0a868"}`,fontWeight:600}}>', 1],
     ['<span style={{color:dk?(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).dk||CAL_DK.name):(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868")}}>{sMap[e.surgeon]?.name||"?"}</span>', 1],
     ['<span style={{color:dk?CAL_DK.holHrs:"#8a5a20",fontSize:8}}>{e.hours}</span>', 1],
-    ['background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`,opacity:P?1:0.85}}>', 1],
-    ['<span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#7a8a98"),fontWeight:700}}>{chip.label}</span>', 1],
-    ['background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#281818"}`}}>', 1],
+    ['background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`}}>', 1],
+    ['<span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#5d6b78"),fontWeight:700}}>{chip.label}</span>', 1],
+    ['background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#e8d0c0"}`}}>', 1],
     ['<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>', 1],
     ['<span style={{color:dk?(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.dk||CAL_DK.name):(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878")}}>{aMap[e.appId]?.name||"?"}</span>', 1],
     ['<div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:"#5d6b78",whiteSpace:"nowrap"}}>', 1],
@@ -27138,6 +27158,64 @@ await (async () => {
   check("UC3 rendered (DA's real cell chips and On Call Today tiles) on every day of the week of 11/2 — plain, a backup week, a 5p Sunday handoff, 👤 Me as KJH — and Thanksgiving: dark mode draws the same chips, words, order and sizes as light mode, only the colours differ; every dark fill, border and ink is a CAL_DK or palette `dk` value, and light mode draws none of them; Sat 11/7 reads \"S DJA\" on CAL_DK's service chip in DJA's own dark ink, and its ☀️ tile is CAL_DK.tile.svc",
     fails.length === 0 && satOk && nCells >= 30 && nTiles >= 20, J({ fails: fails.slice(0, 6), satOk, nCells, nTiles }));
 })().catch(ex => check("UC harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── UD. UI batch 3 (2026-12-05): the Calendar's light-mode chips, measured ───
+// UC1's measuring, run on light mode, found what U19 missed (each there since the first upload or the palette's start):
+// five name inks under 4.5:1 on some chip fill or on their own tag (DJA 4.4:1, ARW 3.5:1 on its tag, PAL[2], PAL[3],
+// PAL[6]); a backup chip's 0.85 fade (its names 3.3–4.3:1); the Silvis backup chip's label (#7a8a98, faded: 2.6:1); and
+// the night and APP chips' near-black borders (#141028, #281818), dark-theme values left in light mode.
+// UD1 every light name ink (tx, all three palettes) ≥ 4.5:1 on every light chip fill, the card, the page and its own
+//     tag (tg — the roster and Mine tags); the S / W / N / A / B glyphs ≥ 3:1 on every chip; both Silvis labels ≥ 4.5:1
+// UD2 the source and DA's real chips: no fade on a backup chip or on the Silvis backup chip; the night and APP chips'
+//     light borders are their On Call Today tiles' (#d0c0f0, #e8d0c0); no near-black chip border left
+console.log("\nUD. UI batch 3 — the Calendar's light-mode chips (2026-12-05)");
+await (async () => {
+  const IS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (n) => IS.split(n).length - 1;
+  const J = JSON.stringify;
+  const hexL = (h) => (String(h).replace("#", "").match(/../g) || []).map((x) => parseInt(x, 16));
+  const lum = (h) => { const v = hexL(h).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const P = vm.runInContext("({ SURGEON_COLOR_BY_NAME, PAL, APP_PAL })", sandbox);
+  // the light chip fills (the cell's: highlighted, backup, service, weekend, night; the holiday chip), the card, the page
+  const CHIPS = ["#e0f0ff", "#fef8e8", "#f8f9fb", "#faf8f0", "#f4f0f8", "#fef0e8", "#ffffff", "#f0f2f5"];
+  const APPF = ["#fcf4f0", "#ffffff", "#f8f9fb", "#f0f2f5"];
+  const bad = [];
+  const need = (what, fg, bgs, min) => bgs.forEach((b) => { if (!(cr(fg, b) >= min)) bad.push(`${what}: ${fg} on ${b} = ${cr(fg, b).toFixed(2)} < ${min}`); });
+  Object.entries(P.SURGEON_COLOR_BY_NAME).forEach(([k, c]) => need(k, c.tx, CHIPS.concat([c.tg]), 4.5));
+  P.PAL.forEach((c, i) => need("PAL[" + i + "]", c.tx, CHIPS.concat([c.tg]), 4.5));
+  P.APP_PAL.forEach((c, i) => need("APP_PAL[" + i + "]", c.tx, APPF.concat([c.tg]), 4.5));
+  [["S", "#3080a8"], ["W", "#908050"], ["N", "#6850a0"], ["B", "#8a6a10"]].forEach(([g, c]) => need("glyph " + g, c, CHIPS.slice(0, 5), 3));
+  need("glyph A", "#a86a38", ["#fcf4f0"], 3);
+  need("handoff hours", "#7a6030", ["#faf8f0", "#e0f0ff", "#fef8e8"], 4.5);
+  need("Silvis primary label", "#1a4a9a", ["#e8f0fc"], 4.5); need("Silvis backup label", "#5d6b78", ["#f4f6fa"], 4.5);
+  const was = { DJA: "#8a6a10", ARW: "#b06050", PAL2: "#1a8040", PAL3: "#8a7010", PAL6: "#a85820" };
+  const now = { DJA: P.SURGEON_COLOR_BY_NAME.DJA.tx, ARW: P.SURGEON_COLOR_BY_NAME.ARW.tx, PAL2: P.PAL[2].tx, PAL3: P.PAL[3].tx, PAL6: P.PAL[6].tx };
+  check("UD1 every light-mode name ink, measured (WCAG 2.x): each surgeon's, PAL's and APP's tx ≥ 4.5:1 on every light chip fill (highlighted, backup, service, weekend, night, holiday), on the card and the page, and on its own tag fill; the S / W / N / B glyphs ≥ 3:1 on every chip, A on the APP chip; the handoff hours and both Silvis labels ≥ 4.5:1 — five inks a shade darker to get there (DJA, ARW — 3.5:1 on its own tag —, PAL[2], PAL[3], PAL[6]), each was under it",
+    bad.length === 0 && J(now) === J({ DJA: "#866710", ARW: "#945143", PAL2: "#197b3d", PAL3: "#81680f", PAL6: "#a5561f" })
+      && Object.keys(was).some((k) => CHIPS.some((b) => cr(was[k], b) < 4.5)) && cr(was.ARW, P.SURGEON_COLOR_BY_NAME.ARW.tg) < 4.5,
+    J(bad.slice(0, 10)));
+
+  // ── UD2 no fade, light borders: the source and DA's real chips ──
+  const K = UC_KIT;
+  let fades = null, borders = null;
+  if (K.KD && K.cellsD && K.calD && K.weekD) {
+    const all = [];
+    for (const S of [K.weekD(), K.weekD({ isBackup: true })]) {
+      const cal = K.calD(K.KD, S, K.APPD);
+      for (const ds of Object.keys(cal || {})) for (const over0 of [{}, { sf: "s4" }]) all.push(...K.cellsD(K.KD, cal[ds], over0));
+    }
+    fades = all.filter((n) => n && n.props && n.props.style && "opacity" in n.props.style).length;
+    borders = [...new Set(all.map((n) => n && n.props && n.props.style && n.props.style.border).filter(Boolean))].sort();
+    borders.n = all.length;
+  }
+  const tileBd = (k) => (IS.match(new RegExp("background:dk\\?CAL_DK\\.tile\\." + k + "\\[0\\]:\"#[0-9a-f]{6}\",borderRadius:8,border:`1px solid \\$\\{dk\\?CAL_DK\\.tile\\." + k + "\\[1\\]:\"(#[0-9a-f]{6})\"\\}`")) || [])[1];
+  check("UD2 a backup chip and the Silvis backup chip are no longer faded (their B, the gold or grey fill mark them); the night and APP chips' light borders are their On Call Today tiles' (#d0c0f0, #e8d0c0), where near-black #141028 / #281818 stood — DA's real chips, rendered over the week of 11/2 plain and backup, with and without 👤 Me: no opacity on any, every border one of the five light chip borders",
+    cnt("opacity:isB?0.85:1") === 0 && cnt("opacity:P?1:0.85") === 0 && cnt("#141028") === 0 && cnt("#281818") === 0
+      && tileBd("night") === "#d0c0f0" && tileBd("app") === "#e8d0c0" && cnt(':isW?"#faf0d8":"#d0c0f0")}`') === 1 && cnt('border:`1px solid ${dk?CAL_DK.chip.appBd:"#e8d0c0"}`') === 1
+      && fades === 0 && !!borders && borders.n >= 30 && J(borders.slice()) === J(["1px solid #80b8e0", "1px solid #d0c0f0", "1px solid #d0dce8", "1px solid #d8c880", "1px solid #faf0d8"]),
+    J({ fades, borders, n: borders && borders.n, night: tileBd("night"), app: tileBd("app") }));
+})().catch(ex => check("UD harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

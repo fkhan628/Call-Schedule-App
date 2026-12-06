@@ -550,14 +550,17 @@ const MO = ["January","February","March","April","May","June","July","August","S
 
 // `dk` (UI batch 2, 2026-12-05): each colour's text in dark mode — the Calendar's dark cells and chips, where
 // tx would sit dark on dark; ≥ 4.5:1 on every dark chip (sync-guards UC). An older index.html ignores it.
+// `tx` is ≥ 4.5:1 on every light chip fill and on its own tg (UI batch 3, 2026-12-05, sync-guards UD): five were
+// under it and are a shade darker, same hue — DJA #8a6a10 → #866710, ARW #b06050 → #945143 (3.5:1 on its tag),
+// PAL[2] #1a8040 → #197b3d, PAL[3] #8a7010 → #81680f, PAL[6] #a85820 → #a5561f.
 const PAL = [
   { tx:"#0e6fa8", bd:"#a8d4f0", tg:"#e8f4fc", dk:"#7ac0f0" },
   { tx:"#a8306a", bd:"#e8a0c8", tg:"#fce8f4", dk:"#f0a0c8" },
-  { tx:"#1a8040", bd:"#a0d8b0", tg:"#e8fce8", dk:"#90d8a8" },
-  { tx:"#8a7010", bd:"#e0d090", tg:"#faf4e0", dk:"#e0c860" },
+  { tx:"#197b3d", bd:"#a0d8b0", tg:"#e8fce8", dk:"#90d8a8" },
+  { tx:"#81680f", bd:"#e0d090", tg:"#faf4e0", dk:"#e0c860" },
   { tx:"#6030a8", bd:"#c0a8e8", tg:"#f0e8fc", dk:"#c0a8f0" },
   { tx:"#2868a8", bd:"#a0c8e8", tg:"#e8f0fc", dk:"#9cc0ec" },
-  { tx:"#a85820", bd:"#e8c0a0", tg:"#fcf0e8", dk:"#f0b080" },
+  { tx:"#a5561f", bd:"#e8c0a0", tg:"#fcf0e8", dk:"#f0b080" },
 ];
 
 // Name-pinned surgeon colors — each surgeon has consistent colors across
@@ -565,13 +568,13 @@ const PAL = [
 // Muted palette chosen for visual harmony; tx is the primary accent color
 // (labels, chips), bd is the border, tg is the soft background fill.
 const SURGEON_COLOR_BY_NAME = {
-  "DJA": { tx:"#8a6a10", bd:"#e0c870", tg:"#fcf3d0", dk:"#e0c060" }, // warm mustard yellow
+  "DJA": { tx:"#866710", bd:"#e0c870", tg:"#fcf3d0", dk:"#e0c060" }, // warm mustard yellow
   "MCC": { tx:"#7a5a40", bd:"#c8ac8c", tg:"#f0e4d4", dk:"#d8b898" }, // warm taupe / clay
   "RPC": { tx:"#3a7048", bd:"#a8c8a8", tg:"#e4f0e0", dk:"#9cd0a8" }, // sage green
   "KJH": { tx:"#a04878", bd:"#e0a8c4", tg:"#fce0ec", dk:"#f0a0c8" }, // dusty rose pink
   "REH": { tx:"#2a3040", bd:"#707888", tg:"#d8dce4", dk:"#d0d6e0" }, // deep charcoal (reads as black; in dark mode, near white)
   "FAK": { tx:"#2c5888", bd:"#9cb8d4", tg:"#dde8f4", dk:"#9cc0ec" }, // slate blue
-  "ARW": { tx:"#b06050", bd:"#e8b0a0", tg:"#fcdcd0", dk:"#f0a898" }, // soft coral
+  "ARW": { tx:"#945143", bd:"#e8b0a0", tg:"#fcdcd0", dk:"#f0a898" }, // soft coral
 };
 
 // Helper: look up colors for a surgeon by name, falling back to the indexed
