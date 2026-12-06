@@ -22688,8 +22688,10 @@ await (async () => {
     const a = nsrcZ.indexOf(anchor), t = a < 0 || nsrcZ.indexOf(anchor, a + 1) !== -1 ? -1 : nsrcZ.lastIndexOf("try {", a), e = t < 0 ? -1 : nsrcZ.indexOf("}} style=", a);
     try { return e > a && t > 0 ? vm.runInContext(`(function (env) { const { ${names} } = env;\n${nsrcZ.slice(t, e)}\n })`, vm.createContext({})) : null; } catch (ex) { return null; }
   };
-  const calBtn = btnZ("startYear: printStartYear,", "printStartYear, printStartMonth, printNumMonths, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console");
-  const prevBtn = btnZ("const previewMondays = Object.keys(previewSchedule).sort();", "previewSchedule, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, parse, addD");
+  // (changed ON PURPOSE 2026-12-05, release E: each handler then wires the printed page's toolbar — wirePrintWindow, a
+  // no-op here; XE3 runs the real one — under the CSP its inline handlers don't run)
+  const calBtn = btnZ("startYear: printStartYear,", "printStartYear, printStartMonth, printNumMonths, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, wirePrintWindow = () => {}");
+  const prevBtn = btnZ("const previewMondays = Object.keys(previewSchedule).sort();", "previewSchedule, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, parse, addD, wirePrintWindow = () => {}");
   const press = (btn, env) => {
     const r = { docs: [], opened: 0, closed: 0, alerts: [], errors: [] };
     const win = { document: { open: () => {}, write: (h) => r.docs.push(String(h)), close: () => { r.closed++; } } };
