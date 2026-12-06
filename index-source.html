@@ -2494,12 +2494,14 @@ function CallSchedule() {
         // a failure here only means "no dispatch URL yet" (the Settings banner
         // says so, the poll repairs it) — not a degraded session that should
         // arm loadFailedRef and suppress saving.
+        // Signed-in only (2026-12-06, Faraz's go; DAV 0253 / SEC proposal 5):
+        // read with this tab's own token through readSignedIn, so the public
+        // page and a lapsed token send no read at all (null: "not read") —
+        // anon holds no SELECT on this table. A token sent and refused still
+        // throws into this catch.
         try {
-          const { data: cfgRow } = await supabase
-            .from("call_schedule_config")
-            .select("edge_function_url")
-            .eq("id", "config")
-            .single();
+          const cfgRows = await readSignedIn("call_schedule_config", { select: "edge_function_url", eq: { id: "config" }, limit: 1 });
+          const cfgRow = Array.isArray(cfgRows) ? cfgRows[0] : null;
           if (cfgRow?.edge_function_url) setEdgeFunctionUrl(cfgRow.edge_function_url);
         } catch(e) { console.error("Edge-function URL load failed:", e); }
 
@@ -2646,7 +2648,8 @@ function CallSchedule() {
 
     const refreshConfigRow = async () => {
       try {
-        const { data: cfgRow2 } = await supabase.from("call_schedule_config").select("edge_function_url").eq("id", "config").single();
+        const cfgRows2 = await readSignedIn("call_schedule_config", { select: "edge_function_url", eq: { id: "config" }, limit: 1 }); // signed-in only, as the load's
+        const cfgRow2 = Array.isArray(cfgRows2) ? cfgRows2[0] : null;
         // Truthy guard (not just "defined"): a blank stored row must never
         // blank a working session's in-memory URL mid-flight. Non-empty
         // updates still propagate to live sessions within one poll cycle.
@@ -5246,7 +5249,10 @@ function CallSchedule() {
     (async () => {
       try {
         await readPrefs();
-        const { data: cfgRow } = await supabase.from("call_schedule_config").select("edge_function_url").eq("id", "config").single();
+        // The config row, signed-in only, as the load's (2026-12-06): no read without this tab's own token.
+        const cfgOpts = { select: "edge_function_url", eq: { id: "config" }, limit: 1 };
+        const cfgRows = typeof db.querySignedIn === "function" ? await db.querySignedIn("call_schedule_config", cfgOpts) : await db.query("call_schedule_config", cfgOpts);
+        const cfgRow = Array.isArray(cfgRows) ? cfgRows[0] : null;
         if (cfgRow?.edge_function_url) setEdgeFunctionUrl(cfgRow.edge_function_url);
       } catch(e) { console.error("Load notif prefs error:", e); if (!notifReadRef.current.ok) setNotifRead("failed"); }
       setNotifPrefsLoaded(true);
