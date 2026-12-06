@@ -2,13 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- Pinch-zoom allowed (Faraz 2026-12-06 14:52, "5 yes": WCAG 1.4.4). Form text stays 16 px on phones (the mobile rule
+       below) so an iPhone doesn't zoom in on focus now that maximum-scale is gone. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- Content-Security-Policy (security review 2026-12-05, release E, M30). build.js writes it in place of the marker:
-       each inline script by its sha256 (so CI's APP_VERSION bump is hashed as built), this folder, OneSignal and SheetJS
-       for scripts, this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
+       each inline script by its sha256 (so CI's APP_VERSION bump is hashed as built), this folder and OneSignal for
+       scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-Y/sEyE0kPtsoIFyCsZ02+J+IQwOZiFyVtwkcbFQrkF0=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-JgjXinFxbdZvJerpscrlFELo9PDrVvSdevIjEp5qhpA=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-ECvqNeRNvROAlg+kzbGUofEQB9MCnSUYf/GWmXTTy4g=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-aNoPgLlRcd9hDj/G3q5bJ3brAN45yDZrqyp3HJqyZjs=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -40,7 +42,10 @@
     }
     /* Mobile improvements */
     @media (max-width: 600px) {
-      select, input[type="date"], input[type="text"], input[type="password"], input[type="email"] { font-size: 16px !important; min-height: 38px; }
+      /* Every field a phone types into: 16 px keeps iOS from zooming in on focus (zoom is allowed since 2026-12-06).
+         Untyped inputs are text inputs too ([type="text"] alone missed them); number and textarea joined then. */
+      select, textarea, input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"],
+      input[type="date"], input[type="time"], input[type="search"], input[type="tel"], input[type="url"] { font-size: 16px !important; min-height: 38px; }
       button { min-height: 36px; }
     }
     /* The Calendar on a phone (UI review, 2026-12-05). U9: the filter bar folds behind one Filters button (shown only
@@ -87,7 +92,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06f";
+    var APP_VERSION = "2026.12.06g";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -5104,7 +5109,7 @@ function CallSchedule() {
       const ext = file.name.split(".").pop().toLowerCase();
       let rows = [];
       if (["xlsx", "xls"].includes(ext)) {
-        const XLSX = await import("https://cdn.sheetjs.com/xlsx-0.20.0/package/xlsx.mjs");
+        const XLSX = await import("./vendor/xlsx-0.20.3.mjs");
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, {
           type: "array"
@@ -15266,7 +15271,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, {
     key: "fierce",
     label: "Fierce",
-    color: "#8a6a10",
+    color: "#83650f",
     icon: "⚡"
   }, {
     key: "vac",
@@ -15338,6 +15343,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }, "👤 Me");
   })(), React.createElement("select", {
+    "aria-label": "Filter by surgeon",
     value: calSurgeonFilter,
     onChange: e => {
       setCalSurgeonFilter(e.target.value);
@@ -15354,6 +15360,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     key: s.id,
     value: s.id
   }, s.name))), React.createElement("select", {
+    "aria-label": "Filter by APP",
     value: calAppFilter,
     onChange: e => setCalAppFilter(e.target.value),
     style: _objectSpread(_objectSpread({}, css.inp), {}, {
@@ -15369,6 +15376,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     key: a.id,
     value: a.id
   }, a.name))), React.createElement("select", {
+    "aria-label": "Filter by department",
     value: calDeptFilter,
     onChange: e => {
       setCalDeptFilter(e.target.value);
@@ -15916,7 +15924,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           minWidth: 0,
           cursor: "pointer"
         }, outM ? {
-          opacity: 0.5
+          opacity: 0.7
         } : {})
       }, React.createElement("span", {
         style: SR_ONLY
@@ -15949,7 +15957,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 11,
           fontWeight: 600,
-          color: dk ? isWknd ? CAL_DK.day.wknd : CAL_DK.day.wkday : isWknd ? "#5a7090" : "#4a5868",
+          color: dk ? isWknd ? CAL_DK.day.wknd : CAL_DK.day.wkday : isWknd ? "#566a89" : "#4a5868",
           fontFamily: mono
         }
       }, dayN), holLbl && React.createElement("span", {
