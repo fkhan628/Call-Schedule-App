@@ -453,9 +453,11 @@ const DK_SHEET_CSS = (() => {
     out.push(`${T}[style*="background: ${dkRgb(l)}"] { background: ${d} !important; border-color: ${b} !important; }`);
     out.push(`button[style*="background: ${dkRgb(l)}"] { background: ${RAISE[d] || d} !important; }`);   // (its own border kept: ✕ Clear's red - BI5)
   });
+  // A gradient at any angle (DAV 1649): "deg, rgb(…)" follows only a gradient's angle, so its first stop stays the key. At
+  // 135deg only, the backup chip's 90deg gradient (css.backupBanner) kept its pale fill under a lightened ink: 2.2:1.
   DK_SHEET.grads.forEach(([l, d]) => {
-    out.push(`${T}[style*="background: linear-gradient(135deg, ${dkRgb(l)}"] { background: ${d} !important; }`);
-    out.push(`button[style*="background: linear-gradient(135deg, ${dkRgb(l)}"] { background: ${RAISE[d] || d} !important; }`);
+    out.push(`${T}[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${d} !important; }`);
+    out.push(`button[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${RAISE[d] || d} !important; }`);
   });
   const pals = [].concat(typeof SURGEON_COLOR_BY_NAME === "object" ? Object.values(SURGEON_COLOR_BY_NAME) : [], typeof PAL !== "undefined" ? PAL : [], typeof APP_PAL !== "undefined" ? APP_PAL : []);
   pals.forEach((c) => out.push(`button[style*="background: ${dkRgb(c.tg)}"] { color: ${c.dk} !important; }`));

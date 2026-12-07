@@ -28983,7 +28983,8 @@ await (async () => {
 //   RI4 the table is complete: every hex in index-source.html / app-styles.js written as a text colour (color: …) that
 //       reads under 4.5:1 on the dark card has its ink, every light hex written as a background its fill, every light
 //       gradient's first stop its fill, and every palette's tx (under 4.5) and tg theirs - so a colour added later
-//       without its dark twin fails here, with the fix named.
+//       without its dark twin fails here, with the fix named. And every light gradient, as Chromium writes it at its own
+//       angle, meets a sheet rule (DAV 1649: the backup chip's 90deg gradient missed the 135deg-only rules).
 //   RI5 every mutant (each anchor once) turns an RI check red.
 console.log("\nRI. Release I-a (2026-12-07)");
 await (async () => {
@@ -29018,8 +29019,9 @@ await (async () => {
     const RAISED = (fill) => (css.match(new RegExp("button\\[style\\*=\"background: " + dkRgb(fill).replace(/[()]/g, "\\$&") + "\"\\] \\{ background: (#[0-9a-f]{6}) !important;", "i")) || [])[1];
     const inkOk = DK_SHEET.inks.every(([l, d]) => cnt(css, `${T}[style^="color: ${dkRgb(l)}"], ${T}[style*=" color: ${dkRgb(l)}"] { color: ${d} !important; }`) === 1);
     const fillOk = DK_SHEET.fills.every(([l, d, bd]) => cnt(css, `${T}[style*="background: ${dkRgb(l)}"] { background: ${d} !important; border-color: ${bd} !important; }`) === 1 && isHex(RAISED(l)));
-    const gradOk = DK_SHEET.grads.every(([l, d]) => cnt(css, `${T}[style*="background: linear-gradient(135deg, ${dkRgb(l)}"] { background: ${d} !important; }`) === 1
-      && cnt(css, `button[style*="background: linear-gradient(135deg, ${dkRgb(l)}"] { background: `) === 1);
+    // (changed ON PURPOSE 2026-12-07, DAV 1649: a gradient's rule takes any angle - "deg, rgb(<first stop>)" - not 135deg only)
+    const gradOk = DK_SHEET.grads.every(([l, d]) => cnt(css, `${T}[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${d} !important; }`) === 1
+      && cnt(css, `button[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: `) === 1);
     const palOk = PALS.every((c) => cnt(css, `button[style*="background: ${dkRgb(c.tg)}"] { color: ${c.dk} !important; }`) >= 1);
     // the match rule, on what Chromium writes (SIL 1547 note 3; the render check's browser is the live witness): `color`
     // alone, or after another property and "; ", matches an ink's two forms; background-color / border-color never do
@@ -29048,9 +29050,18 @@ await (async () => {
     for (const g of src.matchAll(/linear-gradient\(\s*\d+deg\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/g)) if (lum(g[1]) > 0.5) needGrad.add(hx(g[1]));
     for (const m of src.matchAll(/(?<![-\w])background(?:Color)?\s*:\s*([^,;}\n]{0,160})/g)) { if (/linear-gradient/.test(m[1])) continue; for (const h of (m[1].match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])) if (lum(h) > 0.5) needFill.add(hx(h)); }
     PALS.forEach((c) => { needFill.add(hx(c.tg)); if (cr(c.tx, CARD) < 4.5) needInk.add(hx(c.tx)); });
+    // (DAV 1649) each light gradient as Chromium writes it - its own angle, its first stop as rgb() - must meet one of the
+    // sheet's gradient rules (every [style*=…] part of its selector found in the style). A 90deg chip (css.backupBanner)
+    // passed the table check above at 135deg-only rules, while its ink was lightened: 2.2:1 on Mine and Setup.
+    const gradRules = css.split("\n").map((l) => l.trim()).filter((l) => l.startsWith(T + "[style*=\"background: linear-gradient(")).map((l) => [...l.slice(0, l.indexOf(" {")).matchAll(/\[style\*="([^"]+)"\]/g)].map((m) => m[1]));
+    const meets = (style) => gradRules.some((parts) => parts.length > 0 && parts.every((p) => style.includes(p)));
+    const unmatched = [], angles = new Set();
+    for (const g of src.matchAll(/linear-gradient\(\s*(\d+)deg\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/g)) if (lum(g[2]) > 0.5) { angles.add(g[1]); if (!meets(`font-size: 12px; background: linear-gradient(${g[1]}deg, ${dkRgb(g[2])}, rgb(0, 0, 0)); color: rgb(0, 0, 0);`)) unmatched.push(g[1] + "deg " + hx(g[2])); }
     r.miss = { inks: [...needInk].filter((k) => !inks.has(k)), fills: [...needFill].filter((k) => !fills.has(k)), grads: [...needGrad].filter((k) => !grads.has(k)),
-      palDk: PALS.filter((c) => cr(c.tx, CARD) < 4.5 && inks.has(hx(c.tx)) && Math.min(...DARKS.map((x) => cr(inks.get(hx(c.tx)), x))) < 4.5).map((c) => c.tx) };
-    r.RI4 = r.miss.inks.length === 0 && r.miss.fills.length === 0 && r.miss.grads.length === 0 && r.miss.palDk.length === 0 && needInk.size >= 100 && needFill.size >= 80;
+      palDk: PALS.filter((c) => cr(c.tx, CARD) < 4.5 && inks.has(hx(c.tx)) && Math.min(...DARKS.map((x) => cr(inks.get(hx(c.tx)), x))) < 4.5).map((c) => c.tx), unmatched };
+    r.RI4 = r.miss.inks.length === 0 && r.miss.fills.length === 0 && r.miss.grads.length === 0 && r.miss.palDk.length === 0 && needInk.size >= 100 && needFill.size >= 80
+      && unmatched.length === 0 && angles.size >= 2 && ["90", "135", "180"].every((a) => meets(`background: linear-gradient(${a}deg, ${dkRgb(DK_SHEET.grads[0][0])}, rgb(0, 0, 0));`))
+      && !meets("background: linear-gradient(135deg, rgb(26, 111, 168), rgb(36, 136, 200));") && !meets(`background: linear-gradient(135deg, rgb(26, 111, 168), ${dkRgb(DK_SHEET.grads[0][0])});`);
     return r;
   };
   const R = run(IS0, AS0, CF0);
@@ -29085,6 +29096,7 @@ await (async () => {
     ["details summary back to #6080c0", "is", "        details summary { color: #88a8e8 !important; }", "        details summary { color: #6080c0 !important; }"],
     ["a new light background without its fill (Manual Adjustments)", "is", 'background:"linear-gradient(135deg,#fff8e8,#fcf4e0)",border:"1px solid #e0c890"', 'background:"#fdf8e1",border:"1px solid #e0c890"'],
     ["a new dark ink without its pair", "is", 'Edit an existing week or create a new week', 'Edit an existing <span style={{color:"#4b5b69"}}>week</span> or create a new week'],
+    ["the gradient rules back to 135deg only (DAV 1649: the backup chip's 90deg gradient stays pale)", "is", '[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${d} !important; }`);', '[style*="background: linear-gradient(135deg, ${dkRgb(l)}"] { background: ${d} !important; }`);'],
     ["a new light gradient without its fill", "as", 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"#f0f2f5",', 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"linear-gradient(135deg,#f1f3f6,#f0f2f5)",'],
     ["a palette's name colour changed without its ink", "cf", '"DJA": { tx:"#866710",', '"DJA": { tx:"#765a0e",'],
   ];
