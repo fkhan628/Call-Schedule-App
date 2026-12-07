@@ -6150,8 +6150,16 @@ await (async () => {
 // whose selector list holds exactly `sel` ("button", "details summary") gives `prop` — an inline colour can't beat it.
 // (React writes an inline colour through the CSSOM, which serializes hex as rgb(), so the sheet's
 // `[style*="background:#…"]` selectors never match a React element; BA4 reads them the same way.)
+// Since release I-a (2026-12-07) the sheet holds ${DK_SHEET_CSS}: the table's rules, written at load. They are read here as
+// the page writes them (the CAL_DK / DK_SHEET block evaluated beside config.js's palettes), so every test sees the real sheet.
 const DARK_SHEET = (() => {
-  const css = ((src.replace(/\r\n/g, "\n").match(/\{darkMode && <style>\{`([\s\S]*?)`\}<\/style>\}/) || [])[1] || "").replace(/\/\*[\s\S]*?\*\//g, ""); // (its /* section */ notes off)
+  const nsrc0 = src.replace(/\r\n/g, "\n");
+  let dkCss = "";
+  try {
+    const a = nsrc0.indexOf("const CAL_DK = Object.freeze({"), b = nsrc0.indexOf("// ─── Offline: the copy kept on this device", a);
+    if (a >= 0 && b > a) { const sb = {}; vm.createContext(sb); vm.runInContext(fs.readFileSync(path.join(ROOT, "config.js"), "utf8") + "\n" + nsrc0.slice(a, b) + "\n;this.__c = typeof DK_SHEET_CSS === \"string\" ? DK_SHEET_CSS : \"\";", sb); dkCss = sb.__c; }
+  } catch (e) { dkCss = ""; }
+  const css = ((nsrc0.match(/\{darkMode && <style>\{`([\s\S]*?)`\}<\/style>\}/) || [])[1] || "").replace("${DK_SHEET_CSS}", () => dkCss).replace(/\/\*[\s\S]*?\*\//g, ""); // (its /* section */ notes off)
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sels: m[1].split(",").map((s) => s.trim()), decl: m[2] }));
   const declOf = (decl, prop) => { const m = decl.match(new RegExp("(?:^|;)\\s*" + prop + "\\s*:\\s*([^;!]+?)\\s*(?:!important)?\\s*(?:;|$)")); return m ? m[1].trim() : null; };
   const forced = (sel, prop) => { for (const r of rules) if (r.sels.includes(sel) && /!important/.test(r.decl)) { const v = declOf(r.decl, prop); if (v) return v; } return null; };
@@ -6362,7 +6370,7 @@ console.log("\nCG. Stats → Billing: this month until the next period open, the
   const cf4 = { cL: cL && cL.color, cD: cD && cD.color, cardLight, cardDark, crL: DARK_SHEET.cr(cL && cL.color, cardLight), crD: DARK_SHEET.cr(cD && cD.color, cardDark) };
   check("CG4 the caption reads at 4.5:1+ on the card in both modes (light: its colour on css.card's white; dark: on the sheet's dark card fill), 12px+, and no dark-sheet rule recolours it",
     !!capM && cardLight === "#ffffff" && DARK_SHEET.hex(cardDark) && cf4.crL >= 4.5 && cf4.crD >= 4.5 && cL.fontSize >= 12 && cD.fontSize >= 12
-      && !sheetHits(cL.color) && !sheetHits(cD.color) && sheetHits("#2a3e50"), J(cf4)); // (#2a3e50: the one inline colour the sheet does name, as rgb() — the detector's positive control)
+      && !sheetHits(cD.color) && sheetHits("#2c3e50"), J(cf4)); // (release I-a, 2026-12-07: the sheet names every light-mode ink under 4.5 on the dark card, cL's #3a4a58 too - the caption shows cD in dark mode, which no rule recolours; #2c3e50, named as rgb(), is the detector's positive control)
 
   // CG4 review fixes (2026-10-20) — the box's width, the column headers, a month's name; styles evaluated from the source
   const boxM = nsrc.match(/<details open=\{billView\.open\.length === 0\} style=\{(\{[^\n]*?\})\}>\n\s*<summary style=\{(\{[^\n]*?\})\}>\n\s*\{billView\.boxLabel\} \(\{billView\.box\.length\}\)\n\s*<\/summary>\n\s*<div style=\{(\{[^\n]*?\})\}>\{billView\.box\.map\(billMonth\)\}<\/div>/);
@@ -9358,7 +9366,7 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
   const FILL = `button[style*="background: ${rgbOf(SEC.background)}"]`, GREY = `${FILL}[style*="${rgbOf("#c8d0d8")}"]`;
   check("BI5 (review fix) the dark sheet's border goes only on a secondary button whose border is still css.btn(false)'s grey (#c8d0d8, as the browser writes it): the plain secondary gets the dark border; the REAL ✕ Clear (its own red border, #e0a0a0) gets the dark fill and KEEPS its red border — the one red cue it had in dark mode (the rule forced border-color on every secondary: Clear looked like \"← Setup\")",
     !!clr && clr.bg === sec.bg && clr.border === null && clrSt.borderColor === "#e0a0a0" && clr.color === textForced
-      && J(sec.borderBy) === J([GREY]) && sec.bgBy[0] === FILL && DARK_SHEET.css.includes(GREY + " { border-color:") && !/background: rgb\(240, 242, 245\)"\] \{[^}]*border-color/.test(DARK_SHEET.css),
+      && J(sec.borderBy) === J([GREY]) && sec.bgBy[0] === FILL && DARK_SHEET.css.includes(GREY + " { border-color:") && !/(^|[\s,}])button\[style\*="background: rgb\(240, 242, 245\)"\] \{[^}]*border-color/.test(DARK_SHEET.css),   // (a button rule: since release I-a the table's :not(button) fill rule darkens a <div>'s border, never a button's)
     J({ clr, clrSt, secBorderBy: sec.borderBy }));
 
   // BI6 — the holiday chip's text (what a screen reader reads as part of the cell's name, AX6)
@@ -12830,8 +12838,9 @@ console.log("\nAS. The UX batch's review fixes");
 //   AT6 the row's decisions, sliced and executed: the proposer reads "Waiting for …" only when the row
 //       gives them no Accept / Decline (the same canAnswer gate — never both); a row whose leg has
 //       started asks to be declined or withdrawn instead of "You'd take …"; "plus N knock-on
-//       change(s)" from the REAL detectCascadeChanges, once per row; the legs box is light in both
-//       themes like its row — their browser-serialized styles matched against the real dark sheet
+//       change(s)" from the REAL detectCascadeChanges, once per row; the legs box keeps one style in
+//       both themes, and (since release I-a, 2026-12-07) the real dark sheet repaints it, its line and
+//       its row dark together — their browser-serialized styles matched against that sheet
 console.log("\nAT. A trade waiting on your answer");
 {
   const nsrcAT = src.replace(/\r\n/g, "\n");   // a Windows checkout is CRLF, CI's is LF
@@ -13051,7 +13060,7 @@ console.log("\nAT. A trade waiting on your answer");
     JSON.stringify(at6 ? (at6.err || { answerer: v6("open", "answerer"), proposer: v6("open", "proposer").knock, stale: v6("stale", "answerer") }) : null).slice(0, 400));
 
   // AT6 — dark mode: what the browser writes into the style attributes, matched against the app's real dark sheet
-  const darkCss = (nsrcAT.match(/\{darkMode && <style>\{`([\s\S]*?)`\}<\/style>\}/) || [])[1] || "";
+  const darkCss = DARK_SHEET.css;   // (the real sheet, ${DK_SHEET_CSS} included - release I-a)
   const darkSel = [...darkCss.matchAll(/\[style\*="([^"]+)"\]/g)].map((m) => m[1]);
   const UNITLESS_AT = new Set(["fontWeight", "lineHeight", "opacity", "zIndex", "flex", "flexGrow", "flexShrink"]);
   const rgbAT = (hex) => `rgb(${hex.slice(1).match(/../g).map((h) => parseInt(h, 16)).join(", ")})`;
@@ -13065,13 +13074,21 @@ console.log("\nAT. A trade waiting on your answer");
   const lumAT = (hex) => { const v = hex.slice(1).match(/../g).map((h) => parseInt(h, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const crAT = (a, b) => (Math.max(lumAT(a), lumAT(b)) + 0.05) / (Math.min(lumAT(a), lumAT(b)) + 0.05);
   const ctlAT = hitsAT({ background: "#ffffff" });   // the control: plain white IS repainted navy by the sheet
-  check("AT6 dark mode: the legs box and its knock-on line are the same light box in both themes, like the row they sit in — no selector of the app's real dark sheet matches what the browser writes for the box, the line or the row (so the row stays light lavender in dark mode, and the box with it); plain #ffffff is matched (the control); text contrast ≥ 4.5 on the box",
+  // Release I-a (2026-12-07): the sheet's table repaints all three - the row's lavender and the box's near-white take dark
+  // fills, the box's and the line's inks their light twins (RI measures every pair). Re-pinned on purpose: until then no
+  // rule matched any of them, so the row and its box stayed light lavender together in dark mode.
+  const sqAT = (x) => String(x).replace(/\s+/g, "");
+  const ruleAT = (needle) => DARK_SHEET.rules.find((r) => /!important/.test(r.decl) && sqAT(r.sels.join(",")).startsWith(sqAT(":not(button)")) && sqAT(r.sels.join(",")).includes(sqAT(needle)));
+  const declAT = (r, p) => (r ? ((r.decl.match(new RegExp("(?:^|;)\\s*" + p + "\\s*:\\s*(#[0-9a-fA-F]{6})")) || [])[1] || null) : null);
+  const boxF = boxSt && declAT(ruleAT(`[style*="background: ${rgbAT(boxSt.dark.background)}"]`), "background"), rowF = rowSt && declAT(ruleAT(`[style*="background: ${rgbAT(rowSt.dark.background)}"]`), "background");
+  const boxI = boxSt && declAT(ruleAT(`[style*=" color: ${rgbAT(boxSt.dark.color)}"]`), "color"), knockI = knockSt && declAT(ruleAT(`[style*=" color: ${rgbAT(knockSt.dark.color)}"]`), "color");
+  check("AT6 dark mode: the legs box, its knock-on line and the row they sit in go dark together - since release I-a the app's real dark sheet repaints all three (the row's lavender and the box's near-white take dark fills, the box's and the line's inks their light twins); the box keeps one style in both themes; its text and the line's >= 4.5 on the box's dark fill; plain #ffffff is matched (the control)",
     !!boxSt && !!knockSt && !!rowSt && darkSel.length > 20 && ctlAT.length > 0
       && JSON.stringify(boxSt.light) === JSON.stringify(boxSt.dark) && JSON.stringify(knockSt.light) === JSON.stringify(knockSt.dark)
-      && hitsAT(boxSt.dark).length === 0 && hitsAT(knockSt.dark).length === 0 && hitsAT(rowSt.dark).length === 0
-      && /^#[0-9a-f]{6}$/i.test(String(boxSt.dark.background)) && lumAT(boxSt.dark.background) > 0.85 && lumAT(rowSt.dark.background) > 0.85
-      && crAT(boxSt.dark.color, boxSt.dark.background) >= 4.5 && crAT(knockSt.dark.color, boxSt.dark.background) >= 4.5,
-    JSON.stringify({ sels: darkSel.length, ctl: ctlAT, boxDark: boxSt && serAT(boxSt.dark), boxLight: boxSt && serAT(boxSt.light), hits: [boxSt && hitsAT(boxSt.dark), knockSt && hitsAT(knockSt.dark), rowSt && hitsAT(rowSt.dark)] }).slice(0, 500));
+      && hitsAT(boxSt.dark).length > 0 && hitsAT(knockSt.dark).length > 0 && hitsAT(rowSt.dark).length > 0
+      && !!boxF && !!rowF && lumAT(boxF) < 0.06 && lumAT(rowF) < 0.06 && !!boxI && !!knockI
+      && crAT(boxI, boxF) >= 4.5 && crAT(knockI, boxF) >= 4.5,
+    JSON.stringify({ sels: darkSel.length, ctl: ctlAT.length, boxF, rowF, boxI, knockI, boxDark: boxSt && serAT(boxSt.dark) }).slice(0, 500));
   // AT7 (review 2026-10-19): a trade whose shift has passed says "decline it" — so it offers no ✓ Accept (which could
   // only refuse); ✕ Decline stays, under the same canAnswer gate.
   const ACC7 = "{tradeLegsNotStarted(r) && <button onClick={()=>acceptTradeRequest(r)}", iCan7 = src.indexOf("{canAnswer(r) && (", src.indexOf("const canAnswer = (r) =>"));
@@ -20047,7 +20064,7 @@ await (async () => {
   };
   const lumBA = (hex) => { const v = hex.slice(1).match(/../g).map((h) => parseInt(h, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const crBA = (a, b) => (Math.max(lumBA(a), lumBA(b)) + 0.05) / (Math.min(lumBA(a), lumBA(b)) + 0.05);
-  const ROW_BG_BA = "#f8f0ff";   // the pending row a "none" background shows through — light in both themes (AT6)
+  const ROW_BG_BA = "#f8f0ff";   // the pending row a "none" background shows through, as shipped before (the bite check's light styles; since release I-a the real sheet paints the row dark - AT6)
   const hexBA = (x) => /^#[0-9a-f]{6}$/i.test(String(x));
   const styleBA = (re) => { const m = rowBA.match(re); if (!m) return null; try { const f = vm.runInContext(`(function (dk, font) { return (${m[1]}); })`, sandbox); return { light: f(false, "F"), dark: f(true, "F") }; } catch (ex) { return null; } };
   const BTN_BA = {
@@ -28293,7 +28310,9 @@ await (async () => {
       && cr(showC, "#ffffff") >= 4.5 && cr(subDark, "#16213e") >= 4.5 && cnt(bar, '<span aria-hidden="true" style={{margin:"0 4px",color:dkSubtext}}>|</span>') === 1;
     // RH4
     const tColor = css.cardT && css.cardT.color, tUpper = css.cardT && css.cardT.textTransform === "uppercase";
-    const titleRule = `div:not([style*="linear-gradient"]) > div[style*=" color: ${rgbOf(tColor)}"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }`;
+    // release I-a (2026-12-07): the three pale cards are dark in dark mode now (DK_SHEET.grads), so the rule no longer skips
+    // a gradient card's direct child - re-pinned on purpose (RI1 pins the exception's absence)
+    const titleRule = `        div[style*=" color: ${rgbOf(tColor)}"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }`;
     const pale = ['background:"linear-gradient(135deg,#fff8e8,#fcf4e0)",border:"1px solid #e0c890"}}>\n              <div style={css.cardT}>✏️ Manual Adjustments</div>',
       'background:"linear-gradient(135deg,#f8f0ff,#f4f0f8)",border:"1px solid #d0c0e4"}}>\n              <div style={css.cardT}>🔄 Shift Swap Tool</div>',
       'background:"linear-gradient(135deg,#f8f9fb,#f0f2f5)",border:"1px solid #d0d8e4"}}>\n              <div style={css.cardT}>📅 Calendar App Integration</div>'];
@@ -28312,7 +28331,7 @@ await (async () => {
     R.RH2, J({ legend: R.legend, preview: R.preview }));
   check("RH3 the Show bar: each chip's on ink >= 4.5:1 on its own tint; the off ink >= 4.5 in light and, through the dark sheet's chip rule, in dark; no chip nor 👤 Me fades by opacity (an off chip was 1.75:1); every chip and 👤 Me carries the chip class and aria-pressed; \"Show:\" >= 4.5 in both modes; the \"|\" is aria-hidden",
     R.RH3, J(R.chips));
-  check("RH4 dark card titles: the sheet's rule names css.cardT's own colour in the form the browser writes (rgb), uppercase, and gives #5aafe8 (>= 4.5 on the dark card and the page; every title read 2.94), skipping a gradient card's direct child - the three cards that stay pale, each title its first child",
+  check("RH4 dark card titles: the sheet's rule names css.cardT's own colour in the form the browser writes (rgb), uppercase, and gives #5aafe8 (>= 4.5 on the dark card and the page; every title read 2.94); since release I-a the three gradient cards are dark too, so it has no exception for them (each title still their first child)",
     R.RH4, "");
   check("RH5 the nav tabs: an inactive tab's text >= 4.5:1 on the header's #ffffff and #f8f9fb (was 4.42 / 4.19); the dark sheet gives a button on css.tab(true)'s blue white text again (3.22 -> 5.41)",
     R.RH5, "");
@@ -28332,11 +28351,11 @@ await (async () => {
     ["the chips lose aria-pressed", "is", 'className="cal-filter-chip" aria-pressed={!!calFilters[f.key]} onClick', 'className="cal-filter-chip" onClick'],
     ["the dark off-chip rule goes", "is", '        button.cal-filter-chip[aria-pressed="false"] { color: #8a90a8 !important; }\n', ""],
     ["Show: back to dkSubtext in light", "is", 'color:dk?dkSubtext:"#677684",marginRight:4}}>Show:', 'color:dkSubtext,marginRight:4}}>Show:'],
-    ["the title rule in hex form", "is", '> div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"]', '> div[style*="color:#1a6fa8"][style*="text-transform: uppercase"]'],
-    ["the title rule loses its leading space (background-color: would match)", "is", '> div[style*=" color: rgb(26, 111, 168)"]', '> div[style*="color: rgb(26, 111, 168)"]'],
+    ["the title rule in hex form", "is", '        div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"]', '        div[style*="color:#1a6fa8"][style*="text-transform: uppercase"]'],
+    ["the title rule loses its leading space (background-color: would match)", "is", '        div[style*=" color: rgb(26, 111, 168)"]', '        div[style*="color: rgb(26, 111, 168)"]'],
     ["the preview grid's dark ink on a backup row", "is", "const color = (dk && !isH && !isB) ?", "const color = (dk && !isH) ?"],
     ["the preview grid's plain dark rows keep the light ink", "is", "const color = (dk && !isH && !isB) ?", "const color = (false && dk && !isH && !isB) ?"],
-    ["the title rule without the gradient guard", "is", '        div:not([style*="linear-gradient"]) > div[style*=" color: rgb(26, 111, 168)"]', '        div[style*=" color: rgb(26, 111, 168)"]'],
+    ["the title rule's gradient exception comes back (release I-a)", "is", '        div[style*=" color: rgb(26, 111, 168)"]', '        div:not([style*="linear-gradient"]) > div[style*=" color: rgb(26, 111, 168)"]'],
     ["css.cardT not uppercase", "as", 'cardT: { fontSize:13, fontWeight:700, color:"#1a6fa8", margin:"0 0 12px", textTransform:"uppercase", letterSpacing:1.2 },', 'cardT: { fontSize:13, fontWeight:700, color:"#1a6fa8", margin:"0 0 12px", letterSpacing:1.2 },'],
     ["the inactive tab back to #6a7a88", "as", 'color:a?"#ffffff":"#627280",', 'color:a?"#ffffff":"#6a7a88",'],
     ["the blue-button rule goes", "is", '        button[style*="background: rgb(26, 111, 168)"] { color: #fff !important; }\n', ""],
@@ -28943,6 +28962,154 @@ await (async () => {
   check("EL5 every mutant of the crash line (" + MUTANTS.length + ": each anchor found exactly once) turns an EL check red",
     allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
 })().catch(ex => check("EL harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── RI. Release I-a (2026-12-07, SEC): the dark sheet as data (SEC 1518 / 1536; SIL 1526 GO with four notes) ───
+// The browser writes an inline colour as rgb(r, g, b), never the hex the source wrote, so the dark sheet's hex selectors
+// never matched (release H's H4 finding): a scheduler's views from fixtures had 265 texts under 4.5:1 in dark mode, 339
+// with the week editor, the swap tool's options and Stats' four tables. DK_SHEET (next to CAL_DK) holds the pairs, made
+// from the source; DK_SHEET_CSS writes them once, in the form the browser writes. Measured after: 45 left, each release
+// I-b's, I4's or a disabled control (exempt), and no text worse; light mode identical.
+//   RI1 the dark sheet names no hex colour in an attribute selector (none can match: SIL 1526 note 3, for all of them),
+//       holds ${DK_SHEET_CSS} once, and DK_SHEET_CSS is used nowhere else (light mode never sees it); the card-title rule
+//       has lost release H's gradient-card exception (the three pale cards are dark now).
+//   RI2 dkRgb writes Chromium's serialisation ("rgb(90, 106, 120)"); every ink has both forms (the style's first property,
+//       and after "; " with its leading space, so never background-color / border-color) and skips buttons and form
+//       controls - read on the styles Chromium writes: `color` alone, `color` after background-color, never
+//       background-color or border-color alone (SIL 1547 note 3); every fill and gradient has its rule and a raised button
+//       rule; every palette chip button its `dk`.
+//   RI3 every ink's dark value reads >= 4.5:1 on every dark fill the app paints (the table's, CAL_DK's cells and chips, the
+//       page); every dark fill is dark; a raised button keeps the sheet's light text >= 4.5; the sheet's own th and
+//       details summary >= 4.5 on every dark fill (#8a8aaa read 4.36 on a Settings card, #6080c0 4.2 on its box).
+//   RI4 the table is complete: every hex in index-source.html / app-styles.js written as a text colour (color: …) that
+//       reads under 4.5:1 on the dark card has its ink, every light hex written as a background its fill, every light
+//       gradient's first stop its fill, and every palette's tx (under 4.5) and tg theirs - so a colour added later
+//       without its dark twin fails here, with the fix named. And every light gradient, as Chromium writes it at its own
+//       angle, meets a sheet rule (DAV 1649: the backup chip's 90deg gradient missed the 135deg-only rules).
+//   RI5 every mutant (each anchor once) turns an RI check red.
+console.log("\nRI. Release I-a (2026-12-07)");
+await (async () => {
+  const J = JSON.stringify;
+  const IS0 = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const AS0 = fs.readFileSync(path.join(ROOT, "app-styles.js"), "utf8").replace(/\r\n/g, "\n");
+  const CF0 = fs.readFileSync(path.join(ROOT, "config.js"), "utf8").replace(/\r\n/g, "\n");
+  const hx = (h) => { let x = String(h).replace("#", "").toLowerCase(); if (x.length === 3) x = x.split("").map((c) => c + c).join(""); return "#" + x; };
+  const isHex = (h) => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(h));
+  const lum = (h) => { h = hx(h); const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const cr = (a, b) => (isHex(a) && isHex(b) ? +((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)).toFixed(2) : 0);
+  const cnt = (s, n) => s.split(n).length - 1;
+  const CARD = "#16213e", T = ":not(button):not(select):not(input):not(textarea)";
+  const run = (IS, AS, CF) => {
+    const r = { miss: {} };
+    const sheet = (IS.match(/\{darkMode && <style>\{`([\s\S]*?)`\}<\/style>\}/) || [])[1] || "";
+    // the block from CAL_DK to the end of DK_SHEET_CSS, evaluated beside config.js's palettes, as the page loads them
+    const a = IS.indexOf("const CAL_DK = Object.freeze({"), b = IS.indexOf("// ─── Offline: the copy kept on this device", a);
+    let D = null;
+    try { const sb = {}; vm.createContext(sb); vm.runInContext(CF + "\n" + (a >= 0 && b > a ? IS.slice(a, b) : "") + "\n;this.__d = { DK_SHEET, dkRgb, DK_SHEET_CSS, CAL_DK, PALS: [].concat(Object.values(SURGEON_COLOR_BY_NAME), PAL, APP_PAL) };", sb); D = sb.__d; } catch (e) { r.err = String(e).slice(0, 200); }
+    if (!D) return r;
+    const { DK_SHEET, dkRgb, DK_SHEET_CSS, CAL_DK, PALS } = D;
+    const css = String(DK_SHEET_CSS);
+    // RI1
+    const hexSel = sheet.replace(/\/\*[\s\S]*?\*\//g, "").match(/\[[a-z-]+[*^$|~]?=["'][^"'\]]*#[0-9a-f]{3,6}/gi) || [];
+    const code = IS.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+    r.hexSel = hexSel;
+    r.RI1 = hexSel.length === 0 && cnt(sheet, "${DK_SHEET_CSS}") === 1 && cnt(code, "DK_SHEET_CSS") === 2
+      && cnt(sheet, '        div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }') === 1
+      && !/div:not\(\[style\*="linear-gradient"\]\) >/.test(sheet);
+    // RI2
+    const RAISED = (fill) => (css.match(new RegExp("button\\[style\\*=\"background: " + dkRgb(fill).replace(/[()]/g, "\\$&") + "\"\\] \\{ background: (#[0-9a-f]{6}) !important;", "i")) || [])[1];
+    const inkOk = DK_SHEET.inks.every(([l, d]) => cnt(css, `${T}[style^="color: ${dkRgb(l)}"], ${T}[style*=" color: ${dkRgb(l)}"] { color: ${d} !important; }`) === 1);
+    const fillOk = DK_SHEET.fills.every(([l, d, bd]) => cnt(css, `${T}[style*="background: ${dkRgb(l)}"] { background: ${d} !important; border-color: ${bd} !important; }`) === 1 && isHex(RAISED(l)));
+    // (changed ON PURPOSE 2026-12-07, DAV 1649: a gradient's rule takes any angle - "deg, rgb(<first stop>)" - not 135deg only)
+    const gradOk = DK_SHEET.grads.every(([l, d]) => cnt(css, `${T}[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${d} !important; }`) === 1
+      && cnt(css, `button[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: `) === 1);
+    const palOk = PALS.every((c) => cnt(css, `button[style*="background: ${dkRgb(c.tg)}"] { color: ${c.dk} !important; }`) >= 1);
+    // the match rule, on what Chromium writes (SIL 1547 note 3; the render check's browser is the live witness): `color`
+    // alone, or after another property and "; ", matches an ink's two forms; background-color / border-color never do
+    const inkLine = css.split("\n").find((l) => / \{ color: #[0-9a-f]{6} !important; \}$/i.test(l) && l.includes("rgb(90, 106, 120)")) || "";
+    const forms = [...inkLine.matchAll(/\[style([\^*])="([^"]+)"\]/g)].map((m) => ({ op: m[1], v: m[2] }));
+    const hits = (style) => forms.some((f) => (f.op === "^" ? style.startsWith(f.v) : style.includes(f.v)));
+    r.RI2 = dkRgb("#5a6a78") === "rgb(90, 106, 120)" && dkRgb("#fff") === "rgb(255, 255, 255)" && inkOk && fillOk && gradOk && palOk && PALS.length >= 19
+      && forms.length === 2 && hits("color: rgb(90, 106, 120);") && hits("background-color: rgb(255, 255, 255); color: rgb(90, 106, 120);")
+      && hits("font-size: 12px; color: rgb(90, 106, 120); margin: 0px;") && !hits("background-color: rgb(90, 106, 120);")
+      && !hits("border-color: rgb(90, 106, 120);") && !hits("font-size: 12px; background-color: rgb(90, 106, 120);");
+    // RI3
+    const C = CAL_DK;
+    const DARKS = [...new Set(["#1a1a2e", CARD, ...DK_SHEET.fills.map((f) => f[1]), ...DK_SHEET.grads.map((g) => g[1]), C.cell.wkday, C.cell.wknd, C.cell.fierceP, C.cell.fierceB,
+      C.chip.svc, C.chip.wknd, C.chip.night, C.chip.backup, C.chip.hi, C.chip.app, C.chip.hol])];
+    const weak = DK_SHEET.inks.map(([l, d]) => [l, d, Math.min(...DARKS.map((x) => cr(d, x)))]).filter((x) => !(x[2] >= 4.5));
+    const raised = [...new Set(DK_SHEET.fills.map((f) => RAISED(f[0])))];
+    const th = (sheet.match(/\n\s*th \{ color: (#[0-9a-f]{6}) !important; \}/i) || [])[1], sm = (sheet.match(/details summary \{ color: (#[0-9a-f]{6}) !important; \}/i) || [])[1];
+    r.weak = weak;
+    r.RI3 = weak.length === 0 && DARKS.every((x) => lum(x) < 0.06) && raised.every((x) => isHex(x) && lum(x) < 0.06 && cr("#c0c8d8", x) >= 4.5)
+      && PALS.every((c) => cr(c.dk, "#263450") >= 4.5 || cr(c.dk, RAISED(c.tg) || "#263450") >= 4.5) && DARKS.every((x) => cr(th, x) >= 4.5) && DARKS.every((x) => cr(sm, x) >= 4.5) && cr(sm, "#1a1f2a") >= 4.5;
+    // RI4: made from the source, as the table was
+    const inks = new Map(DK_SHEET.inks.map(([l, d]) => [hx(l), d])), fills = new Set(DK_SHEET.fills.map((f) => hx(f[0]))), grads = new Set(DK_SHEET.grads.map((g) => hx(g[0])));
+    const src = IS + "\n" + AS;
+    const needInk = new Set(), needFill = new Set(), needGrad = new Set();
+    for (const m of src.matchAll(/(?<![-\w])color\s*:\s*([^,;}\n]{0,140})/g)) for (const h of (m[1].match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])) if (cr(h, CARD) < 4.5) needInk.add(hx(h));
+    for (const g of src.matchAll(/linear-gradient\(\s*\d+deg\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/g)) if (lum(g[1]) > 0.5) needGrad.add(hx(g[1]));
+    for (const m of src.matchAll(/(?<![-\w])background(?:Color)?\s*:\s*([^,;}\n]{0,160})/g)) { if (/linear-gradient/.test(m[1])) continue; for (const h of (m[1].match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])) if (lum(h) > 0.5) needFill.add(hx(h)); }
+    PALS.forEach((c) => { needFill.add(hx(c.tg)); if (cr(c.tx, CARD) < 4.5) needInk.add(hx(c.tx)); });
+    // (DAV 1649) each light gradient as Chromium writes it - its own angle, its first stop as rgb() - must meet one of the
+    // sheet's gradient rules (every [style*=…] part of its selector found in the style). A 90deg chip (css.backupBanner)
+    // passed the table check above at 135deg-only rules, while its ink was lightened: 2.2:1 on Mine and Setup.
+    const gradRules = css.split("\n").map((l) => l.trim()).filter((l) => l.startsWith(T + "[style*=\"background: linear-gradient(")).map((l) => [...l.slice(0, l.indexOf(" {")).matchAll(/\[style\*="([^"]+)"\]/g)].map((m) => m[1]));
+    const meets = (style) => gradRules.some((parts) => parts.length > 0 && parts.every((p) => style.includes(p)));
+    const unmatched = [], angles = new Set();
+    for (const g of src.matchAll(/linear-gradient\(\s*(\d+)deg\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/g)) if (lum(g[2]) > 0.5) { angles.add(g[1]); if (!meets(`font-size: 12px; background: linear-gradient(${g[1]}deg, ${dkRgb(g[2])}, rgb(0, 0, 0)); color: rgb(0, 0, 0);`)) unmatched.push(g[1] + "deg " + hx(g[2])); }
+    r.miss = { inks: [...needInk].filter((k) => !inks.has(k)), fills: [...needFill].filter((k) => !fills.has(k)), grads: [...needGrad].filter((k) => !grads.has(k)),
+      palDk: PALS.filter((c) => cr(c.tx, CARD) < 4.5 && inks.has(hx(c.tx)) && Math.min(...DARKS.map((x) => cr(inks.get(hx(c.tx)), x))) < 4.5).map((c) => c.tx), unmatched };
+    r.RI4 = r.miss.inks.length === 0 && r.miss.fills.length === 0 && r.miss.grads.length === 0 && r.miss.palDk.length === 0 && needInk.size >= 100 && needFill.size >= 80
+      && unmatched.length === 0 && angles.size >= 2 && ["90", "135", "180"].every((a) => meets(`background: linear-gradient(${a}deg, ${dkRgb(DK_SHEET.grads[0][0])}, rgb(0, 0, 0));`))
+      && !meets("background: linear-gradient(135deg, rgb(26, 111, 168), rgb(36, 136, 200));") && !meets(`background: linear-gradient(135deg, rgb(26, 111, 168), ${dkRgb(DK_SHEET.grads[0][0])});`);
+    return r;
+  };
+  const R = run(IS0, AS0, CF0);
+  check("RI1 the dark sheet names no hex colour in an attribute selector (the browser writes rgb(): none could match - SIL 1526 note 3, for all of them), holds ${DK_SHEET_CSS} once and DK_SHEET_CSS is used nowhere else (light mode never sees it), and the card-title rule has lost release H's gradient-card exception (the three pale cards are dark now)",
+    R.RI1, J({ err: R.err, hexSel: R.hexSel }));
+  check("RI2 dkRgb writes Chromium's serialisation (\"rgb(90, 106, 120)\"); every ink rule has both forms (first property, and after \"; \" with its space - never background-color / border-color) and skips buttons and form controls; every fill and gradient has its rule and a raised button rule; every palette chip button takes its palette's dk",
+    R.RI2, J({ err: R.err }));
+  check("RI3 every ink's dark value reads >= 4.5:1 on every dark fill the app paints (the table's, CAL_DK's cells and chips, the page); every dark fill is dark; a raised button keeps the sheet's light text >= 4.5; the sheet's th and details summary >= 4.5 on every dark fill",
+    R.RI3, J({ weak: R.weak }));
+  check("RI4 the table is complete: every hex written as a text colour under 4.5:1 on the dark card has its ink, every light background hex and light gradient first stop its fill, every palette's tx and tg theirs. A miss here means a colour was added without its dark twin: add the pair to DK_SHEET (same hue, >= 4.5 on every dark fill; a fill by its hue family)",
+    R.RI4, J(R.miss));
+  // RI5 the mutants: each anchor exactly once in its file, and each turns at least one RI check red
+  const allOk = (x) => x.RI1 && x.RI2 && x.RI3 && x.RI4;
+  const MUTANTS = [
+    ["an ink pair goes (#7a8a98)", "is", '["#7a8a98", "#9aa0b8"], ', ""],
+    ["a fill goes (#f8f9fb)", "is", '["#f8f9fb", "#16213e", "#2a3a5e"], ', ""],
+    ["a pale card's gradient goes (#f8f0ff)", "is", '["#f8f0ff", "#1a1a2e"], ', ""],
+    ["an ink too dark on the dark fills", "is", '["#5a6a78", "#9aa0b8"]', '["#5a6a78", "#6a7088"]'],
+    ["a fill left light", "is", '["#ffffff", "#16213e", "#2a3a5e"]', '["#ffffff", "#f0f0f0", "#2a3a5e"]'],
+    ["dkRgb without the spaces the browser writes", "is", '.map((i) => parseInt(x.slice(i, i + 2), 16)).join(", ") + ")"; };', '.map((i) => parseInt(x.slice(i, i + 2), 16)).join(",") + ")"; };'],
+    ["inks lose the after-\"; \" form", "is", '[style^="color: ${dkRgb(l)}"], ${T}[style*=" color: ${dkRgb(l)}"] {', '[style^="color: ${dkRgb(l)}"] {'],
+    ["inks lose the leading space (background-color: would match)", "is", '${T}[style*=" color: ${dkRgb(l)}"]', '${T}[style*="color: ${dkRgb(l)}"]'],
+    ["inks no longer skip buttons", "is", '  const T = ":not(button):not(select):not(input):not(textarea)";\n  const out = [];', '  const T = ":not(select):not(input):not(textarea)";\n  const out = [];'],
+    ["a light-filled button is not raised", "is", '    out.push(`button[style*="background: ${dkRgb(l)}"] { background: ${RAISE[d] || d} !important; }`);   // (its own border kept: ✕ Clear\'s red - BI5)\n', ""],
+    ["the palette chip buttons lose their dk", "is", '  pals.forEach((c) => out.push(`button[style*="background: ${dkRgb(c.tg)}"] { color: ${c.dk} !important; }`));\n', ""],
+    ["a raised fill too light for the sheet's button text", "is", '"#16213e": "#22304e",', '"#16213e": "#8090b0",'],
+    ["a hex selector comes back into the sheet", "is", "        ${DK_SHEET_CSS}\n", "        ${DK_SHEET_CSS}\n        div[style*=\"color:#5a6a78\"] { color: #9aa0b8 !important; }\n"],
+    ["the sheet loses DK_SHEET_CSS", "is", "        ${DK_SHEET_CSS}\n", ""],
+    ["DK_SHEET_CSS also used outside the dark sheet", "is", "\n// ─── Offline: the copy kept on this device", "\nconst DK_SHEET_CSS_LIGHT = DK_SHEET_CSS;\n// ─── Offline: the copy kept on this device"],
+    ["the title rule's gradient exception comes back", "is", '        div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }', '        div:not([style*="linear-gradient"]) > div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }'],
+    ["th back to #8a8aaa", "is", "        th { color: #9aa0b8 !important; }", "        th { color: #8a8aaa !important; }"],
+    ["details summary back to #6080c0", "is", "        details summary { color: #88a8e8 !important; }", "        details summary { color: #6080c0 !important; }"],
+    ["a new light background without its fill (Manual Adjustments)", "is", 'background:"linear-gradient(135deg,#fff8e8,#fcf4e0)",border:"1px solid #e0c890"', 'background:"#fdf8e1",border:"1px solid #e0c890"'],
+    ["a new dark ink without its pair", "is", 'Edit an existing week or create a new week', 'Edit an existing <span style={{color:"#4b5b69"}}>week</span> or create a new week'],
+    ["the gradient rules back to 135deg only (DAV 1649: the backup chip's 90deg gradient stays pale)", "is", '[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${d} !important; }`);', '[style*="background: linear-gradient(135deg, ${dkRgb(l)}"] { background: ${d} !important; }`);'],
+    ["a new light gradient without its fill", "as", 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"#f0f2f5",', 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"linear-gradient(135deg,#f1f3f6,#f0f2f5)",'],
+    ["a palette's name colour changed without its ink", "cf", '"DJA": { tx:"#866710",', '"DJA": { tx:"#765a0e",'],
+  ];
+  const unanchored = [], survived = [], killed = [];
+  for (const [name, where, from, to] of MUTANTS) {
+    const base = where === "as" ? AS0 : where === "cf" ? CF0 : IS0;
+    if (cnt(base, from) !== 1) { unanchored.push(name); continue; }
+    const m = base.replace(from, () => to);
+    (allOk(where === "as" ? run(IS0, m, CF0) : where === "cf" ? run(IS0, AS0, m) : run(m, AS0, CF0)) ? survived : killed).push(name);
+  }
+  check("RI5 every mutant of release I-a (" + MUTANTS.length + ": each anchor found exactly once) turns an RI check red",
+    allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
+})().catch(ex => check("RI harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;
