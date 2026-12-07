@@ -18302,7 +18302,11 @@ console.log("\nAZ. Mine works for an APP");
       // Faraz 14:52 "1 yes"): the schedule and setup AS READ from the database (stateBundleRef), with its time — never a preview
       // or a search's result; shown read-only when the app opens with no database; section OF owns it. And "dsg-offline-watch",
       // sessionStorage: the open's watch level, 0-2 (12 / 30 / 60 s), this tab only — never a schedule.)
-      const STORE_KEYS = ["AUTH_TOKEN_KEY", "AUTH_REFRESH_KEY", "BIOMETRIC_CRED_KEY", "BIOMETRIC_USER_KEY", '"dsg_collapse_" + ck', '"dsg-notif-seen"', '"dsg-notif-cleared"', "CAL_SILVIS_STORE_KEY", '"dsg-dark-mode"', '"dsg-my-surgeon"', '"dsg_app_version"', '"dsg-hidden-warnings"', '"dsg-popups"', '"dsg-theme"', "DSG_KEEP.key(who)", '"dsg-offline-watch"']; // (dsg-popups: release C, review D111 — "Show pop-up alerts on this device", this device's choice)
+      // (2026-12-06, reviewed ON PURPOSE: DSG_CRASH_KEY — "dsg-crash-pid", 2b's {uid, pid}: the signed-in account's auth id and
+      // its roster id, kept so a crash at the first render (before any profile is read; the 2026.09.24a class) still names
+      // its own person; used only when uid is the stored token's own sub, removed when the account leaves; never a schedule.
+      // SEC 2136 note 3; section EL owns it.)
+      const STORE_KEYS = ["AUTH_TOKEN_KEY", "AUTH_REFRESH_KEY", "BIOMETRIC_CRED_KEY", "BIOMETRIC_USER_KEY", '"dsg_collapse_" + ck', '"dsg-notif-seen"', '"dsg-notif-cleared"', "CAL_SILVIS_STORE_KEY", '"dsg-dark-mode"', '"dsg-my-surgeon"', '"dsg_app_version"', '"dsg-hidden-warnings"', '"dsg-popups"', '"dsg-theme"', "DSG_KEEP.key(who)", '"dsg-offline-watch"', "DSG_CRASH_KEY"]; // (dsg-popups: release C, review D111 — "Show pop-up alerts on this device", this device's choice)
       for (const f in fs_) writes(fs_[f]).filter(w => /Storage\.setItem/.test(w)).forEach(w => { const k = w.slice(w.indexOf("(") + 1).split(",")[0].trim(); if (!STORE_KEYS.includes(k)) bad.push(`${f}: a storage key not on the allowlist — ${k}`); });
       const n = Object.values(fs_).reduce((t, x) => t + writes(x).length, 0);
       return { ok: bad.length === 0 && n > 0, why: bad.join(" | ") || `${n} storage writes scanned` };
@@ -28669,6 +28673,211 @@ await (async () => {
   check("RE7 every mutant of Recent errors (" + MUTANTS.length + ": each anchor found exactly once) turns an RE check red",
     allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
 })().catch(ex => check("RE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── EL. A crash's first line (2026-12-06, DAV; 2b's Davenport client half — SEC 1548, DAV 2134, SEC 2136) ───
+// A crash sends ONE scrubbed line to the person's own client_versions row, and the scheduler's Client versions card shows
+// it as text. Nothing else sends it, and nothing is sent for nobody, from the public view, for another account or twice.
+//   EL1 helpers.js crashLine, executed: "<name>: <message>", its first line only; a JWT, the token= / access_token= /
+//       refresh_token= / apikey= / key= values, "Bearer …" and a base64 / hex run of 24+ that holds a digit each cut to
+//       "[…]" (a long code name with no digit kept), then e-mails, phone numbers (10+ digits, so a date is not one) and
+//       digit runs; at most 200 characters, never half of one; a thrown non-Error is String(it); nothing gives ""
+//   EL2 helpers.js crashFromApp, executed: the app's FOLDER only (the page, its modules, vendor/), by file, or by stack
+//       when there is no file; never another app on the origin, a third-party script, an extension, a cross-origin
+//       "Script error." or a rejection with no frames; a folder that is not a folder URL matches nothing
+//   EL3 the reporter, executed (DSG_CRASH, dsgCrashWho, dsgReportCrash, with the token, storage and fetch stubbed): one
+//       PATCH of client_versions?person_id=eq.<pid> (encoded) with the user's headers, Prefer: return=representation and
+//       exactly { last_error: <line>, last_error_at: null }; the same (person, line) once; nothing with no session, for
+//       another account's session (_tokenForTab), from ?public=1, with no person or an empty line; the kept {uid, pid}
+//       only for the stored token's own sub; a refusal (0 rows), an HTTP error or a failed fetch is a console line - never
+//       a throw, never a toast
+//   EL4 the wiring: the ErrorBoundary's componentDidCatch sends (executed; a throwing sender stays inside it); the two
+//       window listeners, executed over the app's folder, send the app's own errors and rejections only, each registered
+//       once; only those three call the sender (showToast never); the account effect, executed: the person and the kept
+//       {uid, pid} are set once the profile is read, the account leaving (a sign-out, another account) clears both, an
+//       open or a sign-in from the public view clears nothing (the first-render crash case); the card shows the line as a
+//       text child under its person, and nothing in the app sets inner HTML
+//   EL5 every mutant of the above turns an EL check red
+console.log("\nEL. A crash's first line (2026-12-06)");
+await (async () => {
+  const J = JSON.stringify;
+  const IS0 = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const HS0 = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (s, n) => s.split(n).length - 1;
+  const cut = (S, a, b) => { const i = S.indexOf(a); if (i < 0) return null; const j = S.indexOf(b, i + a.length); return j < 0 ? null : S.slice(i, j + b.length); };
+  const F = "https://fkhan628.github.io/Call-Schedule-App/";
+  const tick = () => new Promise((res) => setTimeout(res, 0));
+  const KEYS = ["line", "app", "report", "wiring"];
+  const run = async (S, H) => {
+    const r = {};
+    const ctx = { console: { log() {}, warn() {}, error() {}, info() {} }, window: {}, document: undefined, navigator: { userAgent: "node-test" }, setTimeout, clearTimeout,
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, fetch: () => { throw new Error("no fetch here"); } };
+    ctx.globalThis = ctx; vm.createContext(ctx);
+    try { vm.runInContext(H, ctx, { filename: "helpers.js" }); } catch (e) { return r; }
+    const crashLine = vm.runInContext("typeof crashLine === 'function' ? crashLine : null", ctx);
+    const crashFromApp = vm.runInContext("typeof crashFromApp === 'function' ? crashFromApp : null", ctx);
+    // EL1
+    try {
+      const L = crashLine;
+      const smile = L({ name: "E", message: "\u{1F642}".repeat(150) });
+      r.line = L(new TypeError("Cannot read properties of undefined (reading 'getDerivedStateFromError')")) === "TypeError: Cannot read properties of undefined (reading 'getDerivedStateFromError')"
+        && L(new Error("first\nsecond")) === "Error: first" && L({ name: "", message: "m" }) === "Error: m" && L("plain 42") === "plain #"
+        && L(new Error("t eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl x")) === "Error: t […] x"
+        && L(new Error("a access_token=AAA refresh_token=BBB apikey=CCC key=DDD u?token=abc&x=1")) === "Error: a access_token=[…] refresh_token=[…] apikey=[…] key=[…] u?token=[…]&x=#"
+        && L(new Error("Authorization: Bearer abc.def")) === "Error: Authorization: Bearer […]"
+        && L(new Error("sha 0123456789abcdef0123456789abcdef end")) === "Error: sha […] end"
+        && L(new Error("mail a.b@example.org call +1 (563) 555-0199 on 2026-12-07")) === "Error: mail [e-mail] call [phone] on #-#-#"
+        && L(new Error("x".repeat(500))).length === 200 && smile.length <= 200 && !/[\uD800-\uDBFF]$/.test(smile) && smile.startsWith("E: \u{1F642}")
+        && L(null) === "" && L(undefined) === "" && L("") === "" && L({ toString() { throw new Error("no"); } }) === "";
+    } catch (e) { r.line = false; }
+    // EL2
+    try {
+      const A = crashFromApp;
+      r.app = A(F, F + "?public=1", "") === true && A(F, F + "helpers.js?v=1", "") === true && A(F, F + "vendor/react-dom-18.3.1.production.min.js", "") === true
+        && A(F, "https://fkhan628.github.io/Silvis-Call-Schedule/index.html", "") === false && A(F, "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.es6.js", "") === false
+        && A(F, "chrome-extension://abc/content.js", "") === false && A(F, "", "") === false && A(F, null, "at f (" + F + ":10:5)") === true
+        && A(F, null, "TypeError: Load failed") === false && A(F, null, "at f (https://fkhan628.github.io/Silvis-Call-Schedule/:1:1)") === false
+        && A("https://fkhan628.github.io", F, "") === false && A("", F, "") === false && A(null, null, F) === false;
+    } catch (e) { r.app = false; }
+    // EL3 the reporter, as written (module level), with what it reads stubbed
+    try {
+      const block = cut(S, "const DSG_CRASH = { pid: null, uid: null, sent: new Set() };", "  } catch (e) { console.warn(\"Crash line: could not report\", e); }\n};\n");
+      const mk = vm.runInContext("(function (DSG_URL_PUBLIC, _tokenForTab, _jwtSub, localStorage, SUPABASE_URL, dbAuthHeaders, fetch, console, crashLine) {\n" + block + "\nreturn { DSG_CRASH: DSG_CRASH, DSG_CRASH_KEY: DSG_CRASH_KEY, dsgReportCrash: dsgReportCrash }; })", ctx);
+      // env: who (the stored token's sub, or null), other (that session is another account's), pub (?public=1), kept ({uid, pid} in storage), answer
+      const env = (o) => {
+        const e = { calls: [], warns: [], store: {} };
+        if (o.who) e.store["dsg-auth-token"] = "TOK-" + o.who;
+        if (o.kept) e.store["dsg-crash-pid"] = J(o.kept);
+        const ls = { getItem: (k) => (k in e.store ? e.store[k] : null), setItem: (k, v) => { e.store[k] = String(v); }, removeItem: (k) => { delete e.store[k]; } };
+        const answer = o.answer || "ok";
+        const fetchStub = (url, init) => {
+          e.calls.push({ url, init });
+          if (answer === "throw") return Promise.reject(new TypeError("Failed to fetch"));
+          if (answer === "401") return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) });
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer === "none" ? [] : [{ person_id: "x" }]) });
+        };
+        e.m = mk(!!o.pub, (t) => (!t ? null : o.other ? null : t), (t) => (String(t).indexOf("TOK-") === 0 ? String(t).slice(4) : null), ls,
+          "https://db.example", () => ({ apikey: "ANON", Authorization: "Bearer USER", "Content-Type": "application/json" }), fetchStub,
+          { log() {}, info() {}, error() {}, warn: (...a) => e.warns.push(a.map(String).join(" ")) }, crashLine);
+        if (o.pid) { e.m.DSG_CRASH.uid = o.who; e.m.DSG_CRASH.pid = o.pid; }
+        return e;
+      };
+      const ok1 = env({ who: "u1", pid: "s6" });
+      ok1.m.dsgReportCrash(new Error("boom 42"));
+      const c = ok1.calls[0] || { init: {} }, body = (() => { try { return JSON.parse(c.init.body); } catch (e) { return null; } })();
+      const shape = ok1.calls.length === 1 && c.url === "https://db.example/rest/v1/client_versions?person_id=eq.s6" && c.init.method === "PATCH"
+        && c.init.headers && c.init.headers.Authorization === "Bearer USER" && c.init.headers.apikey === "ANON" && c.init.headers.Prefer === "return=representation"
+        && body && J(Object.keys(body).sort()) === J(["last_error", "last_error_at"]) && body.last_error === "Error: boom #" && body.last_error_at === null;
+      ok1.m.dsgReportCrash(new Error("boom 7")); // the same line once scrubbed: no second send
+      const once = ok1.calls.length === 1;
+      ok1.m.dsgReportCrash(new TypeError("other"));
+      const another = ok1.calls.length === 2;
+      const none = [env({}), env({ who: "u1" }), env({ who: "u1", pid: "s6", pub: true }), env({ who: "u1", pid: "s6", other: true }), env({ who: "u2", kept: { uid: "u9", pid: "s3" } })];
+      none.forEach((x) => x.m.dsgReportCrash(new Error("x")));
+      const emptyLine = env({ who: "u1", pid: "s6" }); emptyLine.m.dsgReportCrash(null); emptyLine.m.dsgReportCrash("");
+      const kept = env({ who: "u2", kept: { uid: "u2", pid: "s3" } }); kept.m.dsgReportCrash(new Error("k"));
+      const enc = env({ who: "u1", pid: "a b&c" }); enc.m.dsgReportCrash(new Error("e"));
+      const refused = env({ who: "u1", pid: "s6", answer: "none" }), http = env({ who: "u1", pid: "s6", answer: "401" }), thrown = env({ who: "u1", pid: "s6", answer: "throw" });
+      let threw = false;
+      try { refused.m.dsgReportCrash(new Error("r")); http.m.dsgReportCrash(new Error("h")); thrown.m.dsgReportCrash(new Error("t")); } catch (e) { threw = true; }
+      await tick(); await tick(); await tick();
+      r.report = shape && once && another && none.every((x) => x.calls.length === 0) && emptyLine.calls.length === 0
+        && kept.calls.length === 1 && kept.calls[0].url.endsWith("?person_id=eq.s3") && enc.calls.length === 1 && enc.calls[0].url.endsWith("?person_id=eq.a%20b%26c")
+        && !threw && refused.warns.some((w) => /refused \(0 rows/.test(w)) && http.warns.some((w) => /not stored \(HTTP 401\)/.test(w)) && thrown.warns.some((w) => /not sent/.test(w))
+        && ok1.warns.length === 0 && !/showToast/.test(block);
+    } catch (e) { r.report = false; }
+    // EL4 the wiring
+    try {
+      // the boundary, executed
+      const did = cut(S, "  componentDidCatch(error, info) {\n", "\n  }\n") || "";
+      const inner = did.slice("  componentDidCatch(error, info) {\n".length, did.length - "\n  }\n".length);
+      const mkD = vm.runInContext("(function (error, info, console, dsgReportCrash) {\n" + inner + "\n})", ctx);
+      const seen = [], err = new Error("render");
+      mkD(err, {}, { error() {} }, (x) => seen.push(x));
+      let boundaryOk = seen.length === 1 && seen[0] === err;
+      try { mkD(err, {}, { error() {} }, () => { throw new Error("sender broke"); }); } catch (e) { boundaryOk = false; }
+      // the listeners, executed over the app's folder
+      const lis = cut(S, "if (typeof window !== \"undefined\" && typeof window.addEventListener === \"function\") {\n  const dsgAppFolder", "\n}\n\nfunction CallSchedule() {") || "";
+      const handlers = {}, adds = {}, sent = [];
+      const win = { location: { origin: "https://fkhan628.github.io", pathname: "/Call-Schedule-App/" }, addEventListener: (t, fn) => { handlers[t] = fn; adds[t] = (adds[t] || 0) + 1; } };
+      vm.runInContext("(function (window, crashFromApp, dsgReportCrash) {\n" + lis.slice(0, lis.length - "\n\nfunction CallSchedule() {".length) + "\n})", ctx)(win, crashFromApp, (x) => sent.push(x && x.message));
+      const own = new Error("own");
+      handlers.error && handlers.error({ error: own, filename: F + "?public=1" });
+      handlers.error && handlers.error({ error: new Error("third"), filename: "https://cdn.onesignal.com/x.js" });
+      handlers.error && handlers.error({ error: null, filename: "", message: "Script error." });
+      handlers.unhandledrejection && handlers.unhandledrejection({ reason: { name: "Error", message: "rej", stack: "at f (" + F + ":1:1)" } });
+      handlers.unhandledrejection && handlers.unhandledrejection({ reason: { name: "TypeError", message: "Load failed", stack: "TypeError: Load failed" } });
+      handlers.unhandledrejection && handlers.unhandledrejection({ reason: null });
+      const listenersOk = adds.error === 1 && adds.unhandledrejection === 1 && J(sent) === J(["own", "rej"])
+        && cnt(S, "window.addEventListener(\"error\"") === 1 && cnt(S, "window.addEventListener(\"unhandledrejection\"") === 1;
+      // only the boundary and the two listeners send; showToast never
+      const toast = cut(S, "  const showToast = (msg, tone) => {", "\n  };\n") || "";
+      const callers = cnt(S, "dsgReportCrash(") === 3 && toast.length > 0 && !toast.includes("dsgReportCrash") && !toast.includes("client_versions");
+      // the account effect, executed: open, sign-in, profile, again, another account, its profile, sign-out
+      const eff = cut(S, "  const crashUidRef = useRef(null);", "\n  }, [authUser, userProfile]);\n") || "";
+      const mkE = vm.runInContext("(function (useRef, useEffect, authUser, userProfile, DSG_CRASH, DSG_CRASH_KEY, localStorage) {\n" + eff + "\n})", ctx);
+      const ref = { current: null }, DC = { pid: null, uid: null, sent: new Set() }, store = { "dsg-crash-pid": J({ uid: "a", pid: "s6" }) };
+      const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+      const step = (u, p) => { mkE(() => ref, (fn) => fn(), u, p, DC, "dsg-crash-pid", ls); return J({ uid: DC.uid, pid: DC.pid, kept: store["dsg-crash-pid"] || null }); };
+      const k = (uid, pid) => J({ uid, pid });
+      const steps = [
+        step(null, null) === J({ uid: null, pid: null, kept: k("a", "s6") }),                   // an open: the kept pair stays (a first-render crash uses it)
+        step({ id: "a" }, null) === J({ uid: null, pid: null, kept: k("a", "s6") }),            // signed in, no profile read yet: nothing changes
+        step({ id: "a" }, { person_id: "s6" }) === J({ uid: "a", pid: "s6", kept: k("a", "s6") }),
+        step({ id: "a" }, { person_id: "s6" }) === J({ uid: "a", pid: "s6", kept: k("a", "s6") }),
+        step({ id: "b" }, null) === J({ uid: null, pid: null, kept: null }),                    // another account: the last one's pid goes
+        step({ id: "b" }, { person_id: "s3" }) === J({ uid: "b", pid: "s3", kept: k("b", "s3") }),
+        step(null, null) === J({ uid: null, pid: null, kept: null }),                           // a sign-out: nothing of it stays
+      ];
+      // the card: a text child under its person; nothing in the app sets inner HTML
+      const card = cut(S, "                      return (\n                        <div key={key} style={{padding:\"7px 2px\"", "\n                      );\n") || "";
+      const cardOk = card.includes("{row && row.last_error ? <div data-testid=\"cv-crash-line\" style={{marginTop:4,fontSize:11,lineHeight:1.4,color:dk?\"#f0a0a0\":\"#a83232\",overflowWrap:\"anywhere\"}}>⚠ Last crash{row.last_error_at ? \" · \" + fmtAuditTime(row.last_error_at) : \"\"}: {String(row.last_error)}</div> : null}")
+        && !/<a\b|href=/.test(card) && cnt(S, "dangerouslySetInnerHTML") === 0 && cnt(S, "data-testid=\"cv-crash-line\"") === 1;
+      r.wiring = boundaryOk && listenersOk && callers && steps.every(Boolean) && cardOk;
+    } catch (e) { r.wiring = false; }
+    return r;
+  };
+  const allOk = (r) => KEYS.every((k) => r[k] === true);
+  const R = await run(IS0, HS0);
+  check("EL1 helpers.js crashLine, executed: \"<name>: <message>\", its first line only; a JWT, the token= / access_token= / refresh_token= / apikey= / key= values, \"Bearer …\" and a base64 / hex run of 24+ with a digit cut to \"[…]\" first (a long code name kept), then e-mails, phone numbers (10+ digits) and digit runs; at most 200 characters, never half of one; a non-Error is String(it); nothing gives \"\"", R.line === true);
+  check("EL2 helpers.js crashFromApp, executed: the app's folder only (the page, its modules, vendor/), by file or, with no file, by stack; never another app on the origin, a third-party script, an extension, a \"Script error.\" or a frameless rejection; a non-folder matches nothing", R.app === true);
+  check("EL3 the reporter, executed: one PATCH of client_versions?person_id=eq.<pid> with the user's headers, return=representation and exactly { last_error, last_error_at: null }; the same (person, line) once; nothing with no session, another account's session, ?public=1, no person or an empty line; the kept {uid, pid} only for the token's own sub; a refusal, an HTTP error or a failed fetch is a console line, never a throw or a toast", R.report === true);
+  check("EL4 the wiring: the ErrorBoundary sends (executed; a throwing sender stays inside it); the two window listeners, executed, send the app's own errors and rejections only, once registered each; only those three call it (showToast never); the account effect, executed (set once the profile is read, cleared by a sign-out or another account, kept by an open); the card's line is a text child, and nothing sets inner HTML", R.wiring === true);
+  const MUTANTS = [
+    ["HS", "a JWT kept", "    .replace(/eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]*/g, \"[…]\")\n", ""],
+    ["HS", "the token values kept", "    .replace(/\\b(access_token|refresh_token|token|apikey|key)=[^&\\s\"'<>]+/gi, \"$1=[…]\")\n", ""],
+    ["HS", "a Bearer value kept", "    .replace(/\\bBearer\\s+[^\\s\"'<>]+/gi, \"Bearer […]\")\n", ""],
+    ["HS", "a long base64 / hex run kept", "    .replace(/(?=[A-Za-z0-9+\\/_-]*\\d)[A-Za-z0-9+\\/_-]{24,}={0,2}/g, \"[…]\")\n", ""],
+    ["HS", "a long code name cut too", "    .replace(/(?=[A-Za-z0-9+\\/_-]*\\d)[A-Za-z0-9+\\/_-]{24,}={0,2}/g, \"[…]\")\n", "    .replace(/[A-Za-z0-9+\\/_-]{24,}={0,2}/g, \"[…]\")\n"],
+    ["HS", "an e-mail kept", "    .replace(/[^\\s@<>()\"',;:]+@[^\\s@<>()\"',;:]+\\.[A-Za-z]{2,}/g, \"[e-mail]\")\n", ""],
+    ["HS", "a date read as a phone number", "    .replace(/\\+?\\d(?:[\\s().-]*\\d){9,}/g, \"[phone]\")\n", "    .replace(/\\+?\\d(?:[\\s().-]*\\d){6,}/g, \"[phone]\")\n"],
+    ["HS", "no cap", "  if (s.length > CRASH_LINE_MAX) s = s.slice(0, CRASH_LINE_MAX)", "  if (false) s = s.slice(0, CRASH_LINE_MAX)"],
+    ["HS", "the whole message, not its first line", "  s = String(s).split(/\\r?\\n|\\r/)[0]\n", "  s = String(s).split(/\\u0000/)[0]\n"],
+    ["HS", "the origin, not the folder", "  if (typeof filename === \"string\" && filename) return filename.indexOf(f) === 0;", "  if (typeof filename === \"string\" && filename) return filename.indexOf(f.replace(/^(https?:\\/\\/[^/]+\\/).*$/, \"$1\")) === 0;"],
+    ["HS", "a frameless rejection counts", "  return typeof stack === \"string\" && stack.indexOf(f) >= 0;\n}", "  return true;\n}"],
+    ["IS", "the public view sends", "  if (DSG_URL_PUBLIC) return null;\n", ""],
+    ["IS", "another account's session sends", "_tokenForTab(localStorage.getItem(\"dsg-auth-token\")) : null;", "localStorage.getItem(\"dsg-auth-token\") : null;"],
+    ["IS", "the kept pid for any account", "return kept && kept.uid === sub && typeof kept.pid", "return kept && typeof kept.pid"],
+    ["IS", "the same line sent twice", "    if (DSG_CRASH.sent.has(key)) return;\n", ""],
+    ["IS", "the server's stamp forged", "body: JSON.stringify({ last_error: line, last_error_at: null }),", "body: JSON.stringify({ last_error: line, last_error_at: new Date().toISOString() }),"],
+    ["IS", "every row it may write, not its own", "/rest/v1/client_versions?person_id=eq.${encodeURIComponent(pid)}`", "/rest/v1/client_versions`"],
+    ["IS", "anon headers", "      headers: { ...dbAuthHeaders(), Prefer: \"return=representation\" },", "      headers: { Prefer: \"return=representation\" },"],
+    ["IS", "a refusal goes unseen", "if (!Array.isArray(rows) || rows.length === 0) console.warn(", "if (false) console.warn("],
+    ["IS", "the boundary does not send", "if (typeof dsgReportCrash === \"function\") dsgReportCrash(error);", "if (false) dsgReportCrash(error);"],
+    ["IS", "a third-party error sends", "    if (e && e.error && typeof crashFromApp === \"function\" && crashFromApp(dsgAppFolder, e.filename, e.error.stack)) dsgReportCrash(e.error);", "    if (e && e.error) dsgReportCrash(e.error);"],
+    ["IS", "the pid outlives the account", "    if (prev && prev !== uid) {\n      DSG_CRASH.uid = null; DSG_CRASH.pid = null;", "    if (false) {\n      DSG_CRASH.uid = null; DSG_CRASH.pid = null;"],
+    ["IS", "an open drops the kept pair", "    if (prev && prev !== uid) {\n      DSG_CRASH.uid = null; DSG_CRASH.pid = null;", "    if (prev !== uid) {\n      DSG_CRASH.uid = null; DSG_CRASH.pid = null;"],
+    ["IS", "the card renders the line as HTML", ": {String(row.last_error)}</div> : null}", ": <span dangerouslySetInnerHTML={{__html: row.last_error}} /></div> : null}"],
+  ];
+  const unanchored = [], survived = [], killed = [];
+  for (const [file, name, from, to] of MUTANTS) {
+    const base = file === "IS" ? IS0 : HS0;
+    if (base.split(from).length - 1 !== 1) { unanchored.push(name); continue; }
+    const m = base.replace(from, () => to);
+    (allOk(await run(file === "IS" ? m : IS0, file === "HS" ? m : HS0)) ? survived : killed).push(name);
+  }
+  check("EL5 every mutant of the crash line (" + MUTANTS.length + ": each anchor found exactly once) turns an EL check red",
+    allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
+})().catch(ex => check("EL harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;
