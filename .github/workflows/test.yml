@@ -28,7 +28,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # build.yml's budget (17 to 21 minutes used on the runner; SIL 2008): a hung
+    # suite must not run for GitHub's 6 h default.
+    timeout-minutes: 40
     steps:
       # Nothing here pushes, so the read-only token is not left in .git/config.
       - name: Checkout
