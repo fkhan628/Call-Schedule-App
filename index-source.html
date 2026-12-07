@@ -77,6 +77,13 @@
       .cal-picks-open > select { flex: 1 1 auto; min-height: 44px; }
       .cal-picks-open > input { min-height: 44px; font-size: 16px !important; width: 96px !important; }
     }
+    /* Recent errors' "N errors" at the end of the header's status line (2a, 2026-12-06 — the Silvis app's hdr-errors):
+       the button is the tap target only (transparent), the pill inside it is what shows; negative margins keep the
+       line's height - on a phone too, where every button is at least 36 px tall. */
+    .hdr-errors { min-height: 24px; margin-top: -7px; margin-bottom: -7px; }
+    @media (max-width: 600px) {
+      .hdr-errors { min-height: 36px; min-width: 36px; margin-top: -13px; margin-bottom: -13px; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -2095,6 +2102,7 @@ function CallSchedule() {
     setScheduleHistory([]); setEditWeekModal(null); forgetDayOffs(); setReauthNeeded(false); setStaleTokenWarn(false);
     setIsScheduler(false); setupReadRef.current = false; lastSyncRef.current = null;
     setVacRequests([]); setTradeRequests([]); setNotifications([]); // the last account's requests, trades and bell — no anon read empties them since release B (DAV's review, 2026-12-05); the next account's own read fills them
+    setErrorLog([]); setShowErrorLog(false); // Recent errors (2a): the next person on this device never reads this one's errors (names, reasons, server words)
   };
   const handleSignOut = async () => {
     // Sign-out is a boundary (sync v2): weeks not saved can't be sent without
@@ -3079,6 +3087,57 @@ function CallSchedule() {
     // before the stack — never a crash at the root (UX review fix 2026-10-19; the typeof guard the app uses for new helpers).
     setToasts(list => typeof toastAdd === "function" ? toastAdd(list, t) : [t]);
     setTimeout(() => dismissToast(t.id), typeof toastMs === "function" ? toastMs(t.tone, t.msg) : 4000);
+    if (t.tone === "error") { const at = Date.now(); setErrorLog(p => (typeof toastErrorLogPush === "function" ? toastErrorLogPush(p, t.msg, at) : p)); }
+  };
+
+  // ─── Recent errors (2a, 2026-12-06 — the Silvis app's, Review 9/27 Do first 8) ───
+  // Every error toast also goes on a stack of the last TOAST_ERROR_LOG_MAX, newest first (helpers.js toastErrorLogPush:
+  // a repeat counts up instead), so an error that went by itself, or that a burst pushed off the stack of three, can
+  // still be read and copied. The header's "N errors" opens it - never by itself, so it never covers a flow still
+  // running. In memory only: a reload empties it, and so does sessionBoundary (the next person on this device never
+  // reads this one's errors). Every view, ?public=1 too. (An old cached helpers.js without the helper: nothing is kept.)
+  const [errorLog, setErrorLog] = useState([]); // [{ msg, at, first, count }], newest first
+  const [showErrorLog, setShowErrorLog] = useState(false);
+  const [errorCopied, setErrorCopied] = useState(""); // the copied entry's text ("!" + text: the copy was blocked)
+  const errorCopiedTimerRef = useRef(null);
+  // Copy: the clipboard, else the hidden-textarea copy; never a prompt() and never a toast (a blocked copy would only
+  // push another error onto the stack it is read from) - the button says Copied / Blocked for 2.5 s.
+  const copyErrorEntry = async (text) => {
+    let copied = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); copied = true; } }
+    catch (e) { console.warn("Recent errors: the clipboard refused the copy:", e); }
+    if (!copied) {
+      // (the hidden textarea takes the focus to select its text: it goes back to the Copy button after, so Escape and
+      // the Tab trap still work - Silvis's original left it on the page's body, outside the dialog)
+      const had = document.activeElement;
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        copied = document.execCommand("copy"); document.body.removeChild(ta);
+      } catch (e) { console.warn("Recent errors: the fallback copy failed:", e); }
+      if (had && typeof had.focus === "function" && document.contains(had)) { try { had.focus(); } catch (e) { console.warn("Recent errors: could not return focus after the copy", e); } }
+    }
+    setErrorCopied(copied ? text : "!" + text);
+    if (errorCopiedTimerRef.current) clearTimeout(errorCopiedTimerRef.current); // a second Copy restarts the label's 2.5 s
+    errorCopiedTimerRef.current = setTimeout(() => setErrorCopied(""), 2500);
+  };
+  // Opened from the header's "N errors" only; closing hands the focus back to the opener, and the dialog keeps Tab
+  // inside it (helpers.js focusTrapNext); Escape closes it.
+  const errorLogOpenerRef = useRef(null);
+  const openErrorLog = () => { errorLogOpenerRef.current = document.activeElement; setShowErrorLog(true); };
+  const closeErrorLog = () => {
+    setShowErrorLog(false);
+    const back = errorLogOpenerRef.current;
+    errorLogOpenerRef.current = null;
+    if (back && typeof back.focus === "function" && document.contains(back)) { try { back.focus(); } catch (e) { console.warn("Recent errors: could not return focus", e); } }
+  };
+  const errorLogKeyDown = (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); closeErrorLog(); return; }
+    if (e.key !== "Tab" || typeof focusTrapNext !== "function") return;
+    const focusable = Array.from(e.currentTarget.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+    const next = focusTrapNext(e.shiftKey, focusable, document.activeElement);
+    if (next) { e.preventDefault(); try { next.focus(); } catch (err) { console.warn("Recent errors: focus trap could not move focus", err); } }
   };
 
   // ─── Sync engine v2: the ONE reader/writer of schedule_weeks ───
@@ -10287,6 +10346,33 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           onClose={() => setPaintSheet(null)}
         />
       )}
+      {/* Recent errors (2a, 2026-12-06 — the Silvis app's, Review 9/27 Do first 8): the last TOAST_ERROR_LOG_MAX error
+          toasts, newest first, each with its time, its repeat count and Copy - an error that went by itself, or that a
+          burst pushed off the stack, is read and copied here. Opened from the header's "N errors" only. Its colours are
+          its own in both themes (the dark sheet's generic button rule only lightens the buttons' text). */}
+      {showErrorLog && (
+        <div data-testid="error-log" onClick={closeErrorLog} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:9550,padding:16}}>
+          <div role="dialog" aria-modal="true" aria-label="Recent errors" tabIndex={-1} onKeyDown={errorLogKeyDown} onClick={e=>e.stopPropagation()} style={{outline:"none",background: dk ? "#16213e" : "#ffffff",color: dk ? "#e0e0f0" : "#1a2a3a",border:`1px solid ${dk ? "#2a3a5e" : "#d0d8e0"}`,borderRadius:12,padding:16,maxWidth:520,width:"100%",maxHeight:"80vh",overflowY:"auto",boxShadow:"0 8px 32px rgba(0,0,0,0.25)",fontFamily:font}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:6}}>
+              <h3 style={{margin:0,fontSize:15,color: dk ? "#e0e0f0" : "#1a2a3a"}}>Recent errors</h3>
+              <div style={{display:"flex",gap:6,alignItems:"center"}}>
+                {errorLog.length > 0 && <button type="button" data-testid="error-log-clear" onClick={()=>{ setErrorLog([]); setShowErrorLog(false); errorLogOpenerRef.current = null; }} style={{background:"none",border:`1px solid ${dk ? "#3a4a6e" : "#c8d0d8"}`,color: dk ? "#e0e0f0" : "#1a2a3a",borderRadius:6,padding:"4px 10px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,minHeight:32}}>Clear</button>}
+                <button type="button" data-testid="error-log-close" autoFocus aria-label="Close recent errors" onClick={closeErrorLog} style={{background:"none",border:"none",color: dk ? "#9aa0b8" : "#5a6a78",fontSize:20,lineHeight:1,cursor:"pointer",fontFamily:font,minWidth:36,minHeight:36}}>✕</button>
+              </div>
+            </div>
+            <p style={{margin:"0 0 8px",fontSize:12,color: dk ? "#9aa0b8" : "#5a6a78",lineHeight:1.5}}>The last {typeof TOAST_ERROR_LOG_MAX !== "undefined" ? TOAST_ERROR_LOG_MAX : 10} error messages on this device, newest first — kept until you clear them, sign out or reload.</p>
+            {errorLog.length === 0 ? <p style={{fontSize:13,color: dk ? "#9aa0b8" : "#5a6a78",margin:"8px 0"}}>No errors.</p> : errorLog.map(e => (
+              <div key={e.msg} data-testid="error-log-row" style={{borderTop:`1px solid ${dk ? "#2a3a5e" : "#e4e8ee"}`,padding:"8px 0",display:"flex",gap:8,alignItems:"flex-start"}}>
+                <div style={{flex:"1 1 auto",minWidth:0}}>
+                  <div style={{fontSize:11,color: dk ? "#9aa0b8" : "#5a6a78"}}>{new Date(e.at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit",second:"2-digit"})}{e.count > 1 ? " — " + e.count + " times since " + new Date(e.first).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}) : ""}</div>
+                  <div data-testid="error-log-msg" style={{fontSize:13,lineHeight:1.45,color: dk ? "#e0e0f0" : "#1a2a3a",userSelect:"text",overflowWrap:"anywhere"}}>{e.msg}</div>
+                </div>
+                <button type="button" data-testid="error-log-copy" onClick={()=>copyErrorEntry(e.msg)} style={{flexShrink:0,background:"none",border:`1px solid ${dk ? "#3a4a6e" : "#c8d0d8"}`,color: dk ? "#e0e0f0" : "#1a2a3a",borderRadius:6,padding:"4px 10px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,minHeight:32}}>{errorCopied === e.msg ? "Copied" : errorCopied === "!" + e.msg ? "Blocked" : "Copy"}</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {/* Non-blocking toasts: up to 3 stacked, oldest on top, newest nearest the
           bottom; tap one to dismiss it. Above the update banner and any open bottom
           sheet or action bar (toastLift, measured) or, with none, above the iPhone
@@ -10714,6 +10800,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {!loaded && <span style={{marginLeft:8,color:"#6a7a88",fontSize:10}}>Connecting…</span>}
                 </>
               )}
+              {/* Recent errors (2a): the stack of the last error toasts, newest first - every view, ?public=1 too; shown
+                  only while it holds one, and it opens the list (never by itself). */}
+              {errorLog.length > 0 && <button type="button" data-testid="hdr-errors" className="hdr-errors" onClick={openErrorLog} title="The last error messages, newest first - read or copy them again" style={{marginLeft:6,background:"none",border:"none",padding:"0 4px",fontSize:10,fontWeight:700,letterSpacing:0.3,cursor:"pointer",fontFamily:font,verticalAlign:"middle",display:"inline-flex",alignItems:"center",justifyContent:"center"}}><span data-testid="hdr-errors-pill" style={{color: dk ? "#ff8a8a" : "#a83232",border:`1px solid ${dk ? "#ff8a8a" : "#a83232"}`,borderRadius:9,padding:"2px 8px",lineHeight:"12px"}}>{errorLog.length === 1 ? "1 error" : errorLog.length + " errors"}</span></button>}
             </p>
           </div>
         </div>
