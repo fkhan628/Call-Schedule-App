@@ -479,6 +479,61 @@ const DSG_WATCH = Object.freeze({
   bump: () => { try { sessionStorage.setItem("dsg-offline-watch", String(Math.min(DSG_WATCH.level() + 1, DSG_WATCH.STEPS.length - 1))); } catch (e) { /* storage blocked: the probe stays at 30 s */ } },
   reset: () => { try { sessionStorage.removeItem("dsg-offline-watch"); } catch (e) { /* storage blocked: nothing was kept */ } },
 });
+// ─── 2b: a crash's first line reaches the scheduler's version list (SEC 1548; DAV 2134; SEC 2136) ───
+// A crash (the ErrorBoundary catching a render, or an uncaught error from the app's own scripts: helpers.js
+// crashFromApp, the app's FOLDER, never the origin) sends ONE line (helpers.js crashLine: secrets, e-mails, phone
+// numbers and digit runs cut, at most 200 characters) to this person's own client_versions row, which the scheduler's
+// Client versions card in Settings shows. Best-effort and silent: never a toast, a failure or a refusal is a console
+// line, and at most once per page load per (person, line). Nothing is sent from ?public=1 (an OR board is nobody's
+// device) or from a tab whose stored session is another account's (_tokenForTab). At module level, so the
+// ErrorBoundary, outside CallSchedule (which a render crash has unmounted), can still send.
+// The person: CallSchedule's account effect sets DSG_CRASH once the profile is read and keeps {uid, pid} on this device
+// (dsg-crash-pid), so a crash at the first render, before any profile is read (the 2026.09.24a class), still names
+// its person: the kept pid counts only when its uid is the stored token's own sub. The account leaving clears both.
+// The server's own-row rule (cv_update_self) is the backstop: a stale or forged pid writes nothing anywhere else.
+const DSG_CRASH = { pid: null, uid: null, sent: new Set() };
+const DSG_CRASH_KEY = "dsg-crash-pid";
+const dsgCrashWho = () => {
+  if (DSG_URL_PUBLIC) return null;
+  try {
+    const tok = typeof _tokenForTab === "function" ? _tokenForTab(localStorage.getItem("dsg-auth-token")) : null;
+    const sub = tok && typeof _jwtSub === "function" ? _jwtSub(tok) : null;
+    if (!sub) return null; // signed out, or another account's session: nobody to send for
+    if (DSG_CRASH.pid && DSG_CRASH.uid === sub) return DSG_CRASH.pid;
+    const kept = JSON.parse(localStorage.getItem(DSG_CRASH_KEY) || "null");
+    return kept && kept.uid === sub && typeof kept.pid === "string" && kept.pid ? kept.pid : null;
+  } catch (e) { return null; } // storage blocked, or a bad record: nothing sent
+};
+const dsgReportCrash = (err) => {
+  try {
+    if (typeof crashLine !== "function") return; // an old cached helpers.js: nothing sent
+    const pid = dsgCrashWho();
+    if (!pid) return;
+    const line = crashLine(err);
+    if (!line) return;
+    const key = pid + "\n" + line;
+    if (DSG_CRASH.sent.has(key)) return;
+    DSG_CRASH.sent.add(key);
+    fetch(`${SUPABASE_URL}/rest/v1/client_versions?person_id=eq.${encodeURIComponent(pid)}`, {
+      method: "PATCH",
+      headers: { ...dbAuthHeaders(), Prefer: "return=representation" },
+      body: JSON.stringify({ last_error: line, last_error_at: null }), // null: the server's trigger stamps now()
+    }).then((res) => {
+      if (!res.ok) { console.warn("Crash line: not stored (HTTP " + res.status + ")"); return null; }
+      return res.json().then((rows) => { if (!Array.isArray(rows) || rows.length === 0) console.warn("Crash line: refused (0 rows: RLS, or no row yet)"); });
+    }).catch((e) => console.warn("Crash line: not sent", e));
+  } catch (e) { console.warn("Crash line: could not report", e); }
+};
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  const dsgAppFolder = (() => { try { return window.location.origin + window.location.pathname.replace(/[^/]*$/, ""); } catch (e) { return ""; } })();
+  window.addEventListener("error", (e) => {
+    if (e && e.error && typeof crashFromApp === "function" && crashFromApp(dsgAppFolder, e.filename, e.error.stack)) dsgReportCrash(e.error);
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    const r = e && e.reason;
+    if (r && typeof crashFromApp === "function" && crashFromApp(dsgAppFolder, null, r.stack)) dsgReportCrash(r);
+  });
+}
 
 function CallSchedule() {
   // ─── Public mode detection ───
@@ -3115,6 +3170,24 @@ function CallSchedule() {
     if (prev && prev !== uid) { setErrorLog([]); setShowErrorLog(false); }
     errorLogUidRef.current = uid;
   }, [authUser]);
+  // 2b (DSG_CRASH, above CallSchedule): the person a crash reports for, by Recent errors' rule - set once the profile is
+  // read (the app never pairs a new authUser with the old userProfile: both change in one render) and kept on this
+  // device for a crash at the first render; the account leaving this tab (a sign-out, or another account) takes both
+  // away, so no pid of its stays behind. Its own effect: Recent errors' is executed by sync-guards RE6 with its names.
+  const crashUidRef = useRef(null);
+  useEffect(() => {
+    const uid = authUser && authUser.id ? authUser.id : null, prev = crashUidRef.current;
+    const pid = uid && userProfile && userProfile.person_id ? userProfile.person_id : null;
+    if (prev && prev !== uid) {
+      DSG_CRASH.uid = null; DSG_CRASH.pid = null;
+      try { localStorage.removeItem(DSG_CRASH_KEY); } catch (e) { /* storage blocked: nothing was kept */ }
+    }
+    crashUidRef.current = uid;
+    if (uid && pid) {
+      DSG_CRASH.uid = uid; DSG_CRASH.pid = pid;
+      try { localStorage.setItem(DSG_CRASH_KEY, JSON.stringify({ uid: uid, pid: pid })); } catch (e) { /* storage blocked: a crash at the first render sends nothing */ }
+    }
+  }, [authUser, userProfile]);
   const [errorCopied, setErrorCopied] = useState(""); // the copied entry's text ("!" + text: the copy was blocked)
   const errorCopiedTimerRef = useRef(null);
   // Copy: the clipboard, else the hidden-textarea copy; never a prompt() and never a toast (a blocked copy would only
@@ -15694,11 +15767,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       } else {
                         status = <span style={{fontSize:11,color:"#8a94a0"}}>no heartbeat recorded</span>;
                       }
+                      // 2b: a crash's first line under its person (dsgReportCrash wrote it to their own row). A member can put any
+                      // 200 characters in their own row, so it is TEXT only - a text child, never HTML or a link (SEC 2136).
                       return (
-                        <div key={key} style={{display:"flex",gap:8,alignItems:"center",padding:"7px 2px",borderBottom:"1px solid "+(dk?"#243240":"#eef1f4")}}>
-                          <span style={{flexShrink:0,fontSize:12,fontWeight:600,color:dk?"#c8d2dc":"#2c3e50",minWidth:52}}>{name}</span>
-                          <span style={{flexShrink:0,fontSize:10,color:"#9aa4ae",fontFamily:mono,minWidth:22}}>{id}</span>
-                          <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>{status}</div>
+                        <div key={key} style={{padding:"7px 2px",borderBottom:"1px solid "+(dk?"#243240":"#eef1f4")}}>
+                          <div style={{display:"flex",gap:8,alignItems:"center"}}>
+                            <span style={{flexShrink:0,fontSize:12,fontWeight:600,color:dk?"#c8d2dc":"#2c3e50",minWidth:52}}>{name}</span>
+                            <span style={{flexShrink:0,fontSize:10,color:"#9aa4ae",fontFamily:mono,minWidth:22}}>{id}</span>
+                            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>{status}</div>
+                          </div>
+                          {row && row.last_error ? <div data-testid="cv-crash-line" style={{marginTop:4,fontSize:11,lineHeight:1.4,color:dk?"#f0a0a0":"#a83232",overflowWrap:"anywhere"}}>⚠ Last crash{row.last_error_at ? " · " + fmtAuditTime(row.last_error_at) : ""}: {String(row.last_error)}</div> : null}
                         </div>
                       );
                     };
@@ -18447,7 +18525,11 @@ function DateRangeField({ start, end, onChange, min = "", label = "Dates", place
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error: error }; }
-  componentDidCatch(error, info) { try { console.error("App crashed:", error, info); } catch (e) { /* console unavailable — nothing left to report to */ } }
+  componentDidCatch(error, info) {
+    try { console.error("App crashed:", error, info); } catch (e) { /* console unavailable — nothing left to report to */ }
+    // 2b: the crash's first line to this person's own version row (dsgReportCrash, above CallSchedule): best-effort, silent
+    try { if (typeof dsgReportCrash === "function") dsgReportCrash(error); } catch (e) { /* never in the way of the recovery screen */ }
+  }
   render() {
     if (this.state.error) {
       var msg = (this.state.error && this.state.error.message) ? this.state.error.message : String(this.state.error);
