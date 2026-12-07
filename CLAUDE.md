@@ -162,9 +162,12 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   counts its DSG lines with `weekBillingUnits` too (owner, 2026-12-04: "same
   rule as Billing"). (`weekBillingCredits`, the by-DATE rule both used before —
   a day and a night per calendar date, Sat and Sun included — is kept,
-  unchanged, only for an old cached index.html, whose Billing block calls it;
-  the Silvis app's port of the card holds a by-date copy until it is
-  re-ported. Never route Billing or the card back through it: it credits a
+  unchanged, only for an old cached index.html, whose Billing block calls it.
+  The Silvis app's card carries the by-shift counter VERBATIM, ported from
+  686ffe9 on 2026-12-05 (weekBillingUnits, weekBillingDetail, callTotalPeriods,
+  callTotalsFor, handoffOn, weekHolders; XA11 in `test/cross-app.test.js` pins
+  them, so a change to one is a re-port agreed with Silvis first). Never route
+  Billing or the card back through `weekBillingCredits`: it credits a
   month-end weekend, a Saturday holiday, a Saturday override and a Sunday
   handoff to the wrong surgeon.)
 - Failures surface to the user since N2 (2026-07, PR #4). The catches still
