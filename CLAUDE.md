@@ -180,7 +180,11 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   month-end weekend, a Saturday holiday, a Saturday override and a Sunday
   handoff to the wrong surgeon.)
 - Failures surface to the user since N2 (2026-07, PR #4). The catches still
-  without a toast are commented on purpose (focus, storage, logging).
+  without a toast are commented on purpose (focus, storage, logging). Every
+  error toast is also kept, in memory only, in Recent errors (2a, 2026-12-06 —
+  the Silvis app's): the header's "N errors" opens the last 10, newest first,
+  each with Copy; the account leaving the tab (a sign-out, another account)
+  empties it (sync-guards RE).
 - The app keeps an offline copy (2026-12-06, item 1 of the improvement round):
   the last good read of what the calendar shows sits in localStorage
   (`dsg-offline:public` / `dsg-offline:u:<auth id>`, dropped when that account

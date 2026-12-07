@@ -1792,6 +1792,35 @@ function toastText(t) {
   return tone === "success" ? "✓ " + msg : tone === "error" ? "⚠ " + msg.replace(/^\s*⚠\uFE0F?\s*/, "") : msg;
 }
 
+/* ═══ Recent errors: the last error toasts, kept to be read again (2a, 2026-12-06 — the Silvis app's, Review 9/27
+   Do first 8) ═══
+   An error toast goes by itself after a few seconds, and a burst pushes the oldest off the stack of three, so an
+   error was gone before anyone could read or copy it. Every error toast is also kept here, in memory only (a reload
+   or a session boundary empties it), and the header's "N errors" opens the list. */
+const TOAST_ERROR_LOG_MAX = 10;
+// toastErrorLogPush(list, msg, at, max) → a NEW list, newest first, at most `max` (TOAST_ERROR_LOG_MAX): the message
+// on top as { msg, at, first, count }. The same message again moves to the top and counts up, keeping the time it
+// first came (`first`); entries that are not { msg: string } are dropped. Verbatim from the Silvis app's helpers.js.
+function toastErrorLogPush(list, msg, at, max) {
+  const m = String(msg == null ? "" : msg);
+  const prev = (Array.isArray(list) ? list : []).filter(e => e && typeof e.msg === "string");
+  const same = prev.find(e => e.msg === m) || null;
+  const entry = { msg: m, at: at, first: same ? same.first : at, count: same ? (Number(same.count) || 1) + 1 : 1 };
+  return [entry].concat(prev.filter(e => e.msg !== m)).slice(0, Math.max(1, Number(max) || TOAST_ERROR_LOG_MAX));
+}
+// focusTrapNext(shiftKey, focusable, active) → the element Tab should move to inside a dialog, or null to let the
+// browser move it: Tab on the last focusable wraps to the first, Shift+Tab on the first to the last, and focus that
+// has left the dialog comes back in (first, or last with Shift). Verbatim from the Silvis app's helpers.js.
+function focusTrapNext(shiftKey, focusable, active) {
+  const list = Array.isArray(focusable) ? focusable : [];
+  if (!list.length) return null;
+  const first = list[0], last = list[list.length - 1];
+  if (list.indexOf(active) < 0) return shiftKey ? last : first;
+  if (shiftKey && active === first) return last;
+  if (!shiftKey && active === last) return first;
+  return null;
+}
+
 // The sign-in, sign-up and password-reset forms' error line, in plain words
 // (UX audit 2026-10-19). A request that never reached the server makes fetch
 // throw ("Load failed" on an iPhone, "Failed to fetch" in Chrome,

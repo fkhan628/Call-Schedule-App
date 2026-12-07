@@ -28332,6 +28332,163 @@ await (async () => {
     allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
 })().catch(ex => check("OF harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
+// ─── RE. Recent errors (2026-12-06, DAV; 2a of the improvement round, Faraz 14:52 "2 yes to both" — the Silvis app's) ───
+// Every error toast also goes on a stack of the last TOAST_ERROR_LOG_MAX, newest first, which the header's "N errors"
+// opens; nothing else goes on it, it opens only from that button, and the next person on this device never reads it.
+//   RE1 helpers.js toastErrorLogPush, executed: newest first, a repeat moves up and counts (keeping its first time), the
+//       cap, garbage entries dropped, the list never changed in place; TOAST_ERROR_LOG_MAX 10
+//   RE2 helpers.js focusTrapNext, executed: Tab on the last wraps to the first, Shift+Tab on the first to the last, focus
+//       outside comes back in, anything else is the browser's
+//   RE3 showToast, executed: an error toast goes on the stack (a repeat counts), an info or success toast never does,
+//       and no toast opens the list
+//   RE4 Copy, executed: the clipboard when it can; else the hidden textarea, with the focus put back where it was (the
+//       Escape key and the Tab trap keep working); a failed copy says Blocked - never a toast, a prompt or an alert
+//   RE5 the dialog's keys and close, executed: Escape closes it (and goes no further) and hands the focus back to the
+//       opener; Tab at an end wraps inside it
+//   RE6 the account leaving empties it, executed (the effect on authUser, as the offline copy's keptForUidRef): a
+//       sign-out or another account empties and closes it; a sign-in from the public view, or the same account again,
+//       keeps it. The wiring: the header's "N errors" shows only with entries, in every view (after the view's own
+//       status line, outside its public / signed-in branches), and is the one way it opens; the dialog is a modal
+//       dialog with a label, the backdrop closes it, Clear empties it
+//   RE7 every mutant of the above turns an RE check red
+console.log("\nRE. Recent errors (2026-12-06)");
+await (async () => {
+  const J = JSON.stringify;
+  const IS0 = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const HS0 = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8").replace(/\r\n/g, "\n");
+  const cnt = (s, n) => s.split(n).length - 1;
+  const cut = (S, a, b) => { const i = S.indexOf(a); if (i < 0) return null; const j = S.indexOf(b, i + a.length); return j < 0 ? null : S.slice(i, j + b.length); };
+  const KEYS = ["push", "trap", "toast", "copy", "keys", "wiring"];
+  const run = async (S, H) => {
+    const r = {};
+    const ctx = { console: { log() {}, warn() {}, error() {}, info() {} }, window: {}, document: undefined, navigator: { userAgent: "node-test" }, setTimeout, clearTimeout,
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, fetch: () => { throw new Error("no fetch here"); } };
+    ctx.globalThis = ctx; vm.createContext(ctx);
+    try { vm.runInContext(H, ctx, { filename: "helpers.js" }); } catch (e) { return r; }
+    const push = vm.runInContext("typeof toastErrorLogPush === 'function' ? toastErrorLogPush : null", ctx);
+    const trap = vm.runInContext("typeof focusTrapNext === 'function' ? focusTrapNext : null", ctx);
+    const MAX = vm.runInContext("typeof TOAST_ERROR_LOG_MAX !== 'undefined' ? TOAST_ERROR_LOG_MAX : null", ctx);
+    // RE1
+    try {
+      const a = push([], "A", 1), b = push(a, "B", 2), c = push(b, "A", 3), frozen = J(b);
+      const many = Array.from({ length: 12 }, (_, i) => i).reduce((l, i) => push(l, "m" + i, 10 + i), []);
+      const junk = push([null, { msg: 3 }, "x", { msg: "ok", at: 5, first: 4, count: 2 }], "ok", 9);
+      const two = push(push(push([], "x", 1), "y", 2), "z", 3, 2);
+      r.push = MAX === 10 && J(a) === J([{ msg: "A", at: 1, first: 1, count: 1 }]) && J(b.map((e) => e.msg)) === J(["B", "A"])
+        && J(c) === J([{ msg: "A", at: 3, first: 1, count: 2 }, { msg: "B", at: 2, first: 2, count: 1 }]) && J(b) === frozen
+        && many.length === 10 && many[0].msg === "m11" && many[9].msg === "m2" && J(junk) === J([{ msg: "ok", at: 9, first: 4, count: 3 }])
+        && J(two.map((e) => e.msg)) === J(["z", "y"]) && push(undefined, null, 1)[0].msg === "";
+    } catch (e) { r.push = false; }
+    // RE2
+    try {
+      const x = {}, y = {}, z = {}, out = {};
+      r.trap = trap(false, [x, y, z], z) === x && trap(true, [x, y, z], x) === z && trap(false, [x, y, z], y) === null && trap(true, [x, y, z], y) === null
+        && trap(false, [x, y, z], out) === x && trap(true, [x, y, z], out) === z && trap(false, [], x) === null && trap(false, null, x) === null;
+    } catch (e) { r.trap = false; }
+    // RE3 showToast, as written, with its state stubbed
+    try {
+      const body = cut(S, "  const showToast = (msg, tone) => {", "\n  };\n");
+      let log = [], shown = 0, opened = 0;
+      const mk = vm.runInContext("(function (toastSeqRef, setToastLift, toastLiftNow, setToasts, dismissToast, setTimeout, setErrorLog, setShowErrorLog, toastAdd, toastMs, toastErrorLogPush) {\n" + body + "\nreturn showToast; })", ctx);
+      const showToast = mk({ current: 0 }, () => {}, () => 0, () => { shown++; }, () => {}, () => 0, (f) => { log = typeof f === "function" ? f(log) : f; }, () => { opened++; },
+        vm.runInContext("toastAdd", ctx), vm.runInContext("toastMs", ctx), push);
+      showToast("bad", "error"); showToast("fine", "info"); showToast("done", "success"); showToast("plain"); showToast("bad", "error"); showToast("worse", "error");
+      r.toast = shown === 6 && opened === 0 && J(log.map((e) => [e.msg, e.count])) === J([["worse", 1], ["bad", 2]]);
+    } catch (e) { r.toast = false; }
+    // RE4 copyErrorEntry, as written, against a stubbed browser
+    try {
+      const body = cut(S, "  const copyErrorEntry = async (text) => {", "\n  };\n");
+      const mk = vm.runInContext("(function (navigator, window, document, setErrorCopied, errorCopiedTimerRef, setTimeout, clearTimeout, console, showToast, prompt, alert, confirm) {\n" + body + "\nreturn copyErrorEntry; })", ctx);
+      const said = [], nope = () => { said.push("asked"); };
+      const doc = (exec) => { const d = { body: { appendChild(n) { d.active = n; }, removeChild() {} }, active: null, focused: [],
+        createElement: () => ({ style: {}, select() {}, focus() {} }), execCommand: exec, contains: (n) => n === opener };
+        Object.defineProperty(d, "activeElement", { get: () => d.active }); return d; };
+      const opener = { focus() { d2.active = opener; d2.focused.push("back"); } };
+      let copied = [];
+      const timer = { current: null };
+      // (a) the clipboard
+      const d1 = doc(() => { throw new Error("not this path"); }); let wrote = null;
+      await mk({ clipboard: { writeText: async (t) => { wrote = t; } } }, { isSecureContext: true }, d1, (v) => copied.push(v), timer, () => 0, () => {}, { warn() {} }, nope, nope, nope, nope)("line one");
+      // (b) no clipboard: the textarea, then the focus back on the Copy button
+      const d2 = doc(() => true); d2.active = opener;
+      await mk({}, { isSecureContext: false }, d2, (v) => copied.push(v), timer, () => 0, () => {}, { warn() {} }, nope, nope, nope, nope)("line two");
+      // (c) the copy refused
+      const d3 = doc(() => { throw new Error("refused"); });
+      await mk({ clipboard: { writeText: async () => { throw new Error("denied"); } } }, { isSecureContext: true }, d3, (v) => copied.push(v), timer, () => 0, () => {}, { warn() {} }, nope, nope, nope, nope)("line three");
+      r.copy = wrote === "line one" && J(copied) === J(["line one", "line two", "!line three"]) && d2.active === opener && J(d2.focused) === J(["back"]) && said.length === 0
+        && !/showToast\(|prompt\(|alert\(|confirm\(/.test(body);
+    } catch (e) { r.copy = false; }
+    // RE5 errorLogKeyDown + closeErrorLog, as written
+    try {
+      const close = cut(S, "  const closeErrorLog = () => {", "\n  };\n"), keys = cut(S, "  const errorLogKeyDown = (e) => {", "\n  };\n");
+      let shown = true; const back = []; const opener = { focus() { back.push("opener"); } };
+      const doc = { activeElement: null, contains: (n) => n === opener };
+      const mk = vm.runInContext("(function (setShowErrorLog, errorLogOpenerRef, document, focusTrapNext, console) {\n" + close + "\n" + keys + "\nreturn errorLogKeyDown; })", ctx);
+      const ref = { current: opener };
+      const kd = mk((v) => { shown = v; }, ref, doc, trap, { warn() {} });
+      let stopped = 0, prevented = 0; const first = { focus() { back.push("first"); } }, last = { focus() {} };
+      const ev = (key, shiftKey) => ({ key, shiftKey, stopPropagation() { stopped++; }, preventDefault() { prevented++; }, currentTarget: { querySelectorAll: () => [first, last] } });
+      doc.activeElement = last; kd(ev("Tab", false));
+      const wrapped = back.includes("first") && prevented === 1;
+      kd(ev("a", false));
+      kd(ev("Escape", false));
+      r.keys = wrapped && stopped === 1 && shown === false && back[back.length - 1] === "opener" && ref.current === null && prevented === 1;
+    } catch (e) { r.keys = false; }
+    // RE6 the wiring
+    try {
+      const eff = cut(S, "  const errorLogUidRef = useRef(null);", "\n  }, [authUser]);\n");
+      const mkE = vm.runInContext("(function (useRef, useEffect, authUser, setErrorLog, setShowErrorLog) {\n" + eff + "\n})", ctx);
+      const ref = { current: null }; let clears = 0, closes = 0;
+      for (const u of [null, { id: "a" }, { id: "a" }, { id: "b" }, null, { id: "c" }]) // open, sign-in, again, another account, sign-out, sign-in
+        mkE(() => ref, (fn) => fn(), u, (v) => { if (Array.isArray(v) && !v.length) clears++; }, (v) => { if (v === false) closes++; });
+      const p = cut(S, "            <p style={{...css.sub, color: dk ? \"#8a9ab0\" : \"#5d6b78\"}}>", "\n            </p>") || "";
+      const ternEnd = p.lastIndexOf("\n              )}\n"), btn = p.indexOf("{errorLog.length > 0 && <button type=\"button\" data-testid=\"hdr-errors\"");
+      const dlg = cut(S, "      {showErrorLog && (", "\n      )}\n") || "";
+      r.wiring = clears === 2 && closes === 2
+        && btn > 0 && ternEnd > 0 && btn > ternEnd && cnt(S, "data-testid=\"hdr-errors\"") === 1 && cnt(S, "onClick={openErrorLog}") === 1
+        && cnt(S, "setShowErrorLog(true)") === 1 && cnt(S, "  const openErrorLog = () => { errorLogOpenerRef.current = document.activeElement; setShowErrorLog(true); };") === 1
+        && dlg.includes("<div data-testid=\"error-log\" onClick={closeErrorLog}") && dlg.includes("role=\"dialog\" aria-modal=\"true\" aria-label=\"Recent errors\" tabIndex={-1} onKeyDown={errorLogKeyDown} onClick={e=>e.stopPropagation()}")
+        && dlg.includes("autoFocus aria-label=\"Close recent errors\" onClick={closeErrorLog}") && dlg.includes("onClick={()=>{ setErrorLog([]); setShowErrorLog(false); errorLogOpenerRef.current = null; }}")
+        && dlg.includes("onClick={()=>copyErrorEntry(e.msg)}") && cnt(S, "{showErrorLog && (") === 1
+        && cnt(S, "setErrorLog(") === 3; // showToast, the account's effect and Clear - nothing else writes the stack
+    } catch (e) { r.wiring = false; }
+    return r;
+  };
+  const allOk = (r) => KEYS.every((k) => r[k] === true);
+  const R = await run(IS0, HS0);
+  check("RE1 helpers.js toastErrorLogPush, executed: newest first; a repeat moves to the top and counts, keeping its first time; at most TOAST_ERROR_LOG_MAX (10), the oldest out; entries that are not { msg: string } dropped; the list never changed in place", R.push === true, J(R));
+  check("RE2 helpers.js focusTrapNext, executed: Tab on the last focusable wraps to the first, Shift+Tab on the first to the last, focus outside the dialog comes back in, anything else is left to the browser", R.trap === true);
+  check("RE3 showToast, executed: an error toast goes on the stack (a repeat counts up, newest first); an info, a success or a plain toast never does; no toast opens the list", R.toast === true);
+  check("RE4 Copy, executed: the clipboard when the page may use it; else the hidden textarea, and the focus goes back where it was (Escape and the Tab trap keep working); a refused copy says Blocked ('!' + text) - never a toast, a prompt, an alert or a confirm", R.copy === true);
+  check("RE5 the dialog's keys, executed: Tab on the last button wraps to the first; any other key is left alone; Escape closes it, goes no further, and hands the focus back to the opener (whose ref is then forgotten)", R.keys === true);
+  check("RE6 the account leaving empties and closes it, executed: a sign-out or another account does; a sign-in from the public view, or the same account again, keeps it. The header's \"N errors\" shows only with entries, once, after the status line's public / signed-in branches (every view) and is the one way it opens; a labelled modal dialog whose backdrop and Close close it, Clear empties it, Copy copies its row; only showToast, the account's effect and Clear write the stack", R.wiring === true);
+  const MUTANTS = [
+    ["IS", "info toasts go on the stack", 'if (t.tone === "error") { const at = Date.now();', 'if (t.tone !== "success") { const at = Date.now();'],
+    ["IS", "an error toast opens the list", "toastErrorLogPush(p, t.msg, at) : p)); }", "toastErrorLogPush(p, t.msg, at) : p)); setShowErrorLog(true); }"],
+    ["IS", "the next person reads the last one's errors", "    if (prev && prev !== uid) { setErrorLog([]); setShowErrorLog(false); }", "    if (false) { setErrorLog([]); setShowErrorLog(false); }"],
+    ["IS", "a sign-in from the public view empties it", "    if (prev && prev !== uid) { setErrorLog([]); setShowErrorLog(false); }", "    if (prev !== uid) { setErrorLog([]); setShowErrorLog(false); }"],
+    ["IS", "a refused copy toasts", '    setErrorCopied(copied ? text : "!" + text);', '    if (!copied) showToast("Copy blocked", "error");\n    setErrorCopied(copied ? text : "!" + text);'],
+    ["IS", "the focus stays on the page after the fallback copy", "      if (had && typeof had.focus === \"function\" && document.contains(had)) { try { had.focus(); }", "      if (false && had && typeof had.focus === \"function\" && document.contains(had)) { try { had.focus(); }"],
+    ["IS", "Escape does nothing", '    if (e.key === "Escape") { e.stopPropagation(); closeErrorLog(); return; }', '    if (e.key === "Escape") { return; }'],
+    ["IS", "no focus back to the opener", "    if (back && typeof back.focus === \"function\" && document.contains(back)) { try { back.focus(); }", "    if (false && back && typeof back.focus === \"function\" && document.contains(back)) { try { back.focus(); }"],
+    ["IS", "the header's button only in the public view", '{errorLog.length > 0 && <button type="button" data-testid="hdr-errors"', '{isPublicMode && errorLog.length > 0 && <button type="button" data-testid="hdr-errors"'],
+    ["IS", "the backdrop does not close it", '<div data-testid="error-log" onClick={closeErrorLog}', '<div data-testid="error-log"'],
+    ["IS", "not a modal dialog", 'role="dialog" aria-modal="true" aria-label="Recent errors"', 'aria-label="Recent errors"'],
+    ["HS", "a repeat starts a new entry", "const same = prev.find(e => e.msg === m) || null;\n  const entry = { msg: m, at: at, first: same ? same.first : at", "const same = null;\n  const entry = { msg: m, at: at, first: same ? same.first : at"],
+    ["HS", "no cap", ".slice(0, Math.max(1, Number(max) || TOAST_ERROR_LOG_MAX));", ".slice(0);"],
+    ["HS", "the trap lets focus leave", "  if (list.indexOf(active) < 0) return shiftKey ? last : first;\n", ""],
+  ];
+  const unanchored = [], survived = [], killed = [];
+  for (const [file, name, from, to] of MUTANTS) {
+    const base = file === "IS" ? IS0 : HS0;
+    if (base.split(from).length - 1 !== 1) { unanchored.push(name); continue; }
+    const m = base.replace(from, () => to);
+    (allOk(await run(file === "IS" ? m : IS0, file === "HS" ? m : HS0)) ? survived : killed).push(name);
+  }
+  check("RE7 every mutant of Recent errors (" + MUTANTS.length + ": each anchor found exactly once) turns an RE check red",
+    allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
+})().catch(ex => check("RE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);
