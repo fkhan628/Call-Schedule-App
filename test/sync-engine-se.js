@@ -1186,6 +1186,21 @@ async function scenarios(createSchedSync, check, line) {
       A.engine.canon({ a: undefined, b: { y: 1, x: 2 } }) === A.engine.canon({ b: { x: 2, y: 1 } }) && A.engine.canon([1, 2]) !== A.engine.canon([2, 1]));
   });
 
+  // SE-OF1 (2026-12-06, SEC; DAV's second read of #134): the first load says whether its whole-table read had NO answer —
+  // thrown (the network, T.read's abort, DSG_NET's refusal) -> { ok: false, thrown: true }, and the open shows the kept
+  // copy; an HTTP answer (a 403 here, or the RLS 200 + []) is an answer -> thrown false, and no copy. A good load seeds.
+  await run("SE-OF1", async () => {
+    const t = mkTable(seedRows(2));
+    const A = mkSession(t); A.fetchHook = () => Promise.reject(new TypeError("Failed to fetch"));
+    const rA = await A.engine.load();
+    const B = mkSession(t); B.fetchHook = () => Promise.resolve({ ok: false, status: 403, text: () => Promise.resolve(JSON.stringify({ code: "42501", details: null, hint: null, message: "permission denied for table schedule_weeks" })) });
+    const rB = await B.engine.load();
+    const C = mkSession(t); const rC = await C.engine.load();
+    check("SE-OF1 the first load reports a read with no answer (thrown: true, not seeded) apart from an HTTP refusal (a 403: thrown false) — the open's kept copy keys on it; a good load seeds as before",
+      rA.ok === false && rA.thrown === true && !A.engine.isSeeded() && rB.ok === false && rB.thrown === false && !B.engine.isSeeded() && rC.ok === true && C.engine.isSeeded(),
+      JSON.stringify({ rA, rB, rC }));
+  });
+
   // SE3–SE5 — the three write shapes (R30, R34): CAS PATCH, plain INSERT, CAS DELETE.
   await run("SE3", async () => {
     const t = mkTable(seedRows(3));

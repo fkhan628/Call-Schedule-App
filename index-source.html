@@ -418,8 +418,8 @@ const dsgKeepWho = () => {
 };
 // The database's answers, as this page sees them (every request to it goes through window.fetch: config.js's
 // helpers, the sync engine, the reads in this file). It only watches, until the kept copy shows: then it refuses
-// every request to the database, so nothing is read into the copy or written from it, and the first answer from
-// the database (the probe's, or a request already out) reloads the page.
+// every request to the database, so nothing is read into the copy or written from it, and only a fresh answer
+// reloads the page: the copy's probe, fast enough for an open to read the schedule (DSG_WATCH below).
 const DSG_NET = (() => {
   const st = { lastGoodAt: 0, good: 0, fail: 0, snapshot: false, snapAt: 0, onGood: null, realFetch: null };
   if (typeof window === "undefined" || typeof window.fetch !== "function") return st;
@@ -449,16 +449,18 @@ const DSG_NET = (() => {
   st.mark = () => { const m = { good: st.good, fail: st.fail }; st.good = 0; st.fail = 0; return m; };
   return st;
 })();
-// The open's watch for a database that hangs: 12 s, and after the copy has shown for a hang, 30 s, then 60 s, in this
-// tab (sessionStorage), back to 12 s after an open that loads. A connection whose first answer takes 15 s then loads
-// normally on the next open instead of looping copy -> reload -> copy (DAV's read of #134). The copy's probe reloads
-// only when it answered faster than the watch the next open will use (DSG_WATCH.ms()), so a connection too slow to
-// open keeps the copy, with "Try again", instead of reloading into the same wait.
+// The kept copy's probe, in this tab (sessionStorage): every 30 s, and after each reload the probe takes, 60 s, then
+// 120 s, back to 30 s after an open that loads, so a link that answers the probe but still can't open doesn't reload
+// every 30 s. The probe reloads only for an answer inside FAST_MS, half the sync engine's read limit (T.read, 10 s):
+// the open sends the schedule read only after the setup read, and the engine aborts a slower one, so a slower link
+// would reload into "No call schedule to show" (DAV's second read of #134). The open's own watch stays 12 s: a longer
+// one only lets a late setup answer keep the copy away while the schedule read still times out.
 const DSG_WATCH = Object.freeze({
-  STEPS: Object.freeze([12000, 30000, 60000]),
+  FAST_MS: 5000,
+  STEPS: Object.freeze([30000, 60000, 120000]),
   level: () => { try { const n = Number(sessionStorage.getItem("dsg-offline-watch")); return Number.isInteger(n) && n > 0 && n < DSG_WATCH.STEPS.length ? n : 0; } catch (e) { return 0; } },
   ms: () => DSG_WATCH.STEPS[DSG_WATCH.level()],
-  bump: () => { try { sessionStorage.setItem("dsg-offline-watch", String(Math.min(DSG_WATCH.level() + 1, DSG_WATCH.STEPS.length - 1))); } catch (e) { /* storage blocked: the watch stays at 12 s */ } },
+  bump: () => { try { sessionStorage.setItem("dsg-offline-watch", String(Math.min(DSG_WATCH.level() + 1, DSG_WATCH.STEPS.length - 1))); } catch (e) { /* storage blocked: the probe stays at 30 s */ } },
   reset: () => { try { sessionStorage.removeItem("dsg-offline-watch"); } catch (e) { /* storage blocked: nothing was kept */ } },
 });
 
@@ -2619,7 +2621,7 @@ function CallSchedule() {
   // Show: the kept copy, in the public view, through the setters (the schedule through commitSchedule, the mirror's
   // one writer, which never pushes: the engine stays unseeded, so no week is pending, and the public view's guards
   // hold). From here every request to the database is refused (DSG_NET.snapshot), so no pull or write can take the
-  // copy in; the first answer from the database (the probe below, or a request already out) reloads the page.
+  // copy in; the probe below reloads the page once the database answers fast enough for an open (DSG_WATCH).
   const enterOfflineCopy = (kept) => {
     if (offlineSnapRef.current || !kept || !kept.bundle) return false;
     const b = kept.bundle;
@@ -2670,7 +2672,8 @@ function CallSchedule() {
     };
     return () => { DSG_NET.onGood = null; };
   }, []);
-  // While the kept copy shows: one small read (the probe) every 30 s, on "online", and when the page is shown again.
+  // While the kept copy shows: one small read (the probe) every 30 s (longer after a reload it took: DSG_WATCH), on
+  // "online", and when the page is shown again.
   useEffect(() => {
     if (!offlineSnap) return;
     const probe = async () => {
@@ -2678,12 +2681,13 @@ function CallSchedule() {
       const t0 = Date.now();
       try {
         const r = await DSG_NET.realFetch(`${SUPABASE_URL}/rest/v1/schedule_weeks?select=week_monday&limit=1`, { headers: dbHeaders, cache: "no-store" });
-        // an answer, and fast enough for the next open's watch (DSG_WATCH): too slow, the copy stays ("Try again" still reloads)
-        if (r.status < 500 && Date.now() - t0 < DSG_WATCH.ms() && DSG_NET.onGood) DSG_NET.onGood(t0);
+        // an answer fast enough for an open to read the schedule (DSG_WATCH.FAST_MS) reloads, and the next probe in this
+        // tab waits longer; a slower one leaves the copy ("Try again" still reloads)
+        if (r.status < 500 && Date.now() - t0 < DSG_WATCH.FAST_MS && DSG_NET.onGood) { DSG_WATCH.bump(); DSG_NET.onGood(t0); }
       } catch (e) { /* still no database: the copy stays */ }
     };
     const onVis = () => { if (!document.hidden) probe(); };
-    const t = setInterval(probe, 30000);
+    const t = setInterval(probe, DSG_WATCH.ms());
     window.addEventListener("online", probe);
     document.addEventListener("visibilitychange", onVis);
     return () => { clearInterval(t); window.removeEventListener("online", probe); document.removeEventListener("visibilitychange", onVis); };
@@ -2733,12 +2737,12 @@ function CallSchedule() {
     // ("not read") instead; every caller keeps its list then (Array.isArray).
     // (An older cached config.js has no querySignedIn: as before.)
     const readSignedIn = (table, opts) => (typeof db.querySignedIn === "function" ? db.querySignedIn(table, opts) : db.query(table, opts));
-    // Offline at the open, the slow kind (DAV 1609: on weak hospital Wi-Fi a read hangs rather than failing): if the
-    // watch (12 s; longer after a hang in this tab — DSG_WATCH) passes with no answer from the database and the
-    // schedule not read, the kept copy shows now, and the next open in this tab waits longer.
+    // Offline at the open, the slow kind (DAV 1609: on weak hospital Wi-Fi a read hangs rather than failing): if 12 s
+    // pass with no answer from the database and the schedule not read, the kept copy shows now, and this open stops at
+    // its next step (every read after it would be refused, and toast over the copy).
     const offlineWatch = setTimeout(() => {
-      if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded() && enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()))) DSG_WATCH.bump();
-    }, DSG_WATCH.ms());
+      if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded()) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
+    }, 12000);
     (async () => {
       loadFailedRef.current = false; // reset each load attempt
       try {
@@ -2747,6 +2751,7 @@ function CallSchedule() {
           .select("data,updated_at")
           .eq("id", "main")
           .single();
+        if (offlineSnapRef.current) return; // the copy showed while this read was out: this open stops here
         setupReadRef.current = true; // .single() throws on failure: this account's setup is read — the autosave may write it (adopted just below, in the same render)
         if (setupSyncRef.current.loadFail) { setupSyncRef.current.loadFail = false; setSaveError(false); setSaveStatus(s => s === "⚠ Not saving — schedule failed to load" ? "" : s); } // (M20: a read that succeeds takes down the red line a failed one put up)
         if (row?.data) {
@@ -2849,8 +2854,10 @@ function CallSchedule() {
       } catch (e) {
         console.error("Supabase load error:", e);
         loadFailedRef.current = true; // read threw — suppress autosave until a read succeeds
+        if (offlineSnapRef.current) return; // the copy is showing: this open stops, quietly
         showToast("Couldn't load the latest data — check your connection and reload.", "error");
       }
+      if (offlineSnapRef.current) return; // (the copy showed during the reads above)
       // The schedule: schedule_weeks, read by the sync engine — its own read,
       // independent of the blob above (a blob failure no longer leaves the
       // schedule unread). First pass: seeds the mirror. A later pass (sign-in,
@@ -2859,14 +2866,22 @@ function CallSchedule() {
       // leaves the engine unloaded: edits are refused with a reason and the
       // 60-s pull repairs it — never a blank schedule that could be saved over
       // the table.
-      let engineOk = false;
+      let engineOk = false, engineGotNoAnswer = false;
       {
         const sr = await schedSyncRef.current.load();
         engineOk = !!sr.ok;
+        engineGotNoAnswer = !sr.ok && (!!sr.thrown || sr.reason === "timeout"); // its read had no answer: thrown, or past the load's deadline
         if (sr.ok && Object.keys(scheduleRef.current).length) everHadRealDataRef.current = true;
       }
+      // The schedule's own read had no answer (the network, the engine's T.read, DSG_NET's refusal), though another
+      // read may have: on a 10-12 s link the setup read beats the watch and the schedule read still times out, and
+      // the open ended on "No call schedule to show". The schedule can't be shown, so the copy is, now (DAV's second
+      // read of #134). A 4xx or the RLS 200 + [] is an answer, as below.
+      if (!engineOk && engineGotNoAnswer && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
+      if (offlineSnapRef.current) return;
       let timeOffOk = true;
       if (USE_TIME_OFF) { timeOffOk = (await loadTimeOff()) === true; } // vacations/no-call come from time_off, not the blob
+      if (offlineSnapRef.current) return;
       await loadSilvisFeed();      // cached Silvis days (anon read) — the generator/editor gates read these
       refreshSilvisFeed(true);     // and ask the function to re-pull Silvis in the background (signed-in only)
       clearTimeout(offlineWatch);
@@ -16674,6 +16689,7 @@ function createSchedSync(deps) {
   let known = {};                  // K -> { data, canon, version, updated_at } as last confirmed
   let seeded = false;              // a whole-table read has succeeded this session (the load gate)
   let loadFailed = false;          // the last load attempt failed while unseeded
+  let lastReadThrown = false;      // the last whole-table read had no answer (thrown: the network, T.read, a refusal)
   let gen = 0;                     // bumped by reset(): a job from an older generation lands nothing
   const sent = {};                 // K -> [canon] bodies sent and not yet confirmed (chain + keepalive)
   const failed = new Set();        // K whose last attempt didn't land (vs merely "saving")
@@ -16898,6 +16914,7 @@ function createSchedSync(deps) {
   };
   const readAll = async () => {
     const r = await readReq(`${base()}?select=week_monday,data,version,updated_at&order=week_monday.asc&limit=5000`);
+    lastReadThrown = !!r.thrown; // (runLoad reports it: the open shows the kept copy when the schedule had no answer)
     return (r.thrown || !r.ok || !Array.isArray(r.body)) ? null : r.body;
   };
   const readSome = async (keys) => {
@@ -17378,7 +17395,7 @@ function createSchedSync(deps) {
     if (seeded) return runPull();
     const rows = await readAll();
     if (gen !== g) return { ok: false, skipped: "reset" };
-    if (!rows) { loadFailed = true; report(); return { ok: false }; }
+    if (!rows) { loadFailed = true; report(); return { ok: false, thrown: lastReadThrown }; }
     known = {}; const next = {};
     rows.forEach(x => { known[x.week_monday] = fromRow(x); next[x.week_monday] = clone(x.data); });
     seeded = true; loadFailed = false; staleRemovals = 0; removalSig = "";

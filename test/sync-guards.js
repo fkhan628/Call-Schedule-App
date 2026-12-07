@@ -28242,25 +28242,31 @@ await (async () => {
       const e2 = env(false, true), g2 = mk(e2); g2(5);
       r.onGoodRule = afterOld === 0 && afterUndef === 0 && afterNew === 1 && afterTwice === 1 && J(lines) === J([null]) && e2.offlineLineRef.current === null && reloads === 1;
     } catch (ex) { r.onGoodThrew = String(ex).slice(0, 160); }
-    // OF9 the open's watch, executed (a fake sessionStorage): 12 s, then 30 s and 60 s after a copy for a hang, never more;
-    //     a good open's reset brings back 12 s; an unreadable level is 12 s
+    // OF9 the copy's probe rhythm, executed (a fake sessionStorage): 30 s, then 60 s and 120 s after each reload the probe
+    //     takes, never more; a good open's reset brings back 30 s; an unreadable level is 30 s; FAST_MS is half the sync
+    //     engine's T.read (10 s) — the probe reloads only for an answer the open's schedule read can match (DAV's second read)
     try {
       const ss = {};
       const W = vm.runInContext(cut(S, "const DSG_WATCH = Object.freeze({", "\n});\n") + "\nDSG_WATCH;", vm.createContext({ Number, String, Math, Object,
         sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } } }));
       const seq = [W.ms()]; W.bump(); seq.push(W.ms()); W.bump(); seq.push(W.ms()); W.bump(); seq.push(W.ms()); W.reset(); seq.push(W.ms());
       ss["dsg-offline-watch"] = "9"; seq.push(W.ms()); ss["dsg-offline-watch"] = "x"; seq.push(W.ms());
-      r.watchSteps = J(seq) === J([12000, 30000, 60000, 60000, 12000, 12000, 12000]);
+      r.watchSteps = J(seq) === J([30000, 60000, 120000, 120000, 30000, 30000, 30000]) && W.FAST_MS === 5000 && W.FAST_MS * 2 === 10000;
       r.watchSaid = seq;
     } catch (ex) { r.watchThrew = String(ex).slice(0, 160); }
     // OF6
     r.open = cnt(S, "      if (!engineOk && DSG_NET.lastGoodAt === 0 && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));\n      else if (engineOk && timeOffOk && !loadFailedRef.current && !offlineSnapRef.current) { setKeepNudge(n => n + 1); DSG_WATCH.reset(); }") === 1
-      && cnt(S, "if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded() && enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()))) DSG_WATCH.bump();\n    }, DSG_WATCH.ms());") === 1
+      && cnt(S, "if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded()) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));\n    }, 12000);") === 1
+      && cnt(S, "        engineGotNoAnswer = !sr.ok && (!!sr.thrown || sr.reason === \"timeout\");") === 1
+      && cnt(S, "      if (!engineOk && engineGotNoAnswer && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));\n      if (offlineSnapRef.current) return;\n") === 1
+      && cnt(S, "    if (!rows) { loadFailed = true; report(); return { ok: false, thrown: lastReadThrown }; }") === 1 && cnt(S, "    lastReadThrown = !!r.thrown;") === 1
+      && cnt(S, "if (offlineSnapRef.current) return;") === 5 // the open stops quietly once the copy shows (no refused read toasts over it)
       && cnt(S, "clearTimeout(offlineWatch);") === 2;
     r.onlyOn = cnt(S, "setIsPublicMode(") === 1 && cnt(S, "setIsPublicMode(true);") === 1 && cnt(S, "const [isPublicMode, setIsPublicMode] = useState(urlPublicMode);") === 1;
     r.account = cnt(S, "    if (prev && prev !== uid) DSG_KEEP.drop(\"u:\" + prev);\n") === 1 && cnt(S, "DSG_KEEP.drop(") === 1 && cnt(S, "  }, [authUser]);") >= 1;
     r.probe = cnt(S, "await DSG_NET.realFetch(`${SUPABASE_URL}/rest/v1/schedule_weeks?select=week_monday&limit=1`, { headers: dbHeaders, cache: \"no-store\" });") === 1
-      && cnt(S, "if (r.status < 500 && Date.now() - t0 < DSG_WATCH.ms() && DSG_NET.onGood) DSG_NET.onGood(t0);") === 1;
+      && cnt(S, "if (r.status < 500 && Date.now() - t0 < DSG_WATCH.FAST_MS && DSG_NET.onGood) { DSG_WATCH.bump(); DSG_NET.onGood(t0); }") === 1
+      && cnt(S, "    const t = setInterval(probe, DSG_WATCH.ms());") === 1;
     r.storageOnly = cnt(S, "localStorage.setItem(DSG_KEEP.key(who), s)") === 1 && cnt(S, "DSG_KEEP.write(") === 1;
     r.writersClosed = cnt(S, "schedSyncBridgeRef.current = { canWrite: !isPublicMode,") === 1 && cnt(S, "if (isPublicMode) return;  // Public viewers never write to the DB") === 1;
     r.lines = cnt(S, "⚠ Offline — showing the schedule as of {DSG_KEEP.asOf(offlineLine.at)}") === 1
@@ -28282,11 +28288,11 @@ await (async () => {
     R.keep === true, said(["keep", "keepSaid"]));
   check("OF5 the edit gate, executed: offline, schedEditable refuses first and says the copy's time; online, the engine's own gate speaks; setupEditable starts with the same refusal",
     R.gate === true && R.setupGate === true, said(["gate", "setupGate"]));
-  check("OF6 the wiring: the open's offline branch (no answer at all) and its 12-s watch; the public view only ever turned on; the leaving account's copy dropped; the probe and the reload; one storage write; the public view's write guards; the lines",
+  check("OF6 the wiring: the open's offline branches (no answer at all; the schedule's own read with no answer — the engine says thrown) and its fixed 12-s watch; the open stops quietly once the copy shows; the public view only ever turned on; the leaving account's copy dropped; the probe (inside FAST_MS, its rhythm backed off) and the reload; one storage write; the public view's write guards; the lines",
     ["open", "onlyOn", "account", "probe", "storageOnly", "writersClosed", "lines"].every((k) => R[k] === true), said(["open", "onlyOn", "account", "probe", "storageOnly", "writersClosed", "lines"]));
   check("OF8 the copy's reload, executed: an answer to a request sent before the copy showed (the slow open's) never reloads it — only one sent after; once; in page, an answer clears the line (DAV's read of #134: the 15-s reload loop)",
     R.onGoodRule === true, said(["onGoodRule"]));
-  check("OF9 the open's watch, executed: 12 s, then 30 s and 60 s after a copy shown for a hang (this tab), never more; a good open resets it to 12 s; an unreadable level reads 12 s",
+  check("OF9 the copy's probe, executed: every 30 s, then 60 s and 120 s after each reload it takes (this tab), never more; a good open resets it; an unreadable level reads 30 s; it reloads only inside FAST_MS (5 s, half the engine's 10-s read limit)",
     R.watchSteps === true, said(["watchSteps", "watchSaid"]));
   const MUTANTS = [
     ["the guard never closes", "    DSG_NET.snapshot = true;\n", ""],
@@ -28303,13 +28309,19 @@ await (async () => {
     ["\"as of\" never says the date", "return !withDate && d.toDateString() === n.toDateString() ? time :", "return true ? time :"],
     ["the OR board's line undated", "{DSG_KEEP.asOf(offlineSnap.at, null, isOrView)}", "{DSG_KEEP.asOf(offlineSnap.at)}"],
     ["never \"may be out of date\"", "isOld: (at, now) => (now ? Date.parse(now) : Date.now()) - Date.parse(at) > 24 * 60 * 60 * 1000,", "isOld: () => false,"],
-    ["no watch for a hang", "    }, DSG_WATCH.ms());", "    }, 1200000);"],
     ["an answer from before the copy reloads it", "if (sentAt >= DSG_NET.snapAt && !reloading) {", "if (!reloading) {"],
-    ["the watch never backs off", "&& enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()))) DSG_WATCH.bump();", "&& enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()))) {}"],
     ["a good open never resets the watch", "{ setKeepNudge(n => n + 1); DSG_WATCH.reset(); }", "{ setKeepNudge(n => n + 1); }"],
     ["a copy kept with weeks pending", "    if (schedSyncRef.current.pending().length) return false;", "    if (false) return false;"],
-    ["a slow probe reloads", " && Date.now() - t0 < DSG_WATCH.ms() && DSG_NET.onGood)", " && DSG_NET.onGood)"],
-    ["the watch's steps never grow", "  STEPS: Object.freeze([12000, 30000, 60000]),", "  STEPS: Object.freeze([12000, 12000, 12000]),"],
+    ["no watch for a hang", "    }, 12000);", "    }, 1200000);"],
+    ["the probe reloads a slow answer", " && Date.now() - t0 < DSG_WATCH.FAST_MS && DSG_NET.onGood)", " && DSG_NET.onGood)"],
+    ["the probe's rhythm never backs off", "{ DSG_WATCH.bump(); DSG_NET.onGood(t0); }", "{ DSG_NET.onGood(t0); }"],
+    ["the probe's steps never grow", "  STEPS: Object.freeze([30000, 60000, 120000]),", "  STEPS: Object.freeze([30000, 30000, 30000]),"],
+    ["FAST_MS past the engine's read limit", "  FAST_MS: 5000,", "  FAST_MS: 30000,"],
+    ["no copy when the schedule's own read had no answer", "      if (!engineOk && engineGotNoAnswer && !offlineSnapRef.current) enterOfflineCopy(", "      if (false && engineGotNoAnswer && !offlineSnapRef.current) enterOfflineCopy("],
+    ["a 4xx on the schedule read shows the copy", "engineGotNoAnswer = !sr.ok && (!!sr.thrown || sr.reason === \"timeout\");", "engineGotNoAnswer = !sr.ok;"],
+    ["the engine forgets it had no answer", "return { ok: false, thrown: lastReadThrown };", "return { ok: false };"],
+    ["the open runs on under the copy", "        if (offlineSnapRef.current) return; // the copy is showing: this open stops, quietly\n", ""],
+
   ];
   const unanchored = [], survived = [], killed = [];
   for (const [name, from, to] of MUTANTS) {
