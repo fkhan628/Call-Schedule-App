@@ -26924,8 +26924,10 @@ await (async () => {
     const gA = IS.indexOf("              return calGrid.map((day,i)=>{\n"), grid = gA < 0 ? "" : IS.slice(gA, IS.indexOf("{calDayOpen && (() => {", gA)); // (Generate's preview grid keeps its blanks)
     // (changed ON PURPOSE 2026-12-06, release G: 0.5 -> 0.7, Faraz 14:52 "make a little darker" — measured live with axe:
     // the faded texts' median contrast 2.10 -> 3.01 light, 3.05 -> 4.60 dark; still clearly faded; XG5)
-    check("UB1 (U4) such a cell is the same cell, faded: its tag marks it (data-cal-out) and its style adds opacity 0.7 — the same chips, filters and vacation bar, and a tap opens its own day's sheet (openCalDay(ds)); the blank div it replaced is gone, and calGrid keeps its blanks (BK2)",
-      tag.includes('data-cal-out={outM ? "1" : undefined}') && tag.includes("...(outM ? { opacity: 0.7 } : {}),") && tag.includes("onClick={e=>openCalDay(ds, e.currentTarget)}")
+    // (changed ON PURPOSE 2026-12-07, release I-b's I4 — Faraz 16:35 CT "Greyer background": no fade at all; the cell's fill
+    // is cellBg's outM branch, a grey, and every text on it is at full strength - RK measures it)
+    check("UB1 (U4) such a cell is the same cell on a greyer fill: its tag marks it (data-cal-out) and carries no opacity (I4: the fill says it, RK) — the same chips, filters and vacation bar, and a tap opens its own day's sheet (openCalDay(ds)); the blank div it replaced is gone, and calGrid keeps its blanks (BK2)",
+      tag.includes('data-cal-out={outM ? "1" : undefined}') && !tag.includes("opacity") && tag.includes("onClick={e=>openCalDay(ds, e.currentTarget)}")
         && !!grid && !grid.includes("<div key={`e${i}`}") && !grid.includes("if(!day) return") && cnt("{dayN}</span>") === 2 && cnt("{day}</span>") === 0,
       tag.slice(0, 200));
   }
@@ -27055,11 +27057,14 @@ await (async () => {
       J({ sub, letters: letters.map((x) => [x.L, x.light, cr(x.light, PAGE.light).toFixed(2), x.dark, cr(x.dark, PAGE.dark).toFixed(2)]) }));
     // (changed ON PURPOSE 2026-12-05, UI batch 2: the Calendar cell's three inks behind `dk ?` — CAL_DK's in dark mode, UC
     // measures those; these light ones unchanged. Generate's preview keeps the plain "A", light in both themes)
-    const cellInks = { appA: ['<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>', "#a86a38", ["#fcf4f0"], 3], holHrs: ['<span style={{color:dk?CAL_DK.holHrs:"#8a5a20",fontSize:8}}>{e.hours}</span>', "#8a5a20", ["#fef0e8"], 4.5],
-      appOff: ['<div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:"#5d6b78",whiteSpace:"nowrap"}}>', "#5d6b78", CELL_BGS, 4.5] };
+    // (changed ON PURPOSE 2026-12-07, release I-b: the APP letter #a86a38 (4.04:1 on its chip, DAV 1637) -> the legend's
+    // #965c2e, now held to 4.5:1 like S / W / N since release H; the APP-off line's ink behind outM - #4a5868 on a
+    // neighbouring month's grey (I4, RK) - its in-month ink unchanged)
+    const cellInks = { appA: ['<span style={{color:dk?CAL_DK.label.A:"#965c2e",fontWeight:700}}>A</span>', "#965c2e", ["#fcf4f0"], 4.5], holHrs: ['<span style={{color:dk?CAL_DK.holHrs:"#8a5a20",fontSize:8}}>{e.hours}</span>', "#8a5a20", ["#fef0e8"], 4.5],
+      appOff: ['<div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:(outM?"#4a5868":"#5d6b78"),whiteSpace:"nowrap"}}>', "#5d6b78", CELL_BGS, 4.5] };
     const inkBad = Object.entries(cellInks).filter(([, [needle, ink, bgs, min]]) => cnt(needle) < 1 || !bgs.every((b) => cr(ink, b) >= min)).map(([k]) => k);
-    check("UB6 (U19) the cells' small inks in light mode (dark mode's: UC): the APP chip's \"A\" #a86a38 (≥ 3:1 on its chip; it was 3.0), a holiday chip's hours #8a5a20 (≥ 4.5:1; 3.9), the APP day-offs line #5d6b78 (≥ 4.5:1 on every cell fill; 2.9) — and no cell text left at #8a94a0 or #a07030",
-      inkBad.length === 0 && cnt('<span style={{color:"#a86a38",fontWeight:700}}>A</span>') === 1 && cnt('<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>') === 1 && cnt('fontSize:8.5,color:"#8a94a0"') === 0 && cnt('color:"#a07030",fontSize:8}}') === 0, J(inkBad));
+    check("UB6 (U19) the cells' small inks in light mode (dark mode's: UC): the APP chip's \"A\" #965c2e (≥ 4.5:1 on its chip since release I-b; #a86a38 read 4.04), a holiday chip's hours #8a5a20 (≥ 4.5:1; 3.9), the APP day-offs line #5d6b78 (≥ 4.5:1 on every in-month cell fill; 2.9) — and no cell text left at #8a94a0 or #a07030",
+      inkBad.length === 0 && cnt('<span style={{color:"#965c2e",fontWeight:700}}>A</span>') === 1 && cnt('<span style={{color:dk?CAL_DK.label.A:"#965c2e",fontWeight:700}}>A</span>') === 1 && cnt('fontSize:8.5,color:"#8a94a0"') === 0 && cnt('color:"#a07030",fontSize:8}}') === 0, J(inkBad));
   }
 })().catch(ex => check("UB harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
@@ -27223,10 +27228,15 @@ await (async () => {
   const SITES = [
     ['cellBg = dk ? CAL_DK.cell.fierceP : "#fef3d0";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.borderP : "#e0c870"}`;', 1],
     ['cellBg = dk ? CAL_DK.cell.fierceB : "#e8f0fc";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.borderB : "#c8d8ec"}`;', 1],
-    ['cellBg = dk ? CAL_DK.cell.wknd : "#edf0f4";', 1], ['cellBg = dk ? CAL_DK.cell.wkday : "#f8f9fb";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;', 2],
+    ['cellBg = dk ? CAL_DK.cell.wknd : "#edf0f4";', 1], ['cellBg = dk ? CAL_DK.cell.wkday : "#f8f9fb";', 1],
+    // (changed ON PURPOSE 2026-12-07, release I-b's I4 - Faraz 16:35 CT "Greyer background": a neighbouring month's day takes
+    // the fill chain's first branch, CAL_DK.cell.out / #dee1e6, with the usual border (3 sites now); RK measures it)
+    ['cellBg = dk ? CAL_DK.cell.out : "#dee1e6";', 1], ['cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;', 3],
     // (changed ON PURPOSE 2026-12-06, release G: the light weekend day number #5a7090 (4.40-4.42:1, axe) -> #566a89, a step
     // darker in the same hue (4.79-4.81:1); XG5 measures it)
-    ['color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd?"#566a89":"#4a5868"),fontFamily:mono}}>{dayN}</span>', 1],
+    // (changed ON PURPOSE 2026-12-07, release I-b's I4: on a neighbouring month's grey the light day number is the weekday
+    // ink, a weekend's too - #566a89 reads 4.19 there; each in-month ink unchanged; RK)
+    ['color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd&&!outM?"#566a89":"#4a5868"),fontFamily:mono}}>{dayN}</span>', 1],
     ['color:dk?CAL_DK.hol:"#9a4a12",whiteSpace:"nowrap"', 1],
     ['color:dk?CAL_DK.bkp.ink:"#8a6a10",background:dk?CAL_DK.bkp.bg:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}', 1],
     ['color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}', 1],
@@ -27244,11 +27254,14 @@ await (async () => {
     ['background:P?(dk?CAL_DK.silvis.pBg:"#e8f0fc"):(dk?CAL_DK.silvis.bBg:"#f4f6fa"),border:`1px solid ${P?(dk?CAL_DK.silvis.pBd:"#7a9ad0"):(dk?CAL_DK.silvis.bBd:"#c8d0dc")}`}}>', 1],
     ['<span style={{color:dk?(P?CAL_DK.silvis.p:CAL_DK.silvis.b):(P?"#1a4a9a":"#5d6b78"),fontWeight:700}}>{chip.label}</span>', 1],
     ['background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#e8d0c0"}`}}>', 1],
-    ['<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>', 1],
+    // (changed ON PURPOSE 2026-12-07, release I-b: the APP letter's light ink #a86a38 -> #965c2e, DAV 1637; RK3)
+    ['<span style={{color:dk?CAL_DK.label.A:"#965c2e",fontWeight:700}}>A</span>', 1],
     ['<span style={{color:dk?(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.dk||CAL_DK.name):(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878")}}>{aMap[e.appId]?.name||"?"}</span>', 1],
-    ['<div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:"#5d6b78",whiteSpace:"nowrap"}}>', 1],
-    ['<div style={{fontSize:8,color:dk?CAL_DK.fierceP:"#8a6a10",marginTop:1,fontWeight:600}}>⚡ Fierce Primary</div>}', 1],
-    ['<div style={{fontSize:8,color:dk?CAL_DK.fierceB:"#1a6fa8",marginTop:1,fontWeight:600}}>🛡 Fierce Backup</div>}', 1],
+    // (changed ON PURPOSE 2026-12-07, release I-b's I4: on a neighbouring month's grey the APP-off line and the two Fierce
+    // lines take a step darker light ink - #4a5868, #7a5a18, #2c5a80 - their in-month inks unchanged; RK2)
+    ['<div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:(outM?"#4a5868":"#5d6b78"),whiteSpace:"nowrap"}}>', 1],
+    ['<div style={{fontSize:8,color:dk?CAL_DK.fierceP:(outM?"#7a5a18":"#8a6a10"),marginTop:1,fontWeight:600}}>⚡ Fierce Primary</div>}', 1],
+    ['<div style={{fontSize:8,color:dk?CAL_DK.fierceB:(outM?"#2c5a80":"#1a6fa8"),marginTop:1,fontWeight:600}}>🛡 Fierce Backup</div>}', 1],
     ['background: dk ? CAL_DK.vac.bg : "#e4e7ec",', 1], ['color: dk ? CAL_DK.vac.ink : "#4a5a68", // 5.7:1 on the bar', 1],
     ['<div style={{background:dk?CAL_DK.banner.bg:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:`1px solid ${dk?CAL_DK.banner.bd:"#b0d0f0"}`,', 1],
     ['color:callNowLine.backup?(dk?CAL_DK.banner.nowB:"#8a6a10"):(dk?CAL_DK.banner.now:"#1a6e3c"),marginBottom:hasCallToday?8:0}}>', 1],
@@ -28222,15 +28235,17 @@ await (async () => {
   const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const over = (fg, alpha, bg) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * alpha + parseInt(bg.slice(i, i + 2), 16) * (1 - alpha)).toString(16).padStart(2, "0")).join("");
-  const wkDay = (IS.match(/:\(isWknd\?"(#[0-9a-f]{6})":"#4a5868"\),fontFamily:mono\}\}>\{dayN\}<\/span>/) || [])[1] || "";
+  // (changed ON PURPOSE 2026-12-07, release I-b's I4: the weekend ink is read behind `isWknd&&!outM` - a neighbouring
+  // month's day takes the weekday ink on its grey, RK - and the 0.7 fade is gone, replaced by that grey)
+  const wkDay = (IS.match(/:\(isWknd&&!outM\?"(#[0-9a-f]{6})":"#4a5868"\),fontFamily:mono\}\}>\{dayN\}<\/span>/) || [])[1] || "";
   const fierce = (IS.match(/\{key:"fierce",label:"Fierce",color:"(#[0-9a-f]{6})"/) || [])[1] || "";
-  const opac = (IS.match(/\.\.\.\(outM \? \{ opacity: ([0-9.]+) \} : \{\}\),/) || [])[1] || "";
+  const opac = (IS.match(/\.\.\.\(outM \? \{ opacity: ([0-9.]+) \} : \{\}\),/) || [])[1] || "none";
   const r = {
     wkDayOnWknd: wkDay && ratio(wkDay, "#edf0f4"), wkDayOnFierceB: wkDay && ratio(wkDay, "#e8f0fc"),
     fierceChip: fierce && ratio(fierce, over(fierce, 0x18 / 255, "#ffffff")),
   };
-  check("XG5 the near-misses, measured (WCAG 2.x): the light weekend day number on the weekend and backup-Fierce fills, and the Fierce filter chip on its own tint, each >= 4.5:1 (axe had 4.40 / 4.42 / 4.48); the neighbouring months' days at opacity 0.7 (Faraz: a little darker)",
-    r.wkDayOnWknd >= 4.5 && r.wkDayOnFierceB >= 4.5 && r.fierceChip >= 4.5 && opac === "0.7",
+  check("XG5 the near-misses, measured (WCAG 2.x): the light weekend day number on the weekend and backup-Fierce fills, and the Fierce filter chip on its own tint, each >= 4.5:1 (axe had 4.40 / 4.42 / 4.48); the neighbouring months' days no longer faded (release G's 0.7 gave way to I4's grey, Faraz 16:35 CT)",
+    r.wkDayOnWknd >= 4.5 && r.wkDayOnFierceB >= 4.5 && r.fierceChip >= 4.5 && opac === "none",
     J({ wkDay, fierce, opac, r }));
 })().catch(ex => check("XG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
@@ -29128,7 +29143,8 @@ await (async () => {
 // ─── RJ. Release I-b (2026-12-07, SEC): light mode's faint inks (SEC 1536; SIL 1526 GO with notes 2 and 4, SIL 1527) ───
 // A scheduler's views from fixtures, light mode: 185 texts under 4.5:1, 259 with the week editor, the swap options and
 // Stats' four tables - mostly five faint greys used as text, and a few warm or green inks a step too light. After: the
-// neighbouring-month days at their 0.7 fade (I4, Faraz's look call) and disabled buttons (exempt) only; dark mode no worse.
+// neighbouring-month days at their 0.7 fade (I4, Faraz's look call - RK, below) and disabled buttons (exempt) only; dark
+// mode no worse.
 //   RJ1 the faint greys (#7a8a98 3.55:1 on white, #8a94a0 3.08, #9aa4ae 2.53, #a0a8b0 2.41, #6a7a88 4.42) are gone from every
 //       light-mode text colour in index-source.html and app-styles.js - a plain colour, a ternary's light branch, the muted
 //       constants (dkSubtext, muted, the totals card's faint) and the printed calendar's CSS (SIL's note 2): what is left of
@@ -29237,6 +29253,97 @@ await (async () => {
   check("RJ5 every mutant of release I-b (" + MUTANTS.length + ": each anchor found exactly once, the plain grey's first of many) turns an RJ check red",
     allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
 })().catch(ex => check("RJ harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── RK. Release I-b's I4 (2026-12-07, SEC; Faraz 16:35 CT "Greyer background"): a neighbouring month's day at full strength ───
+// Release G faded a neighbouring month's day to opacity 0.7 (Faraz 14:52, "a little darker"), which left every text on it
+// at about 3:1 in light mode: the 59 texts I-b's light sweep still had under the floor were all these. Faraz's look call
+// (16:35 CT): full-strength text on a greyer background.
+//   RK1 no opacity on the cell; outM is the fill chain's first branch - one grey whatever the week (a Fierce week's tint
+//       included), light #dee1e6 / dark CAL_DK.cell.out, with the usual border.
+//   RK2 measured, with the real CAL_DK: the grey reads greyer than every in-month fill (light >= 1.1:1 against each; dark
+//       >= 1.05) and is neutral (its channels within 12 of each other) beside the navy; the vacation bar still shows on it
+//       (>= 1.05); every text that sits on it bare reads >= 4.5:1 there, in both modes - the day number (the weekday ink on
+//       a weekend too: the weekend's #566a89 reads 4.19 there), the holiday's name, the APP-off line, the Fierce Primary /
+//       Backup lines - while each keeps its in-month ink on the in-month fills.
+//   RK3 the APP letter (DAV 1637): #a86a38 read 4.04:1 on its chip and 4.14 in Generate's preview; both sites take the
+//       legend's #965c2e (>= 4.5 on the chip, on white and on the preview's fills), and DK_SHEET keeps no #a86a38 pair.
+//   RK4 every mutant (each anchor once) turns an RK check red.
+console.log("\nRK. Release I-b's I4 (2026-12-07)");
+await (async () => {
+  const J = JSON.stringify;
+  const IS0 = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const isHex = (h) => /^#[0-9a-f]{6}$/i.test(String(h));
+  const cr = (a, b) => (isHex(a) && isHex(b) ? +((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)).toFixed(3) : 0);
+  const neutral = (h) => { if (!isHex(h)) return false; const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c) <= 12; };
+  const cnt = (s, n) => s.split(n).length - 1;
+  const calDkOf = (IS) => { try { return vm.runInNewContext("(" + (IS.match(/\nconst CAL_DK = (Object\.freeze\(\{[\s\S]*?\n\}\));\n/) || [])[1] + ")"); } catch (e) { return null; } };
+  const LIGHT_IN = ["#f8f9fb", "#edf0f4", "#fef3d0", "#e8f0fc"]; // a weekday, a weekend, a Fierce primary week, a Fierce backup week
+  const run = (IS) => {
+    const r = {};
+    const D = calDkOf(IS) || { cell: {}, day: {}, vac: {} };
+    // RK1: the cell
+    const tagA = IS.indexOf("<div key={ds} data-cal-today="), tag = tagA < 0 ? "" : IS.slice(tagA, IS.indexOf("}}>", tagA) + 3);
+    const chainA = IS.indexOf("              let cellBg;\n              let cellBorder;\n"), chain = chainA < 0 ? "" : IS.slice(chainA, IS.indexOf("\n              }\n", chainA));
+    const firstIf = (chain.match(/\n\s*if \(([^)]*)\) \{/) || [])[1];
+    const outFill = (chain.match(/if \(outM\) \{\n\s*cellBg = dk \? CAL_DK\.cell\.out : "(#[0-9a-f]{6})";\n\s*cellBorder = `1px solid \$\{dk \? CAL_DK\.cell\.border : "#e8ecf0"\}`;\n\s*\} else if \(isFiercePrimaryWeek && calFilters\.fierce\) \{/) || [])[1];
+    r.outFill = outFill;
+    r.RK1 = !!tag && !/opacity/.test(tag) && cnt(IS, "outM ? { opacity") === 0 && firstIf === "outM" && outFill === "#dee1e6" && isHex(D.cell.out)
+      && tag.includes('data-cal-out={outM ? "1" : undefined}') && tag.includes("background: cellBg,") && tag.includes("border: cellBorder,");
+    // RK2: measured
+    const inkOf = (re) => (IS.match(re) || [])[1];
+    const day = inkOf(/color:dk\?\(isWknd\?CAL_DK\.day\.wknd:CAL_DK\.day\.wkday\):\(isWknd&&!outM\?"#566a89":"(#[0-9a-f]{6})"\),fontFamily:mono\}\}>\{dayN\}<\/span>/);
+    const hol = inkOf(/color:dk\?CAL_DK\.hol:"(#[0-9a-f]{6})",whiteSpace:"nowrap"/);
+    const off = inkOf(/color:dk\?CAL_DK\.appOff:\(outM\?"(#[0-9a-f]{6})":"#5d6b78"\),whiteSpace:"nowrap"\}\}>/);
+    const fP = inkOf(/color:dk\?CAL_DK\.fierceP:\(outM\?"(#[0-9a-f]{6})":"#8a6a10"\),marginTop:1,fontWeight:600\}\}>⚡ Fierce Primary<\/div>\}/);
+    const fB = inkOf(/color:dk\?CAL_DK\.fierceB:\(outM\?"(#[0-9a-f]{6})":"#1a6fa8"\),marginTop:1,fontWeight:600\}\}>🛡 Fierce Backup<\/div>\}/);
+    const lightOn = { day, hol, off, fP, fB }, darkOn = { dayWk: D.day.wkday, dayWe: D.day.wknd, hol: D.hol, off: D.appOff, fP: D.fierceP, fB: D.fierceB };
+    r.light = Object.fromEntries(Object.entries(lightOn).map(([k, v]) => [k, [v, cr(v, outFill)]]));
+    r.dark = Object.fromEntries(Object.entries(darkOn).map(([k, v]) => [k, [v, cr(v, D.cell.out)]]));
+    r.greyer = { light: LIGHT_IN.map((b) => cr(outFill, b)), dark: [D.cell.wkday, D.cell.wknd, D.cell.fierceP, D.cell.fierceB].map((b) => cr(D.cell.out, b)), vacL: cr(outFill, "#e4e7ec"), vacD: cr(D.cell.out, D.vac.bg) };
+    // each line keeps its in-month ink on the in-month fills (UB2 / UB6 / XG5 / UC2 read those)
+    const kept = cnt(IS, '(isWknd&&!outM?"#566a89":"#4a5868")') === 1 && cnt(IS, '(outM?"#4a5868":"#5d6b78")') === 1 && cnt(IS, '(outM?"#7a5a18":"#8a6a10")') === 1 && cnt(IS, '(outM?"#2c5a80":"#1a6fa8")') === 1;
+    r.RK2 = kept && Object.values(r.light).every(([v, c]) => isHex(v) && c >= 4.5) && Object.values(r.dark).every(([v, c]) => isHex(v) && c >= 4.5)
+      && r.greyer.light.every((c) => c >= 1.1) && r.greyer.dark.every((c) => c >= 1.05) && neutral(outFill) && neutral(D.cell.out) && r.greyer.vacL >= 1.05 && r.greyer.vacD >= 1.05;
+    // RK3: the APP letter
+    const A1 = '<span style={{color:"#965c2e",fontWeight:700}}>A</span>', A2 = '<span style={{color:dk?CAL_DK.label.A:"#965c2e",fontWeight:700}}>A</span>';
+    const dkA = /\["#a86a38", "#[0-9a-f]{6}"\]/.test(IS);
+    r.app = ["#fcf4f0", "#ffffff", "#e8f0e8", "#f4faf4"].map((b) => cr("#965c2e", b));
+    r.RK3 = cnt(IS, A1) === 1 && cnt(IS, A2) === 1 && cnt(IS, "#a86a38") === 0 && !dkA && r.app.every((c) => c >= 4.5)
+      && cnt(IS, '<span><span style={{color:dk?"#c08050":"#965c2e",fontWeight:700}}>A</span> APP</span>') === 1;
+    return r;
+  };
+  const R = run(IS0);
+  check("RK1 (I4) a neighbouring month's day carries no opacity: outM is the fill chain's first branch - one grey whatever its week (a Fierce week's tint included), light #dee1e6 / dark CAL_DK.cell.out, with the usual border",
+    R.RK1, J({ outFill: R.outFill }));
+  check("RK2 (I4) measured with the real CAL_DK: the grey reads greyer than every in-month fill (light >= 1.1:1, dark >= 1.05) and is a neutral grey, the vacation bar still shows on it, and every text that sits on it bare reads >= 4.5:1 there in both modes (the day number, the holiday's name, the APP-off line, the two Fierce lines), each keeping its in-month ink elsewhere",
+    R.RK2, J({ light: R.light, dark: R.dark, greyer: R.greyer }));
+  check("RK3 the APP letter (DAV 1637): #a86a38 (4.04:1 on its chip, 4.14 in Generate's preview) is gone; both sites take the legend's #965c2e, >= 4.5 on the chip, white and the preview's fills, and the dark table keeps no #a86a38 pair",
+    R.RK3, J(R.app));
+  const allOk = (x) => x.RK1 && x.RK2 && x.RK3;
+  const MUTANTS = [
+    ["the 0.7 fade comes back on the cell", 'display:"flex", flexDirection:"column", minWidth:0, cursor:"pointer",\n                }}>', 'display:"flex", flexDirection:"column", minWidth:0, cursor:"pointer",\n                  ...(outM ? { opacity: 0.7 } : {}),\n                }}>'],
+    ["the outM branch dropped (a Fierce week's or a weekend's fill on a neighbouring month's day)", 'if (outM) {\n                cellBg = dk ? CAL_DK.cell.out : "#dee1e6";\n                cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;\n              } else if (isFiercePrimaryWeek && calFilters.fierce) {', 'if (isFiercePrimaryWeek && calFilters.fierce && !outM) {'],
+    ["the light grey a step darker (#c8ccd2: the day number under 4.5)", 'cellBg = dk ? CAL_DK.cell.out : "#dee1e6";', 'cellBg = dk ? CAL_DK.cell.out : "#c8ccd2";'],
+    ["the light grey as light as a weekday (no longer greyer)", 'cellBg = dk ? CAL_DK.cell.out : "#dee1e6";', 'cellBg = dk ? CAL_DK.cell.out : "#f6f7f9";'],
+    ["the dark grey as the navy weekday", 'borderB: "#3a5a80", out: "#23262d" }),', 'borderB: "#3a5a80", out: "#1f2a44" }),'],
+    ["the dark grey a blue, not a grey", 'borderB: "#3a5a80", out: "#23262d" }),', 'borderB: "#3a5a80", out: "#1a2a4a" }),'],
+    ["the weekend's day number kept on the grey (#566a89, 4.19)", '(isWknd&&!outM?"#566a89":"#4a5868")', '(isWknd?"#566a89":"#4a5868")'],
+    ["the APP-off line's in-month ink on the grey too", '(outM?"#4a5868":"#5d6b78")', '(outM?"#5d6b78":"#5d6b78")'],
+    ["the Fierce Primary line's in-month ink on the grey (#8a6a10, 3.86)", '(outM?"#7a5a18":"#8a6a10")', '(outM?"#8a6a10":"#8a6a10")'],
+    ["the Fierce Backup line's in-month ink on the grey (#1a6fa8, 4.13)", '(outM?"#2c5a80":"#1a6fa8")', '(outM?"#1a6fa8":"#1a6fa8")'],
+    ["the preview's APP letter back to #a86a38", '<span style={{color:"#965c2e",fontWeight:700}}>A</span>', '<span style={{color:"#a86a38",fontWeight:700}}>A</span>'],
+    ["the cell's APP letter back to #a86a38", '<span style={{color:dk?CAL_DK.label.A:"#965c2e",fontWeight:700}}>A</span>', '<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>'],
+  ];
+  const survived = [];
+  for (const [name, from, to] of MUTANTS) {
+    if (cnt(IS0, from) !== 1) { survived.push(name + " (anchor not found once)"); continue; }
+    let m = null; try { m = run(IS0.replace(from, to)); } catch (e) { m = null; }
+    if (m && allOk(m)) survived.push(name);
+  }
+  check(`RK4 every mutant turns an RK check red (${MUTANTS.length}: the fade back, the outM branch dropped, the grey too dark, too light, navy or blue in dark, each bare ink's in-month value on the grey, the APP letter back at either site)`,
+    allOk(R) && survived.length === 0, J(survived));
+})().catch(ex => check("RK harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── Verdict ───
 verdictReached = true;

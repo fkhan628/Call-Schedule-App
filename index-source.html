@@ -358,7 +358,7 @@ function wirePrintWindow(w) {
 // visible since Auto. Every text here is ≥ 4.5:1 on every fill it sits on, the bold one-letter glyphs ≥ 3:1 (sync-guards
 // UC measures each pair); a surgeon's or APP's name takes its palette's `dk` (config.js). Light mode is unchanged.
 const CAL_DK = Object.freeze({
-  cell: Object.freeze({ wkday: "#1f2a44", wknd: "#243150", fierceP: "#3a3220", fierceB: "#1e3050", border: "#2e3c5e", borderP: "#6a5a30", borderB: "#3a5a80" }),
+  cell: Object.freeze({ wkday: "#1f2a44", wknd: "#243150", fierceP: "#3a3220", fierceB: "#1e3050", border: "#2e3c5e", borderP: "#6a5a30", borderB: "#3a5a80", out: "#23262d" }),
   day: Object.freeze({ wkday: "#c8d0e0", wknd: "#a8b8d8" }),
   hol: "#f0a060",
   bkp: Object.freeze({ ink: "#d8b860", bg: "#3a3220" }), fbkp: Object.freeze({ ink: "#7ab8e8", bg: "#1e3050" }),
@@ -410,9 +410,8 @@ const DK_SHEET = Object.freeze({
     ["#904040", "#d09494"], ["#945143", "#f0a898"], ["#965a5a", "#c29999"], ["#965c2e", "#d19768"], ["#985020", "#e8a878"], ["#9a4a12", "#e19057"],
     ["#a02020", "#e78989"], ["#a04040", "#d49393"], ["#a04810", "#e28f5a"], ["#a04878", "#f0a0c8"], ["#a05010", "#e0904f"], ["#a05050", "#ca9696"],
     ["#a05a00", "#dc9437"], ["#a06020", "#db934b"], ["#a06060", "#c29999"], ["#a5501a", "#e28f5a"], ["#a5561f", "#f0b080"], ["#a82020", "#e88888"],
-    ["#a82828", "#e38b8b"], ["#a8306a", "#f0a0c8"], ["#a83232", "#dd8e8e"], ["#a8342a", "#e18d85"], ["#a86a38", "#ce996d"], ["#aa3333", "#dd8d8d"],
-    ["#b03030", "#e08c8c"], ["#b03434", "#de8e8e"], ["#b85020", "#e48d64"], ["#b9770e", "#d99529"], ["#c0392b", "#e38b82"], ["#c04040", "#da8f8f"],
-    ["#c06060", "#d49393"],
+    ["#a82828", "#e38b8b"], ["#a8306a", "#f0a0c8"], ["#a83232", "#dd8e8e"], ["#a8342a", "#e18d85"], ["#aa3333", "#dd8d8d"], ["#b03030", "#e08c8c"],
+    ["#b03434", "#de8e8e"], ["#b85020", "#e48d64"], ["#b9770e", "#d99529"], ["#c0392b", "#e38b82"], ["#c04040", "#da8f8f"], ["#c06060", "#d49393"],
   ]),
   fills: Object.freeze([
     ["#d8dce4", "#1f2a44", "#2e3c5e"], ["#dde8f4", "#1f2a44", "#2e3c5e"], ["#e0f0ff", "#1a2030", "#2a3a5e"], ["#e0f8e0", "#1a2a1a", "#2a4a2a"],
@@ -12339,7 +12338,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           })}
                           {entries.filter(e=>e.type==="APP").map((e,j)=>(
                             <div key={"a"+j} style={{fontSize:10,marginBottom:1,padding:"0 1px",overflowWrap:"anywhere"}}>
-                              <span style={{color:"#a86a38",fontWeight:700}}>A</span>
+                              <span style={{color:"#965c2e",fontWeight:700}}>A</span>
                               {" "}
                               <span style={{color:"#8a6040"}}>{aMap[e.appId]?.name||"?"}</span>
                             </div>
@@ -13071,10 +13070,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               // Read only by a screen reader (review fix): a day cell is a button, and a button's name
               // is its content — so the cell's full date leads it, and its chips follow as before.
               const SR_ONLY = {position:"absolute",width:1,height:1,padding:0,margin:-1,overflow:"hidden",clip:"rect(0 0 0 0)",whiteSpace:"nowrap",border:0};
-              // The neighbouring months' days, faded (UI review U4, 2026-12-05 — as the Silvis app's grid): a blank there hid
+              // The neighbouring months' days (UI review U4, 2026-12-05 — as the Silvis app's grid): a blank there hid
               // who is on call at the turn of the month. calGrid keeps its blanks (BK2: monthCells IS calGrid); a blank at
               // index i draws its own date — lead blanks the days before the 1st, the trailing ones the days after the last —
-              // as the same cell at half opacity: the same chips, filters and vacation bar, and a tap opens that day's sheet.
+              // as the same cell on a greyer fill: the same chips, filters and vacation bar, and a tap opens that day's sheet.
+              // (Release I, I4, 2026-12-07 — Faraz 16:35 CT, "Greyer background": the cell was faded to opacity 0.7, which
+              // took its texts to about 3:1 in light mode; now every text is at full strength and the fill says "another
+              // month" — see cellBg's outM branch.)
               const lead = calGrid.indexOf(1);
 
               return calGrid.map((day,i)=>{
@@ -13113,7 +13115,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               // regular weekdays/weekends keep their existing soft tints.
               let cellBg;
               let cellBorder;
-              if (isFiercePrimaryWeek && calFilters.fierce) {
+              // Release I, I4 (Faraz 16:35 CT, "Greyer background"): a neighbouring month's day takes one grey fill, whatever
+              // its week (a Fierce week's tint included), and its texts stay at full strength. Light #dee1e6 reads 1.24:1
+              // against a weekday's fill and 1.15 against a weekend's; dark CAL_DK.cell.out is a neutral grey beside the navy days.
+              // The few light inks that sit on the fill bare are a step darker there (the day number, the APP-off line and
+              // the two Fierce lines: each >= 4.5:1 on it, sync-guards RK).
+              if (outM) {
+                cellBg = dk ? CAL_DK.cell.out : "#dee1e6";
+                cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;
+              } else if (isFiercePrimaryWeek && calFilters.fierce) {
                 cellBg = dk ? CAL_DK.cell.fierceP : "#fef3d0";      // warm gold — bolder, primary
                 cellBorder = `1px solid ${dk ? CAL_DK.cell.borderP : "#e0c870"}`;
               } else if (isFierceBackupWeek && calFilters.fierce) {
@@ -13144,14 +13154,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   border: cellBorder,
                   minHeight:82, padding:"3px 4px", borderRadius:2,
                   display:"flex", flexDirection:"column", minWidth:0, cursor:"pointer",
-                  ...(outM ? { opacity: 0.7 } : {}),
                 }}>
                   <span style={SR_ONLY}>{`${dayMonthLabel(ds)}${isToday ? ", today" : ""}: `}</span>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:holLbl?"wrap":"nowrap",marginBottom:2}}>
                     {isToday ? (
                       <span aria-hidden="true" style={{fontSize:11,fontWeight:700,color:"#ffffff",fontFamily:mono,background:"#1a6fa8",borderRadius:"50%",width:20,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>{dayN}</span>
                     ) : (
-                      <span aria-hidden="true" style={{fontSize:11,fontWeight:600,color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd?"#566a89":"#4a5868"),fontFamily:mono}}>{dayN}</span>
+                      <span aria-hidden="true" style={{fontSize:11,fontWeight:600,color:dk?(isWknd?CAL_DK.day.wknd:CAL_DK.day.wkday):(isWknd&&!outM?"#566a89":"#4a5868"),fontFamily:mono}}>{dayN}</span>
                     )}
                     {holLbl && <span className="cal-hol" data-cal-hol={ds} title={holLbl.name} style={{flex:"1 1 0",minWidth:0,paddingLeft:4,fontSize:9,fontWeight:700,color:dk?CAL_DK.hol:"#9a4a12",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{holLbl.name}</span>}
                     {calFilters.fierce && hasFierce && <span style={{fontSize:8,fontWeight:700,color:dk?CAL_DK.bkp.ink:"#8a6a10",background:dk?CAL_DK.bkp.bg:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}
@@ -13238,7 +13247,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {calFilters.app && !sf && calAppFilter!=="none" && !calDeptFilter && entries.filter(e=>e.type==="APP").filter(e=>calAppFilter==="all"||e.appId===calAppFilter).map((e,j)=>(
                     <div key={"app"+j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
                       background:dk?CAL_DK.chip.app:"#fcf4f0",border:`1px solid ${dk?CAL_DK.chip.appBd:"#e8d0c0"}`}}>
-                      <span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>
+                      <span style={{color:dk?CAL_DK.label.A:"#965c2e",fontWeight:700}}>A</span>
                       {" "}
                       <span style={{color:dk?(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.dk||CAL_DK.name):(APP_PAL[aMap[e.appId]?.idx%APP_PAL.length]?.tx||"#5a6878")}}>{aMap[e.appId]?.name||"?"}</span>
                     </div>
@@ -13259,14 +13268,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {(() => {
                     const offNames = calAppOffNames(ds);
                     return offNames.length ? (
-                      <div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:"#5d6b78",whiteSpace:"nowrap"}}>
+                      <div style={{marginTop:1,fontSize:8.5,color:dk?CAL_DK.appOff:(outM?"#4a5868":"#5d6b78"),whiteSpace:"nowrap"}}>
                         ☕ {offNames.join(", ")}
                       </div>
                     ) : null;
                   })()}
 
-                  {calFilters.fierce && hasFierce && <div style={{fontSize:8,color:dk?CAL_DK.fierceP:"#8a6a10",marginTop:1,fontWeight:600}}>⚡ Fierce Primary</div>}
-                  {calFilters.fierce && hasFierceBkp && !hasFierce && <div style={{fontSize:8,color:dk?CAL_DK.fierceB:"#1a6fa8",marginTop:1,fontWeight:600}}>🛡 Fierce Backup</div>}
+                  {calFilters.fierce && hasFierce && <div style={{fontSize:8,color:dk?CAL_DK.fierceP:(outM?"#7a5a18":"#8a6a10"),marginTop:1,fontWeight:600}}>⚡ Fierce Primary</div>}
+                  {calFilters.fierce && hasFierceBkp && !hasFierce && <div style={{fontSize:8,color:dk?CAL_DK.fierceB:(outM?"#2c5a80":"#1a6fa8"),marginTop:1,fontWeight:600}}>🛡 Fierce Backup</div>}
 
                   {/* (The holiday's name is in the header row — holLbl, UI review U3 — on every date it names, covered or
                       not, under any filter: it is the date's, not a surgeon's. It stood here only while nobody covered it.) */}
