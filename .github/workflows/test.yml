@@ -1,0 +1,71 @@
+name: Tests
+
+# Every push to any branch and every pull request (C1, 2026-12-06 — option (b),
+# SIL's GO): the suites, the build and the render check, so a PR shows its page
+# rendering before anyone merges it. A pull_request run tests the PR merged onto
+# main. build.yml's paths filter watches only the deploy's inputs, and before C1
+# a PR branch saw no suite at all here (only the CI-owned files gate).
+#
+# Read-only: no version bump, no commit, no push, no secrets. The deploy keeps its
+# own gate in build.yml, which runs every step below again before it bumps and
+# builds. test/ci.test.js pins this file (triggers, no paths filter, permissions,
+# the action SHAs and Node version shared with build.yml, npm ci, the steps and
+# their order, the timeout, no if: / continue-on-error).
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# One run per ref: a newer push to the same branch (or PR) cancels the run it
+# supersedes. Nothing here writes, so a cancelled run leaves nothing half done.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Nothing here pushes, so the read-only token is not left in .git/config.
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0, 2026-09-23)
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (v4.4.0, 2026-09-23)
+        with:
+          node-version: "20"
+
+      - name: Install deps
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      - name: CI + render-check pins
+        run: node test/ci.test.js
+
+      - name: Generator regression test
+        run: node test/generator-regression.js
+
+      - name: Sync/snapshot guard test
+        run: node test/sync-guards.js
+
+      - name: Cross-app contract test
+        run: node test/cross-app.test.js
+
+      # Built as CI would, without the version bump (the page carries main's
+      # APP_VERSION); the built index.html is never committed from here.
+      - name: Build index.html
+        run: node build.js
+
+      - name: Install Chromium for the render check
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Render check (the built page, fixtures only, production CSP)
+        run: node scripts/render-check.mjs
+
+      - name: Render check self-test (each failure it exists for, planted and caught)
+        run: node scripts/render-check.mjs --self-test
