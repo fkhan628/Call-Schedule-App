@@ -357,16 +357,138 @@ const CAL_DK = Object.freeze({
   tile: Object.freeze({ hol: ["#3e2a1c", "#8a5a30", "#f0a060"], svc: ["#1c2c48", "#3a5a80", "#7ab8e8"], night: ["#2a2448", "#4a3f70", "#b8a0f0"], wknd: ["#33301f", "#5a5030", "#d0b070"], app: ["#3a2a22", "#6a4a38", "#e8a878"] }),
 });
 
+// ─── Offline: the copy kept on this device (item 1 of the improvement round; Faraz 2026-12-06 14:52, "1 yes") ───
+// The last good read of what the calendar shows is kept in localStorage, with its time. When the app opens and the
+// database can't be reached at all (no answer, or only 5xx — never a 4xx, never the RLS 200 + []), the page shows
+// that copy read-only — the public page's view, every write path closed — with "Offline — showing the schedule as
+// of 2:41 PM", and reloads by itself once the database answers again. The copy is only ever DISPLAYED: it is set
+// through the state setters, never commit (the sync engine), and while it shows every request to the database is
+// refused here, so neither a pull nor a write can take it in (the two historical wipes were stale weeks written
+// over the table). Keys: "dsg-offline:public" for ?public=1 (the OR board — the same public data a passer-by sees
+// through the link), "dsg-offline:u:<auth id>" for a signed-in account, removed at its session boundary (sign-out,
+// an account switch). Design: Drive SEC 1552 with DAV 1609's answers (SEC 1634) and the public copy (SEC 1642).
+const DSG_KEEP = Object.freeze({
+  V: 1,
+  key: (who) => "dsg-offline:" + who,
+  // The bundle's display keys (buildStateBundle's), and the APP shifts. Nothing personal: the bell, requests and
+  // trades are never kept.
+  FIELDS: Object.freeze(["surgeons", "apps", "vacations", "noCallDays", "backupMondays", "fierceBackup", "schedule", "priorCounts",
+    "year1Counts", "startMonth", "startYear", "numWeeks", "holidayAssignments", "startMondayOverride", "silvisRule"]),
+  make: (bundle, appShifts, at) => {
+    const b = {};
+    DSG_KEEP.FIELDS.forEach((k) => { if (bundle && bundle[k] !== undefined) b[k] = bundle[k]; });
+    return JSON.stringify({ v: DSG_KEEP.V, at, bundle: b, appShifts: appShifts && typeof appShifts === "object" ? appShifts : {} });
+  },
+  // → { v, at, bundle, appShifts } or null: a copy of another version, an unreadable time, or no schedule is never shown.
+  parse: (s) => {
+    try {
+      const o = typeof s === "string" ? JSON.parse(s) : null;
+      if (!o || o.v !== DSG_KEEP.V || typeof o.at !== "string" || !Number.isFinite(Date.parse(o.at))) return null;
+      if (!o.bundle || typeof o.bundle !== "object" || !o.bundle.schedule || typeof o.bundle.schedule !== "object" || Array.isArray(o.bundle.schedule)) return null;
+      if (!Object.keys(o.bundle.schedule).length) return null;
+      return o;
+    } catch (e) { return null; }
+  },
+  read: (who) => { if (!who) return null; try { return DSG_KEEP.parse(localStorage.getItem(DSG_KEEP.key(who))); } catch (e) { return null; } },
+  write: (who, s) => {
+    if (!who || typeof s !== "string") return false;
+    try { localStorage.setItem(DSG_KEEP.key(who), s); return true; }
+    catch (e) { console.warn("The offline copy wasn't kept (storage full or blocked):", e); return false; }
+  },
+  drop: (who) => { if (!who) return; try { localStorage.removeItem(DSG_KEEP.key(who)); } catch (e) { /* storage blocked: nothing was kept */ } },
+  // "2:41 PM" today, "Dec 5, 2:41 PM" another day — or always with the date (withDate: the OR board, DAV 1638).
+  asOf: (at, now, withDate) => {
+    const d = new Date(at), n = now ? new Date(now) : new Date();
+    const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return !withDate && d.toDateString() === n.toDateString() ? time : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " + time;
+  },
+  // Over a day old: the line adds "may be out of date" (an unattended OR board can show a copy for days — DAV 1638).
+  isOld: (at, now) => (now ? Date.parse(now) : Date.now()) - Date.parse(at) > 24 * 60 * 60 * 1000,
+});
+// Who this page keeps a copy for: the public page, or the account whose session is stored (the stored token's sub —
+// readable with no network, which an app opened in a dead spot has).
+const DSG_URL_PUBLIC = (() => { try { return new URLSearchParams(window.location.search).get("public") === "1"; } catch (e) { return false; } })();
+const dsgKeepWho = () => {
+  if (DSG_URL_PUBLIC) return "public";
+  try {
+    const s = typeof auth !== "undefined" && auth && typeof auth._storedSession === "function" ? auth._storedSession() : null;
+    const sub = s && s.access_token && typeof _jwtSub === "function" ? _jwtSub(s.access_token) : null;
+    return sub ? "u:" + sub : null;
+  } catch (e) { return null; }
+};
+// The database's answers, as this page sees them (every request to it goes through window.fetch: config.js's
+// helpers, the sync engine, the reads in this file). It only watches, until the kept copy shows: then it refuses
+// every request to the database, so nothing is read into the copy or written from it, and only a fresh answer
+// reloads the page: the copy's probe, fast enough for an open to read the schedule (DSG_WATCH below).
+const DSG_NET = (() => {
+  const st = { lastGoodAt: 0, good: 0, fail: 0, snapshot: false, snapAt: 0, onGood: null, realFetch: null };
+  if (typeof window === "undefined" || typeof window.fetch !== "function") return st;
+  const real = window.fetch.bind(window);
+  st.realFetch = real;
+  const isDb = (input) => {
+    try {
+      const u = typeof input === "string" ? input : input && typeof input.url === "string" ? input.url : String(input || "");
+      return typeof SUPABASE_URL === "string" && u.indexOf(SUPABASE_URL) === 0;
+    } catch (e) { return false; }
+  };
+  // onGood(sentAt): when the request left — the kept copy reloads only for an answer to one sent after it showed
+  // (snapAt), never for a late answer to the slow open it replaced (DAV's read of #134: that looped).
+  const answered = (res, sentAt) => {
+    if (res && res.status < 500) { st.lastGoodAt = Date.now(); st.good++; if (typeof st.onGood === "function") { try { st.onGood(sentAt); } catch (e) { /* never breaks a read */ } } }
+    else st.fail++;
+  };
+  window.fetch = function (input, init) {
+    if (!isDb(input)) return real(input, init);
+    if (st.snapshot) return Promise.reject(new TypeError("Offline — the copy kept on this device is shown; nothing is sent until the page reloads."));
+    const sentAt = Date.now();
+    const p = real(input, init);
+    p.then((res) => answered(res, sentAt), () => { st.fail++; });
+    return p;
+  };
+  // The answers since the last mark (the in-page line's two-in-a-row rule counts poll windows, not requests).
+  st.mark = () => { const m = { good: st.good, fail: st.fail }; st.good = 0; st.fail = 0; return m; };
+  return st;
+})();
+// The kept copy's probe, in this tab (sessionStorage): every 30 s, and after each reload the probe takes, 60 s, then
+// 120 s, back to 30 s after an open that loads, so a link that answers the probe but still can't open doesn't reload
+// every 30 s. The probe reloads only for an answer inside FAST_MS, half the sync engine's read limit (T.read, 10 s):
+// the open sends the schedule read only after the setup read, and the engine aborts a slower one, so a slower link
+// would reload into "No call schedule to show" (DAV's second read of #134). The open's own watch stays 12 s: a longer
+// one only lets a late setup answer keep the copy away while the schedule read still times out.
+const DSG_WATCH = Object.freeze({
+  FAST_MS: 5000,
+  STEPS: Object.freeze([30000, 60000, 120000]),
+  level: () => { try { const n = Number(sessionStorage.getItem("dsg-offline-watch")); return Number.isInteger(n) && n > 0 && n < DSG_WATCH.STEPS.length ? n : 0; } catch (e) { return 0; } },
+  ms: () => DSG_WATCH.STEPS[DSG_WATCH.level()],
+  bump: () => { try { sessionStorage.setItem("dsg-offline-watch", String(Math.min(DSG_WATCH.level() + 1, DSG_WATCH.STEPS.length - 1))); } catch (e) { /* storage blocked: the probe stays at 30 s */ } },
+  reset: () => { try { sessionStorage.removeItem("dsg-offline-watch"); } catch (e) { /* storage blocked: nothing was kept */ } },
+});
+
 function CallSchedule() {
   // ─── Public mode detection ───
   // When the URL contains ?public=1, render a stripped-down read-only
   // calendar view for external schedulers. Skips auth entirely.
-  const isPublicMode = useMemo(() => {
+  const urlPublicMode = useMemo(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       return params.get("public") === "1";
     } catch(e) { return false; }
   }, []);
+  // The read-only public view: the URL's ?public=1 — or, since 2026-12-06, the copy kept on this device, shown when
+  // the app opens offline (enterOfflineCopy below; DSG_KEEP above). It only ever turns ON, never off: every write
+  // guard and render gate keys on isPublicMode, so the kept copy gets all of them, and the page reloads to leave it.
+  const [isPublicMode, setIsPublicMode] = useState(urlPublicMode);
+  // Offline. offlineSnap: the kept copy is shown ({ at }; null otherwise) — the open found no database. offlineLine:
+  // in page, the database stopped answering ({ at }: its last answer) — two poll windows in a row with no answer, or
+  // one and a failed probe (DAV 1609); it clears on the next answer, with no reload, so an open editor keeps its
+  // draft. While either shows, new edits are refused (schedEditable, setupEditable); edits already pending still go
+  // out when the connection is back. The refs are read by the gates and the timers; the states draw the lines.
+  const offlineSnapRef = useRef(null);
+  const [offlineSnap, setOfflineSnap] = useState(null);
+  const offlineLineRef = useRef(null);
+  const [offlineLine, setOfflineLine] = useState(null);
+  const keptAtRef = useRef(0);          // when this page last kept a copy (ms since the epoch; 0: not yet)
+  const [keepNudge, setKeepNudge] = useState(0); // a good open asks for a copy once its state has rendered
 
   // ─── OR board (?public=1&view=or) — a LAYER on public mode, never a mode ───
   // For the OR charge nurses. It is public mode in every respect — it inherits
@@ -428,6 +550,8 @@ function CallSchedule() {
     return next;
   }, [commitSchedule]);
   const [appShifts, setAppShifts] = useState({}); // { "2026-05-06": "a1", ... }
+  const appShiftsKeepRef = useRef(appShifts); // the latest render's APP shifts, for the offline copy (keepOfflineCopy)
+  appShiftsKeepRef.current = appShifts;
   // WIPE GUARD for the APP call-shift row (2026-10-11, the day-off guard's
   // twin): every APP write upserts the WHOLE map (no CAS, no snapshot, no
   // restore path), so a write from a session whose read FAILED would replace
@@ -1179,6 +1303,8 @@ function CallSchedule() {
 
   // ─── Authentication ───
   const [authUser, setAuthUser] = useState(null);       // { id, email, ... }
+  const authUidKeepRef = useRef(null); // the latest render's account, for the offline copy's key (keepOfflineCopy runs from timers)
+  authUidKeepRef.current = authUser && authUser.id ? authUser.id : null;
   const [authLoading, setAuthLoading] = useState(true);  // checking session on mount
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -2173,9 +2299,11 @@ function CallSchedule() {
       // Real vacation data confirmed → arm the empty-save wipe guard (the
       // blob-mirror arming path is retired; the real source arms it now).
       if (Array.isArray(rows) && rows.length > 0) everHadRealDataRef.current = true;
+      return true; // (the open keeps an offline copy only after this read landed — keepNudge)
     } catch (e) {
       console.error("time_off load failed", e);
       if (!quiet) showToast("Couldn't load vacations — data shown may be incomplete.", "error");
+      return false;
     }
   };
 
@@ -2478,6 +2606,127 @@ function CallSchedule() {
     return r;
   };
 
+  // ─── Offline: keep a copy, and show it when the app opens with no database (DSG_KEEP, DSG_NET above) ───
+  // Keep: the latest render's state (stateBundleRef, appShiftsKeepRef) — only once the schedule engine holds the
+  // table (seeded) with no week pending, the shared setup read landed (!loadFailedRef), and never from the copy itself.
+  const keepOfflineCopy = () => {
+    if (offlineSnapRef.current || !schedSyncRef.current || !schedSyncRef.current.isSeeded() || loadFailedRef.current || !stateBundleRef.current) return false;
+    if (schedSyncRef.current.pending().length) return false; // only what the table holds: never an edit not saved yet (DAV's read of #134)
+    const who = urlPublicMode ? "public" : (authUidKeepRef.current ? "u:" + authUidKeepRef.current : null);
+    if (!who) return false;
+    const ok = DSG_KEEP.write(who, DSG_KEEP.make(stateBundleRef.current(), appShiftsKeepRef.current, new Date().toISOString()));
+    if (ok) keptAtRef.current = Date.now();
+    return ok;
+  };
+  // Show: the kept copy, in the public view, through the setters (the schedule through commitSchedule, the mirror's
+  // one writer, which never pushes: the engine stays unseeded, so no week is pending, and the public view's guards
+  // hold). From here every request to the database is refused (DSG_NET.snapshot), so no pull or write can take the
+  // copy in; the probe below reloads the page once the database answers fast enough for an open (DSG_WATCH).
+  const enterOfflineCopy = (kept) => {
+    if (offlineSnapRef.current || !kept || !kept.bundle) return false;
+    const b = kept.bundle;
+    offlineSnapRef.current = { at: kept.at };
+    DSG_NET.snapAt = Date.now();
+    DSG_NET.snapshot = true;
+    commitSchedule(b.schedule); // shown only: the engine holds nothing (unseeded — no week is pending), and its requests are refused
+    if (Array.isArray(b.surgeons)) setSurgeons(b.surgeons);
+    if (Array.isArray(b.apps)) setApps(b.apps);
+    if (b.vacations && typeof b.vacations === "object") setVacations(b.vacations);
+    if (b.noCallDays && typeof b.noCallDays === "object") setNoCallDays(b.noCallDays);
+    if (Array.isArray(b.backupMondays)) setBackupMondaySet(new Set(b.backupMondays));
+    if (Array.isArray(b.fierceBackup)) setFierceBackupSet(new Set(b.fierceBackup));
+    if (b.priorCounts && typeof b.priorCounts === "object") setPriorCounts(b.priorCounts);
+    if (b.year1Counts && typeof b.year1Counts === "object") setYear1Counts(b.year1Counts);
+    if (b.startMonth !== undefined) setStartMonth(b.startMonth);
+    if (b.startYear !== undefined) setStartYear(b.startYear);
+    if (b.numWeeks) setNumWeeks(b.numWeeks);
+    if (b.startMondayOverride !== undefined) setStartMondayOverride(b.startMondayOverride || "");
+    if (b.holidayAssignments && typeof b.holidayAssignments === "object") setHolidayAssignments(b.holidayAssignments);
+    if (b.silvisRule) setSilvisRule(sfRule(b.silvisRule));
+    if (kept.appShifts && typeof kept.appShifts === "object") setAppShifts(kept.appShifts);
+    setOfflineSnap({ at: kept.at });
+    setIsPublicMode(true);
+    setAuthLoading(false);
+    setLoaded(true);
+    setToasts([]); // the open's failed reads ("Couldn't load vacations …") speak of a screen this copy now fills
+    showToast(`Offline — showing the schedule kept on this device, as of ${DSG_KEEP.asOf(kept.at)}. It updates by itself when the connection is back.`, "info");
+    return true;
+  };
+  // The account leaves (sign-out, or another account signs in on this tab): its copy goes with it — never left on a
+  // shared device (SEC 1453). (An effect on the account, not sessionBoundary: the copy is the account's, whichever
+  // path ends it.)
+  const keptForUidRef = useRef(null);
+  useEffect(() => {
+    const uid = authUser && authUser.id ? authUser.id : null, prev = keptForUidRef.current;
+    if (prev && prev !== uid) DSG_KEEP.drop("u:" + prev);
+    keptForUidRef.current = uid;
+  }, [authUser]);
+  // A good open asks for a copy (keepNudge): kept here, after the render that holds what it read.
+  useEffect(() => { if (keepNudge) keepOfflineCopy(); }, [keepNudge]);
+  // The database answered: the kept copy goes (a reload — the normal open takes over), or the in-page line clears.
+  useEffect(() => {
+    let reloading = false;
+    DSG_NET.onGood = (sentAt) => {
+      if (offlineSnapRef.current) { if (sentAt >= DSG_NET.snapAt && !reloading) { reloading = true; try { window.location.reload(); } catch (e) { reloading = false; } } return; }
+      if (offlineLineRef.current) { offlineLineRef.current = null; setOfflineLine(null); }
+    };
+    return () => { DSG_NET.onGood = null; };
+  }, []);
+  // While the kept copy shows: one small read (the probe) every 30 s (longer after a reload it took: DSG_WATCH), on
+  // "online", and when the page is shown again.
+  useEffect(() => {
+    if (!offlineSnap) return;
+    const probe = async () => {
+      if (!DSG_NET.realFetch) return;
+      const t0 = Date.now();
+      try {
+        const r = await DSG_NET.realFetch(`${SUPABASE_URL}/rest/v1/schedule_weeks?select=week_monday&limit=1`, { headers: dbHeaders, cache: "no-store" });
+        // an answer fast enough for an open to read the schedule (DSG_WATCH.FAST_MS) reloads, and the next probe in this
+        // tab waits longer; a slower one leaves the copy ("Try again" still reloads)
+        if (r.status < 500 && Date.now() - t0 < DSG_WATCH.FAST_MS && DSG_NET.onGood) { DSG_WATCH.bump(); DSG_NET.onGood(t0); }
+      } catch (e) { /* still no database: the copy stays */ }
+    };
+    const onVis = () => { if (!document.hidden) probe(); };
+    const t = setInterval(probe, DSG_WATCH.ms());
+    window.addEventListener("online", probe);
+    document.addEventListener("visibilitychange", onVis);
+    return () => { clearInterval(t); window.removeEventListener("online", probe); document.removeEventListener("visibilitychange", onVis); };
+  }, [offlineSnap]);
+  // In page (loaded from the database): every 60 s, the window's answers. Answers and no failures: keep a copy when
+  // the last is over 10 minutes old. Failures and no answer: once, a probe 15 s later; twice in a row (or a failed
+  // probe), the line. pagehide keeps a copy over a minute old, so it holds what the person last saw.
+  useEffect(() => {
+    if (!loaded || offlineSnap) return;
+    let streak = 0, probeT = null;
+    DSG_NET.mark();
+    const show = () => {
+      if (offlineLineRef.current || offlineSnapRef.current) return;
+      offlineLineRef.current = { at: DSG_NET.lastGoodAt ? new Date(DSG_NET.lastGoodAt).toISOString() : new Date().toISOString() };
+      setOfflineLine(offlineLineRef.current);
+    };
+    const probe = async () => {
+      probeT = null;
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/schedule_weeks?select=week_monday&limit=1`, { headers: dbHeaders, cache: "no-store" });
+        if (r.status < 500) { streak = 0; return; }
+      } catch (e) { /* no answer */ }
+      streak = Math.max(streak, 1) + 1;
+      show();
+    };
+    const tick = () => {
+      const m = DSG_NET.mark();
+      if (m.good > 0) { streak = 0; if (!m.fail && Date.now() - keptAtRef.current > 600000) keepOfflineCopy(); return; }
+      if (!m.fail) return; // nothing was asked: nothing learned
+      streak++;
+      if (streak >= 2) show();
+      else if (!probeT) probeT = setTimeout(probe, 15000);
+    };
+    const onHide = () => { if (!offlineLineRef.current && Date.now() - keptAtRef.current > 60000) keepOfflineCopy(); };
+    const t = setInterval(tick, 60000);
+    window.addEventListener("pagehide", onHide);
+    return () => { clearInterval(t); if (probeT) clearTimeout(probeT); window.removeEventListener("pagehide", onHide); };
+  }, [loaded, offlineSnap]);
+
   // ─── Supabase: Load on mount + real-time sync ───
   useEffect(() => {
     // The three lists only a signed-in account may read — vacation requests,
@@ -2488,6 +2737,12 @@ function CallSchedule() {
     // ("not read") instead; every caller keeps its list then (Array.isArray).
     // (An older cached config.js has no querySignedIn: as before.)
     const readSignedIn = (table, opts) => (typeof db.querySignedIn === "function" ? db.querySignedIn(table, opts) : db.query(table, opts));
+    // Offline at the open, the slow kind (DAV 1609: on weak hospital Wi-Fi a read hangs rather than failing): if 12 s
+    // pass with no answer from the database and the schedule not read, the kept copy shows now, and this open stops at
+    // its next step (every read after it would be refused, and toast over the copy).
+    const offlineWatch = setTimeout(() => {
+      if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded()) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
+    }, 12000);
     (async () => {
       loadFailedRef.current = false; // reset each load attempt
       try {
@@ -2496,6 +2751,7 @@ function CallSchedule() {
           .select("data,updated_at")
           .eq("id", "main")
           .single();
+        if (offlineSnapRef.current) return; // the copy showed while this read was out: this open stops here
         setupReadRef.current = true; // .single() throws on failure: this account's setup is read — the autosave may write it (adopted just below, in the same render)
         if (setupSyncRef.current.loadFail) { setupSyncRef.current.loadFail = false; setSaveError(false); setSaveStatus(s => s === "⚠ Not saving — schedule failed to load" ? "" : s); } // (M20: a read that succeeds takes down the red line a failed one put up)
         if (row?.data) {
@@ -2598,8 +2854,10 @@ function CallSchedule() {
       } catch (e) {
         console.error("Supabase load error:", e);
         loadFailedRef.current = true; // read threw — suppress autosave until a read succeeds
+        if (offlineSnapRef.current) return; // the copy is showing: this open stops, quietly
         showToast("Couldn't load the latest data — check your connection and reload.", "error");
       }
+      if (offlineSnapRef.current) return; // (the copy showed during the reads above)
       // The schedule: schedule_weeks, read by the sync engine — its own read,
       // independent of the blob above (a blob failure no longer leaves the
       // schedule unread). First pass: seeds the mirror. A later pass (sign-in,
@@ -2608,13 +2866,29 @@ function CallSchedule() {
       // leaves the engine unloaded: edits are refused with a reason and the
       // 60-s pull repairs it — never a blank schedule that could be saved over
       // the table.
+      let engineOk = false, engineGotNoAnswer = false;
       {
         const sr = await schedSyncRef.current.load();
+        engineOk = !!sr.ok;
+        engineGotNoAnswer = !sr.ok && (!!sr.thrown || sr.reason === "timeout"); // its read had no answer: thrown, or past the load's deadline
         if (sr.ok && Object.keys(scheduleRef.current).length) everHadRealDataRef.current = true;
       }
-      if (USE_TIME_OFF) { await loadTimeOff(); } // vacations/no-call come from time_off, not the blob
+      // The schedule's own read had no answer (the network, the engine's T.read, DSG_NET's refusal), though another
+      // read may have: on a 10-12 s link the setup read beats the watch and the schedule read still times out, and
+      // the open ended on "No call schedule to show". The schedule can't be shown, so the copy is, now (DAV's second
+      // read of #134). A 4xx or the RLS 200 + [] is an answer, as below.
+      if (!engineOk && engineGotNoAnswer && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
+      if (offlineSnapRef.current) return;
+      let timeOffOk = true;
+      if (USE_TIME_OFF) { timeOffOk = (await loadTimeOff()) === true; } // vacations/no-call come from time_off, not the blob
+      if (offlineSnapRef.current) return;
       await loadSilvisFeed();      // cached Silvis days (anon read) — the generator/editor gates read these
       refreshSilvisFeed(true);     // and ask the function to re-pull Silvis in the background (signed-in only)
+      clearTimeout(offlineWatch);
+      // Offline at the open: the database gave no answer at all (or only 5xx: lastGoodAt stays 0 — a 4xx or the RLS
+      // 200 + [] is an answer) → the copy kept on this device, if there is one. A good open keeps a copy instead.
+      if (!engineOk && DSG_NET.lastGoodAt === 0 && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
+      else if (engineOk && timeOffOk && !loadFailedRef.current && !offlineSnapRef.current) { setKeepNudge(n => n + 1); DSG_WATCH.reset(); }
       setLoaded(true);
       loadedAtRef.current = Date.now();
 
@@ -2779,6 +3053,7 @@ function CallSchedule() {
 
     return () => {
       clearInterval(pollInterval);
+      clearTimeout(offlineWatch);
     };
   }, [reloadTrigger]);
 
@@ -2893,7 +3168,18 @@ function CallSchedule() {
   const [reauthSheet, setReauthSheet] = useState(false);
   const [reauthPassword, setReauthPassword] = useState("");
   const [reauthError, setReauthError] = useState("");
+  // Offline (the kept copy, or the in-page line): a new edit is refused, with the time of what's on screen — an edit
+  // made against data the screen itself calls stale is the riskiest kind to queue (DAV 1609). → true when refused.
+  // The gates below reach it through `typeof` (their test harnesses compile them without it); `typeof` does NOT
+  // protect a const in its temporal dead zone, so a gate must never be called during render (the 2026.09.24a class).
+  const offlineRefusesEdit = () => {
+    const o = offlineSnapRef.current || offlineLineRef.current;
+    if (!o) return false;
+    showToast(`Offline — showing the schedule as of ${DSG_KEEP.asOf(o.at)}. Nothing was changed; try again when the connection is back.`, "error");
+    return true;
+  };
   const schedEditable = (job, own) => {
+    if (typeof offlineRefusesEdit === "function" && offlineRefusesEdit()) return false; // offline (typeof: the test harnesses compile this gate without it — sync-guards OF runs it with)
     if (!schedSyncRef.current.isSeeded()) {
       showToast("The schedule hasn't loaded yet — nothing was changed. It retries every minute; try again shortly.", "error");
       return false;
@@ -8641,6 +8927,7 @@ function CallSchedule() {
   // paths ask this right after the edit gate (marksEditable), and so does
   // the job gate (round 2: a job moves the counts and saves the setup too).
   const setupEditable = () => {
+    if (typeof offlineRefusesEdit === "function" && offlineRefusesEdit()) return false; // offline (typeof: the test harnesses compile this gate without it — sync-guards OF runs it with)
     if (setupReadRef.current && !loadFailedRef.current) return true;
     showToast("The shared setup hasn't loaded yet — nothing was changed. It retries every minute; try again shortly.", "error");
     return false;
@@ -10394,15 +10681,19 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               {isPublicMode ? (
                 <>
                   <span>{isOrView ? "OR board · read-only" : "Read-only view"}</span>
+                  {offlineSnap ? <span role="status" style={{color: dk ? "#f0c070" : "#8a5a10",fontWeight:700,fontSize:isOrView ? 20 : undefined}}> · ⚠ Offline — showing the schedule as of {DSG_KEEP.asOf(offlineSnap.at, null, isOrView)}{DSG_KEEP.isOld(offlineSnap.at) ? " — may be out of date" : ""} <button onClick={reloadToResync} style={{marginLeft:4,background:"transparent",border:`1px solid ${dk ? "#f0c070" : "#8a5a10"}`,color:"inherit",borderRadius:6,padding:"1px 8px",fontSize:"inherit",fontWeight:700,cursor:"pointer",fontFamily:font}}>Try again</button></span> : <>
+                  {offlineLine && <span role="status" aria-live="polite" style={{color: dk ? "#f0c070" : "#8a5a10",fontWeight:700,fontSize:isOrView ? 20 : undefined}}> · ⚠ Offline — showing the schedule as of {DSG_KEEP.asOf(offlineLine.at, null, isOrView)}{DSG_KEEP.isOld(offlineLine.at) ? " — may be out of date" : ""}</span>}
                   {lastSyncRef.current && <> · Last updated: {new Date(lastUpdatedAt).toLocaleString(undefined, {month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</>}
                   {!lastSyncRef.current && <> · Loading schedule…</>}
                   {schedLineKind === "loadFailed" && <span style={{color:"#c04040",fontWeight:700}}> · ⚠ The schedule didn't load — retrying. What's shown may be incomplete.</span>}
                   {schedStaleShown && <span role="status" style={{color:"#8a5a10",fontWeight:700}}> · ⚠ The schedule on the server has fewer weeks than this screen — reload to resync <button onClick={reloadToResync} style={{marginLeft:4,background:"#fdf0e0",border:"1px solid #e0b070",color:"#8a5a10",borderRadius:5,padding:"1px 8px",fontSize:10.5,fontWeight:700,cursor:"pointer",fontFamily:font}}>Reload</button></span>}
                   {schedStalledShown && <span role="status" style={{color:"#c04040",fontWeight:700}}> · ⚠ Sync stalled — reload to resync <button onClick={reloadToResync} style={{marginLeft:4,background:"#fce8e8",border:"1px solid #e8c0c0",color:"#a83232",borderRadius:5,padding:"1px 8px",fontSize:10.5,fontWeight:700,cursor:"pointer",fontFamily:font}}>Reload</button></span>}
+                  </>}
                 </>
               ) : (
                 <>
                   Call Schedule · Surgeons + APPs
+                  {offlineLine && <span role="status" aria-live="polite" style={{marginLeft:8,color: dk ? "#f0c070" : "#8a5a10",fontWeight:700,fontSize:11}}>⚠ Offline — showing the schedule as of {DSG_KEEP.asOf(offlineLine.at)} (new edits paused)</span>}
                   {saveStatusShown && <span role="status" aria-live="polite" style={{marginLeft:8,color:saveError?"#c04040":"#1a8040",fontWeight:600,fontSize:11}}>{saveError?"⚠":"☁"} {saveStatus}</span>}
                   {/* The schedule's own save state (sync v2): ONE line, the kind
                       schedSyncLine picks (A16). "Saving" is neutral — every edit is
@@ -16398,6 +16689,7 @@ function createSchedSync(deps) {
   let known = {};                  // K -> { data, canon, version, updated_at } as last confirmed
   let seeded = false;              // a whole-table read has succeeded this session (the load gate)
   let loadFailed = false;          // the last load attempt failed while unseeded
+  let lastReadThrown = false;      // the last whole-table read had no answer (thrown: the network, T.read, a refusal)
   let gen = 0;                     // bumped by reset(): a job from an older generation lands nothing
   const sent = {};                 // K -> [canon] bodies sent and not yet confirmed (chain + keepalive)
   const failed = new Set();        // K whose last attempt didn't land (vs merely "saving")
@@ -16622,6 +16914,7 @@ function createSchedSync(deps) {
   };
   const readAll = async () => {
     const r = await readReq(`${base()}?select=week_monday,data,version,updated_at&order=week_monday.asc&limit=5000`);
+    lastReadThrown = !!r.thrown; // (runLoad reports it: the open shows the kept copy when the schedule had no answer)
     return (r.thrown || !r.ok || !Array.isArray(r.body)) ? null : r.body;
   };
   const readSome = async (keys) => {
@@ -17102,7 +17395,7 @@ function createSchedSync(deps) {
     if (seeded) return runPull();
     const rows = await readAll();
     if (gen !== g) return { ok: false, skipped: "reset" };
-    if (!rows) { loadFailed = true; report(); return { ok: false }; }
+    if (!rows) { loadFailed = true; report(); return { ok: false, thrown: lastReadThrown }; }
     known = {}; const next = {};
     rows.forEach(x => { known[x.week_monday] = fromRow(x); next[x.week_monday] = clone(x.data); });
     seeded = true; loadFailed = false; staleRemovals = 0; removalSig = "";

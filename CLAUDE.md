@@ -172,6 +172,20 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   handoff to the wrong surgeon.)
 - Failures surface to the user since N2 (2026-07, PR #4). The catches still
   without a toast are commented on purpose (focus, storage, logging).
+- The app keeps an offline copy (2026-12-06, item 1 of the improvement round):
+  the last good read of what the calendar shows sits in localStorage
+  (`dsg-offline:public` / `dsg-offline:u:<auth id>`, dropped when that account
+  leaves). When the app opens and the database gives no answer (none within
+  12 s, or only 5xx, or the schedule's own read got none — the engine's
+  `load()` says `thrown`; never a 4xx or the RLS `200 + []`), the page shows the
+  copy in the public view with "Offline — showing the schedule as of …",
+  refuses every request to the database (`DSG_NET.snapshot`), and its probe
+  (every 30 s, backing off to 60 / 120 s per reload) reloads only for an answer
+  inside 5 s (`DSG_WATCH.FAST_MS`, half the engine's 10-s `T.read`: a slower
+  link can't read the schedule anyway). In page, two silent poll windows (or
+  one and a failed probe) show the same line and pause new edits; it clears
+  with no reload. The copy is only ever shown — never feed it to the sync
+  engine or write from it (sync-guards OF, sync-engine-se SE-OF1).
 - The app refuses to run inside a frame (2026-12-06, the clickjacking guard):
   the head's version script sets `DSG_FRAMED` and hides the page, the mount is
   skipped, and at DOMContentLoaded the body becomes one notice with an "Open it
