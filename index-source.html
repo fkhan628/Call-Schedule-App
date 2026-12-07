@@ -2102,7 +2102,6 @@ function CallSchedule() {
     setScheduleHistory([]); setEditWeekModal(null); forgetDayOffs(); setReauthNeeded(false); setStaleTokenWarn(false);
     setIsScheduler(false); setupReadRef.current = false; lastSyncRef.current = null;
     setVacRequests([]); setTradeRequests([]); setNotifications([]); // the last account's requests, trades and bell — no anon read empties them since release B (DAV's review, 2026-12-05); the next account's own read fills them
-    setErrorLog([]); setShowErrorLog(false); // Recent errors (2a): the next person on this device never reads this one's errors (names, reasons, server words)
   };
   const handleSignOut = async () => {
     // Sign-out is a boundary (sync v2): weeks not saved can't be sent without
@@ -3079,25 +3078,34 @@ function CallSchedule() {
   const [toasts, setToasts] = useState([]); // [{ id, msg, tone }], oldest first, at most 3
   const toastSeqRef = useRef(0); // the last toast's id
   const [toastLift, setToastLift] = useState(0); // px the stack sits above the bottom: the update banner / an open bottom sheet (toastLiftNow; 0 with none)
+  // Recent errors (2a, below): every error toast also goes on the header's stack of the last ones
+  const [errorLog, setErrorLog] = useState([]); // [{ msg, at, first, count }], newest first
+  const [showErrorLog, setShowErrorLog] = useState(false);
   const dismissToast = (id) => setToasts(list => list.some(t => t.id === id) ? list.filter(t => t.id !== id) : list);
   const showToast = (msg, tone) => {
     const t = { id: ++toastSeqRef.current, msg: msg, tone: tone || "info" };
     setToastLift(toastLiftNow()); // its first frame already above the banner and any open bottom sheet (as openCalDay does for the day sheet)
+    if (t.tone === "error") { const at = Date.now(); setErrorLog(p => (typeof toastErrorLogPush === "function" ? toastErrorLogPush(p, t.msg, at) : p)); } // (an old cached helpers.js: nothing kept)
     // An old cached helpers.js (from before the stack) has no toastAdd / toastMs: then one toast at a time for 4 s, as
     // before the stack — never a crash at the root (UX review fix 2026-10-19; the typeof guard the app uses for new helpers).
     setToasts(list => typeof toastAdd === "function" ? toastAdd(list, t) : [t]);
     setTimeout(() => dismissToast(t.id), typeof toastMs === "function" ? toastMs(t.tone, t.msg) : 4000);
-    if (t.tone === "error") { const at = Date.now(); setErrorLog(p => (typeof toastErrorLogPush === "function" ? toastErrorLogPush(p, t.msg, at) : p)); }
   };
 
   // ─── Recent errors (2a, 2026-12-06 — the Silvis app's, Review 9/27 Do first 8) ───
   // Every error toast also goes on a stack of the last TOAST_ERROR_LOG_MAX, newest first (helpers.js toastErrorLogPush:
   // a repeat counts up instead), so an error that went by itself, or that a burst pushed off the stack of three, can
   // still be read and copied. The header's "N errors" opens it - never by itself, so it never covers a flow still
-  // running. In memory only: a reload empties it, and so does sessionBoundary (the next person on this device never
-  // reads this one's errors). Every view, ?public=1 too. (An old cached helpers.js without the helper: nothing is kept.)
-  const [errorLog, setErrorLog] = useState([]); // [{ msg, at, first, count }], newest first
-  const [showErrorLog, setShowErrorLog] = useState(false);
+  // running. In memory only: a reload empties it, and so does the account leaving this tab (a sign-out, or another
+  // account) - the next person on this device never reads this one's errors. Every view, ?public=1 too.
+  // The account leaving: as the offline copy's keptForUidRef, an effect on the account (not sessionBoundary: the stack
+  // is the account's, whichever path ends it) - a sign-in from the public view keeps what that view showed.
+  const errorLogUidRef = useRef(null);
+  useEffect(() => {
+    const uid = authUser && authUser.id ? authUser.id : null, prev = errorLogUidRef.current;
+    if (prev && prev !== uid) { setErrorLog([]); setShowErrorLog(false); }
+    errorLogUidRef.current = uid;
+  }, [authUser]);
   const [errorCopied, setErrorCopied] = useState(""); // the copied entry's text ("!" + text: the copy was blocked)
   const errorCopiedTimerRef = useRef(null);
   // Copy: the clipboard, else the hidden-textarea copy; never a prompt() and never a toast (a blocked copy would only

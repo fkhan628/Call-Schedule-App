@@ -28345,9 +28345,11 @@ await (async () => {
 //       Escape key and the Tab trap keep working); a failed copy says Blocked - never a toast, a prompt or an alert
 //   RE5 the dialog's keys and close, executed: Escape closes it (and goes no further) and hands the focus back to the
 //       opener; Tab at an end wraps inside it
-//   RE6 the wiring: sessionBoundary empties it and closes it; the header's "N errors" shows only with entries, in every
-//       view (after the view's own status line, outside its public / signed-in branches), and is the one way it opens;
-//       the dialog is a modal dialog with a label, the backdrop closes it, Clear empties it
+//   RE6 the account leaving empties it, executed (the effect on authUser, as the offline copy's keptForUidRef): a
+//       sign-out or another account empties and closes it; a sign-in from the public view, or the same account again,
+//       keeps it. The wiring: the header's "N errors" shows only with entries, in every view (after the view's own
+//       status line, outside its public / signed-in branches), and is the one way it opens; the dialog is a modal
+//       dialog with a label, the backdrop closes it, Clear empties it
 //   RE7 every mutant of the above turns an RE check red
 console.log("\nRE. Recent errors (2026-12-06)");
 await (async () => {
@@ -28434,17 +28436,21 @@ await (async () => {
     } catch (e) { r.keys = false; }
     // RE6 the wiring
     try {
-      const sb = cut(S, "  const sessionBoundary = () => {", "\n  };\n") || "";
+      const eff = cut(S, "  const errorLogUidRef = useRef(null);", "\n  }, [authUser]);\n");
+      const mkE = vm.runInContext("(function (useRef, useEffect, authUser, setErrorLog, setShowErrorLog) {\n" + eff + "\n})", ctx);
+      const ref = { current: null }; let clears = 0, closes = 0;
+      for (const u of [null, { id: "a" }, { id: "a" }, { id: "b" }, null, { id: "c" }]) // open, sign-in, again, another account, sign-out, sign-in
+        mkE(() => ref, (fn) => fn(), u, (v) => { if (Array.isArray(v) && !v.length) clears++; }, (v) => { if (v === false) closes++; });
       const p = cut(S, "            <p style={{...css.sub, color: dk ? \"#8a9ab0\" : \"#5d6b78\"}}>", "\n            </p>") || "";
       const ternEnd = p.lastIndexOf("\n              )}\n"), btn = p.indexOf("{errorLog.length > 0 && <button type=\"button\" data-testid=\"hdr-errors\"");
       const dlg = cut(S, "      {showErrorLog && (", "\n      )}\n") || "";
-      r.wiring = sb.includes("setErrorLog([]); setShowErrorLog(false);")
+      r.wiring = clears === 2 && closes === 2
         && btn > 0 && ternEnd > 0 && btn > ternEnd && cnt(S, "data-testid=\"hdr-errors\"") === 1 && cnt(S, "onClick={openErrorLog}") === 1
         && cnt(S, "setShowErrorLog(true)") === 1 && cnt(S, "  const openErrorLog = () => { errorLogOpenerRef.current = document.activeElement; setShowErrorLog(true); };") === 1
         && dlg.includes("<div data-testid=\"error-log\" onClick={closeErrorLog}") && dlg.includes("role=\"dialog\" aria-modal=\"true\" aria-label=\"Recent errors\" tabIndex={-1} onKeyDown={errorLogKeyDown} onClick={e=>e.stopPropagation()}")
         && dlg.includes("autoFocus aria-label=\"Close recent errors\" onClick={closeErrorLog}") && dlg.includes("onClick={()=>{ setErrorLog([]); setShowErrorLog(false); errorLogOpenerRef.current = null; }}")
         && dlg.includes("onClick={()=>copyErrorEntry(e.msg)}") && cnt(S, "{showErrorLog && (") === 1
-        && cnt(S, "setErrorLog(") === 3; // showToast, sessionBoundary and Clear - nothing else writes the stack
+        && cnt(S, "setErrorLog(") === 3; // showToast, the account's effect and Clear - nothing else writes the stack
     } catch (e) { r.wiring = false; }
     return r;
   };
@@ -28455,11 +28461,12 @@ await (async () => {
   check("RE3 showToast, executed: an error toast goes on the stack (a repeat counts up, newest first); an info, a success or a plain toast never does; no toast opens the list", R.toast === true);
   check("RE4 Copy, executed: the clipboard when the page may use it; else the hidden textarea, and the focus goes back where it was (Escape and the Tab trap keep working); a refused copy says Blocked ('!' + text) - never a toast, a prompt, an alert or a confirm", R.copy === true);
   check("RE5 the dialog's keys, executed: Tab on the last button wraps to the first; any other key is left alone; Escape closes it, goes no further, and hands the focus back to the opener (whose ref is then forgotten)", R.keys === true);
-  check("RE6 the wiring: sessionBoundary empties and closes it; the header's \"N errors\" shows only with entries, once, after the status line's public / signed-in branches (every view) and is the one way it opens; a labelled modal dialog whose backdrop and Close close it, Clear empties it, Copy copies its row; only showToast, sessionBoundary and Clear write the stack", R.wiring === true);
+  check("RE6 the account leaving empties and closes it, executed: a sign-out or another account does; a sign-in from the public view, or the same account again, keeps it. The header's \"N errors\" shows only with entries, once, after the status line's public / signed-in branches (every view) and is the one way it opens; a labelled modal dialog whose backdrop and Close close it, Clear empties it, Copy copies its row; only showToast, the account's effect and Clear write the stack", R.wiring === true);
   const MUTANTS = [
     ["IS", "info toasts go on the stack", 'if (t.tone === "error") { const at = Date.now();', 'if (t.tone !== "success") { const at = Date.now();'],
     ["IS", "an error toast opens the list", "toastErrorLogPush(p, t.msg, at) : p)); }", "toastErrorLogPush(p, t.msg, at) : p)); setShowErrorLog(true); }"],
-    ["IS", "the next person reads the last one's errors", "\n    setErrorLog([]); setShowErrorLog(false); // Recent errors (2a)", "\n    // Recent errors (2a)"],
+    ["IS", "the next person reads the last one's errors", "    if (prev && prev !== uid) { setErrorLog([]); setShowErrorLog(false); }", "    if (false) { setErrorLog([]); setShowErrorLog(false); }"],
+    ["IS", "a sign-in from the public view empties it", "    if (prev && prev !== uid) { setErrorLog([]); setShowErrorLog(false); }", "    if (prev !== uid) { setErrorLog([]); setShowErrorLog(false); }"],
     ["IS", "a refused copy toasts", '    setErrorCopied(copied ? text : "!" + text);', '    if (!copied) showToast("Copy blocked", "error");\n    setErrorCopied(copied ? text : "!" + text);'],
     ["IS", "the focus stays on the page after the fallback copy", "      if (had && typeof had.focus === \"function\" && document.contains(had)) { try { had.focus(); }", "      if (false && had && typeof had.focus === \"function\" && document.contains(had)) { try { had.focus(); }"],
     ["IS", "Escape does nothing", '    if (e.key === "Escape") { e.stopPropagation(); closeErrorLog(); return; }', '    if (e.key === "Escape") { return; }'],
