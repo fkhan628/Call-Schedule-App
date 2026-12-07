@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-z5a5wWPiWakoZc02TSxCHhYDyTEKb6seNDyPmnZwO6w=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-zStTgyd9B+GULlm5Hxf9XIauBVvyV5tSAO93HAyeOfY=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-cV5XzTfiJTYum0+4v3gS/SeaVnyehXkyWltESxo4OvM=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-G4yJCIuTXwV9bIm2tGdHt/Bj69B42kp3kasgPItyZMw=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -108,7 +108,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.07b";
+    var APP_VERSION = "2026.12.07c";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -381,6 +381,41 @@ const CAL_DK = Object.freeze({
     app: ["#3a2a22", "#6a4a38", "#e8a878"]
   })
 });
+const DK_SHEET = Object.freeze({
+  inks: Object.freeze([["#0b57d0", "#7ba5e8"], ["#0e6fa8", "#7ac0f0"], ["#197b3d", "#90d8a8"], ["#1a2a3a", "#e0e0f0"], ["#1a2a4a", "#8aa4d6"], ["#1a4a9a", "#7ca4e8"], ["#1a5a32", "#35b967"], ["#1a5f8f", "#5caae1"], ["#1a6030", "#32ba5d"], ["#1a6e3c", "#2cba66"], ["#1a6fa8", "#5aafe8"], ["#1a8040", "#40c060"], ["#2488c8", "#58abe1"], ["#2868a8", "#9cc0ec"], ["#2a3040", "#d0d6e0"], ["#2a6a3a", "#4cb867"], ["#2a7a40", "#40b961"], ["#2b7296", "#62acd2"], ["#2c3e50", "#e0e0f0"], ["#2c4a68", "#83a7cb"], ["#2c5888", "#9cc0ec"], ["#2c5a80", "#77a8d0"], ["#306080", "#98d0e8"], ["#3a2060", "#b396dc"], ["#3a4a58", "#b0b8c8"], ["#3a4a6e", "#94a4c7"], ["#3a5a78", "#86a7c5"], ["#3a6a3a", "#72b272"], ["#3a7048", "#9cd0a8"], ["#3e4e5e", "#92a5b7"], ["#487020", "#b8e098"], ["#4a3a60", "#ad9dc4"], ["#4a5868", "#96a4b5"], ["#4a5a68", "#b0b8c8"], ["#4a5a6a", "#95a5b5"], ["#4a7a4a", "#7db07d"], ["#4a8a4a", "#6fb26f"], ["#5030a0", "#ad98e0"], ["#566a89", "#95a5bd"], ["#5a3a90", "#af98d5"], ["#5a4a10", "#c29f22"], ["#5a4a30", "#b8a17a"], ["#5a4a90", "#c8b8f8"], ["#5a5030", "#b2a26f"], ["#5a6878", "#98a4b2"], ["#5a6a78", "#9aa0b8"], ["#5a8a5a", "#83ae83"], ["#5a8aa8", "#84a8be"], ["#5d6b78", "#9aa6b1"], ["#5f6e7b", "#9aa0b8"], ["#6030a0", "#b696e0"], ["#6030a8", "#c0a8f0"], ["#6080c0", "#8ca3d1"], ["#627280", "#98a5b0"], ["#677684", "#9aa5b0"], ["#6850a0", "#aa9bcd"], ["#6a4a90", "#b19bcb"], ["#6a4aa0", "#ae99d0"], ["#6a6030", "#b3a357"], ["#6a7a88", "#9aa0b8"], ["#6e4a08", "#d59726"], ["#7030a8", "#bc93e0"], ["#776a42", "#b1a273"], ["#7a4010", "#e0904e"], ["#7a4a00", "#d9952a"], ["#7a4e00", "#d69726"], ["#7a5010", "#da952d"], ["#7a5a18", "#d19a29"], ["#7a5a40", "#d8b898"], ["#7a5c10", "#cc9c24"], ["#7a6030", "#c09e5f"], ["#7a6a50", "#b0a187"], ["#7a6a98", "#a99fbc"], ["#7a8a98", "#9aa0b8"], ["#803030", "#d69292"], ["#804040", "#cb9696"], ["#81680f", "#e0c860"], ["#83650f", "#c89d23"], ["#866710", "#e0c060"], ["#883868", "#e8a8d0"], ["#8a3030", "#d99191"], ["#8a4010", "#e28f59"], ["#8a4a00", "#dd933e"], ["#8a5020", "#d9945b"], ["#8a5a10", "#da952b"], ["#8a5a20", "#d5964a"], ["#8a6040", "#c39b7d"], ["#8a6410", "#cf9a24"], ["#8a6820", "#ce9b30"], ["#8a6a10", "#c0a040"], ["#8a7a60", "#aea18b"], ["#8a7aa8", "#ab9fc0"], ["#8a8a40", "#a8a84e"], ["#8a8aaa", "#a2a2bb"], ["#903030", "#da8f8f"], ["#904040", "#d09494"], ["#945143", "#f0a898"], ["#965c2e", "#d19768"], ["#985020", "#e8a878"], ["#9a4a12", "#e19057"], ["#a02020", "#e78989"], ["#a04040", "#d49393"], ["#a04810", "#e28f5a"], ["#a04878", "#f0a0c8"], ["#a05010", "#e0904f"], ["#a05050", "#ca9696"], ["#a05a00", "#dc9437"], ["#a06020", "#db934b"], ["#a06060", "#c29999"], ["#a06868", "#c09a9a"], ["#a08040", "#bf9f5e"], ["#a5561f", "#f0b080"], ["#a82020", "#e88888"], ["#a82828", "#e38b8b"], ["#a8306a", "#f0a0c8"], ["#a83232", "#dd8e8e"], ["#a8342a", "#e18d85"], ["#a86a38", "#ce996d"], ["#aa3333", "#dd8d8d"], ["#b03030", "#e08c8c"], ["#b85020", "#e48d64"], ["#b9770e", "#d99529"], ["#c0392b", "#e38b82"], ["#c04040", "#da8f8f"], ["#c06020", "#e18f58"], ["#c06060", "#d49393"]]),
+  fills: Object.freeze([["#d8dce4", "#1f2a44", "#2e3c5e"], ["#dde8f4", "#1f2a44", "#2e3c5e"], ["#e0f0ff", "#1a2030", "#2a3a5e"], ["#e0f8e0", "#1a2a1a", "#2a4a2a"], ["#e4e7ec", "#16213e", "#2a3a5e"], ["#e4f0e0", "#1f2a44", "#2e3c5e"], ["#e6eef6", "#1a2030", "#2a3a5e"], ["#e8f0e8", "#16213e", "#2a3a5e"], ["#e8f0fa", "#1a2030", "#2a3a5e"], ["#e8f0fc", "#1a2030", "#2a3a5e"], ["#e8f4e8", "#1a2a1a", "#2a4a2a"], ["#e8f4f8", "#1f2a44", "#2e3c5e"], ["#e8f4fc", "#1f2a44", "#2e3c5e"], ["#e8f5ec", "#1a2a1a", "#2a4a2a"], ["#e8f6ec", "#1a2a1a", "#2a4a2a"], ["#e8f8e8", "#1a2a1a", "#2a4a2a"], ["#e8fce8", "#1f2a44", "#2e3c5e"], ["#eaf4fb", "#1a2030", "#2a3a5e"], ["#eaf7ee", "#1a2a1a", "#2a4a2a"], ["#eeeafa", "#1f2a44", "#2e3c5e"], ["#eef0f4", "#16213e", "#2a3a5e"], ["#eef1f4", "#16213e", "#2a3a5e"], ["#eef3f8", "#1a2030", "#2a3a5e"], ["#eef6fb", "#1a2030", "#2a3a5e"], ["#eef8ee", "#1a2a1a", "#2a4a2a"], ["#efe3c8", "#2a2820", "#4a4030"], ["#f0e4d4", "#1f2a44", "#2e3c5e"], ["#f0e8fc", "#1a1a2e", "#3a2a5e"], ["#f0f0f0", "#16213e", "#2a3a5e"], ["#f0f2f5", "#16213e", "#2a3a5e"], ["#f0f8e8", "#1f2a44", "#2e3c5e"], ["#f0f8f0", "#16213e", "#2a3a5e"], ["#f0f8ff", "#1a2030", "#2a3a5e"], ["#f0faf0", "#1a2a1a", "#2a4a2a"], ["#f3ecff", "#1a1a2e", "#3a2a5e"], ["#f3f6fd", "#1a2030", "#2a3a5e"], ["#f4f0fb", "#1a1a2e", "#3a2a5e"], ["#f4f4e8", "#2a2820", "#4a4030"], ["#f4f4f4", "#16213e", "#2a3a5e"], ["#f4f6f8", "#16213e", "#2a3a5e"], ["#f4f6f9", "#16213e", "#2a3a5e"], ["#f4f6fa", "#16213e", "#2a3a5e"], ["#f4faf4", "#16213e", "#2a3a5e"], ["#f6f9fc", "#16213e", "#2a3a5e"], ["#f8e8e8", "#2a1a1a", "#4a2a2a"], ["#f8e8f0", "#1f2a44", "#2e3c5e"], ["#f8f0e0", "#2a2820", "#4a4030"], ["#f8f0ff", "#1a1a2e", "#3a2a5e"], ["#f8f8f8", "#16213e", "#2a3a5e"], ["#f8f9fb", "#16213e", "#2a3a5e"], ["#f8faf8", "#16213e", "#2a3a5e"], ["#faeaea", "#2a1a1a", "#4a2a2a"], ["#faf0e4", "#1f2a44", "#2e3c5e"], ["#faf0f0", "#2a1a1a", "#4a2a2a"], ["#faf4e0", "#1f2a44", "#2e3c5e"], ["#faf8f0", "#2a2820", "#4a4030"], ["#fbfcfd", "#16213e", "#2a3a5e"], ["#fcdcd0", "#1f2a44", "#2e3c5e"], ["#fce0ec", "#1f2a44", "#2e3c5e"], ["#fce8e8", "#2a1a1a", "#4a2a2a"], ["#fce8f4", "#1f2a44", "#2e3c5e"], ["#fcecec", "#2a1a1a", "#4a2a2a"], ["#fcf0e8", "#1f2a44", "#2e3c5e"], ["#fcf3d0", "#1f2a44", "#2e3c5e"], ["#fcf4f0", "#2a2820", "#4a4030"], ["#fcf6e8", "#2a2820", "#4a4030"], ["#fcf9ef", "#2a2820", "#4a4030"], ["#fcf9ff", "#16213e", "#2a3a5e"], ["#fde8c4", "#2a2820", "#4a4030"], ["#fdeaea", "#2a1a1a", "#4a2a2a"], ["#fdecec", "#2a1a1a", "#4a2a2a"], ["#fdf0e0", "#2a2820", "#4a4030"], ["#fdf0e3", "#2a2820", "#4a4030"], ["#fdf0f0", "#2a1a1a", "#4a2a2a"], ["#fdf3e3", "#2a2820", "#4a4030"], ["#fdf3ec", "#2a2820", "#4a4030"], ["#fdf6e3", "#2a2820", "#4a4030"], ["#fef0e0", "#2a2820", "#4a4030"], ["#fef0e8", "#2a2820", "#4a4030"], ["#fef3e0", "#2a2820", "#4a4030"], ["#fef3e6", "#2a2820", "#4a4030"], ["#fef4d8", "#2a2820", "#4a4030"], ["#fef8e8", "#2a2820", "#4a4030"], ["#fef8f0", "#2a2820", "#4a4030"], ["#fefaf0", "#2a2820", "#4a4030"], ["#fff7e6", "#2a2820", "#4a4030"], ["#ffffff", "#16213e", "#2a3a5e"]]),
+  grads: Object.freeze([["#e0ecf8", "#1a2030"], ["#eef3fc", "#1a2030"], ["#f0f8fd", "#1a2030"], ["#f3f7fb", "#16213e"], ["#f4f6f8", "#16213e"], ["#f5f5f5", "#16213e"], ["#f8f0ff", "#1a1a2e"], ["#f8f9fb", "#16213e"], ["#fef0f0", "#2a1a1a"], ["#fef8e8", "#2a2820"], ["#fff8e8", "#2a2820"], ["#fffaf3", "#2a2820"], ["#ffffff", "#16213e"]])
+});
+const dkRgb = hex => {
+  const h = String(hex).replace("#", "");
+  const x = h.length === 3 ? h.split("").map(c => c + c).join("") : h;
+  return "rgb(" + [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)).join(", ") + ")";
+};
+const DK_SHEET_CSS = (() => {
+  const T = ":not(button):not(select):not(input):not(textarea)";
+  const out = [];
+  DK_SHEET.inks.forEach(([l, d]) => out.push(`${T}[style^="color: ${dkRgb(l)}"], ${T}[style*=" color: ${dkRgb(l)}"] { color: ${d} !important; }`));
+  const RAISE = {
+    "#16213e": "#22304e",
+    "#1a2030": "#22304e",
+    "#2a1a1a": "#3a2424",
+    "#2a2820": "#383424",
+    "#1a2a1a": "#243824",
+    "#1a1a2e": "#2a2440",
+    "#1f2a44": "#263450"
+  };
+  DK_SHEET.fills.forEach(([l, d, b]) => {
+    out.push(`${T}[style*="background: ${dkRgb(l)}"] { background: ${d} !important; border-color: ${b} !important; }`);
+    out.push(`button[style*="background: ${dkRgb(l)}"] { background: ${RAISE[d] || d} !important; }`);
+  });
+  DK_SHEET.grads.forEach(([l, d]) => {
+    out.push(`${T}[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${d} !important; }`);
+    out.push(`button[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${RAISE[d] || d} !important; }`);
+  });
+  const pals = [].concat(typeof SURGEON_COLOR_BY_NAME === "object" ? Object.values(SURGEON_COLOR_BY_NAME) : [], typeof PAL !== "undefined" ? PAL : [], typeof APP_PAL !== "undefined" ? APP_PAL : []);
+  pals.forEach(c => out.push(`button[style*="background: ${dkRgb(c.tg)}"] { color: ${c.dk} !important; }`));
+  return out.join("\n        ");
+})();
 const DSG_KEEP = Object.freeze({
   V: 1,
   key: who => "dsg-offline:" + who,
@@ -10612,7 +10647,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "✕")), darkMode && React.createElement("style", null, `
         body { background: #1a1a2e !important; color: #e0e0f0 !important; }
         /* Cards and containers */
-        div[style*="background: rgb(255, 255, 255)"], div[style*="background:#ffffff"], div[style*="background: #fff"] { background: #16213e !important; border-color: #2a3a5e !important; }
+        div[style*="background: rgb(255, 255, 255)"] { background: #16213e !important; border-color: #2a3a5e !important; }
         div[style*="background: linear-gradient"] { border-color: #2a3a5e !important; }
         /* Form elements */
         select, input[type="date"], input[type="number"], input[type="text"], input[type="password"], input[type="email"] { background: #0f3460 !important; border-color: #2a3a5e !important; color: #e0e0f0 !important; }
@@ -10620,59 +10655,33 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         button[style*="background: linear-gradient"] { color: #fff !important; }
         /* Schedule Warnings: "Everyone…" (dismiss for everyone, audited) keeps its red, so it doesn't read like "This phone" / "Cancel". */
         button[data-warn-everyone] { color: #f09090 !important; }
-        /* Secondary buttons: css.btn(false) in app-styles.js, a light grey fill the forced light text above could not be read on. As the browser writes it. */
-        button[style*="background: rgb(240, 242, 245)"] { background: #22304e !important; }
+        /* Secondary buttons: css.btn(false) in app-styles.js, a light grey fill the forced light text above could not be read on.
+           Its dark fill (#22304e) comes from DK_SHEET (release I-a: a light-filled button is raised a step above its card) … */
         /* …and a dark border only where it is still css.btn(false)'s own grey (#c8d0d8): a button that sets its own border colour keeps it — ✕ Clear's red. */
         button[style*="background: rgb(240, 242, 245)"][style*="rgb(200, 208, 216)"] { border-color: #3a4a6e !important; }
         /* Tables */
         table { color: #c0c0d0 !important; }
-        th { color: #8a8aaa !important; }
+        th { color: #9aa0b8 !important; }
         td { color: #c0c0d0 !important; }
-        /* Text overrides for common inline colors */
-        div[style*="color: rgb(42, 62, 80)"], div[style*="color:#2c3e50"], span[style*="color:#2c3e50"], p[style*="color:#2c3e50"] { color: #e0e0f0 !important; }
-        div[style*="color:#5a6a78"], span[style*="color:#5a6a78"], p[style*="color:#5a6a78"] { color: #9aa0b8 !important; }
-        div[style*="color:#7a8a98"], span[style*="color:#7a8a98"], p[style*="color:#7a8a98"], label[style*="color:#7a8a98"] { color: #7a80a0 !important; }
-        div[style*="color:#1a6fa8"], span[style*="color:#1a6fa8"] { color: #5aafe8 !important; }
-        /* Release H (2026-12-06). The browser writes an inline colour as rgb(), so the line above (hex) never matched and every
-           card title (css.cardT: #1a6fa8, uppercase) read 2.94:1 on a dark card. This rule is in the form the browser writes and
-           scoped to the uppercase title: 6.6:1. A pale card that stays pale here (a gradient: Manual Adjustments, the Swap tool,
-           Calendar App Integration) keeps its title, the card's direct child, as it is - 4.9-5.1:1 on its own fill. The leading
-           space in " color:" keeps background-color: and border-color: out (cardT's colour is never first: fontSize is). */
-        div:not([style*="linear-gradient"]) > div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }
+        /* Release H (2026-12-06): every card title (css.cardT: #1a6fa8, uppercase), in the form the browser writes: 6.6:1.
+           Release I: the three cards that stayed pale are dark now (DK_SHEET.grads), so the gradient-card exception is gone. */
+        div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }
         /* …and a button on the brand blue (the active tab, css.tab(true)) gets white text again, not the sheet's forced grey
            (3.22:1 -> 5.41), the way the gradient buttons already do. An off calendar filter chip reads #8a90a8 (5.02:1). */
         button[style*="background: rgb(26, 111, 168)"] { color: #fff !important; }
         button.cal-filter-chip[aria-pressed="false"] { color: #8a90a8 !important; }
-        div[style*="color:#6a7a88"], span[style*="color:#6a7a88"] { color: #8a90a8 !important; }
-        div[style*="color:#4a5a68"], span[style*="color:#4a5a68"] { color: #b0b8c8 !important; }
-        div[style*="color:#8a94a0"], span[style*="color:#8a94a0"] { color: #7080a0 !important; }
-        /* Info/warning/success boxes */
-        div[style*="background:#fef8f0"], div[style*="background:#fef0e0"], div[style*="background: rgb(254, 248, 240)"] { background: #2a2820 !important; border-color: #4a4030 !important; color: #d0c090 !important; }
-        div[style*="background:#e8f8e8"], div[style*="background:#f0faf0"] { background: #1a2a1a !important; border-color: #2a4a2a !important; color: #90d090 !important; }
-        div[style*="background:#fce8e8"], div[style*="background:#faf0f0"] { background: #2a1a1a !important; border-color: #4a2a2a !important; color: #d09090 !important; }
-        div[style*="background:#f8f0ff"], div[style*="background:#f0e8fc"], div[style*="background:#f0e8f8"] { background: #1a1a2e !important; border-color: #3a2a5e !important; color: #b090d0 !important; }
-        div[style*="background:#e0f0ff"], div[style*="background:#e8f0fc"], div[style*="background:#e8f4fc"] { background: #1a2030 !important; border-color: #2a3a5e !important; color: #90b0d0 !important; }
-        div[style*="background:#f8f9fb"], div[style*="background:#f0f2f5"], div[style*="background:#f4f6f8"] { background: #16213e !important; border-color: #2a3a5e !important; }
-        div[style*="background: linear-gradient(135deg,#f8f9fb"], div[style*="background: linear-gradient(135deg,#f4f6f8"] { background: #16213e !important; }
-        div[style*="background: linear-gradient(135deg,#f8f0ff"], div[style*="background: linear-gradient(135deg,#f4f0f8"] { background: #1a1a30 !important; }
         /* Dashed borders */
         div[style*="border: 1px dashed"] { border-color: #3a4a6e !important; }
         /* Calendar grid */
         div[style*="grid-template-columns: repeat(7"] > div { border-color: #2a3a5e !important; }
-        /* Schedule table headers */
-        div[style*="color:#1a2a3a"], h1[style*="color:#1a2a3a"] { color: #e0e0f0 !important; }
         /* Details/summary */
-        details summary { color: #6080c0 !important; }
+        details summary { color: #88a8e8 !important; }
         details div { color: #9aa0b8 !important; }
         /* C4 (the Generate tidy): "How was this ranked?" sits in Needs your OK's brown box, at the footnote's 0.85: the box's
            own ink there (7.12:1), not the two rules above (the summary's blue read 3.05:1 on it, the text's grey 4.46) */
         .gen-rank > summary, .gen-rank > div { color: #f0c890 !important; }
-        /* Checkboxes labels */
-        label[style*="color:#5a6a78"], label[style*="color:#3a4a58"] { color: #9aa0b8 !important; }
-        /* Links and highlights */
-        span[style*="color:#1a8040"] { color: #40c060 !important; }
-        span[style*="color:#c04040"] { color: #f06060 !important; }
-        span[style*="color:#8a6a10"], div[style*="color:#8a6a10"] { color: #c0a040 !important; }
+        /* Release I: every ink, fill and pale card, from DK_SHEET, in the form the browser writes */
+        ${DK_SHEET_CSS}
       `), authLoading ? React.createElement("div", {
     style: {
       display: "flex",
