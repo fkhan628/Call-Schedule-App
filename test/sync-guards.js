@@ -18292,8 +18292,9 @@ console.log("\nAZ. Mine works for an APP");
       // (2026-12-05, reviewed ON PURPOSE: "dsg-theme" — UI U1's Auto mark, "auto" or absent, this device's theme choice; never a schedule)
       // (2026-12-06, reviewed ON PURPOSE: DSG_KEEP.key(who) — "dsg-offline:public" / "dsg-offline:u:<auth id>", the offline copy (item 1,
       // Faraz 14:52 "1 yes"): the schedule and setup AS READ from the database (stateBundleRef), with its time — never a preview
-      // or a search's result; shown read-only when the app opens with no database; section OF owns it.)
-      const STORE_KEYS = ["AUTH_TOKEN_KEY", "AUTH_REFRESH_KEY", "BIOMETRIC_CRED_KEY", "BIOMETRIC_USER_KEY", '"dsg_collapse_" + ck', '"dsg-notif-seen"', '"dsg-notif-cleared"', "CAL_SILVIS_STORE_KEY", '"dsg-dark-mode"', '"dsg-my-surgeon"', '"dsg_app_version"', '"dsg-hidden-warnings"', '"dsg-popups"', '"dsg-theme"', "DSG_KEEP.key(who)"]; // (dsg-popups: release C, review D111 — "Show pop-up alerts on this device", this device's choice)
+      // or a search's result; shown read-only when the app opens with no database; section OF owns it. And "dsg-offline-watch",
+      // sessionStorage: the open's watch level, 0-2 (12 / 30 / 60 s), this tab only — never a schedule.)
+      const STORE_KEYS = ["AUTH_TOKEN_KEY", "AUTH_REFRESH_KEY", "BIOMETRIC_CRED_KEY", "BIOMETRIC_USER_KEY", '"dsg_collapse_" + ck', '"dsg-notif-seen"', '"dsg-notif-cleared"', "CAL_SILVIS_STORE_KEY", '"dsg-dark-mode"', '"dsg-my-surgeon"', '"dsg_app_version"', '"dsg-hidden-warnings"', '"dsg-popups"', '"dsg-theme"', "DSG_KEEP.key(who)", '"dsg-offline-watch"']; // (dsg-popups: release C, review D111 — "Show pop-up alerts on this device", this device's choice)
       for (const f in fs_) writes(fs_[f]).filter(w => /Storage\.setItem/.test(w)).forEach(w => { const k = w.slice(w.indexOf("(") + 1).split(",")[0].trim(); if (!STORE_KEYS.includes(k)) bad.push(`${f}: a storage key not on the allowlist — ${k}`); });
       const n = Object.values(fs_).reduce((t, x) => t + writes(x).length, 0);
       return { ok: bad.length === 0 && n > 0, why: bad.join(" | ") || `${n} storage writes scanned` };
@@ -28157,14 +28158,15 @@ await (async () => {
       const fakeFetch = function (input) { calls.push(String(input)); return /\/rest\/v1\/c$/.test(String(input)) ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve({ status: /\/rest\/v1\/b$/.test(String(input)) ? 503 : 200 }); };
       const win = { fetch: fakeFetch };
       const N = vm.runInContext(cut(S, "const DSG_NET = (() => {", "\n})();\n") + "\nDSG_NET;", vm.createContext({ window: win, SUPABASE_URL: "https://x.supabase.co", Promise, TypeError, Date, String }));
-      let goods = 0; N.onGood = () => { goods++; };
+      let goods = 0; const sentAts = []; N.onGood = (t) => { goods++; sentAts.push(t); };
       await win.fetch("https://example.com/other");
       await win.fetch("https://x.supabase.co/rest/v1/a");
       await win.fetch("https://x.supabase.co/rest/v1/b");
       await win.fetch("https://x.supabase.co/rest/v1/c").catch(() => {});
       await new Promise((res) => setImmediate(res));
       const m = N.mark();
-      r.watch = m.good === 1 && m.fail === 2 && goods === 1 && N.lastGoodAt > 0 && calls.length === 4 && N.mark().good === 0;
+      r.watch = m.good === 1 && m.fail === 2 && goods === 1 && N.lastGoodAt > 0 && calls.length === 4 && N.mark().good === 0
+        && typeof sentAts[0] === "number" && sentAts[0] > 0 && sentAts[0] <= N.lastGoodAt && N.snapAt === 0;
       N.snapshot = true;
       const before = calls.length; let refused = false;
       await win.fetch("https://x.supabase.co/rest/v1/a", { method: "PATCH" }).catch(() => { refused = true; });
@@ -28192,7 +28194,7 @@ await (async () => {
       r.enter = first === true && second === false && !!commit && commit[2] === true && commit[3] === true && J(commit[1]) === J(kept.bundle.schedule)
         && A.log.filter((x) => x[0] === "commit").length === 1 && J(got("setIsPublicMode")) === J([true]) && J(got("setLoaded")) === J([true]) && J(got("setAuthLoading")) === J([false])
         && got("setOfflineSnap").length === 1 && got("setOfflineSnap")[0].at === kept.at && J(got("setSurgeons")) === J([kept.bundle.surgeons]) && J(got("setAppShifts")) === J([kept.appShifts])
-        && got("setBackupMondaySet")[0] instanceof Set && A.NET.snapshot === true && A.ref.current && A.ref.current.at === kept.at
+        && got("setBackupMondaySet")[0] instanceof Set && A.NET.snapshot === true && A.NET.snapAt > 0 && A.ref.current && A.ref.current.at === kept.at
         && /^Offline — showing the schedule kept on this device, as of 2:41 PM\./.test(got("toast")[0] || "")
         && J(got("setToasts")) === J([[]]) && A.log.findIndex((x) => x[0] === "setToasts") < A.log.findIndex((x) => x[0] === "toast");
       const B = make();
@@ -28205,12 +28207,12 @@ await (async () => {
       const NAMES = "offlineSnapRef, schedSyncRef, loadFailedRef, stateBundleRef, urlPublicMode, authUidKeepRef, DSG_KEEP, appShiftsKeepRef, keptAtRef";
       const mk = vm.runInContext(`(function (env) { const { ${NAMES} } = env; ${body.replace(/^  const keepOfflineCopy = /, "return ")} })`, vm.createContext({ Date }));
       const writes = [];
-      const base = () => ({ offlineSnapRef: { current: null }, schedSyncRef: { current: { isSeeded: () => true } }, loadFailedRef: { current: false }, stateBundleRef: { current: () => ({ schedule: { w: 1 } }) },
+      const base = () => ({ offlineSnapRef: { current: null }, schedSyncRef: { current: { isSeeded: () => true, pending: () => [] } }, loadFailedRef: { current: false }, stateBundleRef: { current: () => ({ schedule: { w: 1 } }) },
         urlPublicMode: false, authUidKeepRef: { current: "uid-1" }, appShiftsKeepRef: { current: { d: "a1" } }, keptAtRef: { current: 0 },
         DSG_KEEP: { write: (who, s) => { writes.push([who, s]); return true; }, make: (b, a, at) => J({ b, a, at }) } });
       const tryWith = (patch) => { const e = Object.assign(base(), patch), n0 = writes.length, ok = mk(e)(); return { ok, wrote: writes.length - n0, who: writes.length > n0 ? writes[writes.length - 1][0] : null, kept: e.keptAtRef.current }; };
       const okU = tryWith({}), okP = tryWith({ urlPublicMode: true, authUidKeepRef: { current: null } });
-      const refused = [tryWith({ schedSyncRef: { current: { isSeeded: () => false } } }), tryWith({ loadFailedRef: { current: true } }), tryWith({ offlineSnapRef: { current: { at: "x" } } }), tryWith({ authUidKeepRef: { current: null } })];
+      const refused = [tryWith({ schedSyncRef: { current: { isSeeded: () => false, pending: () => [] } } }), tryWith({ schedSyncRef: { current: { isSeeded: () => true, pending: () => ["2026-12-07"] } } }), tryWith({ loadFailedRef: { current: true } }), tryWith({ offlineSnapRef: { current: { at: "x" } } }), tryWith({ authUidKeepRef: { current: null } })];
       r.keep = okU.ok === true && okU.wrote === 1 && okU.who === "u:uid-1" && okU.kept > 0 && okP.wrote === 1 && okP.who === "public" && refused.every((x) => x.ok === false && x.wrote === 0);
       r.keepSaid = { okU, okP, refused };
     } catch (ex) { r.keepThrew = String(ex).slice(0, 160); }
@@ -28227,14 +28229,38 @@ await (async () => {
         && online === false && saidOnline.length === 1 && /hasn't loaded yet/.test(saidOnline[0]);
       r.setupGate = cnt(S, "  const setupEditable = () => {\n    if (typeof offlineRefusesEdit === \"function\" && offlineRefusesEdit()) return false;") === 1;
     } catch (ex) { r.gateThrew = String(ex).slice(0, 160); }
+    // OF8 the copy's reload, executed: only an answer to a request sent AFTER the copy showed (DAV's read of #134 —
+    //     a late answer to the slow open it replaced reloaded into the same wait, every 15 s); once; in page, it clears the line
+    try {
+      const body = cut(S, "    let reloading = false;\n    DSG_NET.onGood = (sentAt) => {", "\n    };\n");
+      const mk = vm.runInContext(`(function (env) { const { DSG_NET, offlineSnapRef, offlineLineRef, setOfflineLine, window } = env;\n${body}\n return DSG_NET.onGood; })`, vm.createContext({}));
+      let reloads = 0; const lines = [];
+      const env = (shown, line) => ({ DSG_NET: { snapAt: 1000, onGood: null }, offlineSnapRef: { current: shown ? { at: "t" } : null }, offlineLineRef: { current: line ? { at: "t" } : null },
+        setOfflineLine: (v) => lines.push(v), window: { location: { reload: () => { reloads++; } } } });
+      const e1 = env(true, false), g1 = mk(e1);
+      g1(500); const afterOld = reloads; g1(undefined); const afterUndef = reloads; g1(1500); const afterNew = reloads; g1(2000); const afterTwice = reloads;
+      const e2 = env(false, true), g2 = mk(e2); g2(5);
+      r.onGoodRule = afterOld === 0 && afterUndef === 0 && afterNew === 1 && afterTwice === 1 && J(lines) === J([null]) && e2.offlineLineRef.current === null && reloads === 1;
+    } catch (ex) { r.onGoodThrew = String(ex).slice(0, 160); }
+    // OF9 the open's watch, executed (a fake sessionStorage): 12 s, then 30 s and 60 s after a copy for a hang, never more;
+    //     a good open's reset brings back 12 s; an unreadable level is 12 s
+    try {
+      const ss = {};
+      const W = vm.runInContext(cut(S, "const DSG_WATCH = Object.freeze({", "\n});\n") + "\nDSG_WATCH;", vm.createContext({ Number, String, Math, Object,
+        sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } } }));
+      const seq = [W.ms()]; W.bump(); seq.push(W.ms()); W.bump(); seq.push(W.ms()); W.bump(); seq.push(W.ms()); W.reset(); seq.push(W.ms());
+      ss["dsg-offline-watch"] = "9"; seq.push(W.ms()); ss["dsg-offline-watch"] = "x"; seq.push(W.ms());
+      r.watchSteps = J(seq) === J([12000, 30000, 60000, 60000, 12000, 12000, 12000]);
+      r.watchSaid = seq;
+    } catch (ex) { r.watchThrew = String(ex).slice(0, 160); }
     // OF6
-    r.open = cnt(S, "      if (!engineOk && DSG_NET.lastGoodAt === 0 && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));\n      else if (engineOk && timeOffOk && !loadFailedRef.current && !offlineSnapRef.current) setKeepNudge(n => n + 1);") === 1
-      && cnt(S, "if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded()) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));\n    }, 12000);") === 1
+    r.open = cnt(S, "      if (!engineOk && DSG_NET.lastGoodAt === 0 && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));\n      else if (engineOk && timeOffOk && !loadFailedRef.current && !offlineSnapRef.current) { setKeepNudge(n => n + 1); DSG_WATCH.reset(); }") === 1
+      && cnt(S, "if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded() && enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()))) DSG_WATCH.bump();\n    }, DSG_WATCH.ms());") === 1
       && cnt(S, "clearTimeout(offlineWatch);") === 2;
     r.onlyOn = cnt(S, "setIsPublicMode(") === 1 && cnt(S, "setIsPublicMode(true);") === 1 && cnt(S, "const [isPublicMode, setIsPublicMode] = useState(urlPublicMode);") === 1;
     r.account = cnt(S, "    if (prev && prev !== uid) DSG_KEEP.drop(\"u:\" + prev);\n") === 1 && cnt(S, "DSG_KEEP.drop(") === 1 && cnt(S, "  }, [authUser]);") >= 1;
     r.probe = cnt(S, "await DSG_NET.realFetch(`${SUPABASE_URL}/rest/v1/schedule_weeks?select=week_monday&limit=1`, { headers: dbHeaders, cache: \"no-store\" });") === 1
-      && cnt(S, "if (offlineSnapRef.current) { if (!reloading) { reloading = true; try { window.location.reload(); } catch (e) { reloading = false; } } return; }") === 1;
+      && cnt(S, "if (r.status < 500 && Date.now() - t0 < DSG_WATCH.ms() && DSG_NET.onGood) DSG_NET.onGood(t0);") === 1;
     r.storageOnly = cnt(S, "localStorage.setItem(DSG_KEEP.key(who), s)") === 1 && cnt(S, "DSG_KEEP.write(") === 1;
     r.writersClosed = cnt(S, "schedSyncBridgeRef.current = { canWrite: !isPublicMode,") === 1 && cnt(S, "if (isPublicMode) return;  // Public viewers never write to the DB") === 1;
     r.lines = cnt(S, "⚠ Offline — showing the schedule as of {DSG_KEEP.asOf(offlineLine.at)}") === 1
@@ -28242,22 +28268,26 @@ await (async () => {
       && /\{offlineSnap \? <span role="status"[^\n]*fontSize:isOrView \? 20 : undefined\}\}> · ⚠ Offline — showing the schedule as of \{DSG_KEEP\.asOf\(offlineSnap\.at, null, isOrView\)\}\{DSG_KEEP\.isOld\(offlineSnap\.at\) \? " — may be out of date" : ""\} <button onClick=\{reloadToResync\}[^\n]*>Try again<\/button><\/span> : <>\n/.test(S);
     return r;
   };
-  const KEYS = ["roundTrip", "rejects", "keys", "storage", "asOf", "watch", "refuse", "enter", "enterNone", "enterNoEngine", "keep", "gate", "setupGate", "open", "onlyOn", "account", "probe", "storageOnly", "writersClosed", "lines"];
+  const KEYS = ["roundTrip", "rejects", "keys", "storage", "asOf", "watch", "refuse", "enter", "enterNone", "enterNoEngine", "keep", "gate", "setupGate", "open", "onlyOn", "account", "probe", "storageOnly", "writersClosed", "lines", "onGoodRule", "watchSteps"];
   const allOk = (r) => KEYS.every((k) => r[k] === true);
   const R = await run(IS0);
-  const said = (ks) => J(Object.assign({}, ...ks.map((k) => ({ [k]: R[k] })), { threw: R.codecThrew || R.netThrew || R.enterThrew || R.keepThrew || R.gateThrew || null }));
+  const said = (ks) => J(Object.assign({}, ...ks.map((k) => ({ [k]: R[k] })), { threw: R.codecThrew || R.netThrew || R.enterThrew || R.keepThrew || R.gateThrew || R.onGoodThrew || R.watchThrew || null }));
   check("OF1 the codec, executed: the copy round-trips with only its fields (never a preview, the requests, locks or hidden warnings); another version, an unreadable time or no schedule is never shown; its keys; write / read / drop; \"as of\" says the time today, the date otherwise, the date always when asked (the OR board); over a day old is old",
     R.roundTrip === true && R.rejects === true && R.keys === true && R.storage === true && R.asOf === true, said(["roundTrip", "rejects", "keys", "storage", "asOf", "asOfSaid"]));
   check("OF2 the watch, executed: an answer under 500 is good (lastGoodAt, onGood), a 5xx or no answer a failure, other hosts untouched; once the copy shows, a database request is refused here and never reaches the network",
     R.watch === true && R.refuse === true, said(["watch", "refuse"]));
   check("OF3 showing the copy, executed: the guard closes and the ref is set BEFORE the schedule is committed; the public view turns on; the setters take the copy; the open's error toasts are cleared before its own line; once only; nothing without a copy; the engine is never called",
     R.enter === true && R.enterNone === true && R.enterNoEngine === true, said(["enter", "enterNone", "enterNoEngine"]));
-  check("OF4 keeping a copy, executed: only with the engine seeded, the setup read and the copy not showing, for \"public\" or the signed-in account — never with no owner",
+  check("OF4 keeping a copy, executed: only with the engine seeded and NO week pending (only what the table holds), the setup read and the copy not showing, for \"public\" or the signed-in account — never with no owner",
     R.keep === true, said(["keep", "keepSaid"]));
   check("OF5 the edit gate, executed: offline, schedEditable refuses first and says the copy's time; online, the engine's own gate speaks; setupEditable starts with the same refusal",
     R.gate === true && R.setupGate === true, said(["gate", "setupGate"]));
   check("OF6 the wiring: the open's offline branch (no answer at all) and its 12-s watch; the public view only ever turned on; the leaving account's copy dropped; the probe and the reload; one storage write; the public view's write guards; the lines",
     ["open", "onlyOn", "account", "probe", "storageOnly", "writersClosed", "lines"].every((k) => R[k] === true), said(["open", "onlyOn", "account", "probe", "storageOnly", "writersClosed", "lines"]));
+  check("OF8 the copy's reload, executed: an answer to a request sent before the copy showed (the slow open's) never reloads it — only one sent after; once; in page, an answer clears the line (DAV's read of #134: the 15-s reload loop)",
+    R.onGoodRule === true, said(["onGoodRule"]));
+  check("OF9 the open's watch, executed: 12 s, then 30 s and 60 s after a copy shown for a hang (this tab), never more; a good open resets it to 12 s; an unreadable level reads 12 s",
+    R.watchSteps === true, said(["watchSteps", "watchSaid"]));
   const MUTANTS = [
     ["the guard never closes", "    DSG_NET.snapshot = true;\n", ""],
     ["the copy goes through the engine", "    commitSchedule(b.schedule); // shown only", "    schedSyncRef.current.load(); commitSchedule(b.schedule); // shown only"],
@@ -28273,7 +28303,13 @@ await (async () => {
     ["\"as of\" never says the date", "return !withDate && d.toDateString() === n.toDateString() ? time :", "return true ? time :"],
     ["the OR board's line undated", "{DSG_KEEP.asOf(offlineSnap.at, null, isOrView)}", "{DSG_KEEP.asOf(offlineSnap.at)}"],
     ["never \"may be out of date\"", "isOld: (at, now) => (now ? Date.parse(now) : Date.now()) - Date.parse(at) > 24 * 60 * 60 * 1000,", "isOld: () => false,"],
-    ["no watch for a hang", "    }, 12000);", "    }, 1200000);"],
+    ["no watch for a hang", "    }, DSG_WATCH.ms());", "    }, 1200000);"],
+    ["an answer from before the copy reloads it", "if (sentAt >= DSG_NET.snapAt && !reloading) {", "if (!reloading) {"],
+    ["the watch never backs off", "&& enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()))) DSG_WATCH.bump();", "&& enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()))) {}"],
+    ["a good open never resets the watch", "{ setKeepNudge(n => n + 1); DSG_WATCH.reset(); }", "{ setKeepNudge(n => n + 1); }"],
+    ["a copy kept with weeks pending", "    if (schedSyncRef.current.pending().length) return false;", "    if (false) return false;"],
+    ["a slow probe reloads", " && Date.now() - t0 < DSG_WATCH.ms() && DSG_NET.onGood)", " && DSG_NET.onGood)"],
+    ["the watch's steps never grow", "  STEPS: Object.freeze([12000, 30000, 60000]),", "  STEPS: Object.freeze([12000, 12000, 12000]),"],
   ];
   const unanchored = [], survived = [], killed = [];
   for (const [name, from, to] of MUTANTS) {

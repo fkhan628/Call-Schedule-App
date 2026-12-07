@@ -421,7 +421,7 @@ const dsgKeepWho = () => {
 // every request to the database, so nothing is read into the copy or written from it, and the first answer from
 // the database (the probe's, or a request already out) reloads the page.
 const DSG_NET = (() => {
-  const st = { lastGoodAt: 0, good: 0, fail: 0, snapshot: false, onGood: null, realFetch: null };
+  const st = { lastGoodAt: 0, good: 0, fail: 0, snapshot: false, snapAt: 0, onGood: null, realFetch: null };
   if (typeof window === "undefined" || typeof window.fetch !== "function") return st;
   const real = window.fetch.bind(window);
   st.realFetch = real;
@@ -431,21 +431,36 @@ const DSG_NET = (() => {
       return typeof SUPABASE_URL === "string" && u.indexOf(SUPABASE_URL) === 0;
     } catch (e) { return false; }
   };
-  const answered = (res) => {
-    if (res && res.status < 500) { st.lastGoodAt = Date.now(); st.good++; if (typeof st.onGood === "function") { try { st.onGood(); } catch (e) { /* never breaks a read */ } } }
+  // onGood(sentAt): when the request left — the kept copy reloads only for an answer to one sent after it showed
+  // (snapAt), never for a late answer to the slow open it replaced (DAV's read of #134: that looped).
+  const answered = (res, sentAt) => {
+    if (res && res.status < 500) { st.lastGoodAt = Date.now(); st.good++; if (typeof st.onGood === "function") { try { st.onGood(sentAt); } catch (e) { /* never breaks a read */ } } }
     else st.fail++;
   };
   window.fetch = function (input, init) {
     if (!isDb(input)) return real(input, init);
     if (st.snapshot) return Promise.reject(new TypeError("Offline — the copy kept on this device is shown; nothing is sent until the page reloads."));
+    const sentAt = Date.now();
     const p = real(input, init);
-    p.then(answered, () => { st.fail++; });
+    p.then((res) => answered(res, sentAt), () => { st.fail++; });
     return p;
   };
   // The answers since the last mark (the in-page line's two-in-a-row rule counts poll windows, not requests).
   st.mark = () => { const m = { good: st.good, fail: st.fail }; st.good = 0; st.fail = 0; return m; };
   return st;
 })();
+// The open's watch for a database that hangs: 12 s, and after the copy has shown for a hang, 30 s, then 60 s, in this
+// tab (sessionStorage), back to 12 s after an open that loads. A connection whose first answer takes 15 s then loads
+// normally on the next open instead of looping copy -> reload -> copy (DAV's read of #134). The copy's probe reloads
+// only when it answered faster than the watch the next open will use (DSG_WATCH.ms()), so a connection too slow to
+// open keeps the copy, with "Try again", instead of reloading into the same wait.
+const DSG_WATCH = Object.freeze({
+  STEPS: Object.freeze([12000, 30000, 60000]),
+  level: () => { try { const n = Number(sessionStorage.getItem("dsg-offline-watch")); return Number.isInteger(n) && n > 0 && n < DSG_WATCH.STEPS.length ? n : 0; } catch (e) { return 0; } },
+  ms: () => DSG_WATCH.STEPS[DSG_WATCH.level()],
+  bump: () => { try { sessionStorage.setItem("dsg-offline-watch", String(Math.min(DSG_WATCH.level() + 1, DSG_WATCH.STEPS.length - 1))); } catch (e) { /* storage blocked: the watch stays at 12 s */ } },
+  reset: () => { try { sessionStorage.removeItem("dsg-offline-watch"); } catch (e) { /* storage blocked: nothing was kept */ } },
+});
 
 function CallSchedule() {
   // ─── Public mode detection ───
@@ -2591,9 +2606,10 @@ function CallSchedule() {
 
   // ─── Offline: keep a copy, and show it when the app opens with no database (DSG_KEEP, DSG_NET above) ───
   // Keep: the latest render's state (stateBundleRef, appShiftsKeepRef) — only once the schedule engine holds the
-  // table (seeded), the shared setup read landed (!loadFailedRef), and never from the kept copy itself.
+  // table (seeded) with no week pending, the shared setup read landed (!loadFailedRef), and never from the copy itself.
   const keepOfflineCopy = () => {
     if (offlineSnapRef.current || !schedSyncRef.current || !schedSyncRef.current.isSeeded() || loadFailedRef.current || !stateBundleRef.current) return false;
+    if (schedSyncRef.current.pending().length) return false; // only what the table holds: never an edit not saved yet (DAV's read of #134)
     const who = urlPublicMode ? "public" : (authUidKeepRef.current ? "u:" + authUidKeepRef.current : null);
     if (!who) return false;
     const ok = DSG_KEEP.write(who, DSG_KEEP.make(stateBundleRef.current(), appShiftsKeepRef.current, new Date().toISOString()));
@@ -2608,6 +2624,7 @@ function CallSchedule() {
     if (offlineSnapRef.current || !kept || !kept.bundle) return false;
     const b = kept.bundle;
     offlineSnapRef.current = { at: kept.at };
+    DSG_NET.snapAt = Date.now();
     DSG_NET.snapshot = true;
     commitSchedule(b.schedule); // shown only: the engine holds nothing (unseeded — no week is pending), and its requests are refused
     if (Array.isArray(b.surgeons)) setSurgeons(b.surgeons);
@@ -2647,8 +2664,8 @@ function CallSchedule() {
   // The database answered: the kept copy goes (a reload — the normal open takes over), or the in-page line clears.
   useEffect(() => {
     let reloading = false;
-    DSG_NET.onGood = () => {
-      if (offlineSnapRef.current) { if (!reloading) { reloading = true; try { window.location.reload(); } catch (e) { reloading = false; } } return; }
+    DSG_NET.onGood = (sentAt) => {
+      if (offlineSnapRef.current) { if (sentAt >= DSG_NET.snapAt && !reloading) { reloading = true; try { window.location.reload(); } catch (e) { reloading = false; } } return; }
       if (offlineLineRef.current) { offlineLineRef.current = null; setOfflineLine(null); }
     };
     return () => { DSG_NET.onGood = null; };
@@ -2658,9 +2675,11 @@ function CallSchedule() {
     if (!offlineSnap) return;
     const probe = async () => {
       if (!DSG_NET.realFetch) return;
+      const t0 = Date.now();
       try {
         const r = await DSG_NET.realFetch(`${SUPABASE_URL}/rest/v1/schedule_weeks?select=week_monday&limit=1`, { headers: dbHeaders, cache: "no-store" });
-        if (r.status < 500 && DSG_NET.onGood) DSG_NET.onGood();
+        // an answer, and fast enough for the next open's watch (DSG_WATCH): too slow, the copy stays ("Try again" still reloads)
+        if (r.status < 500 && Date.now() - t0 < DSG_WATCH.ms() && DSG_NET.onGood) DSG_NET.onGood(t0);
       } catch (e) { /* still no database: the copy stays */ }
     };
     const onVis = () => { if (!document.hidden) probe(); };
@@ -2714,12 +2733,12 @@ function CallSchedule() {
     // ("not read") instead; every caller keeps its list then (Array.isArray).
     // (An older cached config.js has no querySignedIn: as before.)
     const readSignedIn = (table, opts) => (typeof db.querySignedIn === "function" ? db.querySignedIn(table, opts) : db.query(table, opts));
-    // Offline at the open, the slow kind (DAV 1609: on weak hospital Wi-Fi a read hangs rather than failing): if 12 s
-    // pass with no answer from the database and the schedule not read, the kept copy shows now; a read still out that
-    // answers later reloads the page (DSG_NET.onGood).
+    // Offline at the open, the slow kind (DAV 1609: on weak hospital Wi-Fi a read hangs rather than failing): if the
+    // watch (12 s; longer after a hang in this tab — DSG_WATCH) passes with no answer from the database and the
+    // schedule not read, the kept copy shows now, and the next open in this tab waits longer.
     const offlineWatch = setTimeout(() => {
-      if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded()) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
-    }, 12000);
+      if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded() && enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()))) DSG_WATCH.bump();
+    }, DSG_WATCH.ms());
     (async () => {
       loadFailedRef.current = false; // reset each load attempt
       try {
@@ -2854,7 +2873,7 @@ function CallSchedule() {
       // Offline at the open: the database gave no answer at all (or only 5xx: lastGoodAt stays 0 — a 4xx or the RLS
       // 200 + [] is an answer) → the copy kept on this device, if there is one. A good open keeps a copy instead.
       if (!engineOk && DSG_NET.lastGoodAt === 0 && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
-      else if (engineOk && timeOffOk && !loadFailedRef.current && !offlineSnapRef.current) setKeepNudge(n => n + 1);
+      else if (engineOk && timeOffOk && !loadFailedRef.current && !offlineSnapRef.current) { setKeepNudge(n => n + 1); DSG_WATCH.reset(); }
       setLoaded(true);
       loadedAtRef.current = Date.now();
 
@@ -3136,6 +3155,8 @@ function CallSchedule() {
   const [reauthError, setReauthError] = useState("");
   // Offline (the kept copy, or the in-page line): a new edit is refused, with the time of what's on screen — an edit
   // made against data the screen itself calls stale is the riskiest kind to queue (DAV 1609). → true when refused.
+  // The gates below reach it through `typeof` (their test harnesses compile them without it); `typeof` does NOT
+  // protect a const in its temporal dead zone, so a gate must never be called during render (the 2026.09.24a class).
   const offlineRefusesEdit = () => {
     const o = offlineSnapRef.current || offlineLineRef.current;
     if (!o) return false;
