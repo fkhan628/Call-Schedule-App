@@ -184,7 +184,12 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
   error toast is also kept, in memory only, in Recent errors (2a, 2026-12-06 —
   the Silvis app's): the header's "N errors" opens the last 10, newest first,
   each with Copy; the account leaving the tab (a sign-out, another account)
-  empties it (sync-guards RE).
+  empties it (sync-guards RE). A crash (the ErrorBoundary, or an uncaught
+  error from the app's own folder) also sends its first line — secrets,
+  e-mails, phone numbers and digits cut, at most 200 characters
+  (`crashLine`) — to the person's own `client_versions` row (2b), once per
+  load, never as a toast; the scheduler's Client versions card shows it, as
+  text (sync-guards EL).
 - The app keeps an offline copy (2026-12-06, item 1 of the improvement round):
   the last good read of what the calendar shows sits in localStorage
   (`dsg-offline:public` / `dsg-offline:u:<auth id>`, dropped when that account
