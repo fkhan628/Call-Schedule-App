@@ -15461,12 +15461,14 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
     count("{calDayOpen && (() => {") === 1 && sheetSrc.includes('<div onClick={close} style={{position:"fixed",inset:0,zIndex:9000,') && sheetSrc.includes('role="dialog" aria-modal="true"')
       && sheetSrc.includes("onClick={e=>e.stopPropagation()}") && sheetSrc.includes('maxHeight:"70vh",overflowY:"auto"') && sheetSrc.includes('<button autoFocus aria-label="Close" onClick={close}')
       && sheetSrc.includes("minWidth:44,minHeight:44") && sheetSrc.includes('paddingBottom:"calc(env(safe-area-inset-bottom, 0px) + 16px)",marginBottom:calSheetLift,') && !sheetSrc.includes("updateAvailable ? 64")
-      && src.indexOf('{view==="calendar"&&<>') < gridA && gridA < SH0 && SH0 < src.indexOf('<span><span style={{color:"#3080a8",fontWeight:700}}>S</span> Service Wk</span>'));
+      // (re-pinned ON PURPOSE 2026-12-06, release H: the legend's S ink is dk-aware, #2b7296 in light; RH2)
+      && src.indexOf('{view==="calendar"&&<>') < gridA && gridA < SH0 && SH0 < src.indexOf('<span><span style={{color:dk?CAL_DK.label.S:"#2b7296",fontWeight:700}}>S</span> Service Wk</span>'));
 
   // AX7 — 👤 Me
   const ME = "{!isPublicMode && (sMap[mySurgeon] || aMap[mySurgeon]) && (() => {";
   // (re-pinned ON PURPOSE 2026-12-06, release G: the surgeon filter carries its name now — aria-label first; XG4)
-  const iMe = src.indexOf(ME), iBar = src.indexOf('<span style={{margin:"0 4px",color:dkSubtext}}>|</span>'), iSel = src.indexOf('<select aria-label="Filter by surgeon" value={calSurgeonFilter}'), iShow = src.indexOf(">Show:</span>");
+  // (re-pinned ON PURPOSE 2026-12-06, release H: the "|" is aria-hidden - a separator, not a word for a screen reader; RH3)
+  const iMe = src.indexOf(ME), iBar = src.indexOf('<span aria-hidden="true" style={{margin:"0 4px",color:dkSubtext}}>|</span>'), iSel = src.indexOf('<select aria-label="Filter by surgeon" value={calSurgeonFilter}'), iShow = src.indexOf(">Show:</span>");
   check("AX7 one 👤 Me button, in the Show bar right after the \"|\" and before the surgeon filter; signed-in roster members only (never the public link)",
     count(ME) === 1 && (src.match(/>\s*👤 Me\s*<\/button>/g) || []).length === 1 && iShow >= 0 && iShow < iBar && iBar < iMe && iMe < iSel && iSel - iMe < 2400);
   const meGate = iMe < 0 ? null : vm.runInContext(`(function (isPublicMode, mySurgeon, sMap, aMap) { return !!(${ME.slice(1, ME.indexOf(" && (() => {"))}); })`, axsb);
@@ -23216,8 +23218,8 @@ await (async () => {
   const satCell = cellsD(KD, c[SAT]);
   const inkD = (t) => { const s = allD(t).find((n) => n.tag === "span" && n.props.style && n.props.style.fontWeight === 700 && /^[SNW]$/.test(textD(n))); return s ? s.props.style.color : null; };
   const visD = (rows, over) => cellsD(KD, rows, over).map(textD);
-  check("DA1 QW1 the month cell on Sat 11/7 (the real predicate and chip, rendered): \"S DJA\" — the service letter in the service ink #3080a8, on the service chip's #f8f9fb / #d0dce8, as Mon–Fri — where main drew \"W DJA\"; the Service Wk switch off hides it and Weekends off leaves it; Fri 11/6 is still \"S KJH\" + \"W KJH\" and Sun 11/8 \"W KJH\"; 👤 Me as DJA → \"S DJA\", highlighted; a backup week → \"BS DJA\"",
-    JD(satCell.map(textD)) === JD(["S DJA"]) && inkD(satCell[0]) === "#3080a8" && !!satCell[0] && satCell[0].props.style.background === "#f8f9fb" && /#d0dce8/.test(String(satCell[0].props.style.border))
+  check("DA1 QW1 the month cell on Sat 11/7 (the real predicate and chip, rendered): \"S DJA\" — the service letter in the service ink #2b7296 (release H; was #3080a8), on the service chip's #f8f9fb / #d0dce8, as Mon–Fri — where main drew \"W DJA\"; the Service Wk switch off hides it and Weekends off leaves it; Fri 11/6 is still \"S KJH\" + \"W KJH\" and Sun 11/8 \"W KJH\"; 👤 Me as DJA → \"S DJA\", highlighted; a backup week → \"BS DJA\"",
+    JD(satCell.map(textD)) === JD(["S DJA"]) && inkD(satCell[0]) === "#2b7296" && !!satCell[0] && satCell[0].props.style.background === "#f8f9fb" && /#d0dce8/.test(String(satCell[0].props.style.border))
       && JD(visD(c[SAT], offD("svc"))) === "[]" && JD(visD(c[SAT], offD("wknd"))) === JD(["S DJA"]) && JD(visD(c[FRI])) === JD(["S KJH", "W KJH"]) && JD(visD(c[SUN])) === JD(["W KJH"])
       && JD(visD(c[SAT], { sf: "s1" })) === JD(["S DJA"]) && cellsD(KD, c[SAT], { sf: "s1" })[0].props.style.background === "#e0f0ff" && JD(visD(cB[SAT])) === JD(["BS DJA"]),
     JD({ sat: satCell.map(textD), ink: inkD(satCell[0]), svcOff: visD(c[SAT], offD("svc")), wkndOff: visD(c[SAT], offD("wknd")), fri: visD(c[FRI]), sun: visD(c[SUN]), backup: visD(cB[SAT]) }));
@@ -23236,8 +23238,10 @@ await (async () => {
     linesD(tSat)[2] === "☀️ Service Week (Sat 7a–Sun 7a): DJA" && linesD(tSat)[3] === "👩‍⚕️ APP (7a–7a): MA" && !linesD(tSat).some((l) => /Weekend/.test(l)) && !linesD(tFri).some((l) => /Sat 7a–Sun 7a/.test(l)),
     JD({ sat: linesD(tSat), fri: linesD(tFri) }));
   check("DA1 QW1 the legend says what W is now, the weekend surgeon's Friday night and Sunday — \"W Weekend (Fri night, Sun)\", once; S is still \"S Service Wk\" (AX6's literal), as is the Show bar's S switch",
-    count('<span><span style={{color:"#908050",fontWeight:700}}>W</span> Weekend (Fri night, Sun)</span>') === 1 && count('<span><span style={{color:"#3080a8",fontWeight:700}}>S</span> Service Wk</span>') === 1
-      && count('{key:"svc",label:"Service Wk",color:"#3080a8",icon:"S"},') === 1 && count("</span> Weekend</span>") === 0);
+    // (re-pinned ON PURPOSE 2026-12-06, release H: the legend's inks are dk-aware and darker in light, and the S switch's ink
+    // #2b7296 - RH2 / RH3 measure them)
+    count('<span><span style={{color:dk?CAL_DK.label.W:"#776a42",fontWeight:700}}>W</span> Weekend (Fri night, Sun)</span>') === 1 && count('<span><span style={{color:dk?CAL_DK.label.S:"#2b7296",fontWeight:700}}>S</span> Service Wk</span>') === 1
+      && count('{key:"svc",label:"Service Wk",color:"#2b7296",icon:"S"}, // release H: 3.92 -> 4.70 on its tint (was #3080a8)') === 1 && count("</span> Weekend</span>") === 0);
 
   // DA2 — QW2: the APP on call now, by the APP shifts' own hours at Central hours (helpers.js appOnCallNow)
   const aocD = vm.runInContext('typeof appOnCallNow === "function" ? appOnCallNow : null', sandbox);
@@ -27103,7 +27107,9 @@ await (async () => {
     ['color:dk?CAL_DK.hol:"#9a4a12",whiteSpace:"nowrap"', 1],
     ['color:dk?CAL_DK.bkp.ink:"#8a6a10",background:dk?CAL_DK.bkp.bg:"#fef8e8",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>BKP</span>}', 1],
     ['color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}', 1],
-    ['const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#3080a8":isW?"#908050":"#6850a0");', 1],
+    // (changed ON PURPOSE 2026-12-06, release H: the light service / weekend inks #3080a8 / #908050 -> #2b7296 / #776a42, read
+    // as text at 4.5:1 - S 4.17 -> 5.05, W 3.66 -> 5.03 on their cells; RH2)
+    ['const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#2b7296":isW?"#776a42":"#6850a0"); // release H: S 4.17 -> 5.05, W 3.66 -> 5.03 on their cells', 1],
     ['background:dk?(highlighted?CAL_DK.chip.hi:isB?CAL_DK.chip.backup:isD?CAL_DK.chip.svc:isW?CAL_DK.chip.wknd:CAL_DK.chip.night):(highlighted?"#e0f0ff":isB?"#fef8e8":isD?"#f8f9fb":isW?"#faf8f0":"#f4f0f8"),', 1],
     ['border:`1px solid ${dk?(highlighted?CAL_DK.chip.hiBd:isB?CAL_DK.chip.backupBd:isD?CAL_DK.chip.svcBd:isW?CAL_DK.chip.wkndBd:CAL_DK.chip.nightBd):(highlighted?"#80b8e0":isB?"#d8c880":isD?"#d0dce8":isW?"#faf0d8":"#d0c0f0")}`,', 1],
     ['{isB&&<span style={{color:dk?CAL_DK.label.B:"#8a6a10",fontWeight:700,fontSize:8,marginRight:2}}>B</span>}', 1],
@@ -27273,7 +27279,8 @@ await (async () => {
   Object.entries(P.SURGEON_COLOR_BY_NAME).forEach(([k, c]) => need(k, c.tx, CHIPS.concat([c.tg]), 4.5));
   P.PAL.forEach((c, i) => need("PAL[" + i + "]", c.tx, CHIPS.concat([c.tg]), 4.5));
   P.APP_PAL.forEach((c, i) => need("APP_PAL[" + i + "]", c.tx, APPF.concat([c.tg]), 4.5));
-  [["S", "#3080a8"], ["W", "#908050"], ["N", "#6850a0"], ["B", "#8a6a10"]].forEach(([g, c]) => need("glyph " + g, c, CHIPS.slice(0, 5), 3));
+  // (changed ON PURPOSE 2026-12-06, release H: S and W darker - RH2 holds them to 4.5:1 as text)
+  [["S", "#2b7296"], ["W", "#776a42"], ["N", "#6850a0"], ["B", "#8a6a10"]].forEach(([g, c]) => need("glyph " + g, c, CHIPS.slice(0, 5), 3));
   need("glyph A", "#a86a38", ["#fcf4f0"], 3);
   need("handoff hours", "#7a6030", ["#faf8f0", "#e0f0ff", "#fef8e8"], 4.5);
   need("Silvis primary label", "#1a4a9a", ["#e8f0fc"], 4.5); need("Silvis backup label", "#5d6b78", ["#f4f6fa"], 4.5);
@@ -28071,7 +28078,9 @@ await (async () => {
 
   // ── XG3 zoom allowed; every field the app types into stays 16 px on a phone ──
   const vp = (IS.match(/<meta name="viewport" content="([^"]*)">/) || [])[1] || "";
-  const phone = (IS.match(/\/\* Every field a phone types into[\s\S]*?\*\/\s*([^{]+)\{ font-size: 16px !important; min-height: 38px; \}/) || [])[1] || "";
+  // (re-pinned ON PURPOSE 2026-12-06, release H: the rule is its own block now, @media (pointer: coarse), (max-width: 600px) -
+  // a phone held sideways and a tablet too; RH1 pins the block)
+  const phone = (IS.match(/\/\* Every field a phone or tablet types into[\s\S]*?\*\/\s*@media \(pointer: coarse\), \(max-width: 600px\) \{\s*([^{]+)\{ font-size: 16px !important; min-height: 38px; \}/) || [])[1] || "";
   const sel = phone.split(",").map((s) => s.trim()).filter(Boolean);
   const used = Array.from(new Set(Array.from(IS.matchAll(/<input\b[^>]*?\btype="([a-z-]+)"/g)).map((m) => m[1])))
     .filter((t) => !["checkbox", "radio", "file", "hidden", "range", "color", "button", "submit", "reset", "image"].includes(t)).sort();
@@ -28101,6 +28110,146 @@ await (async () => {
     r.wkDayOnWknd >= 4.5 && r.wkDayOnFierceB >= 4.5 && r.fierceChip >= 4.5 && opac === "0.7",
     J({ wkDay, fierce, opac, r }));
 })().catch(ex => check("XG harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── RH. Release H (2026-12-06, SEC; the improvement round's phone 16 px and near-miss colours, Faraz 14:52 "5 yes to all") ───
+// Measured first (SEC 2025 / 2033): the live public page, and a scheduler's every view from fixtures on a local build.
+//   RH1 the field rule is its own block for any touch screen - @media (pointer: coarse), (max-width: 600px) holds the field
+//       list at 16 px and nothing else - and `button { min-height: 36px }` stays in (max-width: 600px) blocks only (the
+//       Silvis app's split, SEC 1612). A phone held sideways measured 750 px wide, its filter selects at 10-12 px.
+//   RH2 the light service / weekend inks: no #3080a8 / #908050 left; the preview grid, the calendar chips, the day sheet,
+//       the legend and the Show bar carry #2b7296 / #776a42, each >= 4.5:1 as text on every fill it sits on (S was 4.17
+//       on a month, W 3.66); the legend's letters, parsed, >= 4.5:1 on the page in both modes (S, W and B had no dark ink;
+//       A's light ink was 3.91).
+//   RH3 the Show bar, parsed and measured: each chip's on ink >= 4.5:1 on its own tint over the bar; the off ink >= 4.5 in
+//       light (#677684) and, through the dark sheet's chip rule, in dark (on #16213e); no chip and not 👤 Me fades by
+//       opacity (an off chip was 1.75:1); every chip and 👤 Me carries the chip class and aria-pressed; "Show:" >= 4.5 in
+//       both modes; the "|" is aria-hidden.
+//   RH4 dark card titles: one sheet rule in the form the browser writes (rgb() of css.cardT's own colour, uppercase) gives
+//       #5aafe8 (>= 4.5 on the dark card and the page; every title read 2.94), and skips a gradient card's direct child -
+//       the three cards that stay pale in dark mode, whose titles are their first child (4.9-5.1 on their fills).
+//   RH5 the nav tabs: an inactive tab's text >= 4.5 on the header's white and #f8f9fb (was 4.42 / 4.19); in dark mode a
+//       button on the brand blue (the active tab, css.tab(true)'s background) gets white again, not the forced grey (3.22).
+//   RH6 every mutant (each anchor once) turns an RH check red.
+console.log("\nRH. Release H (2026-12-06)");
+await (async () => {
+  const J = JSON.stringify;
+  const IS0 = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const AS0 = fs.readFileSync(path.join(ROOT, "app-styles.js"), "utf8").replace(/\r\n/g, "\n");
+  const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const isHex = (h) => /^#[0-9a-f]{6}$/i.test(String(h));
+  const cr = (a, b) => (isHex(a) && isHex(b) ? +((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)).toFixed(2) : 0);
+  const over = (fg, alpha, bg) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * alpha + parseInt(bg.slice(i, i + 2), 16) * (1 - alpha)).toString(16).padStart(2, "0")).join("");
+  const rgbOf = (h) => (isHex(h) ? "rgb(" + [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(", ") + ")" : "");
+  const cnt = (s, n) => s.split(n).length - 1;
+  const noComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "");
+  const mediaBlocks = (css) => { const out = [], re = /@media ([^{]+)\{/g; let m; while ((m = re.exec(css))) { let i = re.lastIndex, d = 1; while (i < css.length && d > 0) { if (css[i] === "{") d++; else if (css[i] === "}") d--; i++; } out.push({ q: m[1].trim(), body: css.slice(re.lastIndex, i - 1) }); } return out; };
+  const stylesOf = (AS) => { try { const sb = {}; vm.createContext(sb); vm.runInContext(AS + "\n;this.__css = css;", sb); return sb.__css; } catch (e) { return null; } };
+  const run = (IS, AS) => {
+    const r = {};
+    const head = noComments((IS.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || "");
+    const sheet = noComments((IS.match(/\{darkMode && <style>\{`([\s\S]*?)`\}<\/style>\}/) || [])[1] || "");
+    const css = stylesOf(AS) || {};
+    // RH1
+    const blocks = mediaBlocks(head);
+    const touch = blocks.filter((b) => b.q === "(pointer: coarse), (max-width: 600px)");
+    const tb = touch.length === 1 ? touch[0].body : "";
+    const fieldRule = (tb.match(/([^{}]+)\{ font-size: 16px !important; min-height: 38px; \}/) || [])[1] || "";
+    const fsel = fieldRule.split(",").map((x) => x.trim()).filter(Boolean);
+    const btnIn = blocks.filter((b) => /(^|[\s}])button \{ min-height: 36px; \}/.test(b.body)).map((b) => b.q);
+    r.RH1 = touch.length === 1 && ["select", "textarea", "input:not([type])", 'input[type="text"]', 'input[type="number"]', 'input[type="date"]'].every((x) => fsel.includes(x))
+      && !/\bbutton\b/.test(tb) && tb.replace(fieldRule, "").replace("{ font-size: 16px !important; min-height: 38px; }", "").trim() === ""
+      && btnIn.length >= 1 && btnIn.every((q) => q === "(max-width: 600px)");
+    // RH2
+    const SITES = [
+      'const color = isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0";',
+      'const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#2b7296":isW?"#776a42":"#6850a0");',
+      ': { svc:"#2b7296", sat:"#2b7296", night:"#6850a0", wkndFri:"#776a42", wkndSun:"#776a42",',
+      '{key:"svc",label:"Service Wk",color:"#2b7296",icon:"S"},', '{key:"wknd",label:"Weekends",color:"#776a42",icon:"W"},',
+    ];
+    const S = "#2b7296", W = "#776a42";
+    const FILLS = ["#f8f9fb", "#e0f0ff", "#fef8e8", "#faf8f0", "#f4f0f8", "#f0f2f5", "#ffffff", "#f4faf4", "#e8f0e8", "#fef0e8"];
+    const CAL_DK = (() => { try { const m = IS.match(/\nconst CAL_DK = (Object\.freeze\(\{[\s\S]*?\n\}\));\n/); return m ? vm.runInNewContext("(" + m[1] + ")") : null; } catch (e) { return null; } })();
+    const leg = Array.from(IS.matchAll(/<span><span style=\{\{color:([^,]+),fontWeight:700\}\}>([SNWAB])<\/span> [^<]+<\/span>/g)).map((m) => {
+      const v = m[1]; let light = null, dark = null;
+      const t = v.match(/^dk\?(CAL_DK\.label\.[A-Z]|"#[0-9a-f]{6}"):"(#[0-9a-f]{6})"$/i);
+      if (t) { light = t[2]; dark = t[1].startsWith('"') ? t[1].slice(1, -1) : (CAL_DK && CAL_DK.label[t[1].split(".").pop()]) || null; } else { const h = v.match(/^"(#[0-9a-f]{6})"$/i); if (h) light = dark = h[1]; }
+      return { g: m[2], light, dark, cl: cr(light, "#f0f2f5"), cd: cr(dark, "#1a1a2e") };
+    });
+    r.legend = leg;
+    r.RH2 = !/"#3080a8"|"#908050"/i.test(IS) && SITES.every((x) => cnt(IS, x) === 1)
+      && FILLS.every((b) => cr(S, b) >= 4.5 && cr(W, b) >= 4.5)
+      && leg.length === 5 && J(leg.map((x) => x.g)) === J(["S", "N", "W", "A", "B"]) && leg.every((x) => x.cl >= 4.5 && x.cd >= 4.5);
+    // RH3
+    // the bar: from its div to the surgeon select, which follows 👤 Me (AX7's order)
+    const bar = (() => { const i = IS.indexOf('<div id="cal-filters" className="cal-filters"'), j = IS.indexOf('<select aria-label="Filter by surgeon"', i); return i >= 0 && j > i ? IS.slice(i, j) : ""; })();
+    const chips = Array.from(bar.matchAll(/\{key:"(\w+)",label:"[^"]+",color:"(#[0-9a-f]{6})",icon:/gi)).map((m) => ({ k: m[1], c: m[2], r: cr(m[2], over(m[2], 0x18 / 255, "#ffffff")) }));
+    r.chips = chips;
+    const between = (t, a, b) => { const i = t.indexOf(a), j = i < 0 ? -1 : t.indexOf(b, i); return i >= 0 && j > i ? t.slice(i, j) : ""; };
+    const chipBtn = between(bar, "<button key={f.key}", "{f.icon} {f.label}"), meBtn = between(bar, '<button className="cal-filter-chip" onClick={toggleMe}', "👤 Me");
+    const offLight = (chipBtn.match(/color:calFilters\[f\.key\]\?f\.color:dk\?"(#[0-9a-f]{6})":"(#[0-9a-f]{6})"/i) || []);
+    const offRule = (sheet.match(/button\.cal-filter-chip\[aria-pressed="false"\] \{ color: (#[0-9a-f]{6}) !important; \}/i) || [])[1] || "";
+    const subDark = (IS.match(/const dkSubtext = dk \? "(#[0-9a-f]{6})" : "#[0-9a-f]{6}";/i) || [])[1] || "";
+    const showC = (bar.match(/<span style=\{\{fontSize:11,fontWeight:600,color:dk\?dkSubtext:"(#[0-9a-f]{6})",marginRight:4\}\}>Show:<\/span>/i) || [])[1] || "";
+    r.RH3 = chips.length >= 7 && chips.every((x) => x.r >= 4.5) && cr(offLight[2], "#ffffff") >= 4.5 && cr(offRule, "#16213e") >= 4.5 && cr(offLight[1], "#16213e") >= 4.5
+      && !/opacity/.test(chipBtn) && !/opacity/.test(meBtn) && /className="cal-filter-chip"/.test(chipBtn) && /aria-pressed=\{!!calFilters\[f\.key\]\}/.test(chipBtn)
+      && /className="cal-filter-chip"/.test(meBtn) && /aria-pressed=\{meOn\}/.test(meBtn) && /:dk\?"#[0-9a-f]{6}":"#[0-9a-f]{6}"/i.test(meBtn.replace(/[\s\S]*color:meOn\?\([^)]*\)/, ""))
+      && cr(showC, "#ffffff") >= 4.5 && cr(subDark, "#16213e") >= 4.5 && cnt(bar, '<span aria-hidden="true" style={{margin:"0 4px",color:dkSubtext}}>|</span>') === 1;
+    // RH4
+    const tColor = css.cardT && css.cardT.color, tUpper = css.cardT && css.cardT.textTransform === "uppercase";
+    const titleRule = `div:not([style*="linear-gradient"]) > div[style*="color: ${rgbOf(tColor)}"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }`;
+    const pale = ['background:"linear-gradient(135deg,#fff8e8,#fcf4e0)",border:"1px solid #e0c890"}}>\n              <div style={css.cardT}>✏️ Manual Adjustments</div>',
+      'background:"linear-gradient(135deg,#f8f0ff,#f4f0f8)",border:"1px solid #d0c0e4"}}>\n              <div style={css.cardT}>🔄 Shift Swap Tool</div>',
+      'background:"linear-gradient(135deg,#f8f9fb,#f0f2f5)",border:"1px solid #d0d8e4"}}>\n              <div style={css.cardT}>📅 Calendar App Integration</div>'];
+    r.RH4 = tColor === "#1a6fa8" && tUpper && cnt(sheet, titleRule) === 1 && cr("#5aafe8", "#16213e") >= 4.5 && cr("#5aafe8", "#1a1a2e") >= 4.5
+      && pale.every((x) => cnt(IS, x) === 1);
+    // RH5
+    const tabOff = css.tab ? css.tab(false).color : "", tabOn = css.tab ? css.tab(true) : {};
+    r.RH5 = cr(tabOff, "#ffffff") >= 4.5 && cr(tabOff, "#f8f9fb") >= 4.5 && tabOn.background === "#1a6fa8" && tabOn.color === "#ffffff"
+      && cnt(sheet, `button[style*="background: ${rgbOf(tabOn.background)}"] { color: #fff !important; }`) === 1 && cr("#ffffff", tabOn.background) >= 4.5;
+    return r;
+  };
+  const R = run(IS0, AS0);
+  check("RH1 the field rule is its own block for any touch screen: @media (pointer: coarse), (max-width: 600px) holds the field list at 16 px and nothing else, and button { min-height: 36px } stays in (max-width: 600px) blocks only (the Silvis app's split; a phone held sideways measured 750 px, its selects at 10-12 px)",
+    R.RH1, "");
+  check("RH2 the light service / weekend inks: no \"#3080a8\" / \"#908050\" left in code; the preview grid, the calendar chips, the day sheet and the Show bar carry #2b7296 / #776a42, each >= 4.5:1 on every fill it sits on (S was 4.17 on a month, W 3.66); the legend's S N W A B >= 4.5:1 on the page in both modes",
+    R.RH2, J(R.legend));
+  check("RH3 the Show bar: each chip's on ink >= 4.5:1 on its own tint; the off ink >= 4.5 in light and, through the dark sheet's chip rule, in dark; no chip nor 👤 Me fades by opacity (an off chip was 1.75:1); every chip and 👤 Me carries the chip class and aria-pressed; \"Show:\" >= 4.5 in both modes; the \"|\" is aria-hidden",
+    R.RH3, J(R.chips));
+  check("RH4 dark card titles: the sheet's rule names css.cardT's own colour in the form the browser writes (rgb), uppercase, and gives #5aafe8 (>= 4.5 on the dark card and the page; every title read 2.94), skipping a gradient card's direct child - the three cards that stay pale, each title its first child",
+    R.RH4, "");
+  check("RH5 the nav tabs: an inactive tab's text >= 4.5:1 on the header's #ffffff and #f8f9fb (was 4.42 / 4.19); the dark sheet gives a button on css.tab(true)'s blue white text again (3.22 -> 5.41)",
+    R.RH5, "");
+  // RH6 the mutants: each anchor exactly once in its file, and each turns at least one RH check red
+  const allOk = (x) => x.RH1 && x.RH2 && x.RH3 && x.RH4 && x.RH5;
+  const MUTANTS = [
+    ["the touch block loses (pointer: coarse)", "is", "    @media (pointer: coarse), (max-width: 600px) {\n", "    @media (max-width: 600px) {\n"],
+    ["the button rule moves into the touch block", "is", "min-height: 38px; }\n    }\n    /* Mobile improvements */\n    @media (max-width: 600px) {\n      button { min-height: 36px; }\n    }", "min-height: 38px; }\n      button { min-height: 36px; }\n    }\n    /* Mobile improvements */\n    @media (max-width: 600px) {\n    }"],
+    ["the calendar chips' S ink back to #3080a8", "is", ': (isD?"#2b7296":isW?"#776a42":"#6850a0");', ': (isD?"#3080a8":isW?"#776a42":"#6850a0");'],
+    ["the day sheet's weekend tone back to #908050", "is", 'wkndFri:"#776a42", wkndSun:"#776a42",', 'wkndFri:"#908050", wkndSun:"#908050",'],
+    ["the legend's W loses its dark ink", "is", '<span><span style={{color:dk?CAL_DK.label.W:"#776a42",fontWeight:700}}>W</span>', '<span><span style={{color:"#776a42",fontWeight:700}}>W</span>'],
+    ["the legend's A back to #a86a38", "is", '{{color:dk?"#c08050":"#965c2e",fontWeight:700}}>A</span> APP', '{{color:dk?"#c08050":"#a86a38",fontWeight:700}}>A</span> APP'],
+    ["the S switch back to #3080a8", "is", '{key:"svc",label:"Service Wk",color:"#2b7296",icon:"S"},', '{key:"svc",label:"Service Wk",color:"#3080a8",icon:"S"},'],
+    ["APP Off back to #7a8a98", "is", '{key:"appOff",label:"APP Off",color:"#5f6e7b",icon:"☕"}', '{key:"appOff",label:"APP Off",color:"#7a8a98",icon:"☕"}'],
+    ["an off chip fades again", "is", 'cursor:"pointer",fontFamily:font}}>\n                {f.icon} {f.label}', 'cursor:"pointer",fontFamily:font,opacity:calFilters[f.key]?1:0.5}}>\n                {f.icon} {f.label}'],
+    ["the chips lose aria-pressed", "is", 'className="cal-filter-chip" aria-pressed={!!calFilters[f.key]} onClick', 'className="cal-filter-chip" onClick'],
+    ["the dark off-chip rule goes", "is", '        button.cal-filter-chip[aria-pressed="false"] { color: #8a90a8 !important; }\n', ""],
+    ["Show: back to dkSubtext in light", "is", 'color:dk?dkSubtext:"#677684",marginRight:4}}>Show:', 'color:dkSubtext,marginRight:4}}>Show:'],
+    ["the title rule in hex form", "is", '> div[style*="color: rgb(26, 111, 168)"][style*="text-transform: uppercase"]', '> div[style*="color:#1a6fa8"][style*="text-transform: uppercase"]'],
+    ["the title rule without the gradient guard", "is", '        div:not([style*="linear-gradient"]) > div[style*="color: rgb(26, 111, 168)"]', '        div[style*="color: rgb(26, 111, 168)"]'],
+    ["css.cardT not uppercase", "as", 'cardT: { fontSize:13, fontWeight:700, color:"#1a6fa8", margin:"0 0 12px", textTransform:"uppercase", letterSpacing:1.2 },', 'cardT: { fontSize:13, fontWeight:700, color:"#1a6fa8", margin:"0 0 12px", letterSpacing:1.2 },'],
+    ["the inactive tab back to #6a7a88", "as", 'color:a?"#ffffff":"#627280",', 'color:a?"#ffffff":"#6a7a88",'],
+    ["the blue-button rule goes", "is", '        button[style*="background: rgb(26, 111, 168)"] { color: #fff !important; }\n', ""],
+  ];
+  const unanchored = [], survived = [], killed = [];
+  for (const [name, where, from, to] of MUTANTS) {
+    const base = where === "as" ? AS0 : IS0;
+    if (cnt(base, from) !== 1) { unanchored.push(name); continue; }
+    const m = base.replace(from, () => to);
+    (allOk(where === "as" ? run(IS0, m) : run(m, AS0)) ? survived : killed).push(name);
+  }
+  check("RH6 every mutant of release H (" + MUTANTS.length + ": each anchor found exactly once) turns an RH check red",
+    allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
+})().catch(ex => check("RH harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── OF. Offline: the copy kept on this device (2026-12-06, SEC; item 1 of the improvement round, Faraz 14:52 "1 yes") ───
 //   Design: Drive SEC 1552, DAV 1609's answers (SEC 1634), the public copy (SEC 1642). The copy is only ever SHOWN.

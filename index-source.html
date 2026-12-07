@@ -40,12 +40,16 @@
       div[style*="grid-template-columns: repeat(7"] > div { border: 1px solid #ccc !important; min-height: 60px !important; font-size: 9px !important; }
       @page { margin: 0.5cm; size: landscape; }
     }
-    /* Mobile improvements */
-    @media (max-width: 600px) {
-      /* Every field a phone types into: 16 px keeps iOS from zooming in on focus (zoom is allowed since 2026-12-06).
-         Untyped inputs are text inputs too ([type="text"] alone missed them); number and textarea joined then. */
+    /* Every field a phone or tablet types into: 16 px keeps iOS from zooming in on focus (zoom is allowed since 2026-12-06).
+       Untyped inputs are text inputs too ([type="text"] alone missed them); number and textarea joined then. Release H
+       (2026-12-06): (pointer: coarse) adds a phone held sideways - wider than 600 px (an iPhone measured 750, its
+       filter-bar selects at 10-12 px) - and a tablet. The Silvis app's rule (SEC 1612); buttons stay width-only below. */
+    @media (pointer: coarse), (max-width: 600px) {
       select, textarea, input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"],
       input[type="date"], input[type="time"], input[type="search"], input[type="tel"], input[type="url"] { font-size: 16px !important; min-height: 38px; }
+    }
+    /* Mobile improvements */
+    @media (max-width: 600px) {
       button { min-height: 36px; }
     }
     /* The Calendar on a phone (UI review, 2026-12-05). U9: the filter bar folds behind one Filters button (shown only
@@ -10393,6 +10397,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         div[style*="color:#5a6a78"], span[style*="color:#5a6a78"], p[style*="color:#5a6a78"] { color: #9aa0b8 !important; }
         div[style*="color:#7a8a98"], span[style*="color:#7a8a98"], p[style*="color:#7a8a98"], label[style*="color:#7a8a98"] { color: #7a80a0 !important; }
         div[style*="color:#1a6fa8"], span[style*="color:#1a6fa8"] { color: #5aafe8 !important; }
+        /* Release H (2026-12-06). The browser writes an inline colour as rgb(), so the line above (hex) never matched and every
+           card title (css.cardT: #1a6fa8, uppercase) read 2.94:1 on a dark card. This rule is in the form the browser writes and
+           scoped to the uppercase title: 6.6:1. A pale card that stays pale here (a gradient: Manual Adjustments, the Swap tool,
+           Calendar App Integration) keeps its title, the card's direct child, as it is - 4.9-5.1:1 on its own fill. */
+        div:not([style*="linear-gradient"]) > div[style*="color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }
+        /* …and a button on the brand blue (the active tab, css.tab(true)) gets white text again, not the sheet's forced grey
+           (3.22:1 -> 5.41), the way the gradient buttons already do. An off calendar filter chip reads #8a90a8 (5.02:1). */
+        button[style*="background: rgb(26, 111, 168)"] { color: #fff !important; }
+        button.cal-filter-chip[aria-pressed="false"] { color: #8a90a8 !important; }
         div[style*="color:#6a7a88"], span[style*="color:#6a7a88"] { color: #8a90a8 !important; }
         div[style*="color:#4a5a68"], span[style*="color:#4a5a68"] { color: #b0b8c8 !important; }
         div[style*="color:#8a94a0"], span[style*="color:#8a94a0"] { color: #7080a0 !important; }
@@ -12076,7 +12089,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             const isW = e.type.includes("Wknd");
                             const isH = e.type==="Holiday";
                             const label = isH?"H":isD?"S":isW?"W":"N";
-                            const color = isH?"#c06020":isD?"#3080a8":isW?"#908050":"#6850a0";
+                            const color = isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0"; // release H: the light service / weekend inks, 4.5:1 (were #3080a8, #908050)
                             return (
                               <div key={j} style={{fontSize:9,marginBottom:1,padding:"0 1px",borderRadius:2,
                                 background:isH?"#fef0e8":isB?"#fef8e8":"transparent",overflowWrap:"anywhere"}}>
@@ -12547,11 +12560,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             Filters{calFiltersSet ? ` (${calFiltersSet})` : ""} <span aria-hidden="true">{calFiltersOpen ? "▴" : "▾"}</span>
           </button>
           <div id="cal-filters" className="cal-filters" data-open={calFiltersOpen ? "1" : undefined} style={{display:"flex",gap:4,alignItems:"center",flexWrap:"wrap",marginBottom:10,padding:"8px 12px",background:dk?"#16213e":"#fff",border:`1px solid ${dkCardBorder}`,borderRadius:8}}>
-            <span style={{fontSize:11,fontWeight:600,color:dkSubtext,marginRight:4}}>Show:</span>
+            <span style={{fontSize:11,fontWeight:600,color:dk?dkSubtext:"#677684",marginRight:4}}>Show:</span>
             {[
-              {key:"svc",label:"Service Wk",color:"#3080a8",icon:"S"},
+              {key:"svc",label:"Service Wk",color:"#2b7296",icon:"S"}, // release H: 3.92 -> 4.70 on its tint (was #3080a8)
               {key:"night",label:"Nights",color:"#6850a0",icon:"N"},
-              {key:"wknd",label:"Weekends",color:"#908050",icon:"W"},
+              {key:"wknd",label:"Weekends",color:"#776a42",icon:"W"}, // release H: 3.52 -> 4.73 (was #908050)
               {key:"app",label:"APPs",color:"#985020",icon:"A"},
               {key:"fierce",label:"Fierce",color:"#83650f",icon:"⚡"}, // a step darker than #8a6a10 (4.48:1 on its tint; now 4.85) — release G
               {key:"vac",label:"Vacations",color:"#5a6a78",icon:"🏖"},
@@ -12563,14 +12576,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               // render below) never exists in the ?public=1 view. This is a
               // deliberate NEW gate: vacations are public by design, day-offs
               // are not.
-              ...(appOffVisible ? [{key:"appOff",label:"APP Off",color:"#7a8a98",icon:"☕"}] : []),
+              ...(appOffVisible ? [{key:"appOff",label:"APP Off",color:"#5f6e7b",icon:"☕"}] : []), // release H: 3.22 -> 4.76 (was #7a8a98)
             ].map(f=>(
-              <button key={f.key} onClick={()=>toggleFilter(f.key)}
-                style={{background:calFilters[f.key]?f.color+"18":"transparent",border:`1px solid ${calFilters[f.key]?f.color:dk?"#3a4a6e":"#d0d8e0"}`,color:calFilters[f.key]?f.color:dkSubtext,borderRadius:5,padding:"3px 8px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font,opacity:calFilters[f.key]?1:0.5}}>
+              // Release H: an off chip was faded to 0.5 (1.75:1 light, 3.44 dark) - now its own off colour, no fade (light
+              // #677684 4.67; dark #8a90a8 5.02 through the dark sheet's button.cal-filter-chip rule, as the sheet forces
+              // every button's text), and aria-pressed says on or off to a screen reader (the Silvis app's chips)
+              <button key={f.key} className="cal-filter-chip" aria-pressed={!!calFilters[f.key]} onClick={()=>toggleFilter(f.key)}
+                style={{background:calFilters[f.key]?f.color+"18":"transparent",border:`1px solid ${calFilters[f.key]?f.color:dk?"#3a4a6e":"#d0d8e0"}`,color:calFilters[f.key]?f.color:dk?"#8a90a8":"#677684",borderRadius:5,padding:"3px 8px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>
                 {f.icon} {f.label}
               </button>
             ))}
-            <span style={{margin:"0 4px",color:dkSubtext}}>|</span>
+            <span aria-hidden="true" style={{margin:"0 4px",color:dkSubtext}}>|</span>
             {/* 👤 Me (UX audit 2026-10-19): one tap shows only my own call — a surgeon gets the
                 surgeon filter set to them (the department filter cleared, as picking a name does),
                 an APP the APP filter (the surgeon and department filters cleared: either hides
@@ -12584,8 +12600,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               const meLabel = meIsApp ? "Me — show only my APP shifts (the surgeons' call stays shown)" : "Me — show only my call";
               const toggleMe = () => { if (meIsApp) { setCalAppFilter(meOn ? "all" : mySurgeon); if (!meOn) { setCalSurgeonFilter(""); setCalDeptFilter(""); } } else { setCalSurgeonFilter(meOn ? "" : mySurgeon); if (!meOn) setCalDeptFilter(""); } };
               return (
-                <button onClick={toggleMe} aria-pressed={meOn} aria-label={meLabel} title={meLabel}
-                  style={{background:meOn?(dk?"#1a4a78":"#1a6fa818"):"transparent",border:`1px solid ${meOn?(dk?"#7ab8e8":"#1a6fa8"):dk?"#3a4a6e":"#d0d8e0"}`,color:meOn?(dk?"#7ab8e8":"#1a6fa8"):dkSubtext,borderRadius:5,padding:"3px 8px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font,opacity:meOn?1:0.75}}>
+                <button className="cal-filter-chip" onClick={toggleMe} aria-pressed={meOn} aria-label={meLabel} title={meLabel}
+                  style={{background:meOn?(dk?"#1a4a78":"#1a6fa818"):"transparent",border:`1px solid ${meOn?(dk?"#7ab8e8":"#1a6fa8"):dk?"#3a4a6e":"#d0d8e0"}`,color:meOn?(dk?"#7ab8e8":"#1a6fa8"):dk?"#8a90a8":"#677684",borderRadius:5,padding:"3px 8px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>
                   👤 Me
                 </button>
               );
@@ -12939,7 +12955,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     const isD = e.type.includes("Svc");
                     const isW = e.type.includes("Wknd");
                     const label = isD?"S":isW?"W":"N";
-                    const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#3080a8":isW?"#908050":"#6850a0");
+                    const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#2b7296":isW?"#776a42":"#6850a0"); // release H: S 4.17 -> 5.05, W 3.66 -> 5.03 on their cells
                     const highlighted = sf && e.surgeon === sf;
                     const sc = surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx);
                     // A handed-off Sunday's half (calData's hoPart rows) shows its hours, as a holiday chip does: "W KJH 7a–5p"
@@ -13117,7 +13133,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const ICON = { svc:"☀️", sat:"☀️", night:"🌙", wkndFri:"🌗", wkndSun:"🌗", app:"👩‍⚕️", fierce:"⚡", fierceBkp:"🛡" };
             const TONE = dk
               ? { svc:"#7ab8e0", sat:"#7ab8e0", night:"#b8a0e8", wkndFri:"#d8c890", wkndSun:"#d8c890", app:"#e0a070", cover:"#f0a060", fierce:"#e0c060", fierceBkp:"#7ab8e8" }
-              : { svc:"#3080a8", sat:"#3080a8", night:"#6850a0", wkndFri:"#908050", wkndSun:"#908050", app:"#985020", cover:"#c06020", fierce:"#8a6a10", fierceBkp:"#1a6fa8" };
+              : { svc:"#2b7296", sat:"#2b7296", night:"#6850a0", wkndFri:"#776a42", wkndSun:"#776a42", app:"#985020", cover:"#c06020", fierce:"#8a6a10", fierceBkp:"#1a6fa8" }; // release H: the service / weekend inks (were #3080a8, #908050)
             // ✕, the backdrop and Escape put the focus back on the day cell (closeCalDay); Edit this week
             // closes without that — the week editor it opens is in front, not the cell behind it.
             const close = () => closeCalDay();
@@ -13175,12 +13191,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           })()}
 
           <div style={{marginTop:10,display:"flex",gap:12,fontSize:10,color:dk?"#8a94a0":"#5d6b78",flexWrap:"wrap"}}>
-            <span><span style={{color:"#3080a8",fontWeight:700}}>S</span> Service Wk</span>
+            <span><span style={{color:dk?CAL_DK.label.S:"#2b7296",fontWeight:700}}>S</span> Service Wk</span>
             <span><span style={{color:dk?"#a080d8":"#6030a0",fontWeight:700}}>N</span> Night</span>
             {/* the service Saturday is an S now (QW1): W is the weekend surgeon's Friday night and Sunday */}
-            <span><span style={{color:"#908050",fontWeight:700}}>W</span> Weekend (Fri night, Sun)</span>
-            <span><span style={{color:dk?"#c08050":"#a86a38",fontWeight:700}}>A</span> APP</span>
-            <span><span style={{color:"#8a6a10",fontWeight:700}}>B</span> Backup</span>
+            <span><span style={{color:dk?CAL_DK.label.W:"#776a42",fontWeight:700}}>W</span> Weekend (Fri night, Sun)</span>
+            <span><span style={{color:dk?"#c08050":"#965c2e",fontWeight:700}}>A</span> APP</span>
+            <span><span style={{color:dk?CAL_DK.label.B:"#8a6a10",fontWeight:700}}>B</span> Backup</span>
             <span><span style={{color:"#8a6a10"}}>⚡</span> Fierce Primary</span>
             <span><span style={{color:"#1a6fa8"}}>🛡</span> Fierce Backup</span>
             <span>🏖 Vacation</span>
