@@ -693,7 +693,6 @@ function CallSchedule() {
   const [statsTab, setStatsTab] = useState(null); // Stats view: the table picked (counts|fairness|monthly|billing|app); null until one is — statsTabShown
   const [auditEntries, setAuditEntries] = useState([]); // Activity log rows (scheduler/admin viewer)
   const [auditLoading, setAuditLoading] = useState(false);
-  const [seedDebug, setSeedDebug] = useState(null); // boundary-seed diagnostic shown in preview
   const [showAllMyVacs, setShowAllMyVacs] = useState(false); // Mine: expand vacation list beyond first few
   const [showAllMyNoCall, setShowAllMyNoCall] = useState(false); // Mine: expand no-call list beyond first few
   const [showAllMySilvis, setShowAllMySilvis] = useState(false); // Mine (FAK): expand the Silvis list beyond the first few
@@ -6931,19 +6930,6 @@ function CallSchedule() {
     const prefs = buildPrefs();
     const availability = buildGenAvailability();
     const prevWeekSeed = buildPrevWeekSeed();
-    // Diagnostic: capture exactly what the seed saw, so the preview can show it.
-    try {
-      const _first = mondays[0];
-      const _prevKey = _first ? fmt(addD(_first, -7)) : "(no mondays)";
-      setSeedDebug({
-        first: _first ? fmt(_first) : "(none)",
-        prevKey: _prevKey,
-        prevFound: !!(schedule[_prevKey]),
-        seedDayCall: prevWeekSeed && prevWeekSeed.dayCall ? nameOf(prevWeekSeed.dayCall) : "(none)",
-        recentDcCount: prevWeekSeed ? Object.keys(prevWeekSeed.recentDc || {}).length : 0,
-        scheduleWeeks: Object.keys(schedule).length,
-      });
-    } catch (e) { setSeedDebug({ error: String(e) }); }
     // year1Counts feeds the generator's 10% past-year priority term (wired
     // 2026-08-06 — previously an unused-input proxy of the multi-year number).
     // silvisBusy FEED-HEALTH + COVERAGE gate — fail LOUD, never "no Silvis
@@ -10527,6 +10513,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         /* Details/summary */
         details summary { color: #6080c0 !important; }
         details div { color: #9aa0b8 !important; }
+        /* C4 (the Generate tidy): "How was this ranked?" sits in Needs your OK's brown box, at the footnote's 0.85: the box's
+           own ink there (7.12:1), not the two rules above (the summary's blue read 3.05:1 on it, the text's grey 4.46) */
+        .gen-rank > summary, .gen-rank > div { color: #f0c890 !important; }
         /* Checkboxes labels */
         label[style*="color:#5a6a78"], label[style*="color:#3a4a58"] { color: #9aa0b8 !important; }
         /* Links and highlights */
@@ -12143,7 +12132,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </div> : null; })}
                     <div style={{marginTop:5,fontSize:11,opacity:0.85}}>{previewOrigin === "json"
                       ? "These are in the loaded file — the generator didn't choose them. Everything the ranking looks at is listed here; review each before publishing. Re-roll replaces the file with a generated schedule; Search more keeps it unless it finds a better one."
-                      : "The search ranks schedules in this order: no time off and no two nights in a row (designed holiday runs aside — anything left breaking them is under Must fix), FAK's last resort, service weeks even, weekends even, the least strain, the mildest bends, totals even — this is the best it found. Search more looks further; Re-roll starts over."}</div>
+                      : <>This is the best the search found — Search more looks further; Re-roll starts over.
+                          {/* C4 (the Generate tidy, 2026-12-06): the ranking order folds behind a native <details> (keyboard and screen
+                              readers as they are), closed until asked; the line above keeps what to do next in view (SIL 2254: the
+                              box's own ink at its 0.85, 5.13:1 light and 7.12:1 dark, inside too). */}
+                          <details className="gen-rank" style={{marginTop:3}}><summary style={{cursor:"pointer",fontWeight:600}}>How was this ranked?</summary>
+                            <div style={{marginTop:3}}>The search ranks schedules in this order: no time off and no two nights in a row (designed holiday runs aside — anything left breaking them is under Must fix), FAK's last resort, service weeks even, weekends even, the least strain, the mildest bends, totals even.</div>
+                          </details></>}</div>
                     <label style={{display:"flex",alignItems:"center",gap:8,marginTop:8,fontWeight:700,cursor:"pointer"}}>
                       <input type="checkbox" checked={previewAck} onChange={e=>setPreviewAck(e.target.checked)} style={{width:18,height:18,flexShrink:0}}/>
                       I've reviewed these {previewNeedsOk.items.length} item{previewNeedsOk.items.length===1?"":"s"}
@@ -12197,9 +12192,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             // keeps the light ink (DAV 2037: the dark ink there would be about 2:1)
                             const color = (dk && !isH && !isB) ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0");
                             return (
-                              <div key={j} style={{fontSize:9,marginBottom:1,padding:"0 1px",borderRadius:2,
+                              <div key={j} style={{fontSize:10,marginBottom:1,padding:"0 1px",borderRadius:2,
                                 background:isH?"#fef0e8":isB?"#fef8e8":"transparent",overflowWrap:"anywhere"}}>
-                                {isB&&<span style={{color:"#8a6a10",fontWeight:700,fontSize:7,marginRight:1}}>B</span>}
+                                {isB&&<span style={{color:"#8a6a10",fontWeight:700,fontSize:10,marginRight:1}}>B</span>}
                                 <span style={{color,fontWeight:700}}>{label}</span>
                                 {" "}
                                 <span style={{color:surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868",fontWeight:500}}>{sMap[e.surgeon]?.name||"?"}</span>
@@ -12207,31 +12202,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             );
                           })}
                           {entries.filter(e=>e.type==="APP").map((e,j)=>(
-                            <div key={"a"+j} style={{fontSize:9,marginBottom:1,padding:"0 1px",overflowWrap:"anywhere"}}>
+                            <div key={"a"+j} style={{fontSize:10,marginBottom:1,padding:"0 1px",overflowWrap:"anywhere"}}>
                               <span style={{color:"#a86a38",fontWeight:700}}>A</span>
                               {" "}
                               <span style={{color:"#8a6040"}}>{aMap[e.appId]?.name||"?"}</span>
                             </div>
                           ))}
-                          {vacList.length>0&&<div style={{fontSize:8,color:"#a07070",marginTop:1,overflowWrap:"anywhere"}}>🏖{vacList.map(v=>v.name).join(", ")}</div>}
+                          {vacList.length>0&&<div style={{fontSize:10,color:dk?CAL_DK.vac.ink:"#4a5a68",marginTop:1,overflowWrap:"anywhere"}}>🏖{vacList.map(v=>v.name).join(", ")}</div>}
                         </div>
                       );
                     })}
                   </div>
                 </>}
-
-                {/* Boundary-seed diagnostic (scheduler/admin) — temporary */}
-                {(isScheduler || userProfile?.role === "admin") && seedDebug && previewOrigin !== "json" && (
-                  <div style={{background:dk?"#2a2410":"#fffbe8",border:"1px solid #e0c870",borderRadius:6,padding:"8px 12px",marginBottom:10,fontFamily:mono,fontSize:11,color:dk?"#d8c890":"#7a5a10"}}>
-                    <div style={{fontWeight:700,marginBottom:3}}>🔧 boundary seed (debug)</div>
-                    {seedDebug.error ? <div>error: {seedDebug.error}</div> : <>
-                      <div>first week generated: <strong>{seedDebug.first}</strong></div>
-                      <div>looked up prior week: <strong>{seedDebug.prevKey}</strong> → {seedDebug.prevFound ? "FOUND ✓" : "NOT in schedule ✗"}</div>
-                      <div>prior service-week surgeon: <strong>{seedDebug.seedDayCall}</strong></div>
-                      <div>recentDc surgeons captured: {seedDebug.recentDcCount} · schedule has {seedDebug.scheduleWeeks} weeks</div>
-                    </>}
-                  </div>
-                )}
 
                 {/* Fairness Summary */}
                 {(() => {

@@ -13984,7 +13984,72 @@ console.log("\nAU. Mine: readable dates, Published through, empty states by role
     (src.match(/gridTemplateColumns:\s*"repeat\(7,\s*1fr\)"/g) || []).length === 0 && count('gridTemplateColumns:"repeat(7,minmax(0,1fr))"') >= 4);
   check("AD the Generate preview's day cells can shrink (minWidth 0, overflow hidden) and its vacation list wraps (', ' + overflowWrap)",
     count('minHeight:70,padding:"2px 2px",borderRadius:2,minWidth:0,overflow:"hidden"}}>') === 1
-      && count('{vacList.length>0&&<div style={{fontSize:8,color:"#a07070",marginTop:1,overflowWrap:"anywhere"}}>🏖{vacList.map(v=>v.name).join(", ")}</div>}') === 1);
+      && count('{vacList.length>0&&<div style={{fontSize:10,color:dk?CAL_DK.vac.ink:"#4a5a68",marginTop:1,overflowWrap:"anywhere"}}>🏖{vacList.map(v=>v.name).join(", ")}</div>}') === 1); // C4: 10 px and the Calendar's vacation inks (were 8 px, #a07070 at 3.92 / 4.03:1)
+}
+
+// ─── GT. The Generate tidy (2026-12-06, DAV; item 4 of the improvement round, C4 — Faraz 14:52 "4 yes"; SIL 2254 GO) ───
+// The scheduler's Generate screen: the "boundary seed (debug)" box is gone (its own comment said "temporary"), the long
+// ranking order folds behind "How was this ranked?", and the preview grid's 7–9 px text is the Calendar tab's 10 px.
+// Display only — the generator, its seed and its search are unchanged.
+//   GT1 no seedDebug anywhere; doGenerate still builds the seed once and the search still gets it
+//   GT2 the footnote: for a generated preview, one visible line keeps Search more / Re-roll in view; the ranking order sits
+//       only inside a native <details> (closed until asked) whose summary is "How was this ranked?"; in dark mode the
+//       details take the box's own ink (one dark-sheet rule on its class: the sheet's summary blue read 3.05:1 on the brown
+//       box); a loaded file's footnote is unchanged
+//   GT3 the preview grid's own block (scoped there, SIL 2254) has no font size under 10 px
+//   GT4 every mutant of the above turns a GT check red
+console.log("\nGT. The Generate tidy (2026-12-06)");
+{
+  const GS = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const GT_KEYS = ["seed", "fold", "size"];
+  const gtRun = (S) => {
+    const r = {}, cnt = (n) => S.split(n).length - 1;
+    const cut = (a, b) => { const i = S.indexOf(a); if (i < 0) return null; const j = S.indexOf(b, i + a.length); return j < 0 ? null : S.slice(i, j + b.length); };
+    // GT1
+    const gen = cut("  const doGenerate = async (preview, via) => {", "\n  };\n") || "";
+    r.seed = cnt("seedDebug") === 0 && cnt("boundary seed (debug)") === 0 && gen.length > 0
+      && cnt("    const prevWeekSeed = buildPrevWeekSeed();\n") === 1 && gen.includes("    const prevWeekSeed = buildPrevWeekSeed();\n")
+      && /createScheduleSearch\([^\n]*\bprevWeekSeed\b/.test(gen);
+    // GT2
+    const RANK = "The search ranks schedules in this order: no time off and no two nights in a row";
+    const VISIBLE = "<>This is the best the search found — Search more looks further; Re-roll starts over.";
+    const SUMMARY = "<details className=\"gen-rank\" style={{marginTop:3}}><summary style={{cursor:\"pointer\",fontWeight:600}}>How was this ranked?</summary>";
+    const iV = S.indexOf(VISIBLE), iD = S.indexOf(SUMMARY), iR = S.indexOf(RANK), iE = iD < 0 ? -1 : S.indexOf("</details></>}</div>", iD);
+    r.fold = cnt(VISIBLE) === 1 && cnt(SUMMARY) === 1 && cnt(RANK) === 1
+      && iV > 0 && iD > iV && iR > iD && iE > iR
+      && cnt("previewOrigin === \"json\"\n                      ? \"These are in the loaded file — the generator didn't choose them.") === 1
+      && cnt("        .gen-rank > summary, .gen-rank > div { color: #f0c890 !important; }\n") === 1 && cnt("className=\"gen-rank\"") === 1;
+    // GT3: the preview grid's own block
+    const grid = cut("{pmGrid.map((day,i)=>{", "\n                </>}") || "";
+    const sizes = (grid.match(/fontSize:\s*[0-9.]+/g) || []).map((m) => Number(m.replace(/fontSize:\s*/, "")));
+    r.size = grid.length > 0 && sizes.length >= 5 && sizes.every((n) => n >= 10)
+      && grid.includes("{vacList.length>0&&<div style={{fontSize:10,color:dk?CAL_DK.vac.ink:\"#4a5a68\"");
+    return r;
+  };
+  const gtOk = (r) => GT_KEYS.every((k) => r[k] === true);
+  const RG = gtRun(GS);
+  check("GT1 the seed debug box is gone (no seedDebug, no 'boundary seed (debug)'); doGenerate still builds the seed once and createScheduleSearch still gets it", RG.seed === true);
+  check("GT2 a generated preview's footnote keeps one visible line (Search more looks further; Re-roll starts over) and folds the ranking order into a closed native <details> whose summary is 'How was this ranked?'; a loaded file's footnote is unchanged", RG.fold === true);
+  check("GT3 the Generate preview grid's own block draws no text under 10 px (the Calendar tab's size), and its vacation line takes the Calendar's vacation inks", RG.size === true);
+  const GT_MUTANTS = [
+    ["the debug box back", "  const [previewAck, setPreviewAck]", "  const [seedDebug, setSeedDebug] = useState(null);\n  const [previewAck, setPreviewAck]"],
+    ["the seed dropped", "    const prevWeekSeed = buildPrevWeekSeed();\n", "    const prevWeekSeed = null;\n"],
+    ["the ranking order always shown", "<details className=\"gen-rank\" style={{marginTop:3}}><summary style={{cursor:\"pointer\",fontWeight:600}}>How was this ranked?</summary>", "<div style={{marginTop:3}}><span style={{fontWeight:600}}>How was this ranked?</span>"],
+    ["the details open by default", "<details className=\"gen-rank\" style={{marginTop:3}}>", "<details open className=\"gen-rank\" style={{marginTop:3}}>"],
+    ["the summary takes the dark sheet's blue (3.05:1 on the box)", "        .gen-rank > summary, .gen-rank > div { color: #f0c890 !important; }\n", ""],
+    ["the next-step hints folded too", "<>This is the best the search found — Search more looks further; Re-roll starts over.\n", "<>\n"],
+    ["a 9 px entry", "fontSize:10,marginBottom:1,padding:\"0 1px\",borderRadius:2,", "fontSize:9,marginBottom:1,padding:\"0 1px\",borderRadius:2,"],
+    ["a 7 px backup B", "fontWeight:700,fontSize:10,marginRight:1}}>B</span>", "fontWeight:700,fontSize:7,marginRight:1}}>B</span>"],
+    ["the vacation line back to 8 px", "{vacList.length>0&&<div style={{fontSize:10,", "{vacList.length>0&&<div style={{fontSize:8,"],
+  ];
+  const unanchored = [], survived = [];
+  let killed = 0;
+  for (const [name, from, to] of GT_MUTANTS) {
+    if (GS.split(from).length - 1 !== 1) { unanchored.push(name); continue; }
+    if (gtOk(gtRun(GS.replace(from, () => to)))) survived.push(name); else killed++;
+  }
+  check("GT4 every mutant of the Generate tidy (" + GT_MUTANTS.length + ": each anchor found exactly once) turns a GT check red",
+    gtOk(RG) && unanchored.length === 0 && survived.length === 0 && killed === GT_MUTANTS.length, JSON.stringify({ unanchored, survived, killed }));
 }
 
 // ─── AV. Pending requests: a collapsed group still shows a coverage-floor breach (UX audit 2026-10-19) ───
@@ -15857,9 +15922,9 @@ await (async () => {
   }
   check("AG4 the immediate save after Generate & Publish writes the counts AFTER the publish (not the render's)",
     count("buildStateBundle({ schedule: merged, priorCounts: prior, year1Counts: y1 })") === 1);
-  check("AG4 a loaded preview's texts say the weeks came from the file (Needs-your-OK footnote, spacing notes), and the generator's seed panel is hidden for it",
+  check("AG4 a loaded preview's texts say the weeks came from the file (Needs-your-OK footnote, spacing notes); the generator's seed debug panel is gone for every preview (C4, the Generate tidy, 2026-12-06: it was 'temporary')",
     (nsrc.split('previewOrigin === "json"\n                      ? "These are in the loaded file').length - 1) === 1 && count("(as in the loaded file)") === 1
-      && count('{previewOrigin === "json" ? "These are in the loaded file. Accepting publishes them as shown') === 1 && count('seedDebug && previewOrigin !== "json" && (') === 1);
+      && count('{previewOrigin === "json" ? "These are in the loaded file. Accepting publishes them as shown') === 1 && count("seedDebug") === 0);
   // ── AG5: the REAL publish step, undo and audit text, on a simulated component state ──
   {
     const iU = nsrc.indexOf("  const pushUndo = useCallback((counts) => {"), eU = iU < 0 ? -1 : nsrc.indexOf("\n  // ─── What-If Preview ───", iU);
