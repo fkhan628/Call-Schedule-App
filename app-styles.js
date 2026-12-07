@@ -7,7 +7,7 @@ const css = {
   root: { fontFamily:font, background:"#f0f2f5", color:"#2c3e50", minHeight:"100vh" },
   hdr: { background:"linear-gradient(180deg,#ffffff,#f8f9fb)", borderBottom:"1px solid #dce2e8", padding:"14px 20px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:10 },
   h1: { fontSize:21, fontWeight:700, color:"#1a2a3a", margin:0, letterSpacing:-0.5 },
-  sub: { fontSize:11, color:"#7a8a98", margin:"2px 0 0", letterSpacing:0.8, textTransform:"uppercase" },
+  sub: { fontSize:11, color:"#5f6e7b", margin:"2px 0 0", letterSpacing:0.8, textTransform:"uppercase" }, // release I-b (2026-12-07): #7a8a98 read 3.55:1 on white
   nav: { display:"flex", gap:3, flexWrap:"wrap" },
   // release H (2026-12-06): an inactive tab's text #6a7a88 -> #627280 (4.42 -> 4.96:1 on white, 4.70 on the header's #f8f9fb)
   tab: a => ({ background:a?"#1a6fa8":"transparent", border:`1px solid ${a?"#1a6fa8":"#c8d0d8"}`, color:a?"#ffffff":"#627280", borderRadius:7, padding:"5px 13px", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:font }),

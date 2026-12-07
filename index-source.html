@@ -391,27 +391,28 @@ const CAL_DK = Object.freeze({
 // it: the sheet exists only in dark mode.
 const DK_SHEET = Object.freeze({
   inks: Object.freeze([
-    ["#0b57d0", "#7ba5e8"], ["#0e6fa8", "#7ac0f0"], ["#197b3d", "#90d8a8"], ["#1a2a3a", "#e0e0f0"], ["#1a2a4a", "#8aa4d6"], ["#1a4a9a", "#7ca4e8"],
-    ["#1a5a32", "#35b967"], ["#1a5f8f", "#5caae1"], ["#1a6030", "#32ba5d"], ["#1a6e3c", "#2cba66"], ["#1a6fa8", "#5aafe8"], ["#1a8040", "#40c060"],
-    ["#2488c8", "#58abe1"], ["#2868a8", "#9cc0ec"], ["#2a3040", "#d0d6e0"], ["#2a6a3a", "#4cb867"], ["#2a7a40", "#40b961"], ["#2b7296", "#62acd2"],
-    ["#2c3e50", "#e0e0f0"], ["#2c4a68", "#83a7cb"], ["#2c5888", "#9cc0ec"], ["#2c5a80", "#77a8d0"], ["#306080", "#98d0e8"], ["#3a2060", "#b396dc"],
-    ["#3a4a58", "#b0b8c8"], ["#3a4a6e", "#94a4c7"], ["#3a5a78", "#86a7c5"], ["#3a6a3a", "#72b272"], ["#3a7048", "#9cd0a8"], ["#3e4e5e", "#92a5b7"],
-    ["#487020", "#b8e098"], ["#4a3a60", "#ad9dc4"], ["#4a5868", "#96a4b5"], ["#4a5a68", "#b0b8c8"], ["#4a5a6a", "#95a5b5"], ["#4a7a4a", "#7db07d"],
-    ["#4a8a4a", "#6fb26f"], ["#5030a0", "#ad98e0"], ["#566a89", "#95a5bd"], ["#5a3a90", "#af98d5"], ["#5a4a10", "#c29f22"], ["#5a4a30", "#b8a17a"],
-    ["#5a4a90", "#c8b8f8"], ["#5a5030", "#b2a26f"], ["#5a6878", "#98a4b2"], ["#5a6a78", "#9aa0b8"], ["#5a8a5a", "#83ae83"], ["#5a8aa8", "#84a8be"],
-    ["#5d6b78", "#9aa6b1"], ["#5f6e7b", "#9aa0b8"], ["#6030a0", "#b696e0"], ["#6030a8", "#c0a8f0"], ["#6080c0", "#8ca3d1"], ["#627280", "#98a5b0"],
-    ["#677684", "#9aa5b0"], ["#6850a0", "#aa9bcd"], ["#6a4a90", "#b19bcb"], ["#6a4aa0", "#ae99d0"], ["#6a6030", "#b3a357"], ["#6a7a88", "#9aa0b8"],
-    ["#6e4a08", "#d59726"], ["#7030a8", "#bc93e0"], ["#776a42", "#b1a273"], ["#7a4010", "#e0904e"], ["#7a4a00", "#d9952a"], ["#7a4e00", "#d69726"],
-    ["#7a5010", "#da952d"], ["#7a5a18", "#d19a29"], ["#7a5a40", "#d8b898"], ["#7a5c10", "#cc9c24"], ["#7a6030", "#c09e5f"], ["#7a6a50", "#b0a187"],
-    ["#7a6a98", "#a99fbc"], ["#7a8a98", "#9aa0b8"], ["#803030", "#d69292"], ["#804040", "#cb9696"], ["#81680f", "#e0c860"], ["#83650f", "#c89d23"],
-    ["#866710", "#e0c060"], ["#883868", "#e8a8d0"], ["#8a3030", "#d99191"], ["#8a4010", "#e28f59"], ["#8a4a00", "#dd933e"], ["#8a5020", "#d9945b"],
-    ["#8a5a10", "#da952b"], ["#8a5a20", "#d5964a"], ["#8a6040", "#c39b7d"], ["#8a6410", "#cf9a24"], ["#8a6820", "#ce9b30"], ["#8a6a10", "#c0a040"],
-    ["#8a7a60", "#aea18b"], ["#8a7aa8", "#ab9fc0"], ["#8a8a40", "#a8a84e"], ["#8a8aaa", "#a2a2bb"], ["#903030", "#da8f8f"], ["#904040", "#d09494"],
-    ["#945143", "#f0a898"], ["#965c2e", "#d19768"], ["#985020", "#e8a878"], ["#9a4a12", "#e19057"], ["#a02020", "#e78989"], ["#a04040", "#d49393"],
-    ["#a04810", "#e28f5a"], ["#a04878", "#f0a0c8"], ["#a05010", "#e0904f"], ["#a05050", "#ca9696"], ["#a05a00", "#dc9437"], ["#a06020", "#db934b"],
-    ["#a06060", "#c29999"], ["#a06868", "#c09a9a"], ["#a08040", "#bf9f5e"], ["#a5561f", "#f0b080"], ["#a82020", "#e88888"], ["#a82828", "#e38b8b"],
-    ["#a8306a", "#f0a0c8"], ["#a83232", "#dd8e8e"], ["#a8342a", "#e18d85"], ["#a86a38", "#ce996d"], ["#aa3333", "#dd8d8d"], ["#b03030", "#e08c8c"],
-    ["#b85020", "#e48d64"], ["#b9770e", "#d99529"], ["#c0392b", "#e38b82"], ["#c04040", "#da8f8f"], ["#c06020", "#e18f58"], ["#c06060", "#d49393"],
+    ["#0b57d0", "#7ba5e8"], ["#0e6fa8", "#7ac0f0"], ["#167038", "#25bb5d"], ["#197b3d", "#90d8a8"], ["#1a2a3a", "#e0e0f0"], ["#1a2a4a", "#8aa4d6"],
+    ["#1a4a9a", "#7ca4e8"], ["#1a5a32", "#35b967"], ["#1a5f8f", "#5caae1"], ["#1a6030", "#32ba5d"], ["#1a6e3c", "#2cba66"], ["#1a6fa8", "#5aafe8"],
+    ["#1a8040", "#40c060"], ["#2488c8", "#58abe1"], ["#2868a8", "#9cc0ec"], ["#2a3040", "#d0d6e0"], ["#2a6a3a", "#4cb867"], ["#2a7a40", "#40b961"],
+    ["#2b7296", "#62acd2"], ["#2c3e50", "#e0e0f0"], ["#2c4a68", "#83a7cb"], ["#2c5888", "#9cc0ec"], ["#2c5a80", "#77a8d0"], ["#306080", "#98d0e8"],
+    ["#3a2060", "#b396dc"], ["#3a4a58", "#b0b8c8"], ["#3a4a6e", "#94a4c7"], ["#3a5a78", "#86a7c5"], ["#3a6a3a", "#72b272"], ["#3a7048", "#9cd0a8"],
+    ["#3e4e5e", "#92a5b7"], ["#3e6e3e", "#75b175"], ["#3f7590", "#77aac3"], ["#487020", "#b8e098"], ["#4a3a60", "#ad9dc4"], ["#4a5868", "#96a4b5"],
+    ["#4a5a68", "#b0b8c8"], ["#4a5a6a", "#95a5b5"], ["#4a7a4a", "#7db07d"], ["#4a8a4a", "#6fb26f"], ["#5030a0", "#ad98e0"], ["#566a89", "#95a5bd"],
+    ["#5a3a90", "#af98d5"], ["#5a4a10", "#c29f22"], ["#5a4a30", "#b8a17a"], ["#5a4a90", "#c8b8f8"], ["#5a5030", "#b2a26f"], ["#5a6878", "#98a4b2"],
+    ["#5a6a78", "#9aa0b8"], ["#5a8aa8", "#84a8be"], ["#5d6b78", "#9aa6b1"], ["#5f6e7b", "#9aa0b8"], ["#6030a0", "#b696e0"], ["#6030a8", "#c0a8f0"],
+    ["#6080c0", "#8ca3d1"], ["#627280", "#98a5b0"], ["#677684", "#9aa5b0"], ["#6850a0", "#aa9bcd"], ["#6a4a90", "#b19bcb"], ["#6a4aa0", "#ae99d0"],
+    ["#6a6030", "#b3a357"], ["#6e4a08", "#d59726"], ["#7030a8", "#bc93e0"], ["#776a42", "#b1a273"], ["#7a4010", "#e0904e"], ["#7a4a00", "#d9952a"],
+    ["#7a4e00", "#d69726"], ["#7a5010", "#da952d"], ["#7a5a18", "#d19a29"], ["#7a5a40", "#d8b898"], ["#7a5c10", "#cc9c24"], ["#7a6030", "#c09e5f"],
+    ["#7a6a50", "#b0a187"], ["#7a6a98", "#a99fbc"], ["#803030", "#d69292"], ["#804040", "#cb9696"], ["#806220", "#cb9c33"], ["#81680f", "#e0c860"],
+    ["#83650f", "#c89d23"], ["#866710", "#e0c060"], ["#883868", "#e8a8d0"], ["#8a3030", "#d99191"], ["#8a4010", "#e28f59"], ["#8a4a00", "#dd933e"],
+    ["#8a5020", "#d9945b"], ["#8a5a10", "#da952b"], ["#8a5a20", "#d5964a"], ["#8a6040", "#c39b7d"], ["#8a6410", "#cf9a24"], ["#8a6820", "#ce9b30"],
+    ["#8a6a10", "#c0a040"], ["#8a7a60", "#aea18b"], ["#8a7aa8", "#ab9fc0"], ["#8a8a40", "#a8a84e"], ["#8a8aaa", "#a2a2bb"], ["#903030", "#da8f8f"],
+    ["#904040", "#d09494"], ["#945143", "#f0a898"], ["#965a5a", "#c29999"], ["#965c2e", "#d19768"], ["#985020", "#e8a878"], ["#9a4a12", "#e19057"],
+    ["#a02020", "#e78989"], ["#a04040", "#d49393"], ["#a04810", "#e28f5a"], ["#a04878", "#f0a0c8"], ["#a05010", "#e0904f"], ["#a05050", "#ca9696"],
+    ["#a05a00", "#dc9437"], ["#a06020", "#db934b"], ["#a06060", "#c29999"], ["#a5501a", "#e28f5a"], ["#a5561f", "#f0b080"], ["#a82020", "#e88888"],
+    ["#a82828", "#e38b8b"], ["#a8306a", "#f0a0c8"], ["#a83232", "#dd8e8e"], ["#a8342a", "#e18d85"], ["#a86a38", "#ce996d"], ["#aa3333", "#dd8d8d"],
+    ["#b03030", "#e08c8c"], ["#b03434", "#de8e8e"], ["#b85020", "#e48d64"], ["#b9770e", "#d99529"], ["#c0392b", "#e38b82"], ["#c04040", "#da8f8f"],
+    ["#c06060", "#d49393"],
   ]),
   fills: Object.freeze([
     ["#d8dce4", "#1f2a44", "#2e3c5e"], ["#dde8f4", "#1f2a44", "#2e3c5e"], ["#e0f0ff", "#1a2030", "#2a3a5e"], ["#e0f8e0", "#1a2a1a", "#2a4a2a"],
@@ -9414,10 +9415,10 @@ function CallSchedule() {
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Outfit',sans-serif;background:#f0f2f5;color:#2c3e50;padding:16px;max-width:1100px;margin:0 auto}
 .hd{text-align:center;margin-bottom:16px;padding:18px;background:#fff;border:1px solid #dce2e8;border-radius:12px}
-.hd h1{font-size:20px;color:#1a2a3a;margin-bottom:4px}.hd p{font-size:12px;color:#6a7a88}
+.hd h1{font-size:20px;color:#1a2a3a;margin-bottom:4px}.hd p{font-size:12px;color:#5f6e7b}
 .cs{background:#fff;border:1px solid #dce2e8;border-radius:10px;padding:14px 16px;margin-bottom:16px}
 .ct{font-size:12px;font-weight:700;color:#1a6fa8;margin-bottom:4px}
-.cd-desc{font-size:10px;color:#7a8a98;margin-bottom:10px;line-height:1.4}
+.cd-desc{font-size:10px;color:#5f6e7b;margin-bottom:10px;line-height:1.4}
 .cb{display:flex;gap:6px;flex-wrap:wrap}
 .cal-btn{border-radius:6px;padding:6px 14px;font-size:11px;font-weight:600;border:1px solid;cursor:pointer;font-family:'Outfit',sans-serif}
 .cal-btn:hover{opacity:0.8}
@@ -9426,7 +9427,7 @@ body{font-family:'Outfit',sans-serif;background:#f0f2f5;color:#2c3e50;padding:16
 .mo{background:#fff;border:1px solid #dce2e8;border-radius:10px;margin-bottom:16px;padding:14px;overflow:hidden}
 .mh{font-size:16px;font-weight:700;color:#1a2a3a;margin-bottom:10px;text-align:center}
 .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-.ch{text-align:center;font-size:10px;font-weight:700;color:#8a94a0;padding:4px 0;text-transform:uppercase;letter-spacing:1px}
+.ch{text-align:center;font-size:10px;font-weight:700;color:#5f6e7b;padding:4px 0;text-transform:uppercase;letter-spacing:1px}
 .ce{background:#f8f9fb;min-height:80px;border-radius:3px}
 .cd{background:#fff;border:1px solid #e8ecf0;min-height:80px;padding:3px 4px;border-radius:3px}
 .cd.wknd{background:#f4f6f9}
@@ -9444,9 +9445,9 @@ body{font-family:'Outfit',sans-serif;background:#f0f2f5;color:#2c3e50;padding:16
 .fl{font-size:8px;color:#8a6a10;margin-top:1px;font-weight:600}
 .fbl{font-size:8px;color:#1a6fa8;margin-top:1px;font-weight:600}
 .vl{font-size:8px;color:#5a6a78;margin-top:1px}
-.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:10px;color:#6a7a88;padding:10px 0;justify-content:center}
+.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:10px;color:#5f6e7b;padding:10px 0;justify-content:center}
 .lg b{font-weight:700;margin-right:2px}
-.footer{text-align:center;margin-top:20px;font-size:10px;color:#a0a8b0}
+.footer{text-align:center;margin-top:20px;font-size:10px;color:#5f6e7b}
 @media print{body{background:#fff;padding:8px}.mo{break-inside:avoid}.cs{display:none}}
 ${"</"}style>${"</"}head><body>
 <div class="hd"><h1><span style="background:linear-gradient(135deg,#1a6fa8,#2488c8);color:#fff;padding:2px 8px;border-radius:5px;font-size:14px;font-weight:800;margin-right:8px">DSG</span> Davenport Surgical Group</h1><p>Call Schedule · ${periodText} · ${mondays.length} Weeks</p></div>
@@ -10200,7 +10201,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   const dkBg = dk ? "#1a1a2e" : "#f0f2f5";
   const dkCardBorder = dk ? "#2a3a5e" : "#e0e4ea";
   const dkText = dk ? "#e0e0f0" : "#2c3e50";
-  const dkSubtext = dk ? "#8a8aaa" : "#7a8a98";
+  const dkSubtext = dk ? "#8a8aaa" : "#5f6e7b";
   const dkHdr = dk ? "linear-gradient(180deg,#16213e,#1a1a2e)" : "linear-gradient(180deg,#ffffff,#f8f9fb)";
   const dkInp = dk ? {background:"#0f3460",border:"1px solid #2a3a5e",color:"#e0e0f0"} : {};
 
@@ -10472,12 +10473,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   const spanText = (a, b) => (typeof dateSpanLabel === "function" ? dateSpanLabel(a, b) : `${a} → ${b}`);
 
   const Badge = ({id,small}) => {
-    const s=sMap[id]; if(!s) return <span style={{color:"#a0a8b0",fontSize:10}}>—</span>;
+    const s=sMap[id]; if(!s) return <span style={{color:"#5f6e7b",fontSize:10}}>—</span>;
     return <span style={{...css.badge(s.idx, s.name),fontSize:small?10:11,padding:small?"1px 6px":"2px 9px"}}>{s.name}</span>;
   };
 
   const AppBadge = ({id,small}) => {
-    const a=aMap[id]; if(!a) return <span style={{color:"#a0a8b0",fontSize:10}}>—</span>;
+    const a=aMap[id]; if(!a) return <span style={{color:"#5f6e7b",fontSize:10}}>—</span>;
     return <span style={{...css.appBadge(a.idx),fontSize:small?10:11,padding:small?"1px 6px":"2px 9px"}}>{a.name}</span>;
   };
 
@@ -10667,7 +10668,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             <div style={{width:44,height:44,borderRadius:10,background:"linear-gradient(135deg,#1a6fa8,#2488c8)",display:"inline-flex",alignItems:"center",justifyContent:"center",marginBottom:12}}>
               <span style={{color:"#fff",fontSize:16,fontWeight:800,fontFamily:font}}>DSG</span>
             </div>
-            <p style={{fontSize:13,color:"#7a8a98"}}>Loading…</p>
+            <p style={{fontSize:13,color:"#5f6e7b"}}>Loading…</p>
           </div>
         </div>
       ) : biometricPending && !isPublicMode ? (
@@ -10677,7 +10678,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               <span style={{fontSize:28}}>🔐</span>
             </div>
             <h2 style={{fontSize:18,fontWeight:700,color:dkText,margin:"0 0 4px"}}>Welcome Back</h2>
-            <p style={{fontSize:12,color:"#7a8a98",margin:"0 0 16px"}}>{biometric.getStoredUser() || "Use biometric to unlock"}</p>
+            <p style={{fontSize:12,color:"#5f6e7b",margin:"0 0 16px"}}>{biometric.getStoredUser() || "Use biometric to unlock"}</p>
             {/* role="alert" (review fix 2026-10-20): VoiceOver says the message as it appears — "No connection — you're still
                 signed in…" after Unlock is otherwise silent (focus drops to the page). #a83232 on its fill: 5.6:1 (#c04040 was 4.4:1). */}
             {authError && <div role="alert" style={{fontSize:12,color:"#a83232",padding:"6px 10px",background:"#fce8e8",borderRadius:6,border:"1px solid #e8c0c0",marginBottom:10,textAlign:"left"}}>{authError}</div>}
@@ -10716,7 +10717,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <span style={{color:"#fff",fontSize:18,fontWeight:800,fontFamily:font}}>DSG</span>
               </div>
               <h2 style={{fontSize:18,fontWeight:700,color:dkText,margin:"0 0 4px"}}>DSG Call Schedule</h2>
-              <p style={{fontSize:12,color:"#7a8a98",margin:0}}>
+              <p style={{fontSize:12,color:"#5f6e7b",margin:0}}>
                 {authMode==="login" ? "Sign in to your account" : authMode==="signup" ? "Create your account" : authMode==="reset" ? "Reset your password" : "Set a new password"}
               </p>
             </div>
@@ -10856,7 +10857,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 {authMode==="login" && (
                   <div style={{marginTop:8}}>
                     <button onClick={()=>{setAuthMode("reset");setAuthError("");}}
-                      style={{background:"none",border:"none",color:"#7a8a98",fontSize:11,cursor:"pointer",fontFamily:font,textDecoration:"underline"}}>
+                      style={{background:"none",border:"none",color:"#5f6e7b",fontSize:11,cursor:"pointer",fontFamily:font,textDecoration:"underline"}}>
                       Forgot your password?
                     </button>
                   </div>
@@ -10871,7 +10872,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           <div style={{...css.card,maxWidth:380,width:"100%",padding:28}}>
             <div style={{textAlign:"center",marginBottom:16}}>
               <h2 style={{fontSize:18,fontWeight:700,color:dkText,margin:"0 0 4px"}}>Welcome!</h2>
-              <p style={{fontSize:12,color:"#7a8a98",margin:0}}>Select your name to complete setup</p>
+              <p style={{fontSize:12,color:"#5f6e7b",margin:0}}>Select your name to complete setup</p>
               {/* Which account this is (UX audit 2026-11-01: nothing on this screen said who was signed in) */}
               <p style={{fontSize:12,color:dk?"#9aa0b8":"#5a6a78",margin:"8px 0 0",overflowWrap:"anywhere"}}>Signed in as <strong style={{color:dkText}}>{authUser?.email || "this account"}</strong></p>
             </div>
@@ -10947,9 +10948,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {schedLineKind === "busy" && <span role="status" style={{marginLeft:8,color:"#8a6a10",fontWeight:600,fontSize:11}}>{schedSync.busy === "restore" ? "Restoring…" : schedSync.busy === "clear" || schedSync.busy === "reset" ? "Clearing…" : schedSync.busy === "publish" ? "Publishing…" : "Saving…"} keep the app open</span>}
                   {schedStaleShown && <span role="status" style={{marginLeft:8,color:"#8a5a10",fontWeight:700,fontSize:11}}>⚠ The schedule on the server has fewer weeks than this screen — reload to resync <button onClick={reloadToResync} style={{marginLeft:4,background:"#fdf0e0",border:"1px solid #e0b070",color:"#8a5a10",borderRadius:5,padding:"1px 8px",fontSize:10.5,fontWeight:700,cursor:"pointer",fontFamily:font}}>Reload</button></span>}
                   {schedLineKind === "conflicts" && <button onClick={()=>{ showToast(`Changed by someone else (your edit was replaced — reapply it if it's still needed): week${schedSync.conflicts.length === 1 ? "" : "s"} of ${schedSync.conflicts.map(c => c.k).join(", ")}.`, "error"); schedSyncRef.current.dismissConflicts(); }} style={{marginLeft:8,background:"#fdf0e0",border:"1px solid #e0b070",color:"#8a5a10",borderRadius:5,padding:"1px 8px",fontSize:10.5,fontWeight:700,cursor:"pointer",fontFamily:font}}>⚠ {schedLine.n} week{schedLine.n === 1 ? "" : "s"} replaced by someone else's change — tap for details</button>}
-                  {schedLineKind === "saving" && <span style={{marginLeft:8,color:"#6a7a88",fontSize:10}}>Saving {schedLine.n} week{schedLine.n === 1 ? "" : "s"}…</span>}
-                  {schedSyncedShown && <span style={{marginLeft:8,color:"#a0a8b0",fontSize:10}}>☁ Synced</span>}
-                  {!loaded && <span style={{marginLeft:8,color:"#6a7a88",fontSize:10}}>Connecting…</span>}
+                  {schedLineKind === "saving" && <span style={{marginLeft:8,color:"#5f6e7b",fontSize:10}}>Saving {schedLine.n} week{schedLine.n === 1 ? "" : "s"}…</span>}
+                  {schedSyncedShown && <span style={{marginLeft:8,color:"#5f6e7b",fontSize:10}}>☁ Synced</span>}
+                  {!loaded && <span style={{marginLeft:8,color:"#5f6e7b",fontSize:10}}>Connecting…</span>}
                 </>
               )}
               {/* Recent errors (2a): the stack of the last error toasts, newest first - every view, ?public=1 too; shown
@@ -11136,7 +11137,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
           {/* Surgeons — collapsed to colored chips by default; expand to edit */}
           <Collapsible css={css} ck="setup_surgeons" defaultOpen={false}
-            title={<>Surgeons <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>({surgeons.length})</span></>}
+            title={<>Surgeons <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>({surgeons.length})</span></>}
             summary={
               <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
                 {surgeons.map((s,i)=>{ const c=surgeonColors(s.name,i); return (
@@ -11167,7 +11168,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
           {/* APPs — collapsed to colored chips by default; expand to edit */}
           <Collapsible css={css} ck="setup_apps" defaultOpen={false}
-            title={<>APPs <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>({apps.length}) — Intermittent Call (5p–7a weeknights, 7a–7a weekends)</span></>}
+            title={<>APPs <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>({apps.length}) — Intermittent Call (5p–7a weeknights, 7a–7a weekends)</span></>}
             summary={
               <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
                 {apps.map((a,i)=>{ const p=APP_PAL[i%APP_PAL.length]; return (
@@ -11196,10 +11197,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           <div style={css.card}>
             <div style={css.cardT}>Vacations, Time Off & Fierce Weeks</div>
 
-            <div style={{fontSize:12,fontWeight:600,color:"#6a7a88",marginBottom:8}}>Add vacations:</div>
+            <div style={{fontSize:12,fontWeight:600,color:"#5f6e7b",marginBottom:8}}>Add vacations:</div>
             <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap",marginBottom:12}}>
               <div>
-                <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Person</label>
+                <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Person</label>
                 <select value={vacSurgeon} onChange={e=>setVacSurgeon(e.target.value)} style={{...css.inp,width:120}}>
                   <option value="">Select…</option>
                   <optgroup label="Surgeons">
@@ -11211,7 +11212,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </select>
               </div>
               <div style={{minWidth:0,maxWidth:"100%"}}>
-                <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Dates</label>
+                <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Dates</label>
                 {/* One calendar for start and end (DateRangeField); back-dating allowed here. */}
                 <DateRangeField label="Vacation dates" start={vacStart} end={vacEnd} min="" onChange={(s, e) => { setVacStart(s); setVacEnd(e); }} dk={dk} css={css} bannerRef={updateBannerRef} bannerOn={updateAvailable} style={{minWidth:230}}/>
               </div>
@@ -11269,13 +11270,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       <input type="checkbox" checked={showPastVacations} onChange={e=>setShowPastVacations(e.target.checked)} style={{margin:0}}/>
                       <span>Show completed vacations</span>
                     </label>
-                    <span style={{color:"#8a94a0",fontFamily:mono}}>
+                    <span style={{color:"#5f6e7b",fontFamily:mono}}>
                       ({showPastVacations ? "showing all" : `${pastCount} past hidden`})
                     </span>
                   </div>
                 )}
                 {visiblePeople.length === 0 ? (
-                  <div style={{padding:"12px 10px",fontSize:12,color:"#8a94a0",fontStyle:"italic",textAlign:"center"}}>
+                  <div style={{padding:"12px 10px",fontSize:12,color:"#5f6e7b",fontStyle:"italic",textAlign:"center"}}>
                     No upcoming vacations. {pastCount > 0 && "Toggle 'Show completed vacations' above to view past entries."}
                   </div>
                 ) : visiblePeople.map(p=>{
@@ -11283,15 +11284,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const expanded=expandedVacGroups["sv_"+p.id];
                   return <div key={p.id} style={{marginBottom:5,border:"1px solid #e0e4ea",borderRadius:7,overflow:"hidden",background:"#f8f9fb"}}>
                     <div onClick={()=>toggleVacGroup("sv_"+p.id)} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",cursor:"pointer",flexWrap:"wrap"}}>
-                      <span style={{fontSize:10,color:"#a0a8b0",transition:"transform 0.15s",transform:expanded?"rotate(90deg)":"rotate(0deg)"}}>▶</span>
+                      <span style={{fontSize:10,color:"#5f6e7b",transition:"transform 0.15s",transform:expanded?"rotate(90deg)":"rotate(0deg)"}}>▶</span>
                       {p.type==="s"?<Badge id={p.id}/>:<AppBadge id={p.id}/>}
-                      <span style={{fontSize:11,color:"#6a7a88",fontWeight:600}}>{v.length} date{v.length!==1?"s":""}</span>
+                      <span style={{fontSize:11,color:"#5f6e7b",fontWeight:600}}>{v.length} date{v.length!==1?"s":""}</span>
                       <div style={{display:"flex",gap:3,flexWrap:"wrap",marginLeft:"auto"}}>
                         {v.slice(0,5).map(([vs,ve],i)=>{
                           const isPast = ve < todayStr;
-                          return <span key={i} style={{fontFamily:mono,fontSize:10,color:isPast?"#a8a8a8":"#6a7a88",background:isPast?"#f4f4f4":"#eef0f4",padding:"1px 6px",borderRadius:4,border:`1px solid ${isPast?"#d8d8d8":"#dce2e8"}`,textDecoration:isPast?"line-through":"none"}}>{shortRange(vs,ve)}</span>;
+                          return <span key={i} style={{fontFamily:mono,fontSize:10,color:"#5f6e7b",background:isPast?"#f4f4f4":"#eef0f4",padding:"1px 6px",borderRadius:4,border:`1px solid ${isPast?"#d8d8d8":"#dce2e8"}`,textDecoration:isPast?"line-through":"none"}}>{shortRange(vs,ve)}</span>;
                         })}
-                        {v.length>5&&<span style={{fontSize:10,color:"#a0a8b0"}}>+{v.length-5}</span>}
+                        {v.length>5&&<span style={{fontSize:10,color:"#5f6e7b"}}>+{v.length-5}</span>}
                       </div>
                     </div>
                     {expanded&&<div style={{borderTop:"1px solid #e0e4ea",padding:"6px 10px"}}>
@@ -11335,13 +11336,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               Requests → 🚫 No-Call Day, like everyone's; Setup opens on APP Call Shifts for MS. */}
           {(isScheduler || userProfile?.role === "admin") && <>
           <div style={css.card}>
-            <div style={css.cardT}>🚫 No-Call Days <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— working, not on call</span></div>
-            <p style={{fontSize:12,color:"#7a8a98",margin:"0 0 10px",lineHeight:1.5}}>
+            <div style={css.cardT}>🚫 No-Call Days <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— working, not on call</span></div>
+            <p style={{fontSize:12,color:"#5f6e7b",margin:"0 0 10px",lineHeight:1.5}}>
               Days a person is at work but should not be assigned call. Tracked separately from vacations; the generator treats them the same as time off and won't assign call on these dates.
             </p>
             <div style={{display:"flex",gap:8,alignItems:"flex-end",flexWrap:"wrap",marginBottom:12}}>
               <div>
-                <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Person</label>
+                <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Person</label>
                 <select value={ncSurgeon} onChange={e=>setNcSurgeon(e.target.value)} style={{...css.inp,width:150}}>
                   <option value="">Select…</option>
                   <optgroup label="Surgeons">
@@ -11353,7 +11354,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </select>
               </div>
               <div style={{minWidth:0,maxWidth:"100%"}}>
-                <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Dates</label>
+                <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Dates</label>
                 {/* One calendar for start and end (DateRangeField); back-dating allowed here. */}
                 <DateRangeField label="No-call dates" start={ncStart} end={ncEnd} min="" onChange={(s, e) => { setNcStart(s); setNcEnd(e); }} dk={dk} css={css} bannerRef={updateBannerRef} bannerOn={updateAvailable} style={{minWidth:230}}/>
               </div>
@@ -11362,7 +11363,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             {(()=>{
               const allPeople = [...surgeons.map(s=>({...s,type:"s"})), ...apps.map(a=>({...a,type:"a"}))];
               const withNc = allPeople.filter(p=>(noCallDays[p.id]||[]).length>0);
-              if(!withNc.length) return <div style={{padding:"10px",fontSize:12,color:"#8a94a0",fontStyle:"italic"}}>No no-call days recorded.</div>;
+              if(!withNc.length) return <div style={{padding:"10px",fontSize:12,color:"#5f6e7b",fontStyle:"italic"}}>No no-call days recorded.</div>;
               // Same show-past idiom as the vacations list above: completed
               // entries (end < today) hide by default, a toggle brings them
               // back, and NOTHING is deleted — origIdx keeps ✕ targeting the
@@ -11391,7 +11392,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       <input type="checkbox" checked={showPastNoCall} onChange={e=>setShowPastNoCall(e.target.checked)} style={{margin:0}}/>
                       <span>Show completed no-call days</span>
                     </label>
-                    <span style={{color:"#8a94a0",fontFamily:mono}}>
+                    <span style={{color:"#5f6e7b",fontFamily:mono}}>
                       ({showPastNoCall ? "showing all" : `${ncPastCount} past hidden`})
                     </span>
                   </div>
@@ -11418,17 +11419,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
           {/* APP Shift Assignments */}
           <div style={css.card}>
-            <div style={css.cardT}>APP Call Shifts <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— Assign Individually</span></div>
-            <p style={{fontSize:12,color:"#7a8a98",margin:"0 0 10px",lineHeight:1.5}}>
+            <div style={css.cardT}>APP Call Shifts <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— Assign Individually</span></div>
+            <p style={{fontSize:12,color:"#5f6e7b",margin:"0 0 10px",lineHeight:1.5}}>
               Assign APP shifts on specific dates. Weeknights run 5p–7a; Saturday and Sunday run 7a–7a.
             </p>
             <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap",marginBottom:12}}>
               <div>
-                <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Date</label>
+                <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Date</label>
                 <input type="date" value={appDate} onChange={e=>setAppDate(e.target.value)} style={{...css.inp,width:150}}/>
               </div>
               <div>
-                <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>APP</label>
+                <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>APP</label>
                 <select value={appPerson} onChange={e=>setAppPerson(e.target.value)} style={{...css.inp,width:120}}>
                   <option value="">Select…</option>
                   {apps.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
@@ -11457,7 +11458,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <button onClick={()=>setAppShiftsListExpanded(p=>!p)} aria-expanded={appShiftsListExpanded}
                   style={{background:"none",border:"none",cursor:"pointer",fontSize:12,color:"#5a6a78",display:"flex",alignItems:"center",gap:6,padding:"4px 0",minHeight:44,fontFamily:font,fontWeight:600}}>
                   <span style={{fontSize:10,transition:"transform 0.15s",transform:appShiftsListExpanded?"rotate(90deg)":"rotate(0deg)",display:"inline-block"}}>▶</span>
-                  {appShiftsListExpanded ? "Hide" : "Show"} assigned shifts <span style={{fontWeight:400,color:"#8a94a0"}}>({soonAp.length} upcoming)</span>
+                  {appShiftsListExpanded ? "Hide" : "Show"} assigned shifts <span style={{fontWeight:400,color:"#5f6e7b"}}>({soonAp.length} upcoming)</span>
                 </button>
                 {appShiftsListExpanded && (
                   <div style={{marginTop:8}}>
@@ -11467,7 +11468,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           <input type="checkbox" checked={showPastAppShifts} onChange={e=>setShowPastAppShifts(e.target.checked)} style={{margin:0}}/>
                           <span>Show completed shifts</span>
                         </label>
-                        <span style={{color:"#8a94a0",fontFamily:mono}}>
+                        <span style={{color:"#5f6e7b",fontFamily:mono}}>
                           ({showPastAppShifts ? "showing all" : `${pastAp.length} past hidden`})
                         </span>
                       </div>
@@ -11501,8 +11502,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               visibility zone as the APP Call Shifts card above (scheduler /
               admin / can_assign_apps via Setup access). */}
           <Collapsible css={css} ck="setup_app_dayoff" defaultOpen={false}
-            title={<>🗓 APP Days Off <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— weekday off rotation (display-only)</span></>}>
-            <p style={{fontSize:12,color:"#7a8a98",margin:"0 0 10px",lineHeight:1.5}}>
+            title={<>🗓 APP Days Off <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— weekday off rotation (display-only)</span></>}>
+            <p style={{fontSize:12,color:"#5f6e7b",margin:"0 0 10px",lineHeight:1.5}}>
               Tap an APP's chip to mark them off that weekday (tap again to undo). Doesn't affect call assignment. Hidden from the plain public calendar; visible on the OR board link shared with the charge nurses. Weekends aren't tracked — a weekend APP name is a call assignment, entered above.
             </p>
             {!appDayOffLoaded && (
@@ -11518,7 +11519,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             <div style={{overflowX:"auto"}}>
               <div style={{display:"grid",gridTemplateColumns:"repeat(5, minmax(96px, 1fr))",gap:4,minWidth:500}}>
                 {["Mon","Tue","Wed","Thu","Fri"].map(h=>(
-                  <div key={h} style={{fontSize:10,fontWeight:700,color:"#7a8a98",textAlign:"center",textTransform:"uppercase",letterSpacing:0.5}}>{h}</div>
+                  <div key={h} style={{fontSize:10,fontWeight:700,color:"#5f6e7b",textAlign:"center",textTransform:"uppercase",letterSpacing:0.5}}>{h}</div>
                 ))}
                 {(() => {
                   // Weekday cells only, padded so each row starts on Monday.
@@ -11541,7 +11542,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     const offList = appDayOff[ds] || [];
                     return (
                       <div key={ds} style={{border:"1px solid #e0e4ea",borderRadius:6,padding:"4px 5px",background:"#fbfcfd",minHeight:52}}>
-                        <div style={{fontSize:10,fontWeight:700,color:"#8a94a0",marginBottom:3}}>{d.getDate()}</div>
+                        <div style={{fontSize:10,fontWeight:700,color:"#5f6e7b",marginBottom:3}}>{d.getDate()}</div>
                         <div style={{display:"flex",flexWrap:"wrap",gap:3}}>
                           {apps.map((a, ai) => {
                             const pal = APP_PAL[ai % APP_PAL.length];
@@ -11568,7 +11569,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {(isScheduler || userProfile?.role === "admin") && <>
           {/* Backup Weeks */}
           <div style={css.card}>
-            <div style={css.cardT}>Backup Weeks <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>(Fierce = Primary)</span></div>
+            <div style={css.cardT}>Backup Weeks <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>(Fierce = Primary)</span></div>
             <p style={{fontSize:12,color:"#5a6a78",margin:"0 0 10px",lineHeight:1.5}}>
               Marking a week here updates the stored schedule too — an already-generated week flips immediately and its counts move with it; a week not yet generated picks the mark up when it's generated.
             </p>
@@ -11629,7 +11630,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
             <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap",marginBottom:12}}>
               <div>
-                <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Add manually — Week Starting (Monday)</label>
+                <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Add manually — Week Starting (Monday)</label>
                 <input type="date" value={bkMonday} onChange={e=>setBkMonday(e.target.value)} onBlur={snapBkMonday} style={{...css.inp,width:160}}/>
               </div>
               <button onClick={markBackupWeek} style={css.btn(true)}>+ Mark Backup</button>
@@ -11652,10 +11653,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
             {/* Fierce Backup weeks — label only, no schedule change */}
             <div style={{marginTop:14,paddingTop:14,borderTop:"1px solid #e0e4ea"}}>
-              <div style={{fontSize:12,fontWeight:700,color:"#6090a8",marginBottom:6}}>Fierce Backup Weeks <span style={{fontWeight:400,color:"#7a8a98"}}>— Regular schedule, Fierce backs up the group</span></div>
+              <div style={{fontSize:12,fontWeight:700,color:"#3f7590",marginBottom:6}}>Fierce Backup Weeks <span style={{fontWeight:400,color:"#5f6e7b"}}>— Regular schedule, Fierce backs up the group</span></div>
               <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap",marginBottom:10}}>
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Week Starting (Monday)</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Week Starting (Monday)</label>
                   <input type="date" value={bkMonday} onChange={e=>setBkMonday(e.target.value)} onBlur={snapBkMonday} style={{...css.inp,width:160}}/>
                 </div>
                 <button onClick={markFierceBackupWeek} style={{...css.btn(true),background:"linear-gradient(135deg,#e0ecf8,#d0e0f0)",borderColor:"#a0c0e0",color:"#1a6fa8",padding:"7px 16px",fontSize:12}}>+ Mark Fierce Backup</button>
@@ -11731,21 +11732,21 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 return (
                 <div key={hol.date} style={{background:dk?"#1a2a2e":"#fff",border:`1px solid ${hol.type==="major"?"#e0a868":"#a0c0d8"}`,borderRadius:8,padding:"10px 14px",marginBottom:8}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8,flexWrap:"wrap",gap:6}}>
-                    <div style={{fontSize:14,fontWeight:700,color:hol.type==="major"?"#c06020":"#2868a8"}}>
+                    <div style={{fontSize:14,fontWeight:700,color:hol.type==="major"?"#a5501a":"#2868a8"}}>
                       {hol.emoji} {hol.name}
-                      <span style={{fontSize:11,fontWeight:400,color:"#8a94a0",marginLeft:8}}>{hol.date} ({["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][parse(hol.date).getDay()]})</span>
+                      <span style={{fontSize:11,fontWeight:400,color:"#5f6e7b",marginLeft:8}}>{hol.date} ({["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][parse(hol.date).getDay()]})</span>
                     </div>
-                    <span style={{fontSize:10,fontWeight:600,color:hol.type==="major"?"#c06020":"#2868a8",background:hol.type==="major"?"#fef0e0":"#e0f0ff",padding:"2px 8px",borderRadius:4}}>{hol.type.toUpperCase()}</span>
+                    <span style={{fontSize:10,fontWeight:600,color:hol.type==="major"?"#a5501a":"#2868a8",background:hol.type==="major"?"#fef0e0":"#e0f0ff",padding:"2px 8px",borderRadius:4}}>{hol.type.toUpperCase()}</span>
                   </div>
                   <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:8,flexWrap:"wrap"}}>
                     <div>
-                      <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:1}}>Surgeon A (Holiday)</label>
+                      <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:1}}>Surgeon A (Holiday)</label>
                       <select value={hol.surgeonA||""} onChange={e=>swapHolidaySurgeon(holidayYear,idx,"surgeonA",e.target.value)} style={{...css.inp,padding:"3px 6px",fontSize:11,width:110}}>
                         {surgeons.map(s=><option key={s.id} value={s.id}>{s.name}{usedElsewhere.has(s.id)?" ⚠️":""}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:1}}>Surgeon B (Day After)</label>
+                      <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:1}}>Surgeon B (Day After)</label>
                       <select value={hol.surgeonB||""} onChange={e=>swapHolidaySurgeon(holidayYear,idx,"surgeonB",e.target.value)} style={{...css.inp,padding:"3px 6px",fontSize:11,width:110}}>
                         {surgeons.map(s=><option key={s.id} value={s.id}>{s.name}{usedElsewhere.has(s.id)?" ⚠️":""}</option>)}
                       </select>
@@ -11765,11 +11766,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           ? (dk?"#2a2420":"#fef8f0")
                           : isSurgA?(dk?"#1a3020":"#e8f8e8"):(dk?"#2a2040":"#f0e8f8"),
                         border:`1px solid ${isEve?"#e0c890":isSurgA?"#a0d0a0":"#c0b0e0"}`,
-                        color:isEve?"#8a6820":isSurgA?"#1a6030":"#5030a0",
-                        opacity:isEve?0.85:1}}>
+                        color:isEve?"#8a6820":isSurgA?"#1a6030":"#5030a0"}}>
                         <span style={{fontWeight:400,marginRight:4}}>{c.day}</span>
                         <Badge id={displaySurgeon} small/>
-                        <span style={{fontSize:9,color:isEve?"#b09050":"#8a94a0",marginLeft:4}}>{isEve ? "night before" : "24h"}</span>
+                        <span style={{fontSize:9,color:isEve?"#806220":"#5f6e7b",marginLeft:4}}>{isEve ? "night before" : "24h"}</span>
                       </div>
                     )})}
                   </div>
@@ -11777,7 +11777,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               )};
 
               return <>
-                <div style={{fontSize:12,fontWeight:700,color:"#c06020",marginBottom:6}}>⭐ Major Holidays</div>
+                <div style={{fontSize:12,fontWeight:700,color:"#a5501a",marginBottom:6}}>⭐ Major Holidays</div>
                 {majors.map((h,i)=>renderCard(h, assignments.indexOf(h)))}
 
                 <div style={{fontSize:12,fontWeight:700,color:"#2868a8",marginBottom:6,marginTop:14}}>📌 Minor Holidays</div>
@@ -11864,11 +11864,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               <select value={numWeeks} onChange={e=>setNumWeeks(+e.target.value)} style={{...css.inp,width:120}}>
                 {[14,28,42,56].map(w=><option key={w} value={w}>{w} weeks</option>)}
               </select>
-              <span style={{color:"#7a8a98",fontSize:12}}>→ {MO[endMoIdx]} {endYr}</span>
+              <span style={{color:"#5f6e7b",fontSize:12}}>→ {MO[endMoIdx]} {endYr}</span>
             </div>
             <div style={{marginTop:10,paddingTop:10,borderTop:"1px solid #e8ecf0"}}>
               <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                <label style={{fontSize:11,color:"#7a8a98",fontWeight:600}}>Or start on a specific Monday:</label>
+                <label style={{fontSize:11,color:"#5f6e7b",fontWeight:600}}>Or start on a specific Monday:</label>
                 <input type="date" value={startMondayOverride}
                   onChange={e=>{
                     const v = e.target.value;
@@ -11896,7 +11896,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 const alreadyAtNext = startMondayOverride === nextMondayStr;
                 return (
                   <div style={{marginTop:8,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                    <span style={{fontSize:11,color:"#7a8a98"}}>
+                    <span style={{fontSize:11,color:"#5f6e7b"}}>
                       Last existing week starts: <span style={{fontFamily:mono,color:"#5a6a78"}}>{fmt(lastMonday)}</span>
                     </span>
                     <button
@@ -12316,7 +12316,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       const vacList = pvOnVac(ds);
                       return (
                         <div key={ds} style={{background:dk?"#162016":isWknd?"#e8f0e8":"#f4faf4",border:"1px solid #a0d0a0",minHeight:70,padding:"2px 2px",borderRadius:2,minWidth:0,overflow:"hidden"}}>
-                          <div style={{fontSize:10,fontWeight:600,color:isWknd?"#5a8a5a":"#3a6a3a",fontFamily:mono,marginBottom:1}}>{day}</div>
+                          <div style={{fontSize:10,fontWeight:600,color:isWknd?"#3e6e3e":"#3a6a3a",fontFamily:mono,marginBottom:1}}>{day}</div>
                           {entries.filter(e=>e.type!=="APP").map((e,j)=>{
                             const isB = e.cls==="backup";
                             const isD = e.type.includes("Svc");
@@ -12326,7 +12326,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             // release H: the light service / weekend inks at 4.5:1 (were #3080a8, #908050). In dark mode a row on the dark cell takes
                             // CAL_DK's inks (S 7.33, W 8.09, N 7.45 on #162016); a backup or holiday row keeps its light fill, so it
                             // keeps the light ink (DAV 2037: the dark ink there would be about 2:1)
-                            const color = (dk && !isH && !isB) ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0");
+                            const color = (dk && !isH && !isB) ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isH?"#a5501a":isD?"#2b7296":isW?"#776a42":"#6850a0");
                             return (
                               <div key={j} style={{fontSize:10,marginBottom:1,padding:"0 1px",borderRadius:2,
                                 background:isH?"#fef0e8":isB?"#fef8e8":"transparent",overflowWrap:"anywhere"}}>
@@ -12388,7 +12388,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       <div style={{fontSize:11,color:dk?"#a0b0a0":"#5a6a78",marginTop:3}}>
                         Service weeks <strong style={{color:typeColor(svcSpread)}}>Δ{svcSpread}</strong>
                         {"  ·  "}Weekends <strong style={{color:typeColor(wkndSpread)}}>Δ{wkndSpread}</strong>
-                        {"  "}<span style={{opacity:0.65}}>(1st + 2nd call combined)</span>
+                        {"  "}<span>(1st + 2nd call combined)</span>
                       </div>
                       {(outliersHigh.length > 0 || outliersLow.length > 0) && (
                         <div style={{fontSize:11,color:"#a05010",marginTop:4,lineHeight:1.5}}>
@@ -12502,10 +12502,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </tbody>
                   </table>
                 </div>
-                <div style={{marginTop:8,fontSize:11,color:"#5a8a5a",lineHeight:1.5}}>
+                <div style={{marginTop:8,fontSize:11,color:"#3e6e3e",lineHeight:1.5}}>
                   <strong style={{color:"#2c5a80"}}>Total</strong> = every assignment counts once — service weeks + week nights + weekends, 1st + 2nd call. The REGULAR columns show 1st call only.
                 </div>
-                <p style={{fontSize:11,color:"#5a8a5a",marginTop:8}}>Click "Re-roll" to generate a different version. Use ◀ ▶ to browse months. Click "🖨 Print Calendar" for a printable view. Click "Accept" to commit this schedule.</p>
+                <p style={{fontSize:11,color:"#3e6e3e",marginTop:8}}>Click "Re-roll" to generate a different version. Use ◀ ▶ to browse months. Click "🖨 Print Calendar" for a printable view. Click "Accept" to commit this schedule.</p>
               </div>
             );
           })()}
@@ -12514,15 +12514,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         {/* ════════════════ TOTALS ════════════════ */}
         {view==="totals" && !isPublicMode && <>
           <div style={css.card}>
-            <div style={css.cardT}>Running Totals <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— 1-Year and Multi-Year (Aug 2022 – present)</span></div>
-            <p style={{fontSize:12,color:"#7a8a98",margin:"0 0 10px",lineHeight:1.5}}>
+            <div style={css.cardT}>Running Totals <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— 1-Year and Multi-Year (Aug 2022 – present)</span></div>
+            <p style={{fontSize:12,color:"#5f6e7b",margin:"0 0 10px",lineHeight:1.5}}>
               Enter shift counts across three time frames. The generator uses the <strong style={{color:"#7030a8"}}>multi-year</strong> totals for balancing assignments. All three are shown in Stats for tracking.
             </p>
 
             {/* Template download & upload */}
             <div style={{background:"linear-gradient(135deg,#f4f6f8,#f0f2f5)",border:"1px dashed #a8c0d8",borderRadius:8,padding:"14px 16px",marginBottom:14}}>
               <div style={{fontSize:13,fontWeight:600,color:"#1a6fa8",marginBottom:6}}>📄 Import from Spreadsheet</div>
-              <div style={{fontSize:11,color:"#7a8a98",lineHeight:1.5,marginBottom:10}}>
+              <div style={{fontSize:11,color:"#5f6e7b",lineHeight:1.5,marginBottom:10}}>
                 Download the template, fill in each surgeon's counts, then upload. Imports into the Multi-Year table. Accepts CSV or Excel (.xlsx).
               </div>
               <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
@@ -12591,7 +12591,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               </div>
             ))}
 
-            <div style={{fontSize:11,color:"#7a8a98",lineHeight:1.5}}>
+            <div style={{fontSize:11,color:"#5f6e7b",lineHeight:1.5}}>
               <strong style={{color:"#2c5a80"}}>B-SW</strong> = backup service week days. Type breakdown (Svc Wk, Nights, Wknds) used by generator for balancing.
             </div>
           </div>
@@ -12850,7 +12850,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             </select>
             {(calFiltersDiffer || calSurgeonFilter || calAppFilter!=="all" || calDeptFilter) && (
               <button onClick={()=>{setCalFilters({ ...CAL_FILTER_DEFAULTS });rememberSilvisToggle(null);setCalSurgeonFilter("");setCalAppFilter("all");setCalDeptFilter("");}}
-                style={{background:"none",border:"1px solid #d0d8e0",color:"#8a94a0",borderRadius:5,padding:"3px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>
+                style={{background:"none",border:"1px solid #d0d8e0",color:"#5f6e7b",borderRadius:5,padding:"3px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>
                 Reset
               </button>
             )}
@@ -12956,7 +12956,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             return (
             <div style={{...css.card,marginBottom:14,background:dk?"#2a1a1a":"#fef8f0",border:"1px solid #e8c0a0"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-                <div style={{fontSize:13,fontWeight:700,color:"#c06020"}}>⚠️ Schedule Warnings — {shownTotal}</div>
+                <div style={{fontSize:13,fontWeight:700,color:"#a5501a"}}>⚠️ Schedule Warnings — {shownTotal}</div>
               </div>
               {/* silvisBusy — feed health + hard overlaps (🔴) */}
               {warnShown.silvis.slice(0,10).map((c,i) => (
@@ -13208,7 +13208,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {entries.filter(e=>e.type==="Holiday").filter(e=>!sf||e.surgeon===sf).filter(e=>!calDeptFilter||(SURGEON_DEPTS[sMap[e.surgeon]?.name]||[]).includes(calDeptFilter)).map((e,j)=>(
                     <div key={"hol"+j} style={{marginBottom:1,padding:"1px 3px",borderRadius:3,fontSize:10,
                       background:dk?CAL_DK.chip.hol:"#fef0e8",border:`1px solid ${dk?CAL_DK.chip.holBd:"#e0a868"}`,fontWeight:600}}>
-                      <span style={{color:"#c06020",fontWeight:700}} title={e.holName||""}>{holidayEmoji(e.holName)}</span>
+                      <span style={{color:"#a5501a",fontWeight:700}} title={e.holName||""}>{holidayEmoji(e.holName)}</span>
                       {" "}
                       <span style={{color:dk?(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).dk||CAL_DK.name):(surgeonColors(sMap[e.surgeon]?.name, sMap[e.surgeon]?.idx).tx||"#4a5868")}}>{sMap[e.surgeon]?.name||"?"}</span>
                       {/* a space, not a margin: the cell's name read "MCC7a–7a" (UX audit 2026-10-19) */}
@@ -13357,7 +13357,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const ICON = { svc:"☀️", sat:"☀️", night:"🌙", wkndFri:"🌗", wkndSun:"🌗", app:"👩‍⚕️", fierce:"⚡", fierceBkp:"🛡" };
             const TONE = dk
               ? { svc:"#7ab8e0", sat:"#7ab8e0", night:"#b8a0e8", wkndFri:"#d8c890", wkndSun:"#d8c890", app:"#e0a070", cover:"#f0a060", fierce:"#e0c060", fierceBkp:"#7ab8e8" }
-              : { svc:"#2b7296", sat:"#2b7296", night:"#6850a0", wkndFri:"#776a42", wkndSun:"#776a42", app:"#985020", cover:"#c06020", fierce:"#8a6a10", fierceBkp:"#1a6fa8" }; // release H: the service / weekend inks (were #3080a8, #908050)
+              : { svc:"#2b7296", sat:"#2b7296", night:"#6850a0", wkndFri:"#776a42", wkndSun:"#776a42", app:"#985020", cover:"#a5501a", fierce:"#8a6a10", fierceBkp:"#1a6fa8" }; // release H: the service / weekend inks (were #3080a8, #908050)
             // ✕, the backdrop and Escape put the focus back on the day cell (closeCalDay); Edit this week
             // closes without that — the week editor it opens is in front, not the cell behind it.
             const close = () => closeCalDay();
@@ -13376,7 +13376,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
                     <div style={{flex:1,minWidth:0}}>
                       <div style={{fontSize:16,fontWeight:700,color:dk?"#e8e8f0":"#2c5a80"}}>{title}</div>
-                      {holLabel && <div style={{fontSize:13,fontWeight:600,color:dk?"#f0a060":"#c06020",marginTop:2}}>{holLabel.emoji} {holLabel.name}</div>}
+                      {holLabel && <div style={{fontSize:13,fontWeight:600,color:dk?"#f0a060":"#a5501a",marginTop:2}}>{holLabel.emoji} {holLabel.name}</div>}
                     </div>
                     <button autoFocus aria-label="Close" onClick={close}
                       style={{minWidth:44,minHeight:44,background:"none",border:"none",fontSize:20,cursor:"pointer",color:dk?"#8a94a0":"#5a6a78",flexShrink:0,fontFamily:font}}>✕</button>
@@ -13424,7 +13424,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             <span><span style={{color:"#8a6a10"}}>⚡</span> Fierce Primary</span>
             <span><span style={{color:"#1a6fa8"}}>🛡</span> Fierce Backup</span>
             <span>🏖 Vacation</span>
-            <span><span style={{color:"#c06020"}}>📅</span> Holiday Coverage</span>
+            <span><span style={{color:"#a5501a"}}>📅</span> Holiday Coverage</span>
           </div>
 
           {/* Calendar tools — collapsed by default so the calendar itself stays front and center */}
@@ -13435,26 +13435,26 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             return (
               <div style={{...css.card,marginTop:14,background:dk?"#16223a":"linear-gradient(135deg,#eef3fc,#e8eefa)",border:"1px solid #b8c8e8"}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
-                  <div style={css.cardT}>🚑 Silvis feed <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— read-only mirror of FAK's Silvis trauma call</span></div>
+                  <div style={css.cardT}>🚑 Silvis feed <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— read-only mirror of FAK's Silvis trauma call</span></div>
                   {authUser
                     ? <button onClick={()=>refreshSilvisFeed(false)} disabled={silvisRefreshing}
                         style={{...css.btn(false),padding:"6px 14px",fontSize:12,opacity:silvisRefreshing?0.6:1}}>{silvisRefreshing ? "Refreshing…" : "↻ Refresh from Silvis"}</button>
-                    : <span style={{fontSize:11,color:"#8a94a0"}}>sign in to refresh</span>}
+                    : <span style={{fontSize:11,color:"#5f6e7b"}}>sign in to refresh</span>}
                 </div>
                 <div style={{fontSize:12,color:"#5a6a78",marginTop:6,lineHeight:1.6}}>
                   {silvisRows.length === 0
                     ? <span style={{color:"#c04040",fontWeight:600}}>No cached Silvis days{silvisLoadError ? " — last read: " + silvisLoadError : ""}. Rule silvisBusy is BLIND until {authUser ? "a refresh succeeds (↻ above)" : "a signed-in user refreshes"}.</span>
                     : <>
                         <b>{silvisRuleRows.length}</b> days cached · FAK Silvis <b>primary</b> on <b>{silvisDays.primary.size}</b>, backup on {silvisDays.backup.size}{silvisDays.cover && silvisDays.cover.size > 0 && <>, <b>day cover</b> on <b>{silvisDays.cover.size}</b></>}
-                        {" · "}fetched {st.ageHours === null ? "?" : st.ageHours + "h ago"}{st.stale && <span style={{color:"#c06020",fontWeight:700}}> · STALE</span>}
+                        {" · "}fetched {st.ageHours === null ? "?" : st.ageHours + "h ago"}{st.stale && <span style={{color:"#a5501a",fontWeight:700}}> · STALE</span>}
                         {silvisLoadError && <span style={{color:"#c04040"}}> · last load failed ({silvisLoadError}) — showing the previous cache</span>}
                         {silvisDays.from && silvisDays.to && <span> · covers {rangeText(silvisDays.from, silvisDays.to)}</span>}
                         {/* The setting's technical line is the scheduler's; everyone else reads what it means (QW18) */}
                         {!silvisActive && <span style={{color:"#a06020",fontWeight:700}}> · {!isScheduler ? "Silvis conflict check is off" : !sfRuleActive(silvisRule) ? "rule silvisBusy is OFF (silvisRule.enabled = false in the config blob)" : `code "${silvisRule.code}" is not on the roster — rule silvisBusy is inactive`}</span>}
-                        {silvisSoftNotes.length > 0 && <div style={{marginTop:3,color:"#7a8a98"}}>Backup touches (standby — no action needed): {silvisSoftNotes.map(n => n.short).join(" · ")}</div>}
+                        {silvisSoftNotes.length > 0 && <div style={{marginTop:3,color:"#5f6e7b"}}>Backup touches (standby — no action needed): {silvisSoftNotes.map(n => n.short).join(" · ")}</div>}
                       </>}
                 </div>
-                <div style={{fontSize:11,color:"#8a94a0",marginTop:4}}>Rule silvisBusy: on a Silvis PRIMARY day (07:00 → 07:00 next day) FAK cannot hold any overlapping Davenport call — the generator never assigns it; a manual edit or trade acceptance is refused (scheduler override with the reason shown). Backup days are standby and never block. Whichever app generates a period first wins those days; the other respects the feed.</div>
+                <div style={{fontSize:11,color:"#5f6e7b",marginTop:4}}>Rule silvisBusy: on a Silvis PRIMARY day (07:00 → 07:00 next day) FAK cannot hold any overlapping Davenport call — the generator never assigns it; a manual edit or trade acceptance is refused (scheduler override with the reason shown). Backup days are standby and never block. Whichever app generates a period first wins those days; the other respects the feed.</div>
               </div>
             );
           })()}
@@ -13502,7 +13502,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap",marginBottom:10}}>
                 {isScheduler ? <>
                   <div>
-                    <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Week</label>
+                    <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Week</label>
                     <select value={swapTarget?.mondayStr||""} onChange={e=>{setSwapTarget(prev=>({...(prev||{}),mondayStr:e.target.value}));setSwapSuggestions(null);}} style={{...css.inp,width:160}}>
                       <option value="">Select week…</option>
                       {/* Swaps act on upcoming shifts — fully past weeks are dead
@@ -13513,14 +13513,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </select>
                   </div>
                   <div>
-                    <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Shift</label>
+                    <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Shift</label>
                     <select value={swapTarget?.shift||""} onChange={e=>{setSwapTarget(prev=>({...(prev||{}),shift:e.target.value}));setSwapSuggestions(null);}} style={{...css.inp,width:140}}>
                       <option value="">Select shift…</option>
                       {ALL_SHIFT_KEYS.filter(sk=>!swapTarget?.mondayStr || slotTradable(swapTarget.mondayStr, sk)).map(sk=><option key={sk} value={sk}>{swapTarget?.mondayStr ? slotLabel(swapTarget.mondayStr, sk) : SHIFT_LABELS[sk]}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Current Surgeon</label>
+                    <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Current Surgeon</label>
                     {(()=>{
                       const m = swapTarget?.mondayStr;
                       const sh = swapTarget?.shift;
@@ -13532,13 +13532,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       return currentId ? (
                         <div style={{padding:"6px 10px"}}><Badge id={currentId}/></div>
                       ) : (
-                        <div style={{padding:"6px 10px",fontSize:12,color:"#8a94a0"}}>—</div>
+                        <div style={{padding:"6px 10px",fontSize:12,color:"#5f6e7b"}}>—</div>
                       );
                     })()}
                   </div>
                 </> : (
                   <div>
-                    <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Your shift to swap</label>
+                    <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Your shift to swap</label>
                     {(()=>{
                       const opts = [];
                       Object.keys(schedule).sort().forEach(m => {
@@ -13616,12 +13616,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     <div data-swap-covered="1" style={{fontSize:11,color:"#7a4e00",background:"#fff7e6",border:"1px solid #f0d8a8",borderRadius:6,padding:"5px 8px",margin:"0 0 8px",lineHeight:1.5}}>{coveredSaid(swapTarget.covered, nameOf)}</div>
                   )}
                   {swapSuggestions.length === 0 ? (
-                    <p style={{color:"#8a94a0",fontSize:13,padding:10}}>No eligible swap candidates found. All surgeons are either on vacation or have conflicts.</p>
+                    <p style={{color:"#5f6e7b",fontSize:13,padding:10}}>No eligible swap candidates found. All surgeons are either on vacation or have conflicts.</p>
                   ) : swapSuggestions.map((s,i) => (
                     <div key={s.candidateId} style={{background:i===0?"#f0f8f0":"#f8f9fb",border:`1px solid ${i===0?"#b0d8b0":"#e0e4ea"}`,borderRadius:8,padding:"10px 14px",marginBottom:6}}>
                       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,flexWrap:"wrap",gap:4}}>
                         <div style={{display:"flex",alignItems:"center",gap:8}}>
-                          {i===0 && <span style={{fontSize:10,fontWeight:700,color:"#1a8040",background:"#e0f8e0",padding:"1px 6px",borderRadius:4}}>BEST</span>}
+                          {i===0 && <span style={{fontSize:10,fontWeight:700,color:"#167038",background:"#e0f8e0",padding:"1px 6px",borderRadius:4}}>BEST</span>}
                           <Badge id={s.candidateId}/>
                           <span style={{fontSize:12,color:s.countDiff>0?"#1a8040":s.countDiff===0?"#5a6a78":"#c09030",fontWeight:600}}>
                             {s.countDiff>0?"▲ Fewer shifts":s.countDiff===0?"= Equal":"▼ More shifts"}
@@ -13649,7 +13649,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           </div>
                         </div>
                       ) : (
-                        <div style={{fontSize:11,color:"#a08040",background:"#fef8e8",border:"1px solid #e8d8a0",borderRadius:5,padding:"6px 10px",marginTop:4}}>
+                        <div style={{fontSize:11,color:"#806220",background:"#fef8e8",border:"1px solid #e8d8a0",borderRadius:5,padding:"6px 10px",marginTop:4}}>
                           No return swap available — {s.candidateName} doesn't have a matching shift {swapTarget.surgeonName} could take back.
                         </div>
                       )}
@@ -13666,7 +13666,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             if (!confirm(`⚠️ Emergency one-way swap\n\nThis will reassign ${slotLabel(swapTarget.mondayStr, swapTarget.shift)} to ${s.candidateName} WITHOUT a return swap.\n\nOne-way swaps should only be used for illness, family emergency, or other acute circumstances.\n\nProceed?`)) return;
                             swapShift(swapTarget.mondayStr, swapTarget.shift, s.candidateId, swapTarget.surgeonId);
                           }}
-                            style={{background:"none",border:"1px solid #e0c0a0",color:"#a08040",borderRadius:5,padding:"3px 10px",fontSize:10,cursor:"pointer",fontFamily:font}}>
+                            style={{background:"none",border:"1px solid #e0c0a0",color:"#806220",borderRadius:5,padding:"3px 10px",fontSize:10,cursor:"pointer",fontFamily:font}}>
                             ⚠ Emergency one-way (scheduler only)
                           </button>
                         </div>
@@ -13763,7 +13763,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     console.error("Print generation failed:", err);
                     alert("Failed to generate printable calendar: " + (err.message || err));
                   }
-                }} style={{...css.btn(true),padding:"6px 16px",background:"linear-gradient(135deg,#b07030,#d08838)",borderColor:"#b07030"}}>
+                }} style={{...css.btn(true),padding:"6px 16px",background:"linear-gradient(135deg,#8c5622,#9a5f28)",borderColor:"#8c5622"}}>
                   🖨 Open Printable View
                 </button>
               </div>
@@ -13881,7 +13881,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </div>
                   )}
 
-                  <div style={{fontSize:11,color:"#7a8a98",marginBottom:14,lineHeight:1.5}}>
+                  <div style={{fontSize:11,color:"#5f6e7b",marginBottom:14,lineHeight:1.5}}>
                     Changes will be saved immediately. Affected surgeons and APPs will be notified via push and email.
                   </div>
 
@@ -13907,7 +13907,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {/* Single-day service coverage */}
                   <div style={{marginBottom:14}}>
                     <div style={{fontSize:12,fontWeight:700,color:dk?"#b0b8c0":"#5a6a78",marginBottom:2,textTransform:"uppercase",letterSpacing:0.5}}>Service Day Coverage</div>
-                    <div style={{fontSize:11,color:"#8a94a0",marginBottom:6,lineHeight:1.4}}>Optional — if someone covered a single service day, set it here. Leave each day as the service surgeon otherwise. Adjusts shift counts &amp; billing for that day only.</div>
+                    <div style={{fontSize:11,color:"#5f6e7b",marginBottom:6,lineHeight:1.4}}>Optional — if someone covered a single service day, set it here. Leave each day as the service surgeon otherwise. Adjusts shift counts &amp; billing for that day only.</div>
                     <div style={{display:"grid",gridTemplateColumns:"150px 1fr",gap:6,alignItems:"center"}}>
                       {["Mon","Tue","Wed","Thu","Fri","Sat"].map((dn,i)=>{
                         const ds = fmt(addD(parse(mondayStr), i));
@@ -14011,9 +14011,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               scheduled week whose Monday is in this calendar year, future ones too (the counting rule of 2026-07-18,
               unchanged), said as "This year — Jan 5, 2026 – Jan 3, 2027" (QW17: it was "Current Period — 2026-01-05 → …") */}
           <div style={css.card}>
-            <div style={css.cardT}>{statsScope==="ytd" ? <>This year — {spanText(ytdRange.start, ytdRange.end)}<span style={{fontWeight:400,fontSize:11,color:"#7a8a98",textTransform:"none",letterSpacing:0}}> (all scheduled weeks)</span></> : <>This Period{madePeriodText ? <> — {madePeriodText}</> : null}</>}</div>
+            <div style={css.cardT}>{statsScope==="ytd" ? <>This year — {spanText(ytdRange.start, ytdRange.end)}<span style={{fontWeight:400,fontSize:11,color:"#5f6e7b",textTransform:"none",letterSpacing:0}}> (all scheduled weeks)</span></> : <>This Period{madePeriodText ? <> — {madePeriodText}</> : null}</>}</div>
             {!Object.values(statsScope==="ytd"?statsYTD:statsMade).some(s=>s.dc>0||s.nights>0) ? (
-              <p style={{color:"#7a8a98",fontSize:13}}>{statsEmptyFor(statsScope)}</p>
+              <p style={{color:"#5f6e7b",fontSize:13}}>{statsEmptyFor(statsScope)}</p>
             ) : (
               <div style={{overflowX:"auto"}}>
                 <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
@@ -14050,7 +14050,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     })}
                   </tbody>
                 </table>
-                <div style={{marginTop:8,fontSize:11,color:"#7a8a98",lineHeight:1.5}}>
+                <div style={{marginTop:8,fontSize:11,color:"#5f6e7b",lineHeight:1.5}}>
                   <strong style={{color:"#2c5a80"}}>Total</strong> = every assignment counts once — service weeks + week nights + weekends, 1st + 2nd call. The REGULAR columns show 1st call only.
                 </div>
               </div>
@@ -14181,7 +14181,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </tbody>
                   </table>
                 </div>
-                <div style={{fontSize:11,color:"#7a8a98",lineHeight:1.5,marginTop:10}}>
+                <div style={{fontSize:11,color:"#5f6e7b",lineHeight:1.5,marginTop:10}}>
                   <strong style={{color:"#2c5a80"}}>Formula:</strong> Service Week = 6 · Week Night = 1 · Weekend = 2. Multi-day shifts counted in the month they start.
                 </div>
               </div>
@@ -14322,7 +14322,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             return (
                               <tr key={s.id} style={{borderBottom:"1px solid #e8ecf0",opacity:empty?0.45:1}}>
                                 <td style={{padding:"5px 4px"}}><Badge id={s.id} small/></td>
-                                <td style={{...billTd,color:empty?"#a0a8b0":"#1a8040",fontWeight:700,fontSize:14}}>{days||"–"}</td>
+                                <td style={{...billTd,color:empty?"#5f6e7b":"#1a8040",fontWeight:700,fontSize:14}}>{days||"–"}</td>
                                 <td style={billTd}>{r.dc||"–"}</td>
                                 <td style={billTd}>{r.nights||"–"}</td>
                                 <td style={billTd}>{r.wknd||"–"}</td>
@@ -14348,12 +14348,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             );
             return (
             <div style={css.card}>
-              <div style={css.cardT}>💰 Billing Summary <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— Monthly, 1st Call Only</span></div>
+              <div style={css.cardT}>💰 Billing Summary <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— Monthly, 1st Call Only</span></div>
               {billView.caption && (
                 /* What is open and why it ends there (owner 2026-10-20), from the real dates. 4.5:1+ on the card in both modes. */
                 <div style={{fontSize:12,fontWeight:600,color:dk?"#a8b8c8":"#3a4a58",margin:"-4px 0 10px",lineHeight:1.4}}>{billView.caption}</div>
               )}
-              <p style={{fontSize:11,color:"#7a8a98",margin:"0 0 14px",lineHeight:1.5}}>
+              <p style={{fontSize:11,color:"#5f6e7b",margin:"0 0 14px",lineHeight:1.5}}>
                 Breakdown by calendar month. Backup weeks are excluded — only 1st-call shifts count toward billing. Every number counts 12-hour units of call, and a shift counts in the month it starts: a service day (7a–5p) or a week night (5p–7a) is 1; the service Saturday (Sat 7a–Sun 7a) is 2; the weekend is its Friday night, 1, and its Sunday (Sun 7a–Mon 7a), 2. A day covered for a holiday or a swap is 24 hours: 2, under Holiday, to the surgeon who covers it, in place of the shifts that start that day. A service day someone else covered counts for them. A Sunday handed off part-way is split by hours, 12 to a unit: handed off at 1p or later, 1 each; earlier, both to the surgeon taking over. Notes under a month list every handoff, anything stored that is not counted, and any week that does not come to 14; the scheduler and admins see every note, everyone else the notes that name them.
               </p>
               {(billNotes[""] || []).length > 0 && billNoteList(billNotes[""])}
@@ -14372,7 +14372,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <div style={{marginTop:4,padding:"0 2px 6px"}}>{billView.box.map(billMonth)}</div>
                 </details>
               )}
-              <div style={{fontSize:11,color:"#7a8a98",lineHeight:1.5,marginTop:6}}>
+              <div style={{fontSize:11,color:"#5f6e7b",lineHeight:1.5,marginTop:6}}>
                 <strong style={{color:"#2c5a80"}}>Formula:</strong> Svc Days + Nights + Wknd Days + Holiday Days = Total Call Days. Each shift counted in the month it starts. Billed monthly.
               </div>
             </div>
@@ -14382,18 +14382,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {/* Monthly and Billing with no weeks to count (UX audit 2026-11-01, QW11): they drew nothing under the buttons —
               they say why, as Counts does */}
           {(statsTabShown==="monthly" || statsTabShown==="billing") && Object.keys(schedule).length === 0 && (
-            <div role="status" style={css.card}><p style={{color:"#7a8a98",fontSize:13,margin:0}}>{statsEmptyFor("all")}</p></div>
+            <div role="status" style={css.card}><p style={{color:"#5f6e7b",fontSize:13,margin:0}}>{statsEmptyFor("all")}</p></div>
           )}
 
           {/* APP stats — the shifts counted, first to last, in the title; the viewer's own row marked (QW11): a tint and
               "(you)", not colour alone (the dark sheet forces every td's text colour, so the mark is its own span) */}
           {statsTabShown==="app" && (
           <div style={css.card}>
-            <div style={css.cardT}>APP Distribution{appStatsSpan ? <span style={{fontWeight:400,fontSize:11,color:"#7a8a98",textTransform:"none",letterSpacing:0}}>{" — every assigned shift, "}{appStatsSpan}</span> : null}</div>
+            <div style={css.cardT}>APP Distribution{appStatsSpan ? <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b",textTransform:"none",letterSpacing:0}}>{" — every assigned shift, "}{appStatsSpan}</span> : null}</div>
             {/* Empty, it says why (review of the quick wins, 2026-11-02 — QW11's honest empty lines, which an APP, landing
                 here, never saw): still loading, the APP-shift read failed (the poll reads it again), or really none */}
             {!Object.values(appStats).some(v=>v>0) ? (
-              <p role="status" style={{color:"#7a8a98",fontSize:13}}>{!loaded ? "Loading the APP shifts…" : !appShiftsLoaded ? "The APP shifts didn't load — they'll show once they do." : "No APP shifts assigned yet."}</p>
+              <p role="status" style={{color:"#5f6e7b",fontSize:13}}>{!loaded ? "Loading the APP shifts…" : !appShiftsLoaded ? "The APP shifts didn't load — they'll show once they do." : "No APP shifts assigned yet."}</p>
             ) : (
               <div style={{overflowX:"auto"}}>
                 <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
@@ -14428,11 +14428,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             <div style={css.cardT}>
               Vacation Days Used
               {statsScope==="ytd" ? (
-                <span style={{fontWeight:400,fontSize:11,color:"#7a8a98",textTransform:"none",letterSpacing:0}}>
+                <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b",textTransform:"none",letterSpacing:0}}>
                   {" — This year ("}{spanText(vacDaysYTD.start, vacDaysYTD.end)}{") · days actually taken off — worked-vacation days excluded"}
                 </span>
               ) : vacDaysPeriod.hasPeriod && (
-                <span style={{fontWeight:400,fontSize:11,color:"#7a8a98",textTransform:"none",letterSpacing:0}}>
+                <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b",textTransform:"none",letterSpacing:0}}>
                   {" — This Period ("}{spanText(vacDaysPeriod.pStart, vacDaysPeriod.pEnd)}{")"}
                 </span>
               )}
@@ -14442,7 +14442,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               </span>
             </div>
             {!Object.values((statsScope==="ytd"?vacDaysYTD:vacDaysPeriod).out).some(v=>v.days>0) ? (
-              <p style={{color:"#7a8a98",fontSize:13}}>{statsScope==="ytd" ? "No vacation days in this year's scheduled span." : "No vacation days fall within this schedule period."}</p>
+              <p style={{color:"#5f6e7b",fontSize:13}}>{statsScope==="ytd" ? "No vacation days in this year's scheduled span." : "No vacation days fall within this schedule period."}</p>
             ) : (
               <div style={{overflowX:"auto"}}>
                 <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
@@ -14467,8 +14467,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             {ranges.map(([vs,ve],i)=>(
                               <span key={i}>{i>0?" · ":""}{rangeText(vs, ve)}</span>
                             ))}
-                            {ranges.length===0 && <span style={{color:"#8a94a0"}}>—</span>}
-                            {workedD>0 && <span style={{color:"#8a94a0"}}>{" · "}{workedD}d worked (excluded)</span>}
+                            {ranges.length===0 && <span style={{color:"#5f6e7b"}}>—</span>}
+                            {workedD>0 && <span style={{color:"#5f6e7b"}}>{" · "}{workedD}d worked (excluded)</span>}
                           </td>
                         </tr>
                       );
@@ -14488,7 +14488,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             {ranges.map(([vs,ve],i)=>(
                               <span key={i}>{i>0?" · ":""}{rangeText(vs, ve)}</span>
                             ))}
-                            {workedDA>0 && <span style={{color:"#8a94a0"}}>{" · "}{workedDA}d worked (excluded)</span>}
+                            {workedDA>0 && <span style={{color:"#5f6e7b"}}>{" · "}{workedDA}d worked (excluded)</span>}
                           </td>
                         </tr>
                       );
@@ -14504,8 +14504,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               the blob has loaded: until then the counts are config.js's fresh-install seeds. */}
           {loaded && (isScheduler || mySurgeon === "admin") && Object.values(cum1yr).some(s=>s.dc>0) && (
             <div style={css.card}>
-              <div style={css.cardT}>Fairness Check <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— 1-Year totals</span></div>
-              <p style={{fontSize:12,color:"#7a8a98",margin:"0 0 10px",lineHeight:1.5}}>
+              <div style={css.cardT}>Fairness Check <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— 1-Year totals</span></div>
+              <p style={{fontSize:12,color:"#5f6e7b",margin:"0 0 10px",lineHeight:1.5}}>
                 Evaluated against the 1-year running totals kept on the Totals tab: each publish adds its weeks in that calendar year, once.
               </p>
               {(()=>{
@@ -14554,7 +14554,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {!statsForApp && <>
           {loaded && Object.values(cumStats).some(s=>s.dc>0) && (
             <div style={css.card}>
-              <div style={css.cardT}>Running Totals <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— counted at each publish</span></div>
+              <div style={css.cardT}>Running Totals <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— counted at each publish</span></div>
 
               {[
                 {label:"1-Year", color:"#1a6fa8", data:cum1yr},
@@ -14595,7 +14595,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
               ))}
 
-              <div style={{fontSize:11,color:"#7a8a98",lineHeight:1.5}}>
+              <div style={{fontSize:11,color:"#5f6e7b",lineHeight:1.5}}>
                 <strong style={{color:"#2c5a80"}}>Total</strong> = 1st Call + 2nd Call. Service Week = 6, Week Night = 1, Weekend = 2.
               </div>
             </div>
@@ -14752,7 +14752,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               });
               hw.covers.forEach(c => {
                 if (c.sid !== myId) return;
-                roles.push({type: `${c.type === "swap" ? (c.label || "Coverage") : holidayTitleName(c)} 24h`, icon: holidayEmoji(c.holiday || c.label), detail: `${dayMonthLabel(c.ds)} · 7a–7a`, color: "#c06020", shiftKey: null, date: c.ds});
+                roles.push({type: `${c.type === "swap" ? (c.label || "Coverage") : holidayTitleName(c)} 24h`, icon: holidayEmoji(c.holiday || c.label), detail: `${dayMonthLabel(c.ds)} · 7a–7a`, color: "#a5501a", shiftKey: null, date: c.ds});
               });
               // The Sunday's taker: that day as a dated role, as a holiday 24h — no chip, no Find Swap (it is not a
               // tradable unit), listed through its date. "from 5p" is in its name: the Next call card's later rows
@@ -14858,7 +14858,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       🗓 Next APP Call{myAppDays.length > 0 && <span style={{fontWeight:600}}> · {myAppDays.length} upcoming</span>}
                     </div>
                     {!nextA ? (
-                      <div style={{padding:"16px 14px", fontSize:13, color:"#8a94a0"}}>No upcoming APP call days in the current schedule.</div>
+                      <div style={{padding:"16px 14px", fontSize:13, color:"#5f6e7b"}}>No upcoming APP call days in the current schedule.</div>
                     ) : (
                       <div style={{padding:"13px 14px"}}>
                         <div style={{display:"flex", alignItems:"center", gap:12}}>
@@ -14869,7 +14869,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                               <span style={{fontSize:12, fontWeight:800, padding:"2px 9px", borderRadius:20, background:_whenTone(inDays(nextA.ds))+"1f", color:_whenTone(inDays(nextA.ds))}}>{_whenTxt(inDays(nextA.ds))}</span>
                             </div>
                             <div style={{fontSize:13, color:dk?"#9aa8b6":"#4a5a68", marginTop:3}}>{mineDay(nextA.ds)}</div>
-                            <div style={{fontSize:11, color:"#9aa4ae", marginTop:1}}>{appHours(nextA)}</div>
+                            <div style={{fontSize:11, color:"#5f6e7b", marginTop:1}}>{appHours(nextA)}</div>
                           </div>
                         </div>
                         {restA.length > 0 && (
@@ -14902,7 +14902,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     🗓 Next Call
                   </div>
                   {_upNext.length === 0 ? (
-                    <div style={{padding:"16px 14px", fontSize:13, color:"#8a94a0"}}>No upcoming call shifts in the current schedule.</div>
+                    <div style={{padding:"16px 14px", fontSize:13, color:"#5f6e7b"}}>No upcoming call shifts in the current schedule.</div>
                   ) : (
                     <div style={{padding:"13px 14px"}}>
                       {(() => {
@@ -14917,7 +14917,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                                 <span style={{fontSize:12, fontWeight:800, padding:"2px 9px", borderRadius:20, background:_whenTone(e.days)+"1f", color:_whenTone(e.days)}}>{_whenTxt(e.days)}</span>
                               </div>
                               <div style={{fontSize:13, color:dk?"#9aa8b6":"#4a5a68", marginTop:3}}>{_range(e)}</div>
-                              <div style={{fontSize:11, color:"#9aa4ae", marginTop:1}}>{e.detail}</div>
+                              <div style={{fontSize:11, color:"#5f6e7b", marginTop:1}}>{e.detail}</div>
                             </div>
                           </div>
                         );
@@ -14955,9 +14955,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       <div style={{fontSize:12,color:"#c04040"}}>{note ? note.text : "No Silvis days cached."} Check Calendar → 🔧 Schedule Tools & Export.</div>
                     ) : (<>
                       {note && <div style={{fontSize:11,color:note.kind==="stale"?"#a06020":"#c04040",marginBottom:4}}>{note.text}</div>}
-                      {up.length === 0 && <div style={{fontSize:12,color:"#8a94a0"}}>No upcoming Silvis days.</div>}
+                      {up.length === 0 && <div style={{fontSize:12,color:"#5f6e7b"}}>No upcoming Silvis days.</div>}
                       {shownS.map(it => (
-                        <div key={it.day} style={{fontSize:12,padding:"3px 0",color:it.role!=="B"?(dk?"#c8d8f0":"#1a2a4a"):"#7a8a98",fontWeight:it.role!=="B"?600:400}}>{sfRowLabel(it)}</div>
+                        <div key={it.day} style={{fontSize:12,padding:"3px 0",color:it.role!=="B"?(dk?"#c8d8f0":"#1a2a4a"):"#5f6e7b",fontWeight:it.role!=="B"?600:400}}>{sfRowLabel(it)}</div>
                       ))}
                       {up.length > LIMIT && (
                         <button onClick={()=>setShowAllMySilvis(v=>!v)} style={{marginTop:4,background:"none",border:"none",color:"#1a6fa8",fontSize:11,cursor:"pointer",padding:"6px 0",fontFamily:font}}>
@@ -15055,7 +15055,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         <span style={{fontSize:14}}>{r.icon}</span>
                         <span style={{fontSize:13,fontWeight:600,color:r.color}}>{r.type}</span>
                         {rowDate(wk.mStr, r) && <span style={mineDateChip}>{rowDate(wk.mStr, r)}</span>}
-                        <span style={{fontSize:11,color:"#8a94a0",fontFamily:mono}}>{r.detail}</span>
+                        <span style={{fontSize:11,color:"#5f6e7b",fontFamily:mono}}>{r.detail}</span>
                         {r.canSwap ? (mineViewId && !isScheduler ? null : (
                           <button onClick={()=>{findSwapSuggestions(wk.mStr, r.shiftKey, myId); setView("calendar"); setTimeout(() => { const el = document.querySelector('[data-swap-tool="1"]'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);}}
                             style={{marginLeft:"auto",background:"#f0e8fc",border:"1px solid #c8b0e0",color:"#6030a0",borderRadius:5,padding:"2px 10px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>
@@ -15073,10 +15073,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     An APP never holds a surgeon shift, so these two lines are a surgeon's; the APP card above stands in. */}
                 {!mineApp && <>
                 {myShifts.length === 0 && (
-                  <div style={{...css.card,textAlign:"center",color:"#8a94a0",padding:30}}>{isScheduler ? "No shifts assigned yet. Generate a schedule first." : "No shifts assigned yet."}</div>
+                  <div style={{...css.card,textAlign:"center",color:"#5f6e7b",padding:30}}>{isScheduler ? "No shifts assigned yet. Generate a schedule first." : "No shifts assigned yet."}</div>
                 )}
                 {myShifts.length > 0 && myShiftsView.length === 0 && (
-                  <div style={{...css.card,textAlign:"center",color:"#8a94a0",padding:30}}>No upcoming shifts in the current schedule.</div>
+                  <div style={{...css.card,textAlign:"center",color:"#5f6e7b",padding:30}}>No upcoming shifts in the current schedule.</div>
                 )}
                 </>}
               </>
@@ -15087,11 +15087,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               still loading, the read failed (the 60-s pull retries it), or nothing is published;
               only a scheduler is told to generate. */}
           {mineId && Object.keys(schedule).length === 0 && (
-            <div role="status" style={{...css.card,textAlign:"center",color:"#8a94a0",padding:20,fontSize:13}}>{!loaded || (!schedSync.seeded && !schedSync.loadFailed) ? "Loading the schedule…" : schedSync.loadFailed ? "The schedule didn't load — it retries every minute; reload the app if this stays." : isScheduler ? "No call schedule is published yet. Generate a schedule first." : "No call schedule is published yet."}</div>
+            <div role="status" style={{...css.card,textAlign:"center",color:"#5f6e7b",padding:20,fontSize:13}}>{!loaded || (!schedSync.seeded && !schedSync.loadFailed) ? "Loading the schedule…" : schedSync.loadFailed ? "The schedule didn't load — it retries every minute; reload the app if this stays." : isScheduler ? "No call schedule is published yet. Generate a schedule first." : "No call schedule is published yet."}</div>
           )}
 
           {!mineId && (
-            <div style={{...css.card,textAlign:"center",color:"#8a94a0",padding:30}}>Select your name above to view your schedule.</div>
+            <div style={{...css.card,textAlign:"center",color:"#5f6e7b",padding:30}}>Select your name above to view your schedule.</div>
           )}
         </>}
 
@@ -15162,7 +15162,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       Submit requests by <strong style={{color:accent}}>{fmtPretty(deadlineDate)}</strong> for the next schedule period{periodEndDate ? <> — <strong>{fmtPretty(periodDate)}</strong> through <strong>{fmtPretty(periodEndDate)}</strong> ({periodWeeks} weeks)</> : <> beginning <strong>{fmtPretty(periodDate)}</strong></>}.
                     </div>
                     {!isPast && daysRemaining > 7 && (
-                      <div style={{fontSize:11,color:"#7a8a98",marginTop:6,fontStyle:"italic"}}>
+                      <div style={{fontSize:11,color:"#5f6e7b",marginTop:6,fontStyle:"italic"}}>
                         Requests are typically due {typeof VACATION_DEADLINE_WEEKS_BEFORE !== "undefined" ? VACATION_DEADLINE_WEEKS_BEFORE : 6} weeks before each new schedule period.
                       </div>
                     )}
@@ -15180,7 +15180,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             </p>
             <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap",marginBottom:8}}>
               <div>
-                <label style={{fontSize:11,color:"#7a8a98",display:"block",marginBottom:2}}>Type</label>
+                <label style={{fontSize:11,color:"#5f6e7b",display:"block",marginBottom:2}}>Type</label>
                 <select value={vacReqType} onChange={e=>setVacReqType(e.target.value)} style={{...css.inp,width:135}}>
                   <option value="vacation">🏖 Vacation</option>
                   <option value="nocall">🚫 No-Call Day</option>
@@ -15188,7 +15188,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               </div>
               {isScheduler ? (
                 <div>
-                  <label style={{fontSize:11,color:"#7a8a98",display:"block",marginBottom:2}}>Person</label>
+                  <label style={{fontSize:11,color:"#5f6e7b",display:"block",marginBottom:2}}>Person</label>
                   <select value={vacReqSurgeon} onChange={e=>setVacReqSurgeon(e.target.value)} style={{...css.inp,width:140}}>
                     <option value="">Select…</option>
                     <optgroup label="Surgeons">
@@ -15201,12 +15201,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
               ) : (
                 <div>
-                  <label style={{fontSize:11,color:"#7a8a98",display:"block",marginBottom:2}}>Requesting for</label>
+                  <label style={{fontSize:11,color:"#5f6e7b",display:"block",marginBottom:2}}>Requesting for</label>
                   <div style={{fontSize:13,fontWeight:600,color:"#1a6fa8",padding:"6px 0"}}>{[...surgeons,...apps].find(p=>p.id===mySurgeon)?.name || "—"}</div>
                 </div>
               )}
               <div style={{minWidth:0,maxWidth:"100%"}}>
-                <label style={{fontSize:11,color:"#7a8a98",display:"block",marginBottom:2}}>Dates</label>
+                <label style={{fontSize:11,color:"#5f6e7b",display:"block",marginBottom:2}}>Dates</label>
                 {/* One calendar for start and end (DateRangeField); the field reads the range back in words
                     ("Mon Dec 14 → Fri Dec 18 · 5 days"), so the separate line that did (rangeSummary) is gone.
                     min is UI-only — submitVacRequest carries the real gate and its rejection message. */}
@@ -15215,7 +15215,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             </div>
             {/* Reason, then Submit (UX audit 2026-10-19): the button used to sit before the Reason field. */}
             <div style={{marginBottom:10}}>
-              <label style={{fontSize:11,color:"#7a8a98",display:"block",marginBottom:2}}>Reason (optional)</label>
+              <label style={{fontSize:11,color:"#5f6e7b",display:"block",marginBottom:2}}>Reason (optional)</label>
               <input value={vacReqReason} onChange={e=>setVacReqReason(e.target.value)} placeholder="Conference, personal, etc."
                 style={{...css.inp,width:"100%",maxWidth:400}}/>
             </div>
@@ -15257,9 +15257,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
             return <>
               <div style={css.card}>
-                <div style={css.cardT}>⏳ Pending Requests <span style={{fontWeight:400,fontSize:12,color:"#8a94a0"}}>— {pending.length}</span></div>
+                <div style={css.cardT}>⏳ Pending Requests <span style={{fontWeight:400,fontSize:12,color:"#5f6e7b"}}>— {pending.length}</span></div>
                 {pending.length === 0 ? (
-                  <p style={{color:"#8a94a0",fontSize:13}}>No pending requests.</p>
+                  <p style={{color:"#5f6e7b",fontSize:13}}>No pending requests.</p>
                 ) : groupOrder.map(pid => {
                   const reqs = pendingGroups[pid];
                   const expanded = expandedVacGroups["p_"+pid];
@@ -15287,12 +15287,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         {editingVacReq?.id === r.id && canChangeVacRequest(r) ? (
                           <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap"}}>
                             <div style={{minWidth:0,maxWidth:"100%"}}>
-                              <label style={{fontSize:10,color:"#7a8a98",display:"block"}}>Dates</label>
+                              <label style={{fontSize:10,color:"#5f6e7b",display:"block"}}>Dates</label>
                               {/* One calendar (DateRangeField; editing: one tap moves one end): a member can't pick before today (saveVacRequestEdit is the real gate); the scheduler can. */}
                               <DateRangeField label="Request dates" compact editing start={editingVacReq.start_date} end={editingVacReq.end_date} min={isScheduler ? "" : fmt(new Date())} onChange={(s, e) => setEditingVacReq(p => ({ ...p, start_date: s, end_date: e }))} dk={dk} css={css} bannerRef={updateBannerRef} bannerOn={updateAvailable}/>
                             </div>
                             <div>
-                              <label style={{fontSize:10,color:"#7a8a98",display:"block"}}>Reason</label>
+                              <label style={{fontSize:10,color:"#5f6e7b",display:"block"}}>Reason</label>
                               <input value={editingVacReq.reason||""} onChange={e=>setEditingVacReq(p=>({...p,reason:e.target.value}))} style={{...css.inp,width:140,fontSize:12}}/>
                             </div>
                             <button onClick={saveVacRequestEdit} style={{...css.btn(true),padding:"5px 12px",fontSize:11}}>Save</button>
@@ -15304,8 +15304,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             {r.request_type === "nocall"
                               ? <span style={{fontSize:10,fontWeight:700,color:"#8a6a10",background:"#fcf6e8",padding:"1px 7px",borderRadius:10,border:"1px solid #e8dcae",whiteSpace:"nowrap"}}>🚫 No-Call</span>
                               : <span style={{fontSize:10,fontWeight:700,color:"#5a8aa8",background:"#eef6fb",padding:"1px 7px",borderRadius:10,border:"1px solid #cfe2ee",whiteSpace:"nowrap"}}>🏖 Vacation</span>}
-                            {r.reason && <span style={{fontSize:12,color:"#7a8a98",fontStyle:"italic"}}>"{r.reason}"</span>}
-                            <span style={{fontSize:11,color:"#a0a8b0"}}>Submitted {stampText(r.submitted_at)}</span>
+                            {r.reason && <span style={{fontSize:12,color:"#5f6e7b",fontStyle:"italic"}}>"{r.reason}"</span>}
+                            <span style={{fontSize:11,color:"#5f6e7b"}}>Submitted {stampText(r.submitted_at)}</span>
                             {(r.surgeon_id !== mySurgeon || isScheduler) && (
                               <div style={{marginLeft:"auto",display:"flex",gap:6}}>
                                 <button onClick={()=>approveVacRequest(r)} style={{background:"#e8f8e8",border:"1px solid #a0d8a0",color:"#1a8040",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#1b4d2c",border:"1px solid #3a8a55",color:"#d6f5e0"} : {})}} disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "approve" ? "Approving…" : "✓ Approve"}</button>
@@ -15355,7 +15355,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   </div>;
                 })}
                 {pending.length > 0 && !isScheduler && (
-                  <p style={{fontSize:12,color:"#8a94a0",margin:"10px 0 0",lineHeight:1.5}}>
+                  <p style={{fontSize:12,color:"#5f6e7b",margin:"10px 0 0",lineHeight:1.5}}>
                     Requests are approved or denied by a colleague or the scheduler.
                   </p>
                 )}
@@ -15364,7 +15364,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               {reviewed.length > 0 && (
                 <div style={css.card}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-                    <div style={css.cardT}>📋 Reviewed <span style={{fontWeight:400,fontSize:12,color:"#8a94a0"}}>— {reviewed.length}</span></div>
+                    <div style={css.cardT}>📋 Reviewed <span style={{fontWeight:400,fontSize:12,color:"#5f6e7b"}}>— {reviewed.length}</span></div>
                     {isScheduler && reviewed.length > 0 && (
                       <button onClick={clearReviewedRequests} style={{background:"none",border:"1px solid #e8c0c0",color:"#904040",borderRadius:5,padding:"3px 10px",fontSize:10,cursor:"pointer",fontFamily:font}}>Clear All Reviewed</button>
                     )}
@@ -15385,7 +15385,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         {revokedCt > 0 && <span style={{fontSize:10,fontWeight:600,color:"#8a8a40"}}>↩ {revokedCt}</span>}
                         <span style={{display:"flex",gap:4,flexWrap:"wrap",marginLeft:"auto"}}>
                           {reqs.slice(0,6).map(r => <span key={r.id} style={{fontFamily:mono,fontSize:10,color:r.status==="approved"?"#4a8a4a":r.status==="revoked"?"#8a8a40":"#a06060",background:r.status==="approved"?"#e8f4e8":r.status==="revoked"?"#f4f4e8":"#f8e8e8",padding:"1px 6px",borderRadius:4,border:`1px solid ${r.status==="approved"?"#c0e0c0":r.status==="revoked"?"#d8d8c0":"#e0c0c0"}`}}>{shortRange(r.start_date,r.end_date)}</span>)}
-                          {reqs.length > 6 && <span style={{fontSize:10,color:"#a0a8b0"}}>+{reqs.length-6}</span>}
+                          {reqs.length > 6 && <span style={{fontSize:10,color:"#5f6e7b"}}>+{reqs.length-6}</span>}
                         </span>
                       </button>
                       {expanded && <div style={{borderTop:"1px solid #d8e0d8",padding:"4px 12px 6px"}}>
@@ -15394,7 +15394,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           {editingVacReq?.id === r.id && canChangeVacRequest(r) ? (
                             <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap"}}>
                               <div style={{minWidth:0,maxWidth:"100%"}}>
-                                <label style={{fontSize:10,color:"#7a8a98",display:"block"}}>Dates</label>
+                                <label style={{fontSize:10,color:"#5f6e7b",display:"block"}}>Dates</label>
                                 {/* One calendar (DateRangeField; editing: one tap moves one end); the scheduler's record correction, back-dating allowed. */}
                                 <DateRangeField label="Request dates" compact editing start={editingVacReq.start_date} end={editingVacReq.end_date} min="" onChange={(s, e) => setEditingVacReq(p => ({ ...p, start_date: s, end_date: e }))} dk={dk} css={css} bannerRef={updateBannerRef} bannerOn={updateAvailable}/>
                               </div>
@@ -15408,10 +15408,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                               {r.request_type === "nocall"
                                 ? <span style={{fontSize:9,fontWeight:700,color:"#8a6a10",background:"#fcf6e8",padding:"1px 6px",borderRadius:10,border:"1px solid #e8dcae",whiteSpace:"nowrap"}}>🚫 No-Call</span>
                                 : <span style={{fontSize:9,fontWeight:700,color:"#5a8aa8",background:"#eef6fb",padding:"1px 6px",borderRadius:10,border:"1px solid #cfe2ee",whiteSpace:"nowrap"}}>🏖 Vacation</span>}
-                              {r.reason && <span style={{fontSize:11,color:"#8a94a0"}}>"{r.reason}"</span>}
+                              {r.reason && <span style={{fontSize:11,color:"#5f6e7b"}}>"{r.reason}"</span>}
                               {r.review_note && <span style={{fontSize:11,color:"#c04040"}}>Note: {r.review_note}</span>}
                               {r.status==="revoked" && <span style={{fontSize:10,color:"#8a8a40",fontWeight:600}}>Revoked</span>}
-                              <span style={{fontSize:11,color:"#a0a8b0",marginLeft:"auto"}}>{stampText(r.reviewed_at)}</span>
+                              <span style={{fontSize:11,color:"#5f6e7b",marginLeft:"auto"}}>{stampText(r.reviewed_at)}</span>
                               {isScheduler && r.status==="approved" && (
                                 <>
                                   <button onClick={()=>setEditingVacReq({id:r.id,start_date:r.start_date,end_date:r.end_date,reason:r.reason||""})} style={{background:"none",border:"1px solid #d0d8e0",color:"#5a6a78",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>✎ Edit</button>
@@ -15443,7 +15443,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap",marginBottom:8}}>
               {isScheduler ? (
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>From</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>From</label>
                   <select value={tradeFrom} onChange={e=>setTradeFrom(e.target.value)} style={{...css.inp,width:100}}>
                     <option value="">Who…</option>
                     {surgeons.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
@@ -15451,12 +15451,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
               ) : (
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>From</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>From</label>
                   <div style={{fontSize:13,fontWeight:600,color:"#6030a0",padding:"6px 0"}}>{surgeons.find(s=>s.id===mySurgeon)?.name || "—"}</div>
                 </div>
               )}
               <div>
-                <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Trade with</label>
+                <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Trade with</label>
                 {/* A member's return pick is one of the partner's own shifts: another partner drops it (review fix
                     2026-10-19 — it stayed in state, unseen, was named by the note below and sent with the proposal) */}
                 <select value={tradeTo} onChange={e=>{ setTradeTo(e.target.value); if (!isScheduler) { setTradeReturnWeek(""); setTradeReturnShift(""); } }} style={{...css.inp,width:100}}>
@@ -15466,7 +15466,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               </div>
               {isScheduler ? <>
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Week</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Week</label>
                   {/* "Wk of Oct 19" (with its year when that isn't this year's — a 56-week period spans two), and each
                       shift names who holds it now, FIRST so a phone's closed select still shows it (UX audit + review
                       fix 2026-10-19 — helpers.js, guarded against an old cached helpers.js): the scheduler picks for
@@ -15477,7 +15477,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   </select>
                 </div>
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Shift to give</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Shift to give</label>
                   <select value={tradeShift} onChange={e=>setTradeShift(e.target.value)} style={{...css.inp,width:190}}>
                     <option value="">Select…</option>
                     {ALL_SHIFT_KEYS.filter(sk=>!tradeWeek || slotTradable(tradeWeek, sk)).map(sk=>{ const h = tradeWeek && typeof tradeSlotHolder === "function" ? tradeSlotHolder(schedule, tradeWeek, sk) : "";
@@ -15486,7 +15486,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
               </> : (
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Shift to give</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Shift to give</label>
                   {(()=>{
                     const opts = [];
                     Object.keys(schedule).sort().forEach(m => {
@@ -15526,14 +15526,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap",marginBottom:10}}>
               {isScheduler ? <>
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Return week</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Return week</label>
                   <select value={tradeReturnWeek} onChange={e=>setTradeReturnWeek(e.target.value)} style={{...css.inp,width:190}}>
                     <option value="">Select…</option>
                     {Object.keys(schedule).sort().filter(m => fmt(addD(parse(m), 6)) >= todayStr).map(m=><option key={m} value={m}>Wk of {typeof monthDayLabel === "function" ? monthDayLabel(m, m.slice(0, 4) !== todayStr.slice(0, 4)) : m}{m <= todayStr ? " (this week)" : ""}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Return shift</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Return shift</label>
                   <select value={tradeReturnShift} onChange={e=>setTradeReturnShift(e.target.value)} style={{...css.inp,width:190}}>
                     <option value="">Select…</option>
                     {ALL_SHIFT_KEYS.filter(sk=>!tradeReturnWeek || slotTradable(tradeReturnWeek, sk)).map(sk=>{ const h = tradeReturnWeek && typeof tradeSlotHolder === "function" ? tradeSlotHolder(schedule, tradeReturnWeek, sk) : "";
@@ -15542,7 +15542,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
               </> : (
                 <div>
-                  <label style={{fontSize:10,color:"#7a8a98",display:"block",marginBottom:2}}>Return shift</label>
+                  <label style={{fontSize:10,color:"#5f6e7b",display:"block",marginBottom:2}}>Return shift</label>
                   {(()=>{
                     const opts = [];
                     if (tradeTo) {
@@ -15649,7 +15649,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             return <>
               {pendingTrades.length > 0 && (
                 <div id="pending-trades" style={{...css.card,scrollMarginTop:"calc(env(safe-area-inset-top, 0px) + 12px)"}}>
-                  <div style={css.cardT}>⏳ Pending Trades <span style={{fontWeight:400,fontSize:12,color:"#8a94a0"}}>— {pendingTrades.length}</span></div>
+                  <div style={css.cardT}>⏳ Pending Trades <span style={{fontWeight:400,fontSize:12,color:"#5f6e7b"}}>— {pendingTrades.length}</span></div>
                   {pendingTrades.map(r => (
                     <div key={r.id} style={{padding:"10px 12px",marginBottom:6,background:"#f8f0ff",border:"1px solid #d0c0e8",borderRadius:8,flexWrap:"wrap"}}>
                       <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4,flexWrap:"wrap"}}>
@@ -15658,8 +15658,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         <Badge id={r.to_surgeon_id}/>
                         <span style={{fontFamily:mono,fontSize:12,color:"#2c3e50"}}>{slotLabel(r.week_monday, r.shift_key)}</span>
                         {r.return_shift && r.return_week
-                          ? <span style={{fontSize:11,color:"#8a94a0"}}>↔ {slotLabel(r.return_week, r.return_shift)}</span>
-                          : <span style={{fontSize:11,color:"#a08040"}}>(one-way — no return shift)</span>}
+                          ? <span style={{fontSize:11,color:"#5f6e7b"}}>↔ {slotLabel(r.return_week, r.return_shift)}</span>
+                          : <span style={{fontSize:11,color:"#806220"}}>(one-way — no return shift)</span>}
                       </div>
                       {/* The legs in words for whoever reads the row: "You'd take …; you'd give …" (helpers.js tradeLegsFor), and
                           its knock-on changes. Light in both themes, like the row it sits in: the dark sheet's hex selectors
@@ -15671,7 +15671,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         </div>
                       )}
                       <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-                        <span style={{fontSize:10,color:"#a0a8b0"}}>Proposed {stampText(r.submitted_at)}</span>
+                        <span style={{fontSize:10,color:"#5f6e7b"}}>Proposed {stampText(r.submitted_at)}</span>
                         {silvisActive && (()=>{
                           // silvisBusy: a pending trade that cannot be accepted says so on the row, not only after the click
                           const hits = [];
@@ -15688,7 +15688,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           </>
                         )}
                         {mySurgeon === r.from_surgeon_id && !canAnswer(r) && tradeLegsNotStarted(r) && <span style={{fontSize:10,color:"#8a6a10",fontWeight:600}}>Waiting for {r.to_surgeon_name}'s answer</span>}
-                        {mySurgeon === r.from_surgeon_id && <button onClick={()=>deleteTradeRequest(r.id)} style={{background:"none",border:"1px solid #d0d8e0",color:"#8a94a0",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font,...(dk ? {background:"#2a3448",border:"1px solid #4a5670",color:"#e0e6f0"} : {})}}>Withdraw</button>}
+                        {mySurgeon === r.from_surgeon_id && <button onClick={()=>deleteTradeRequest(r.id)} style={{background:"none",border:"1px solid #d0d8e0",color:"#5f6e7b",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font,...(dk ? {background:"#2a3448",border:"1px solid #4a5670",color:"#e0e6f0"} : {})}}>Withdraw</button>}
                         {mySurgeon !== r.to_surgeon_id && mySurgeon !== r.from_surgeon_id && !isScheduler && (
                           <span style={{fontSize:10,color:"#8a6a10",fontWeight:600}}>Awaiting {r.to_surgeon_name}'s response</span>
                         )}
@@ -15700,15 +15700,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
               {reviewedTrades.length > 0 && (
                 <div style={css.card}>
-                  <div style={css.cardT}>📋 Completed Trades <span style={{fontWeight:400,fontSize:12,color:"#8a94a0"}}>— {reviewedTrades.length}</span></div>
+                  <div style={css.cardT}>📋 Completed Trades <span style={{fontWeight:400,fontSize:12,color:"#5f6e7b"}}>— {reviewedTrades.length}</span></div>
                   {reviewedTrades.slice(0,15).map(r => (
                     <div key={r.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 10px",marginBottom:3,background:r.status==="accepted"?"#f0faf0":"#faf0f0",border:`1px solid ${r.status==="accepted"?"#c0e0c0":"#e0c0c0"}`,borderRadius:5,flexWrap:"wrap"}}>
                       <span style={{fontSize:12,fontWeight:700,color:r.status==="accepted"?"#1a8040":"#c04040"}}>{r.status==="accepted"?"✓":"✕"}</span>
                       <Badge id={r.from_surgeon_id} small/><span style={{fontSize:10,color:"#6030a0"}}>↔</span><Badge id={r.to_surgeon_id} small/>
                       <span style={{fontFamily:mono,fontSize:11,color:"#5a6a78"}}>{slotLabel(r.week_monday, r.shift_key)}</span>
                       {r.return_shift && r.return_week
-                        ? <span style={{fontSize:10,color:"#8a94a0"}}>↔ {slotLabel(r.return_week, r.return_shift)}</span>
-                        : <span style={{fontSize:10,color:"#a08040"}}>(one-way)</span>}
+                        ? <span style={{fontSize:10,color:"#5f6e7b"}}>↔ {slotLabel(r.return_week, r.return_shift)}</span>
+                        : <span style={{fontSize:10,color:"#806220"}}>(one-way)</span>}
                       {isScheduler && <button onClick={()=>deleteTradeRequest(r.id)} style={{background:"none",border:"none",color:"#c04040",cursor:"pointer",fontSize:11,marginLeft:"auto"}}>✕</button>}
                     </div>
                   ))}
@@ -15740,12 +15740,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
           {(isScheduler || userProfile?.role === "admin") && (
             <Collapsible css={css} ck="settings_audit" defaultOpen={false}
-              title={<>📋 Activity Log <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— who changed what</span></>}
+              title={<>📋 Activity Log <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— who changed what</span></>}
               right={<button onClick={(e)=>{e.stopPropagation(); loadAudit();}} title="Refresh" style={{background:"none",border:"1px solid #d0d8e0",borderRadius:6,color:"#5a6a78",cursor:"pointer",fontSize:13,padding:"2px 8px",fontFamily:font}}>↻</button>}>
               {auditLoading ? (
-                <div style={{fontSize:12,color:"#8a94a0",padding:"6px 0"}}>Loading…</div>
+                <div style={{fontSize:12,color:"#5f6e7b",padding:"6px 0"}}>Loading…</div>
               ) : auditEntries.length === 0 ? (
-                <div style={{fontSize:12,color:"#8a94a0",padding:"6px 0"}}>No activity recorded yet. Changes from here on will appear here.</div>
+                <div style={{fontSize:12,color:"#5f6e7b",padding:"6px 0"}}>No activity recorded yet. Changes from here on will appear here.</div>
               ) : (
                 <div style={{maxHeight:420,overflowY:"auto",margin:"-2px -2px 0"}}>
                   {auditEntries.map(en => {
@@ -15756,7 +15756,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         <span style={{flexShrink:0,fontSize:10,fontWeight:700,letterSpacing:0.4,padding:"2px 7px",borderRadius:5,background:c?c.tg:(dk?"#243240":"#eef1f4"),color:c?c.tx:"#5a6a78",border:`1px solid ${c?c.bd:(dk?"#2a3a48":"#e0e4ea")}`,minWidth:38,textAlign:"center"}}>{en.actor_name}</span>
                         <div style={{flex:1,minWidth:0}}>
                           <div style={{fontSize:12.5,color:dk?"#c8d2dc":"#3a4a58",lineHeight:1.35}}>{en.summary}</div>
-                          <div style={{fontSize:10,color:"#9aa4ae",marginTop:1,fontFamily:mono}}>{fmtAuditTime(en.created_at)} · {en.action}</div>
+                          <div style={{fontSize:10,color:"#5f6e7b",marginTop:1,fontFamily:mono}}>{fmtAuditTime(en.created_at)} · {en.action}</div>
                         </div>
                       </div>
                     );
@@ -15769,9 +15769,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {/* Client versions — scheduler/admin, read-only */}
           {(isScheduler || userProfile?.role === "admin") && (
             <Collapsible css={css} ck="settings_client_versions" defaultOpen={false}
-              title={<>📱 Client Versions <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— who's on which build</span></>}
+              title={<>📱 Client Versions <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— who's on which build</span></>}
               right={<button onClick={(e)=>{e.stopPropagation(); loadClientVersions();}} title="Refresh" style={{background:"none",border:"1px solid #d0d8e0",borderRadius:6,color:"#5a6a78",cursor:"pointer",fontSize:13,padding:"2px 8px",fontFamily:font}}>↻</button>}>
-              <p style={{fontSize:11.5,color:"#7a8a98",margin:"0 0 8px",lineHeight:1.5}}>
+              <p style={{fontSize:11.5,color:"#5f6e7b",margin:"0 0 8px",lineHeight:1.5}}>
                 Updated each time a signed-in user opens the app. "Current"/"Behind" compare against THIS device's build ({APP_VERSION}) — reload your own app before trusting the comparison.
               </p>
               {clientVersionsErr && (
@@ -15781,7 +15781,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <div style={{fontSize:11,color:"#c09030",padding:"0 0 6px",fontWeight:600}}>⚠ Couldn't check who has an account — "Never signed up" labels are unavailable this load (versions below are still correct).</div>
               )}
               {clientVersions === null && !clientVersionsErr ? (
-                <div style={{fontSize:12,color:"#8a94a0",padding:"6px 0"}}>Loading…</div>
+                <div style={{fontSize:12,color:"#5f6e7b",padding:"6px 0"}}>Loading…</div>
               ) : clientVersions !== null && (
                 <div style={{display:"flex",flexDirection:"column"}}>
                   {(() => {
@@ -15803,14 +15803,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         status = <>
                           <span style={{fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:5,...bs}}>{cmp === "current" ? "Current" : cmp === "behind" ? "Behind" : "Newer than you"}</span>
                           <span style={{fontSize:11,fontFamily:mono,color:dk?"#c8d2dc":"#3a4a58"}}>{row.app_version}</span>
-                          <span style={{fontSize:11,color:"#8a94a0"}}>{fmtAuditTime(row.last_seen)}{uaLabel(row.user_agent) ? ` · ${uaLabel(row.user_agent)}` : ""}</span>
+                          <span style={{fontSize:11,color:"#5f6e7b"}}>{fmtAuditTime(row.last_seen)}{uaLabel(row.user_agent) ? ` · ${uaLabel(row.user_agent)}` : ""}</span>
                         </>;
                       } else if (profilesKnown && !hasProfile) {
-                        status = <span style={{fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:5,background:"#faeaea",color:"#c04040",border:"1px solid #eabcbc"}}>Never signed up</span>;
+                        status = <span style={{fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:5,background:"#faeaea",color:"#b03434",border:"1px solid #eabcbc"}}>Never signed up</span>;
                       } else if (profilesKnown) {
-                        status = <span style={{fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:5,background:dk?"#243240":"#eef1f4",color:"#7a8a98",border:"1px solid "+(dk?"#2a3a48":"#e0e4ea")}}>Signed up · no heartbeat yet</span>;
+                        status = <span style={{fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:5,background:dk?"#243240":"#eef1f4",color:"#5f6e7b",border:"1px solid "+(dk?"#2a3a48":"#e0e4ea")}}>Signed up · no heartbeat yet</span>;
                       } else {
-                        status = <span style={{fontSize:11,color:"#8a94a0"}}>no heartbeat recorded</span>;
+                        status = <span style={{fontSize:11,color:"#5f6e7b"}}>no heartbeat recorded</span>;
                       }
                       // 2b: a crash's first line under its person (dsgReportCrash wrote it to their own row). A member can put any
                       // 200 characters in their own row, so it is TEXT only - a text child, never HTML or a link (SEC 2136).
@@ -15818,7 +15818,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         <div key={key} style={{padding:"7px 2px",borderBottom:"1px solid "+(dk?"#243240":"#eef1f4")}}>
                           <div style={{display:"flex",gap:8,alignItems:"center"}}>
                             <span style={{flexShrink:0,fontSize:12,fontWeight:600,color:dk?"#c8d2dc":"#2c3e50",minWidth:52}}>{name}</span>
-                            <span style={{flexShrink:0,fontSize:10,color:"#9aa4ae",fontFamily:mono,minWidth:22}}>{id}</span>
+                            <span style={{flexShrink:0,fontSize:10,color:"#5f6e7b",fontFamily:mono,minWidth:22}}>{id}</span>
                             <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>{status}</div>
                           </div>
                           {row && row.last_error ? <div data-testid="cv-crash-line" style={{marginTop:4,fontSize:11,lineHeight:1.4,color:dk?"#f0a0a0":"#a83232",overflowWrap:"anywhere"}}>⚠ Last crash{row.last_error_at ? " · " + fmtAuditTime(row.last_error_at) : ""}: {String(row.last_error)}</div> : null}
@@ -15841,17 +15841,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               glance. Everything inside is unchanged. */}
           {(isScheduler || userProfile?.role === "admin") && (
             <Collapsible css={css} ck="settings_app_managers" defaultOpen={false}
-              title={<>👩‍⚕️ APP Shift Managers <span style={{fontWeight:400,fontSize:11,color:"#7a8a98"}}>— who can assign APP shifts</span></>}
+              title={<>👩‍⚕️ APP Shift Managers <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— who can assign APP shifts</span></>}
               summary={(() => {
                 // allProfiles === [] means NOT LOADED (a loaded list always
                 // contains at least the viewing scheduler), never "nobody" —
                 // don't render a confident empty claim from an unloaded list.
-                if (allProfiles.length === 0) return <div style={{fontSize:12,color:"#8a94a0"}}>Expand to load users and see who has access.</div>;
+                if (allProfiles.length === 0) return <div style={{fontSize:12,color:"#5f6e7b"}}>Expand to load users and see who has access.</div>;
                 const grantees = allProfiles.filter(p => p.can_assign_apps);
-                if (grantees.length === 0) return <div style={{fontSize:12,color:"#8a94a0"}}>No one has APP-assign access.</div>;
+                if (grantees.length === 0) return <div style={{fontSize:12,color:"#5f6e7b"}}>No one has APP-assign access.</div>;
                 return (
                   <div style={{display:"flex",flexWrap:"wrap",gap:5,alignItems:"center"}}>
-                    <span style={{fontSize:11,color:"#7a8a98"}}>Can assign APPs:</span>
+                    <span style={{fontSize:11,color:"#5f6e7b"}}>Can assign APPs:</span>
                     {grantees.map(p => (
                       <span key={p.id} style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:5,background:"#e8f6ec",color:"#1a8040",border:"1px solid #b8e0c4"}}>
                         {[...surgeons, ...apps].find(x => x.id === p.person_id)?.name || p.display_name || p.person_id}
@@ -15860,7 +15860,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   </div>
                 );
               })()}>
-              <p style={{fontSize:12,color:"#7a8a98",margin:"0 0 10px",lineHeight:1.5}}>
+              <p style={{fontSize:12,color:"#5f6e7b",margin:"0 0 10px",lineHeight:1.5}}>
                 Users listed here can assign APP shifts on the Setup tab (but have no other scheduler access). Toggle the switch to grant or revoke permission.
               </p>
               <button onClick={async ()=>{
@@ -15870,19 +15870,19 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 🔄 Load Users
               </button>
               {allProfiles.length === 0 ? (
-                <p style={{fontSize:12,color:"#a0a8b0",fontStyle:"italic"}}>Click "Load Users" to see all signed-up users.</p>
+                <p style={{fontSize:12,color:"#5f6e7b",fontStyle:"italic"}}>Click "Load Users" to see all signed-up users.</p>
               ) : (
                 <div style={{display:"flex",flexDirection:"column",gap:4}}>
                   {allProfiles.sort((a,b)=>(a.display_name||"").localeCompare(b.display_name||"")).map(p => (
                     <div key={p.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"6px 10px",background:"#f8f9fb",borderRadius:6,border:"1px solid #e0e4ea"}}>
                       <div>
                         <span style={{fontSize:13,fontWeight:600,color:"#2c3e50"}}>{p.display_name}</span>
-                        <span style={{fontSize:11,color:"#8a94a0",marginLeft:8}}>{p.person_id}</span>
+                        <span style={{fontSize:11,color:"#5f6e7b",marginLeft:8}}>{p.person_id}</span>
                         {p.role === "admin" && <span style={{fontSize:10,color:"#6030a0",marginLeft:6,fontWeight:600}}>(admin)</span>}
                         {p.role === "scheduler" && <span style={{fontSize:10,color:"#1a6fa8",marginLeft:6,fontWeight:600}}>(scheduler)</span>}
                       </div>
                       <label style={{display:"flex",alignItems:"center",gap:6,cursor:"pointer"}}>
-                        <span style={{fontSize:11,color:p.can_assign_apps?"#1a8040":"#a0a8b0",fontWeight:600}}>
+                        <span style={{fontSize:11,color:p.can_assign_apps?"#1a8040":"#5f6e7b",fontWeight:600}}>
                           {p.can_assign_apps ? "Can assign APPs" : "No APP access"}
                         </span>
                         <input type="checkbox" checked={!!p.can_assign_apps} onChange={async (e)=>{
@@ -15914,10 +15914,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             <div style={css.card}>
               <div role="button" tabIndex={0} aria-expanded={!!openSettingsCards.officeNotif} onClick={()=>toggleSettingsCard("officeNotif")} onKeyDown={settingsCardKey("officeNotif")} onKeyUp={settingsCardKey("officeNotif")} style={{...css.cardT,margin:openSettingsCards.officeNotif?"0 0 12px":0,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"space-between",userSelect:"none"}}>
                 <span>📧 Office Notifications</span>
-                <span aria-hidden="true" style={{fontSize:12,color:"#7a8a98"}}>{openSettingsCards.officeNotif ? "▾" : "▸"}</span>
+                <span aria-hidden="true" style={{fontSize:12,color:"#5f6e7b"}}>{openSettingsCards.officeNotif ? "▾" : "▸"}</span>
               </div>
               {openSettingsCards.officeNotif && <>
-              <p style={{fontSize:12,color:"#7a8a98",margin:"0 0 12px",lineHeight:1.5}}>
+              <p style={{fontSize:12,color:"#5f6e7b",margin:"0 0 12px",lineHeight:1.5}}>
                 Office staff on this list receive a weekly Saturday email if the schedule changed in the past 7 days, plus a one-time email whenever you publish a new period. Department filter: leave empty to receive all changes, or select Weight Mgmt / Breast Health to only receive changes affecting those surgeons.
               </p>
 
@@ -15925,15 +15925,15 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               <div style={{background:"#f8f9fb",border:"1px solid #e0e4ea",borderRadius:8,padding:"10px 12px",marginBottom:14}}>
                 <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"flex-end"}}>
                   <div style={{flex:"1 1 140px"}}>
-                    <label style={{fontSize:10,color:"#7a8a98",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,display:"block",marginBottom:2}}>Name</label>
+                    <label style={{fontSize:10,color:"#5f6e7b",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,display:"block",marginBottom:2}}>Name</label>
                     <input value={newOfficeName} onChange={e=>setNewOfficeName(e.target.value)} placeholder="Jane Doe" style={{...css.inp,width:"100%"}}/>
                   </div>
                   <div style={{flex:"1 1 200px"}}>
-                    <label style={{fontSize:10,color:"#7a8a98",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,display:"block",marginBottom:2}}>Email</label>
+                    <label style={{fontSize:10,color:"#5f6e7b",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,display:"block",marginBottom:2}}>Email</label>
                     <input value={newOfficeEmail} onChange={e=>setNewOfficeEmail(e.target.value)} placeholder="jane@example.com" style={{...css.inp,width:"100%"}}/>
                   </div>
                   <div style={{flex:"0 0 auto"}}>
-                    <label style={{fontSize:10,color:"#7a8a98",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,display:"block",marginBottom:2}}>Departments</label>
+                    <label style={{fontSize:10,color:"#5f6e7b",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,display:"block",marginBottom:2}}>Departments</label>
                     <div style={{display:"flex",gap:4}}>
                       {["CWM","CBH"].map(d => (
                         <button key={d} type="button" onClick={()=>setNewOfficeDepts(prev=>prev.includes(d)?prev.filter(x=>x!==d):[...prev,d])}
@@ -15949,20 +15949,20 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <button onClick={addOfficeContact} disabled={officeNotifBusy} style={{...css.btn(true),padding:"6px 14px",fontSize:12,opacity:officeNotifBusy?0.6:1}}>+ Add</button>
                 </div>
                 {newOfficeDepts.length === 0 && (
-                  <p style={{fontSize:10,color:"#7a8a98",margin:"6px 0 0",fontStyle:"italic"}}>No departments selected = receives all schedule changes.</p>
+                  <p style={{fontSize:10,color:"#5f6e7b",margin:"6px 0 0",fontStyle:"italic"}}>No departments selected = receives all schedule changes.</p>
                 )}
               </div>
 
               {/* Contact list */}
               {officeContacts.length === 0 ? (
-                <p style={{fontSize:12,color:"#a0a8b0",fontStyle:"italic",margin:"0 0 12px"}}>No office contacts yet. Add one above.</p>
+                <p style={{fontSize:12,color:"#5f6e7b",fontStyle:"italic",margin:"0 0 12px"}}>No office contacts yet. Add one above.</p>
               ) : (
                 <div style={{display:"flex",flexDirection:"column",gap:6,marginBottom:12}}>
                   {officeContacts.map(c => (
                     <div key={c.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 12px",background:c.active?"#fff":"#f4f6f8",borderRadius:6,border:"1px solid #e0e4ea",opacity:c.active?1:0.6}}>
                       <div style={{flex:"1 1 auto",minWidth:0}}>
                         <div style={{fontSize:13,fontWeight:600,color:"#2c3e50"}}>{c.name}</div>
-                        <div style={{fontSize:11,color:"#7a8a98",fontFamily:mono,overflow:"hidden",textOverflow:"ellipsis"}}>{c.email}</div>
+                        <div style={{fontSize:11,color:"#5f6e7b",fontFamily:mono,overflow:"hidden",textOverflow:"ellipsis"}}>{c.email}</div>
                       </div>
                       <div style={{display:"flex",gap:4,flexShrink:0}}>
                         {["CWM","CBH"].map(d => {
@@ -15972,14 +15972,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                               style={{
                                 background: on ? "#1a6fa8" : "#fff",
                                 border: `1px solid ${on ? "#1a6fa8" : "#c8d0d8"}`,
-                                color: on ? "#fff" : "#7a8a98",
+                                color: on ? "#fff" : "#5f6e7b",
                                 borderRadius:5, padding:"3px 8px", fontSize:10, fontWeight:600, cursor:"pointer", fontFamily:font,
                               }}>{d}</button>
                           );
                         })}
                       </div>
                       <label style={{display:"flex",alignItems:"center",gap:4,cursor:"pointer",flexShrink:0}}>
-                        <span style={{fontSize:10,color:c.active?"#1a8040":"#a0a8b0",fontWeight:600}}>{c.active?"Active":"Off"}</span>
+                        <span style={{fontSize:10,color:c.active?"#1a8040":"#5f6e7b",fontWeight:600}}>{c.active?"Active":"Off"}</span>
                         <input type="checkbox" checked={!!c.active} onChange={e=>updateOfficeContact(c.id,{active:e.target.checked})} style={{cursor:"pointer",width:14,height:14}}/>
                       </label>
                       <button onClick={()=>deleteOfficeContact(c.id)} style={{background:"none",border:"none",color:"#c04040",cursor:"pointer",fontSize:14,flexShrink:0,padding:"0 4px"}}>✕</button>
@@ -15995,7 +15995,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   📣 Publish New Period & Notify Office
                 </button>
               </div>
-              <p style={{fontSize:10,color:"#a0a8b0",margin:"8px 0 0",lineHeight:1.5}}>
+              <p style={{fontSize:10,color:"#5f6e7b",margin:"8px 0 0",lineHeight:1.5}}>
                 Saturday digest fires automatically at 8 AM CDT. Public link: <span style={{fontFamily:mono}}>fkhan628.github.io/Call-Schedule-App/?public=1</span>
                 {" · "}Office link (opens with 🚑 Silvis on): <span style={{fontFamily:mono}}>fkhan628.github.io/Call-Schedule-App/?public=1&silvis=1</span>
               </p>
@@ -16008,7 +16008,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     <p style={{fontSize:13,color:"#5a6a78",margin:"0 0 16px",lineHeight:1.5}}>
                       Sends a "new schedule published" email to all <strong>{officeContacts.filter(c=>c.active).length}</strong> active office contact(s). They'll get a link to the public calendar.
                     </p>
-                    <label style={{fontSize:11,color:"#7a8a98",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,display:"block",marginBottom:4}}>Period Label (shown in subject line)</label>
+                    <label style={{fontSize:11,color:"#5f6e7b",fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,display:"block",marginBottom:4}}>Period Label (shown in subject line)</label>
                     <input value={publishLabel} onChange={e=>setPublishLabel(e.target.value)} placeholder="e.g. Nov 16, 2026 – Feb 21, 2027" style={{...css.inp,width:"100%",marginBottom:16}}/>
                     <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
                       <button onClick={()=>setShowPublishDialog(false)} style={{...css.btn(false),padding:"7px 14px",fontSize:12}}>Cancel</button>
@@ -16027,7 +16027,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           <div style={css.card}>
             <div role="button" tabIndex={0} aria-expanded={!!openSettingsCards.notifSettings} onClick={()=>toggleSettingsCard("notifSettings")} onKeyDown={settingsCardKey("notifSettings")} onKeyUp={settingsCardKey("notifSettings")} style={{...css.cardT,margin:openSettingsCards.notifSettings?"0 0 12px":0,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"space-between",userSelect:"none"}}>
               <span>🔔 Notification Settings</span>
-              <span aria-hidden="true" style={{fontSize:12,color:"#7a8a98"}}>{openSettingsCards.notifSettings ? "▾" : "▸"}</span>
+              <span aria-hidden="true" style={{fontSize:12,color:"#5f6e7b"}}>{openSettingsCards.notifSettings ? "▾" : "▸"}</span>
             </div>
             {openSettingsCards.notifSettings && <>
 
@@ -16123,7 +16123,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       style={{...css.inp,width:280,fontSize:11,fontFamily:mono,padding:"4px 8px",marginBottom:4}}/>
                     {/* A blank address means no e-mail at all (review D12): the hint promised the sign-up address instead,
                         and no sender falls back to it. Blank, it offers that address in one tap. */}
-                    <p style={{fontSize:10,color:myPref.email ? "#8a94a0" : (dk ? "#ffcf8a" : "#a05a00"),margin:"0 0 12px"}}>
+                    <p style={{fontSize:10,color:myPref.email ? "#5f6e7b" : (dk ? "#ffcf8a" : "#a05a00"),margin:"0 0 12px"}}>
                       {myPref.email ? "E-mails go to this address." : "No address: you get no e-mails at all, the daily call reminder included."}
                       {!myPref.email && authUser?.email && <>{" "}<button type="button" onClick={()=>saveNotifPref(mySurgeon, {email: authUser.email})} style={{background:"none",border:"none",padding:0,font:"inherit",fontWeight:600,color:dk?"#8ac8ff":"#1a6fa8",textDecoration:"underline",cursor:"pointer"}}>Use {authUser.email}</button></>}
                     </p>
@@ -16131,9 +16131,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     <div style={{fontSize:11,fontWeight:600,color:"#5a6a78",marginBottom:6}}>How do you want to be notified?</div>
                     <div style={{background:"#f8f9fb",border:"1px solid #e0e4ea",borderRadius:6,padding:"8px 10px",marginBottom:12}}>
                       <div style={{display:"grid",gridTemplateColumns:"1fr 60px 60px",gap:6,alignItems:"center"}}>
-                        <span style={{fontSize:10,color:"#7a8a98",fontWeight:600,textTransform:"uppercase",letterSpacing:0.4}}></span>
-                        <span style={{fontSize:10,color:"#7a8a98",fontWeight:600,textTransform:"uppercase",letterSpacing:0.4,textAlign:"center"}}>Email</span>
-                        <span style={{fontSize:10,color:"#7a8a98",fontWeight:600,textTransform:"uppercase",letterSpacing:0.4,textAlign:"center"}}>Push</span>
+                        <span style={{fontSize:10,color:"#5f6e7b",fontWeight:600,textTransform:"uppercase",letterSpacing:0.4}}></span>
+                        <span style={{fontSize:10,color:"#5f6e7b",fontWeight:600,textTransform:"uppercase",letterSpacing:0.4,textAlign:"center"}}>Email</span>
+                        <span style={{fontSize:10,color:"#5f6e7b",fontWeight:600,textTransform:"uppercase",letterSpacing:0.4,textAlign:"center"}}>Push</span>
                         {[
                           ["schedule_changes", "Schedule changes & swaps"],
                           ["vacation_updates", "Vacation requests & approvals"],
@@ -16157,7 +16157,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     <label style={{display:"flex",alignItems:"flex-start",gap:8,marginBottom:12,cursor:"pointer"}}>
                       <input type="checkbox" checked={popupsHere !== null ? popupsHere : myPref.browser_push !== false}
                         onChange={e=>{ const on = e.target.checked; setPopupsHere(on); try { localStorage.setItem("dsg-popups", on ? "on" : "off"); } catch (err) { /* private mode: this visit only */ } }} style={{marginTop:2}}/>
-                      <span style={{fontSize:12,color:"#3a4a58"}}>Show pop-up alerts on <strong>this device</strong> <span style={{color:"#8a94a0"}}>— the in-app/browser notification banner while the app is open. Separate from the cross-device Push and Email categories above.</span></span>
+                      <span style={{fontSize:12,color:"#3a4a58"}}>Show pop-up alerts on <strong>this device</strong> <span style={{color:"#5f6e7b"}}>— the in-app/browser notification banner while the app is open. Separate from the cross-device Push and Email categories above.</span></span>
                     </label>
 
                     {/* The Clinic Manager holds no shifts (review of the quick wins, 2026-11-02): no Shift reminders row above and
@@ -16166,7 +16166,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     {mySurgeon !== "admin" && <div style={{fontSize:11,fontWeight:600,color:"#5a6a78",marginBottom:6}}>Reminder Times (Central time)</div>}
                     {mySurgeon !== "admin" && hourPicker("daily_reminder_hour", "Daily call reminder")}
                     {mySurgeon !== "admin" && hourPicker("vac_deadline_hour", "Vacation deadline reminder")}
-                    {mySurgeon !== "admin" && <p style={{fontSize:10,color:"#8a94a0",margin:"4px 0 0",fontStyle:"italic"}}>
+                    {mySurgeon !== "admin" && <p style={{fontSize:10,color:"#5f6e7b",margin:"4px 0 0",fontStyle:"italic"}}>
                       Reminders fire only on days you're on call (for call reminder) or 2 days before the vacation deadline.
                     </p>}
                     </fieldset>
@@ -16220,7 +16220,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             <div style={css.card}>
               <div role="button" tabIndex={0} aria-expanded={!!openSettingsCards.devTools} onClick={()=>toggleSettingsCard("devTools")} onKeyDown={settingsCardKey("devTools")} onKeyUp={settingsCardKey("devTools")} style={{...css.cardT,margin:openSettingsCards.devTools?"0 0 12px":0,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"space-between",userSelect:"none"}}>
                 <span>🛠 Developer tools</span>
-                <span aria-hidden="true" style={{fontSize:12,color:"#7a8a98"}}>{openSettingsCards.devTools ? "▾" : "▸"}</span>
+                <span aria-hidden="true" style={{fontSize:12,color:"#5f6e7b"}}>{openSettingsCards.devTools ? "▾" : "▸"}</span>
               </div>
               {openSettingsCards.devTools && <>
               <p style={{fontSize:12,color:dk?dkSubtext:"#5a6a78",margin:"0 0 12px",lineHeight:1.5}}>
@@ -16307,7 +16307,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <p style={{fontSize:13,color:dkText,margin:"0 0 2px"}}>
                   Signed in as <strong style={{color:"#1a6fa8"}}>{userProfile?.display_name || "—"}</strong>
                 </p>
-                <p style={{fontSize:11,color:"#7a8a98",margin:0}}>{authUser?.email}</p>
+                <p style={{fontSize:11,color:"#5f6e7b",margin:0}}>{authUser?.email}</p>
               </div>
               <button onClick={handleSignOut} style={{...css.btn(false),padding:"6px 14px",fontSize:12}}>
                 Sign Out
@@ -16318,7 +16318,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
                   <div>
                     <p style={{fontSize:12,fontWeight:600,color:dkText,margin:"0 0 2px"}}>🔐 Biometric Login</p>
-                    <p style={{fontSize:11,color:"#7a8a98",margin:0}}>
+                    <p style={{fontSize:11,color:"#5f6e7b",margin:0}}>
                       {biometricEnrolled ? "Face ID / Touch ID is enabled" : "Use Face ID or Touch ID to unlock the app"}
                     </p>
                   </div>
@@ -16338,7 +16338,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",flexWrap:"wrap",gap:8,marginBottom:8}}>
                   <div style={{flex:"1 1 240px",minWidth:0}}>
                     <p style={{fontSize:12,fontWeight:600,color:dkText,margin:"0 0 2px"}}>🔐 Biometric Login Unavailable</p>
-                    <p style={{fontSize:11,color:"#7a8a98",margin:"0 0 4px",lineHeight:1.4}}>
+                    <p style={{fontSize:11,color:"#5f6e7b",margin:"0 0 4px",lineHeight:1.4}}>
                       Face ID / Touch ID isn't being reported as available. On iPhone, this requires Safari and the PWA installed via Safari's Share → Add to Home Screen.
                     </p>
                   </div>
@@ -16363,7 +16363,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <button onClick={handleBiometricForceEnroll} disabled={!authUser} style={{...css.btn(true),padding:"6px 14px",fontSize:12,opacity:authUser?1:0.5}}>
                     🔓 Try Enable Anyway
                   </button>
-                  <span style={{fontSize:10,color:"#7a8a98",fontStyle:"italic"}}>
+                  <span style={{fontSize:10,color:"#5f6e7b",fontStyle:"italic"}}>
                     Bypasses the availability check — the browser will show a Face ID prompt if it actually works.
                   </span>
                 </div>
@@ -16380,7 +16380,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               <p style={{fontSize:12,color:"#5a6a78",margin:"0 0 10px",lineHeight:1.5}}>
                 Subscribe to {isScheduler ? "these URLs" : "your personal URL"} in Google Calendar, Outlook, or Apple Calendar. The calendar auto-updates when the schedule changes — no need to re-download.
               </p>
-              <div style={{fontSize:11,color:"#7a8a98",marginBottom:8}}>
+              <div style={{fontSize:11,color:"#5f6e7b",marginBottom:8}}>
                 <strong>How to subscribe:</strong> In Google Calendar: Other calendars (+) → From URL → paste the link below.
               </div>
             </>}
@@ -16438,9 +16438,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             </>}
             {/* The developer note is the scheduler's alone; a surgeon gets the how-to, an APP the note above (UX audit 2026-10-19) */}
             {isScheduler ? (
-              <p style={{fontSize:10,color:"#8a94a0",marginTop:6}}>Click a name to copy their subscribe URL. Requires deploying the calendar-sync Edge Function.</p>
+              <p style={{fontSize:10,color:"#5f6e7b",marginTop:6}}>Click a name to copy their subscribe URL. Requires deploying the calendar-sync Edge Function.</p>
             ) : sMap[mySurgeon] ? (
-              <p style={{fontSize:10,color:"#8a94a0",marginTop:6}}>Paste this URL into your calendar app to subscribe.</p>
+              <p style={{fontSize:10,color:"#5f6e7b",marginTop:6}}>Paste this URL into your calendar app to subscribe.</p>
             ) : null}
           </div>
 
@@ -16490,7 +16490,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             {/* Danger zone — reset */}
             <div style={{borderTop:"1px solid #f0d8d8",marginTop:16,paddingTop:12}}>
               <div style={{fontSize:11,fontWeight:700,color:"#a05050",letterSpacing:1,textTransform:"uppercase",marginBottom:6}}>Danger Zone</div>
-              <p style={{fontSize:11,color:"#a06868",marginBottom:10,lineHeight:1.4}}>
+              <p style={{fontSize:11,color:"#965a5a",marginBottom:10,lineHeight:1.4}}>
                 Clears the entire saved schedule for everyone. A snapshot is saved automatically, but export a backup above first to be safe. Requires typing <strong>RESET</strong> to confirm.
               </p>
               <button onClick={resetAllData} style={{background:"none",border:"1px solid #e8c0c0",color:"#804040",borderRadius:6,padding:"6px 14px",fontSize:12,cursor:"pointer",fontFamily:font}}>
@@ -16503,26 +16503,26 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {(isScheduler || userProfile?.role === "admin") && <div style={css.card}>
             <div role="button" tabIndex={0} aria-expanded={!!openSettingsCards.restoreSnap} onClick={()=>toggleSettingsCard("restoreSnap")} onKeyDown={settingsCardKey("restoreSnap")} onKeyUp={settingsCardKey("restoreSnap")} style={{...css.cardT,margin:openSettingsCards.restoreSnap?"0 0 12px":0,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"space-between",userSelect:"none"}}>
               <span>📼 Restore from Snapshot</span>
-              <span aria-hidden="true" style={{fontSize:12,color:"#7a8a98"}}>{openSettingsCards.restoreSnap ? "▾" : "▸"}</span>
+              <span aria-hidden="true" style={{fontSize:12,color:"#5f6e7b"}}>{openSettingsCards.restoreSnap ? "▾" : "▸"}</span>
             </div>
             {openSettingsCards.restoreSnap && <>
             <p style={{fontSize:12,color:"#5a6a78",marginBottom:10,lineHeight:1.4}}>
               Snapshots are saved automatically before destructive actions and periodically. Restoring replaces the current schedule and setup for everyone with the selected copy. A fresh snapshot of the current state is saved first, so a restore can itself be undone.
             </p>
-            {snapshotsLoading && <div style={{fontSize:12,color:"#7a8a98"}}>Loading snapshots…</div>}
+            {snapshotsLoading && <div style={{fontSize:12,color:"#5f6e7b"}}>Loading snapshots…</div>}
             {!snapshotsLoading && snapshotLoadFailed && (
               <div style={{fontSize:12,fontWeight:600,color:"#a02020",background:"#fce8e8",border:"1px solid #e0a8a8",borderRadius:6,padding:"6px 10px"}}>
                 ⚠ Couldn't load your backups — this does NOT mean none exist. Tap Refresh; if it keeps failing, reload the app (your session may have expired).
               </div>
             )}
             {!snapshotsLoading && !snapshotLoadFailed && (!snapshotList || snapshotList.length === 0) && (
-              <div style={{fontSize:12,color:"#7a8a98"}}>No snapshots yet.</div>
+              <div style={{fontSize:12,color:"#5f6e7b"}}>No snapshots yet.</div>
             )}
             {!snapshotsLoading && snapshotList && snapshotList.map(sn => (
               <div key={sn.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderBottom:"1px solid #f0f2f4"}}>
                 <div style={{flex:1,minWidth:0}}>
                   <div style={{fontSize:12,fontWeight:600,color:"#3a4a58"}}>{snapshotReasonLabel(sn.reason)}</div>
-                  <div style={{fontSize:10,color:"#8a94a0",fontFamily:mono}}>{new Date(sn.created_at).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</div>
+                  <div style={{fontSize:10,color:"#5f6e7b",fontFamily:mono}}>{new Date(sn.created_at).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})}</div>
                 </div>
                 <button disabled={!!restoreBusyId} onClick={()=>restoreSnapshot(sn)}
                   style={{background:"none",border:"1px solid #b8cfe0",color:restoreBusyId?"#a8b4c0":"#1a6fa8",borderRadius:6,padding:"5px 12px",fontSize:11,fontWeight:600,cursor:restoreBusyId?"default":"pointer",fontFamily:font}}>
@@ -16543,7 +16543,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 }
 
 const thS = {textAlign:"left",padding:"7px 8px",color:"#5a6a78",fontWeight:600,fontSize:10,textTransform:"uppercase",letterSpacing:0.5};
-const thS2 = {textAlign:"left",padding:"4px 8px",color:"#7a8a98",fontWeight:500,fontSize:10,textTransform:"uppercase",letterSpacing:0.3};
+const thS2 = {textAlign:"left",padding:"4px 8px",color:"#5f6e7b",fontWeight:500,fontSize:10,textTransform:"uppercase",letterSpacing:0.3};
 const tdS = {padding:"7px 8px",fontFamily:"'JetBrains Mono',monospace",color:"#4a5a68",fontSize:13};
 
 // ─── Error boundary ───
@@ -16701,7 +16701,7 @@ function MonthPainterSheet({ mode, css, dk, surgeons, apps, appShifts, vacations
   const panelBg = dk ? "#16213e" : "#fff";
   const border = dk ? "#2a3a5e" : "#e0e4ea";
   const text = dk ? "#e0e0f0" : "#2c3e50";
-  const muted = dk ? "#8a8aaa" : "#7a8a98";
+  const muted = dk ? "#8a8aaa" : "#5f6e7b";
   const kindChip = (k, label) => (
     <button key={k} onClick={() => setArmedKind(k)}
       style={{ minHeight: 40, padding: "6px 14px", borderRadius: 8, fontSize: 12, fontWeight: 700, fontFamily: font, cursor: "pointer",
@@ -18171,7 +18171,7 @@ function CallTotalsCard({ totals, silvisNote, css, dk }) {
   const [showMonths, setShowMonths] = React.useState(false);
   const C = {
     bg: dk ? "#16213e" : "#ffffff", border: dk ? "#2a3a5e" : "#dfe6ec", text: dk ? "#e0e0f0" : "#1a2a3a",
-    sub: dk ? "#8a8aaa" : "#5a6a78", faint: dk ? "#6a6a8a" : "#9aa4ae", rule: dk ? "#2a3a5e" : "#e4ebf1",
+    sub: dk ? "#8a8aaa" : "#5a6a78", faint: dk ? "#9aa0b8" : "#5f6e7b", rule: dk ? "#2a3a5e" : "#e4ebf1",
     accent: dk ? "#7ab8ea" : "#1a6fa8", warn: dk ? "#f0a060" : "#a06020", err: dk ? "#ff8a8a" : "#c04040",
     chipOn: dk ? "#1a4a7a" : "#1a6fa8", chipOff: dk ? "#0f1a30" : "#f0f2f5",
   };
@@ -18320,12 +18320,12 @@ function Collapsible({ title, ck, defaultOpen = false, forceOpen = false, heldNo
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <div role="button" tabIndex={0} aria-expanded={shown} aria-disabled={forceOpen || undefined} onClick={toggle} onKeyDown={onHeadKeyDown} onKeyUp={onHeadKeyUp}
           style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, cursor: forceOpen ? "default" : "pointer", userSelect: "none", padding: "9px 0", margin: "-9px 0", minHeight: 36 }}>
-          <span aria-hidden="true" style={{ fontSize: 11, color: "#8a94a0", transition: "transform .15s", transform: shown ? "rotate(90deg)" : "rotate(0deg)", display: "inline-block", width: 10, flexShrink: 0 }}>▶</span>
+          <span aria-hidden="true" style={{ fontSize: 11, color: "#5f6e7b", transition: "transform .15s", transform: shown ? "rotate(90deg)" : "rotate(0deg)", display: "inline-block", width: 10, flexShrink: 0 }}>▶</span>
           <div style={{ ...css.cardT, marginBottom: 0, flex: 1 }}>{title}</div>
         </div>
         {right}
       </div>
-      {forceOpen && heldNote && <div style={{ fontSize: 10, color: "#8a94a0", marginTop: 4 }}>{heldNote}</div>}
+      {forceOpen && heldNote && <div style={{ fontSize: 10, color: "#5f6e7b", marginTop: 4 }}>{heldNote}</div>}
       {!shown && summary != null && <div style={{ marginTop: 10 }}>{summary}</div>}
       {shown && <div style={{ marginTop: 12 }}>{children}</div>}
     </div>
@@ -18472,7 +18472,7 @@ function DateRangeField({ start, end, onChange, min = "", label = "Dates", place
     return (
       <span style={{ display: "inline-flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
         <input type="date" aria-label={label + ", start"} min={min || undefined} value={start || ""} onChange={e => { const v = e.target.value; onChange(v, v && (!end || end < v || end === start) ? v : end); }} style={inp} />
-        <span aria-hidden="true" style={{ color: "#8a94a0" }}>→</span>
+        <span aria-hidden="true" style={{ color: "#5f6e7b" }}>→</span>
         <input type="date" aria-label={label + ", end"} min={[start || "", min || ""].sort().pop() || undefined} value={end || ""} onChange={e => onChange(start, e.target.value)} style={inp} />
       </span>
     );
