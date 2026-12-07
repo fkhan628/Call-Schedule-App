@@ -29025,7 +29025,8 @@ await (async () => {
 //       reads under 4.5:1 on the dark card has its ink, every light hex written as a background its fill, every light
 //       gradient's first stop its fill, and every palette's tx (under 4.5) and tg theirs - so a colour added later
 //       without its dark twin fails here, with the fix named. And every light gradient, as Chromium writes it at its own
-//       angle, meets a sheet rule (DAV 1649: the backup chip's 90deg gradient missed the 135deg-only rules).
+//       angle, meets a sheet rule (DAV 1649: the backup chip's 90deg gradient missed the 135deg-only rules), and none is
+//       written without an angle in degrees (DAV 1729: `to right` would escape both the rule and the scan).
 //   RI5 every mutant (each anchor once) turns an RI check red.
 console.log("\nRI. Release I-a (2026-12-07)");
 await (async () => {
@@ -29098,6 +29099,9 @@ await (async () => {
     const meets = (style) => gradRules.some((parts) => parts.length > 0 && parts.every((p) => style.includes(p)));
     const unmatched = [], angles = new Set();
     for (const g of src.matchAll(/linear-gradient\(\s*(\d+)deg\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/g)) if (lum(g[2]) > 0.5) { angles.add(g[1]); if (!meets(`font-size: 12px; background: linear-gradient(${g[1]}deg, ${dkRgb(g[2])}, rgb(0, 0, 0)); color: rgb(0, 0, 0);`)) unmatched.push(g[1] + "deg " + hx(g[2])); }
+    // (DAV 1729) a light gradient with no angle in degrees - `to right`, `to bottom left` - escapes both the rule ("deg, rgb(…)")
+    // and the scan above: none may exist. Write its angle in degrees (to right = 90deg), and the table and the rule take it.
+    for (const g of src.matchAll(/linear-gradient\(\s*(to\s+[a-z]+(?:\s+[a-z]+)?|[0-9.]+(?:turn|rad|grad))\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/gi)) if (lum(g[2]) > 0.5) unmatched.push(g[1] + " " + hx(g[2]) + " (write its angle in deg)");
     r.miss = { inks: [...needInk].filter((k) => !inks.has(k)), fills: [...needFill].filter((k) => !fills.has(k)), grads: [...needGrad].filter((k) => !grads.has(k)),
       palDk: PALS.filter((c) => cr(c.tx, CARD) < 4.5 && inks.has(hx(c.tx)) && Math.min(...DARKS.map((x) => cr(inks.get(hx(c.tx)), x))) < 4.5).map((c) => c.tx), unmatched };
     r.RI4 = r.miss.inks.length === 0 && r.miss.fills.length === 0 && r.miss.grads.length === 0 && r.miss.palDk.length === 0 && needInk.size >= 100 && needFill.size >= 80
@@ -29138,6 +29142,7 @@ await (async () => {
     ["a new light background without its fill (Manual Adjustments)", "is", 'background:"linear-gradient(135deg,#fff8e8,#fcf4e0)",border:"1px solid #e0c890"', 'background:"#fdf8e1",border:"1px solid #e0c890"'],
     ["a new dark ink without its pair", "is", 'Edit an existing week or create a new week', 'Edit an existing <span style={{color:"#4b5b69"}}>week</span> or create a new week'],
     ["the gradient rules back to 135deg only (DAV 1649: the backup chip's 90deg gradient stays pale)", "is", '[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${d} !important; }`);', '[style*="background: linear-gradient(135deg, ${dkRgb(l)}"] { background: ${d} !important; }`);'],
+    ["a light gradient written `to right` (DAV 1729: no deg, so neither the rule nor the scan sees it)", "as", 'backupBanner: { background:"linear-gradient(90deg,#fef8e8,#fdf0d0)"', 'backupBanner: { background:"linear-gradient(to right,#fef8e8,#fdf0d0)"'],
     ["a new light gradient without its fill", "as", 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"#f0f2f5",', 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"linear-gradient(135deg,#f1f3f6,#f0f2f5)",'],
     ["a palette's name colour changed without its ink", "cf", '"DJA": { tx:"#866710",', '"DJA": { tx:"#765a0e",'],
   ];
