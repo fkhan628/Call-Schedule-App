@@ -66,8 +66,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     # A hung suite or render check must not hold the non-cancelling concurrency
-    # group (and every later deploy) for GitHub's 6 h default.
-    timeout-minutes: 30
+    # group (and every later deploy) for GitHub's 6 h default. 40, not 30 (SIL
+    # 2008): a run takes 17 to 21 minutes on the runner (sync-guards 14-15, the
+    # regression 2-4, Chromium, the check and its self-test about 1; the first
+    # deploy run, 2026-12-06, took 17), so a slow day still fits as the suites
+    # grow. A run that times out pushes nothing; re-run it.
+    timeout-minutes: 40
     # Skip the bot's own build commits (belt-and-suspenders; GITHUB_TOKEN pushes
     # don't trigger workflows anyway).
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
