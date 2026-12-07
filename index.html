@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-6E1BtiqFpBi8Sz/qKKy8coTDdDRvh/AgfxyKJn5y2I0=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-KknsY+3GrkO4hEb26TUmUh/+ARyYc/rkNRHbWJtVBbE=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-cMNYCsjJeowjqXBhHXxGeJnlTIuNrt9cVEJYT7pvF98=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-5TfrFj+5+yiSKo4Ctz9zPMO8rFHmqDMzrqtOGqTShOo=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -108,7 +108,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06k";
+    var APP_VERSION = "2026.12.07a";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -539,6 +539,73 @@ const DSG_WATCH = Object.freeze({
     } catch (e) {}
   }
 });
+const DSG_CRASH = {
+  pid: null,
+  uid: null,
+  sent: new Set()
+};
+const DSG_CRASH_KEY = "dsg-crash-pid";
+const dsgCrashWho = () => {
+  if (DSG_URL_PUBLIC) return null;
+  try {
+    const tok = typeof _tokenForTab === "function" ? _tokenForTab(localStorage.getItem("dsg-auth-token")) : null;
+    const sub = tok && typeof _jwtSub === "function" ? _jwtSub(tok) : null;
+    if (!sub) return null;
+    if (DSG_CRASH.pid && DSG_CRASH.uid === sub) return DSG_CRASH.pid;
+    const kept = JSON.parse(localStorage.getItem(DSG_CRASH_KEY) || "null");
+    return kept && kept.uid === sub && typeof kept.pid === "string" && kept.pid ? kept.pid : null;
+  } catch (e) {
+    return null;
+  }
+};
+const dsgReportCrash = err => {
+  try {
+    if (typeof crashLine !== "function") return;
+    const pid = dsgCrashWho();
+    if (!pid) return;
+    const line = crashLine(err);
+    if (!line) return;
+    const key = pid + "\n" + line;
+    if (DSG_CRASH.sent.has(key)) return;
+    DSG_CRASH.sent.add(key);
+    fetch(`${SUPABASE_URL}/rest/v1/client_versions?person_id=eq.${encodeURIComponent(pid)}`, {
+      method: "PATCH",
+      headers: _objectSpread(_objectSpread({}, dbAuthHeaders()), {}, {
+        Prefer: "return=representation"
+      }),
+      body: JSON.stringify({
+        last_error: line,
+        last_error_at: null
+      })
+    }).then(res => {
+      if (!res.ok) {
+        console.warn("Crash line: not stored (HTTP " + res.status + ")");
+        return null;
+      }
+      return res.json().then(rows => {
+        if (!Array.isArray(rows) || rows.length === 0) console.warn("Crash line: refused (0 rows: RLS, or no row yet)");
+      });
+    }).catch(e => console.warn("Crash line: not sent", e));
+  } catch (e) {
+    console.warn("Crash line: could not report", e);
+  }
+};
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  const dsgAppFolder = (() => {
+    try {
+      return window.location.origin + window.location.pathname.replace(/[^/]*$/, "");
+    } catch (e) {
+      return "";
+    }
+  })();
+  window.addEventListener("error", e => {
+    if (e && e.error && typeof crashFromApp === "function" && crashFromApp(dsgAppFolder, e.filename, e.error.stack)) dsgReportCrash(e.error);
+  });
+  window.addEventListener("unhandledrejection", e => {
+    const r = e && e.reason;
+    if (r && typeof crashFromApp === "function" && crashFromApp(dsgAppFolder, null, r.stack)) dsgReportCrash(r);
+  });
+}
 function CallSchedule() {
   var _sMap$callNow$sid, _aMap$appNow$aid, _sMap$mineViewId, _find, _surgeons$find18;
   const urlPublicMode = useMemo(() => {
@@ -2804,6 +2871,30 @@ function CallSchedule() {
     }
     errorLogUidRef.current = uid;
   }, [authUser]);
+  const crashUidRef = useRef(null);
+  useEffect(() => {
+    const uid = authUser && authUser.id ? authUser.id : null,
+      prev = crashUidRef.current;
+    const pid = uid && userProfile && userProfile.person_id ? userProfile.person_id : null;
+    if (prev && prev !== uid) {
+      DSG_CRASH.uid = null;
+      DSG_CRASH.pid = null;
+      try {
+        localStorage.removeItem(DSG_CRASH_KEY);
+      } catch (e) {}
+    }
+    crashUidRef.current = uid;
+    if (uid && pid) {
+      DSG_CRASH.uid = uid;
+      DSG_CRASH.pid = pid;
+      try {
+        localStorage.setItem(DSG_CRASH_KEY, JSON.stringify({
+          uid: uid,
+          pid: pid
+        }));
+      } catch (e) {}
+    }
+  }, [authUser, userProfile]);
   const [errorCopied, setErrorCopied] = useState("");
   const errorCopiedTimerRef = useRef(null);
   const copyErrorEntry = async text => {
@@ -22263,11 +22354,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       return React.createElement("div", {
         key: key,
         style: {
-          display: "flex",
-          gap: 8,
-          alignItems: "center",
           padding: "7px 2px",
           borderBottom: "1px solid " + (dk ? "#243240" : "#eef1f4")
+        }
+      }, React.createElement("div", {
+        style: {
+          display: "flex",
+          gap: 8,
+          alignItems: "center"
         }
       }, React.createElement("span", {
         style: {
@@ -22292,7 +22386,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           alignItems: "center",
           flexWrap: "wrap"
         }
-      }, status));
+      }, status)), row && row.last_error ? React.createElement("div", {
+        "data-testid": "cv-crash-line",
+        style: {
+          marginTop: 4,
+          fontSize: 11,
+          lineHeight: 1.4,
+          color: dk ? "#f0a0a0" : "#a83232",
+          overflowWrap: "anywhere"
+        }
+      }, "⚠ Last crash", row.last_error_at ? " · " + fmtAuditTime(row.last_error_at) : "", ": ", String(row.last_error)) : null);
     };
     return React.createElement(React.Fragment, null, roster.map(p => line(p.id, p.name, p.id, clientVersions.find(r => r.person_id === p.id), (cvProfiles || []).some(pr => pr.person_id === p.id))), extras.map(r => line(r.person_id, r.person_id, "", r, true)));
   })())), (isScheduler || (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin") && React.createElement(Collapsible, {
@@ -27248,6 +27351,9 @@ class ErrorBoundary extends React.Component {
   componentDidCatch(error, info) {
     try {
       console.error("App crashed:", error, info);
+    } catch (e) {}
+    try {
+      if (typeof dsgReportCrash === "function") dsgReportCrash(error);
     } catch (e) {}
   }
   render() {
