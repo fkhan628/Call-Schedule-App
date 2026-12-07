@@ -3,12 +3,21 @@ name: Build & deploy
 # When you push a change to the JSX source (or the build tooling), this:
 #   1. bumps APP_VERSION in index-source.html (Central-time date + letter),
 #   2. compiles index.html from it with the same verified Babel settings,
-#   3. commits both back to main.
+#   3. loads the page it just built and checks that it renders (the render check),
+#   4. commits both back to main.
 # GitHub Pages (serving main) then redeploys automatically. You only ever edit
 # and commit index-source.html — never touch index.html or bump by hand again.
 #
-# A failed build (bad transpile, injected imports, syntax error) exits non-zero
-# and commits nothing, so a broken build can never reach the live site.
+# A failed build (bad transpile, injected imports, syntax error), a red suite or a
+# page that does not render exits non-zero and commits nothing, so a broken build
+# can never reach the live site.
+#
+# Since C1 (2026-12-06): the checkout keeps no credentials and npm ci runs no
+# package's install script, so the suites, the build and the render check run
+# with no write token on disk or in their environment; the write token lives only
+# in the last step, "Push the build", which runs git alone. test/ci.test.js pins
+# this file's steps, their order and the token's one step; .github/workflows/
+# test.yml runs the same suites and the render check on every push and PR.
 
 on:
   push:
@@ -18,6 +27,9 @@ on:
       - "build.js"
       - "bump-version.js"
       - "package.json"
+      # npm ci installs the build's Babel (and the render check's Playwright)
+      # exactly as the lockfile pins them: a change there is a change to the build.
+      - "package-lock.json"
       # Runtime modules: changing these must (a) run the generator regression
       # test and (b) bump APP_VERSION so cache-busted clients refetch them —
       # previously a module-only push skipped CI and stale clients kept the
@@ -37,10 +49,14 @@ on:
       # the owner's CP-SAT benchmark) — a change there must re-run it too
       - "test/bend-oracle.js"
       - "test/fixtures/**"
+      # Not watched, on purpose: test/cross-app.test.js, test/ci.test.js and
+      # scripts/render-check.mjs run in this job (below) and in test.yml on
+      # every push, but a change to one alone is no deploy and no version bump.
   workflow_dispatch: {}   # allow manual runs from the Actions tab
 
-permissions:
-  contents: write
+# Nothing by default; the build job grants itself contents: write, for its last
+# step's push and nothing else.
+permissions: {}
 
 concurrency:
   group: build-${{ github.ref }}
@@ -49,20 +65,43 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A hung suite or render check must not hold the non-cancelling concurrency
+    # group (and every later deploy) for GitHub's 6 h default.
+    timeout-minutes: 30
     # Skip the bot's own build commits (belt-and-suspenders; GITHUB_TOKEN pushes
     # don't trigger workflows anyway).
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    permissions:
+      contents: write
+    # The two actions are pinned to the full commit SHA of their tag (a moving tag
+    # can be re-pointed); test.yml uses the same two and test/ci.test.js pins both
+    # files to them. Bump: `gh api repos/actions/checkout/git/ref/tags/v4` (and
+    # setup-node), in both files, keeping the `# v4` comment.
     steps:
+      # persist-credentials: false — no write token in .git/config while npm, the
+      # suites, the build and the render check run code from the repo and from npm.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0, 2026-09-23)
+        with:
+          persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (v4.4.0, 2026-09-23)
         with:
           node-version: "20"
 
+      # npm ci: exactly what package-lock.json pins (it refuses a lockfile that
+      # disagrees with package.json); --ignore-scripts: no package's install
+      # script runs here — nothing needs one (Babel; Playwright's browser comes
+      # from the explicit install step below).
       - name: Install build deps
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      # This file's own pins and the render check's (no request of its own, none
+      # let through to a host), the exact versions npm ci installed — first, as
+      # they take a second. Pure - no network.
+      - name: CI + render-check pins
+        run: node test/ci.test.js
 
       # Guard the generator's Δ0 fairness + hard rules BEFORE anything is
       # bumped or committed — a regression here fails the build and nothing
@@ -78,14 +117,40 @@ jobs:
       - name: Sync/snapshot guard test
         run: node test/sync-guards.js
 
+      # What the Silvis app reads of this one, and the call-totals counter it
+      # copied verbatim (XA11): a push that moves one fails the deploy (SIL 1624).
+      - name: Cross-app contract test
+        run: node test/cross-app.test.js
+
       - name: Bump APP_VERSION
         run: node bump-version.js
 
       - name: Build index.html
         run: node build.js
 
+      # The render check (C1 — SEC 1410 #2, DAV 1639, SIL's GO; the Silvis app's
+      # since 92c319b): the page this run just built, at its REAL URL in headless
+      # Chromium under its production CSP, every request answered by the check —
+      # this checkout's files, the database from fixtures, the Realtime socket
+      # closed, every other host (OneSignal's among them) aborted: nothing reaches
+      # a live host. It fails on a page error, a CSP violation, the ErrorBoundary,
+      # or no "On call now" line naming a fixture code; then nothing is pushed and
+      # Pages keeps the last build. Its --self-test plants each of those failures
+      # and must see each caught for its own reason. Chromium comes from
+      # Playwright's CDN at the version the lockfile pins (npx --no-install).
+      - name: Install Chromium for the render check
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Render check (the built page, fixtures only, production CSP)
+        run: node scripts/render-check.mjs
+
+      - name: Render check self-test (each failure it exists for, planted and caught)
+        run: node scripts/render-check.mjs --self-test
+
+      # Commit only: the push is the next step's, the one that holds the token.
       - name: Commit built files
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add index-source.html index.html version.json
@@ -93,5 +158,19 @@ jobs:
             echo "Nothing to commit (source unchanged)."
           else
             git commit -m "Build: compile index.html + bump version [skip ci]"
-            git push
+            touch "$RUNNER_TEMP/dsg-push-needed"
           fi
+
+      # The push, and the write token, alone: git only, with the token as the
+      # one-command http header actions/checkout would have stored, masked in the
+      # log. A rejected push (main moved during the build) fails here, and the
+      # live site stays on the previous build.
+      - name: Push the build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/dsg-push-needed" ]; then echo "Nothing to push."; exit 0; fi
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:main || { echo "::error::push to main rejected (main moved during the build). Re-run 'Build & deploy' from the Actions tab, or push any watched file; the live site stays on the previous build until then."; exit 1; }
