@@ -29278,12 +29278,15 @@ await (async () => {
 //       a weekend too: the weekend's #566a89 reads 4.19 there), the holiday's name, the APP-off line, the Fierce Primary /
 //       Backup lines - while each keeps its in-month ink on the in-month fills.
 //   RK3 the APP letter (DAV 1637): #a86a38 read 4.04:1 on its chip and 4.14 in Generate's preview; both sites take the
-//       legend's #965c2e (>= 4.5 on the chip, on white and on the preview's fills), and DK_SHEET keeps no #a86a38 pair.
+//       legend's #965c2e (>= 4.5 on the chip, on white and on the preview's fills), and DK_SHEET keeps no #a86a38 pair. The
+//       backup chip (css.backupBanner, DAV 1649's fixtures): #8a6a10 read 4.47 on its gradient's second stop; #7a5a18 reads
+//       >= 4.5 on both stops, and its dark twin on the warm fill the any-angle gradient rule gives it.
 //   RK4 every mutant (each anchor once) turns an RK check red.
 console.log("\nRK. Release I-b's I4 (2026-12-07)");
 await (async () => {
   const J = JSON.stringify;
   const IS0 = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const AS0 = fs.readFileSync(path.join(ROOT, "app-styles.js"), "utf8").replace(/\r\n/g, "\n");
   const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const isHex = (h) => /^#[0-9a-f]{6}$/i.test(String(h));
   const cr = (a, b) => (isHex(a) && isHex(b) ? +((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)).toFixed(3) : 0);
@@ -29291,7 +29294,7 @@ await (async () => {
   const cnt = (s, n) => s.split(n).length - 1;
   const calDkOf = (IS) => { try { return vm.runInNewContext("(" + (IS.match(/\nconst CAL_DK = (Object\.freeze\(\{[\s\S]*?\n\}\));\n/) || [])[1] + ")"); } catch (e) { return null; } };
   const LIGHT_IN = ["#f8f9fb", "#edf0f4", "#fef3d0", "#e8f0fc"]; // a weekday, a weekend, a Fierce primary week, a Fierce backup week
-  const run = (IS) => {
+  const run = (IS, AS = AS0) => {
     const r = {};
     const D = calDkOf(IS) || { cell: {}, day: {}, vac: {} };
     // RK1: the cell
@@ -29321,8 +29324,14 @@ await (async () => {
     const A1 = '<span style={{color:"#965c2e",fontWeight:700}}>A</span>', A2 = '<span style={{color:dk?CAL_DK.label.A:"#965c2e",fontWeight:700}}>A</span>';
     const dkA = /\["#a86a38", "#[0-9a-f]{6}"\]/.test(IS);
     r.app = ["#fcf4f0", "#ffffff", "#e8f0e8", "#f4faf4"].map((b) => cr("#965c2e", b));
+    // the backup chip: its ink on both of its gradient's stops, and its dark twin on the warm fill its gradient takes in dark mode
+    const bb = AS.match(/backupBanner: \{ background:"linear-gradient\((\d+)deg,(#[0-9a-f]{6}),(#[0-9a-f]{6})\)"[^}]*color:"(#[0-9a-f]{6})"/i) || [];
+    const twin = (IS.match(new RegExp('\\["' + (bb[4] || "#none") + '", "(#[0-9a-f]{6})"\\]', "i")) || [])[1];
+    const gfill = (IS.match(new RegExp('\\["' + (bb[2] || "#none") + '", "(#[0-9a-f]{6})"\\]', "i")) || [])[1];
+    r.backup = { ink: bb[4], stops: [cr(bb[4], bb[2]), cr(bb[4], bb[3])], twin, gfill, dark: cr(twin, gfill) };
     r.RK3 = cnt(IS, A1) === 1 && cnt(IS, A2) === 1 && cnt(IS, "#a86a38") === 0 && !dkA && r.app.every((c) => c >= 4.5)
-      && cnt(IS, '<span><span style={{color:dk?"#c08050":"#965c2e",fontWeight:700}}>A</span> APP</span>') === 1;
+      && cnt(IS, '<span><span style={{color:dk?"#c08050":"#965c2e",fontWeight:700}}>A</span> APP</span>') === 1
+      && bb.length === 5 && r.backup.stops.every((c) => c >= 4.5) && isHex(twin) && isHex(gfill) && lum(gfill) < 0.06 && r.backup.dark >= 4.5;
     return r;
   };
   const R = run(IS0);
@@ -29330,8 +29339,8 @@ await (async () => {
     R.RK1, J({ outFill: R.outFill }));
   check("RK2 (I4) measured with the real CAL_DK: the grey reads greyer than every in-month fill (light >= 1.1:1, dark >= 1.05) and is a neutral grey, the vacation bar still shows on it, and every text that sits on it bare reads >= 4.5:1 there in both modes (the day number, the holiday's name, the APP-off line, the two Fierce lines), each keeping its in-month ink elsewhere",
     R.RK2, J({ light: R.light, dark: R.dark, greyer: R.greyer }));
-  check("RK3 the APP letter (DAV 1637): #a86a38 (4.04:1 on its chip, 4.14 in Generate's preview) is gone; both sites take the legend's #965c2e, >= 4.5 on the chip, white and the preview's fills, and the dark table keeps no #a86a38 pair",
-    R.RK3, J(R.app));
+  check("RK3 the APP letter (DAV 1637): #a86a38 (4.04:1 on its chip, 4.14 in Generate's preview) is gone; both sites take the legend's #965c2e, >= 4.5 on the chip, white and the preview's fills, and the dark table keeps no #a86a38 pair; the backup chip's ink (DAV 1649's fixtures: #8a6a10 read 4.47) reads >= 4.5 on both of its gradient's stops, and its dark twin on the warm fill its gradient takes",
+    R.RK3, J({ app: R.app, backup: R.backup }));
   const allOk = (x) => x.RK1 && x.RK2 && x.RK3;
   const MUTANTS = [
     ["the 0.7 fade comes back on the cell", 'display:"flex", flexDirection:"column", minWidth:0, cursor:"pointer",\n                }}>', 'display:"flex", flexDirection:"column", minWidth:0, cursor:"pointer",\n                  ...(outM ? { opacity: 0.7 } : {}),\n                }}>'],
@@ -29346,14 +29355,16 @@ await (async () => {
     ["the Fierce Backup line's in-month ink on the grey (#1a6fa8, 4.13)", '(outM?"#2c5a80":"#1a6fa8")', '(outM?"#1a6fa8":"#1a6fa8")'],
     ["the preview's APP letter back to #a86a38", '<span style={{color:"#965c2e",fontWeight:700}}>A</span>', '<span style={{color:"#a86a38",fontWeight:700}}>A</span>'],
     ["the cell's APP letter back to #a86a38", '<span style={{color:dk?CAL_DK.label.A:"#965c2e",fontWeight:700}}>A</span>', '<span style={{color:dk?CAL_DK.label.A:"#a86a38",fontWeight:700}}>A</span>'],
+    ["the backup chip's ink back to #8a6a10 (4.47 on its second stop)", 'fontSize:11, fontWeight:700, color:"#7a5a18", letterSpacing:0.5 },', 'fontSize:11, fontWeight:700, color:"#8a6a10", letterSpacing:0.5 },', "as"],
   ];
   const survived = [];
-  for (const [name, from, to] of MUTANTS) {
-    if (cnt(IS0, from) !== 1) { survived.push(name + " (anchor not found once)"); continue; }
-    let m = null; try { m = run(IS0.replace(from, to)); } catch (e) { m = null; }
+  for (const [name, from, to, where] of MUTANTS) {
+    const base = where === "as" ? AS0 : IS0;
+    if (cnt(base, from) !== 1) { survived.push(name + " (anchor not found once)"); continue; }
+    let m = null; try { m = where === "as" ? run(IS0, AS0.replace(from, () => to)) : run(IS0.replace(from, () => to)); } catch (e) { m = null; }
     if (m && allOk(m)) survived.push(name);
   }
-  check(`RK4 every mutant turns an RK check red (${MUTANTS.length}: the fade back, the outM branch dropped, the grey too dark, too light, navy or blue in dark, each bare ink's in-month value on the grey, the APP letter back at either site)`,
+  check(`RK4 every mutant turns an RK check red (${MUTANTS.length}: the fade back, the outM branch dropped, the grey too dark, too light, navy or blue in dark, each bare ink's in-month value on the grey, the APP letter back at either site, the backup chip's ink back)`,
     allOk(R) && survived.length === 0, J(survived));
 })().catch(ex => check("RK harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 

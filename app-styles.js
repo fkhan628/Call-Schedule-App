@@ -17,7 +17,7 @@ const css = {
   btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"#f0f2f5", border:`1px solid ${a?"#1a6fa8":"#c8d0d8"}`, color:a?"#ffffff":"#5a6a78", borderRadius:7, padding:"7px 16px", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:font }),
   badge: (i, name) => { const c = (typeof surgeonColors==="function") ? surgeonColors(name, i) : PAL[i%7]; return { display:"inline-flex", alignItems:"center", background:c.tg, color:c.tx, border:`1px solid ${c.bd}`, borderRadius:5, padding:"2px 9px", fontSize:12, fontWeight:600, whiteSpace:"nowrap", letterSpacing:0.3 }; },
   appBadge: i => ({ display:"inline-flex", alignItems:"center", background:APP_PAL[i%APP_PAL.length].tg, color:APP_PAL[i%APP_PAL.length].tx, border:`1px solid ${APP_PAL[i%APP_PAL.length].bd}`, borderRadius:5, padding:"2px 9px", fontSize:12, fontWeight:600, whiteSpace:"nowrap", letterSpacing:0.3 }),
-  backupBanner: { background:"linear-gradient(90deg,#fef8e8,#fdf0d0)", border:"1px solid #e8d090", borderRadius:6, padding:"4px 10px", fontSize:11, fontWeight:700, color:"#8a6a10", letterSpacing:0.5 },
+  backupBanner: { background:"linear-gradient(90deg,#fef8e8,#fdf0d0)", border:"1px solid #e8d090", borderRadius:6, padding:"4px 10px", fontSize:11, fontWeight:700, color:"#7a5a18", letterSpacing:0.5 }, // release I-b (2026-12-07): #8a6a10 read 4.47:1 on the gradient's second stop (DAV 1649's fixtures); 6.00 / 5.62 now
 };
 
 /* ═══════════════════════════════════════════════════
