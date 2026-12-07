@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-nK0qJaiBXJQQO0lPg/Dz8mka/+HVl6wgQ21s49vMVjY=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-XRPZHo5m4bXSQFf/S70t47vOMi04Lcijp/oRx/9Y95o=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-6E1BtiqFpBi8Sz/qKKy8coTDdDRvh/AgfxyKJn5y2I0=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-KknsY+3GrkO4hEb26TUmUh/+ARyYc/rkNRHbWJtVBbE=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -40,12 +40,21 @@
       div[style*="grid-template-columns: repeat(7"] > div { border: 1px solid #ccc !important; min-height: 60px !important; font-size: 9px !important; }
       @page { margin: 0.5cm; size: landscape; }
     }
-    /* Mobile improvements */
-    @media (max-width: 600px) {
-      /* Every field a phone types into: 16 px keeps iOS from zooming in on focus (zoom is allowed since 2026-12-06).
-         Untyped inputs are text inputs too ([type="text"] alone missed them); number and textarea joined then. */
+    /* Every field a phone or tablet types into: 16 px keeps iOS from zooming in on focus (zoom is allowed since 2026-12-06).
+       Untyped inputs are text inputs too ([type="text"] alone missed them); number and textarea joined then. Release H
+       (2026-12-06): (pointer: coarse) adds a phone held sideways - wider than 600 px (an iPhone measured 750, its
+       filter-bar selects at 10-12 px) - and a tablet. The Silvis app's rule (SEC 1612); buttons stay width-only below. */
+    @media (pointer: coarse), (max-width: 600px) {
       select, textarea, input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"],
       input[type="date"], input[type="time"], input[type="search"], input[type="tel"], input[type="url"] { font-size: 16px !important; min-height: 38px; }
+    }
+    /* Release H: on a touch screen wider than a phone the Show bar's filter selects kept their own widths (100 / 90 / 100 px,
+       sized for 10 px text) and cut their 16 px words ("All Surge"): they take their own width there, as a phone's do below. */
+    @media (pointer: coarse) {
+      .cal-filters select { width: auto !important; }
+    }
+    /* Mobile improvements */
+    @media (max-width: 600px) {
       button { min-height: 36px; }
     }
     /* The Calendar on a phone (UI review, 2026-12-05). U9: the filter bar folds behind one Filters button (shown only
@@ -99,7 +108,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06j";
+    var APP_VERSION = "2026.12.06k";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -10550,6 +10559,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         div[style*="color:#5a6a78"], span[style*="color:#5a6a78"], p[style*="color:#5a6a78"] { color: #9aa0b8 !important; }
         div[style*="color:#7a8a98"], span[style*="color:#7a8a98"], p[style*="color:#7a8a98"], label[style*="color:#7a8a98"] { color: #7a80a0 !important; }
         div[style*="color:#1a6fa8"], span[style*="color:#1a6fa8"] { color: #5aafe8 !important; }
+        /* Release H (2026-12-06). The browser writes an inline colour as rgb(), so the line above (hex) never matched and every
+           card title (css.cardT: #1a6fa8, uppercase) read 2.94:1 on a dark card. This rule is in the form the browser writes and
+           scoped to the uppercase title: 6.6:1. A pale card that stays pale here (a gradient: Manual Adjustments, the Swap tool,
+           Calendar App Integration) keeps its title, the card's direct child, as it is - 4.9-5.1:1 on its own fill. The leading
+           space in " color:" keeps background-color: and border-color: out (cardT's colour is never first: fontSize is). */
+        div:not([style*="linear-gradient"]) > div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }
+        /* …and a button on the brand blue (the active tab, css.tab(true)) gets white text again, not the sheet's forced grey
+           (3.22:1 -> 5.41), the way the gradient buttons already do. An off calendar filter chip reads #8a90a8 (5.02:1). */
+        button[style*="background: rgb(26, 111, 168)"] { color: #fff !important; }
+        button.cal-filter-chip[aria-pressed="false"] { color: #8a90a8 !important; }
         div[style*="color:#6a7a88"], span[style*="color:#6a7a88"] { color: #8a90a8 !important; }
         div[style*="color:#4a5a68"], span[style*="color:#4a5a68"] { color: #b0b8c8 !important; }
         div[style*="color:#8a94a0"], span[style*="color:#8a94a0"] { color: #7080a0 !important; }
@@ -14785,7 +14804,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         const isW = e.type.includes("Wknd");
         const isH = e.type === "Holiday";
         const label = isH ? "H" : isD ? "S" : isW ? "W" : "N";
-        const color = isH ? "#c06020" : isD ? "#3080a8" : isW ? "#908050" : "#6850a0";
+        const color = dk && !isH && !isB ? isD ? CAL_DK.label.S : isW ? CAL_DK.label.W : CAL_DK.label.N : isH ? "#c06020" : isD ? "#2b7296" : isW ? "#776a42" : "#6850a0";
         return React.createElement("div", {
           key: j,
           style: {
@@ -15918,13 +15937,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 11,
       fontWeight: 600,
-      color: dkSubtext,
+      color: dk ? dkSubtext : "#677684",
       marginRight: 4
     }
   }, "Show:"), [{
     key: "svc",
     label: "Service Wk",
-    color: "#3080a8",
+    color: "#2b7296",
     icon: "S"
   }, {
     key: "night",
@@ -15934,7 +15953,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, {
     key: "wknd",
     label: "Weekends",
-    color: "#908050",
+    color: "#776a42",
     icon: "W"
   }, {
     key: "app",
@@ -15959,24 +15978,26 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, ...(appOffVisible ? [{
     key: "appOff",
     label: "APP Off",
-    color: "#7a8a98",
+    color: "#5f6e7b",
     icon: "☕"
   }] : [])].map(f => React.createElement("button", {
     key: f.key,
+    className: "cal-filter-chip",
+    "aria-pressed": !!calFilters[f.key],
     onClick: () => toggleFilter(f.key),
     style: {
       background: calFilters[f.key] ? f.color + "18" : "transparent",
       border: `1px solid ${calFilters[f.key] ? f.color : dk ? "#3a4a6e" : "#d0d8e0"}`,
-      color: calFilters[f.key] ? f.color : dkSubtext,
+      color: calFilters[f.key] ? f.color : dk ? "#8a90a8" : "#677684",
       borderRadius: 5,
       padding: "3px 8px",
       fontSize: 10,
       fontWeight: 600,
       cursor: "pointer",
-      fontFamily: font,
-      opacity: calFilters[f.key] ? 1 : 0.5
+      fontFamily: font
     }
   }, f.icon, " ", f.label)), React.createElement("span", {
+    "aria-hidden": "true",
     style: {
       margin: "0 4px",
       color: dkSubtext
@@ -15998,6 +16019,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     };
     return React.createElement("button", {
+      className: "cal-filter-chip",
       onClick: toggleMe,
       "aria-pressed": meOn,
       "aria-label": meLabel,
@@ -16005,14 +16027,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         background: meOn ? dk ? "#1a4a78" : "#1a6fa818" : "transparent",
         border: `1px solid ${meOn ? dk ? "#7ab8e8" : "#1a6fa8" : dk ? "#3a4a6e" : "#d0d8e0"}`,
-        color: meOn ? dk ? "#7ab8e8" : "#1a6fa8" : dkSubtext,
+        color: meOn ? dk ? "#7ab8e8" : "#1a6fa8" : dk ? "#8a90a8" : "#677684",
         borderRadius: 5,
         padding: "3px 8px",
         fontSize: 10,
         fontWeight: 600,
         cursor: "pointer",
-        fontFamily: font,
-        opacity: meOn ? 1 : 0.75
+        fontFamily: font
       }
     }, "👤 Me");
   })(), React.createElement("select", {
@@ -16685,7 +16706,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         const isD = e.type.includes("Svc");
         const isW = e.type.includes("Wknd");
         const label = isD ? "S" : isW ? "W" : "N";
-        const color = dk ? isD ? CAL_DK.label.S : isW ? CAL_DK.label.W : CAL_DK.label.N : isD ? "#3080a8" : isW ? "#908050" : "#6850a0";
+        const color = dk ? isD ? CAL_DK.label.S : isW ? CAL_DK.label.W : CAL_DK.label.N : isD ? "#2b7296" : isW ? "#776a42" : "#6850a0";
         const highlighted = sf && e.surgeon === sf;
         const sc = surgeonColors((_sMap$e$surgeon0 = sMap[e.surgeon]) === null || _sMap$e$surgeon0 === void 0 ? void 0 : _sMap$e$surgeon0.name, (_sMap$e$surgeon1 = sMap[e.surgeon]) === null || _sMap$e$surgeon1 === void 0 ? void 0 : _sMap$e$surgeon1.idx);
         const hoHour = e.hoPart ? typeof hourLabel === "function" ? hourLabel(parseInt(e.hoAt, 10)) : e.hoAt : "";
@@ -16901,11 +16922,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       fierce: "#e0c060",
       fierceBkp: "#7ab8e8"
     } : {
-      svc: "#3080a8",
-      sat: "#3080a8",
+      svc: "#2b7296",
+      sat: "#2b7296",
       night: "#6850a0",
-      wkndFri: "#908050",
-      wkndSun: "#908050",
+      wkndFri: "#776a42",
+      wkndSun: "#776a42",
       app: "#985020",
       cover: "#c06020",
       fierce: "#8a6a10",
@@ -17102,7 +17123,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, React.createElement("span", null, React.createElement("span", {
     style: {
-      color: "#3080a8",
+      color: dk ? CAL_DK.label.S : "#2b7296",
       fontWeight: 700
     }
   }, "S"), " Service Wk"), React.createElement("span", null, React.createElement("span", {
@@ -17112,17 +17133,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, "N"), " Night"), React.createElement("span", null, React.createElement("span", {
     style: {
-      color: "#908050",
+      color: dk ? CAL_DK.label.W : "#776a42",
       fontWeight: 700
     }
   }, "W"), " Weekend (Fri night, Sun)"), React.createElement("span", null, React.createElement("span", {
     style: {
-      color: dk ? "#c08050" : "#a86a38",
+      color: dk ? "#c08050" : "#965c2e",
       fontWeight: 700
     }
   }, "A"), " APP"), React.createElement("span", null, React.createElement("span", {
     style: {
-      color: "#8a6a10",
+      color: dk ? CAL_DK.label.B : "#8a6a10",
       fontWeight: 700
     }
   }, "B"), " Backup"), React.createElement("span", null, React.createElement("span", {
