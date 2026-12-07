@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-ECvqNeRNvROAlg+kzbGUofEQB9MCnSUYf/GWmXTTy4g=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-aNoPgLlRcd9hDj/G3q5bJ3brAN45yDZrqyp3HJqyZjs=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-Z5CFEUTlgOGnooKzFKvzRIkx6ezoOuZW9qURG1pfmS4=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-TWCqpt4HyqlIJqJMfbetpNlDEKIBnk/rGr/0B4oe+yM=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -92,7 +92,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06g";
+    var APP_VERSION = "2026.12.06h";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -365,9 +365,167 @@ const CAL_DK = Object.freeze({
     app: ["#3a2a22", "#6a4a38", "#e8a878"]
   })
 });
+const DSG_KEEP = Object.freeze({
+  V: 1,
+  key: who => "dsg-offline:" + who,
+  FIELDS: Object.freeze(["surgeons", "apps", "vacations", "noCallDays", "backupMondays", "fierceBackup", "schedule", "priorCounts", "year1Counts", "startMonth", "startYear", "numWeeks", "holidayAssignments", "startMondayOverride", "silvisRule"]),
+  make: (bundle, appShifts, at) => {
+    const b = {};
+    DSG_KEEP.FIELDS.forEach(k => {
+      if (bundle && bundle[k] !== undefined) b[k] = bundle[k];
+    });
+    return JSON.stringify({
+      v: DSG_KEEP.V,
+      at,
+      bundle: b,
+      appShifts: appShifts && typeof appShifts === "object" ? appShifts : {}
+    });
+  },
+  parse: s => {
+    try {
+      const o = typeof s === "string" ? JSON.parse(s) : null;
+      if (!o || o.v !== DSG_KEEP.V || typeof o.at !== "string" || !Number.isFinite(Date.parse(o.at))) return null;
+      if (!o.bundle || typeof o.bundle !== "object" || !o.bundle.schedule || typeof o.bundle.schedule !== "object" || Array.isArray(o.bundle.schedule)) return null;
+      if (!Object.keys(o.bundle.schedule).length) return null;
+      return o;
+    } catch (e) {
+      return null;
+    }
+  },
+  read: who => {
+    if (!who) return null;
+    try {
+      return DSG_KEEP.parse(localStorage.getItem(DSG_KEEP.key(who)));
+    } catch (e) {
+      return null;
+    }
+  },
+  write: (who, s) => {
+    if (!who || typeof s !== "string") return false;
+    try {
+      localStorage.setItem(DSG_KEEP.key(who), s);
+      return true;
+    } catch (e) {
+      console.warn("The offline copy wasn't kept (storage full or blocked):", e);
+      return false;
+    }
+  },
+  drop: who => {
+    if (!who) return;
+    try {
+      localStorage.removeItem(DSG_KEEP.key(who));
+    } catch (e) {}
+  },
+  asOf: (at, now, withDate) => {
+    const d = new Date(at),
+      n = now ? new Date(now) : new Date();
+    const time = d.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit"
+    });
+    return !withDate && d.toDateString() === n.toDateString() ? time : d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric"
+    }) + ", " + time;
+  },
+  isOld: (at, now) => (now ? Date.parse(now) : Date.now()) - Date.parse(at) > 24 * 60 * 60 * 1000
+});
+const DSG_URL_PUBLIC = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get("public") === "1";
+  } catch (e) {
+    return false;
+  }
+})();
+const dsgKeepWho = () => {
+  if (DSG_URL_PUBLIC) return "public";
+  try {
+    const s = typeof auth !== "undefined" && auth && typeof auth._storedSession === "function" ? auth._storedSession() : null;
+    const sub = s && s.access_token && typeof _jwtSub === "function" ? _jwtSub(s.access_token) : null;
+    return sub ? "u:" + sub : null;
+  } catch (e) {
+    return null;
+  }
+};
+const DSG_NET = (() => {
+  const st = {
+    lastGoodAt: 0,
+    good: 0,
+    fail: 0,
+    snapshot: false,
+    snapAt: 0,
+    onGood: null,
+    realFetch: null
+  };
+  if (typeof window === "undefined" || typeof window.fetch !== "function") return st;
+  const real = window.fetch.bind(window);
+  st.realFetch = real;
+  const isDb = input => {
+    try {
+      const u = typeof input === "string" ? input : input && typeof input.url === "string" ? input.url : String(input || "");
+      return typeof SUPABASE_URL === "string" && u.indexOf(SUPABASE_URL) === 0;
+    } catch (e) {
+      return false;
+    }
+  };
+  const answered = (res, sentAt) => {
+    if (res && res.status < 500) {
+      st.lastGoodAt = Date.now();
+      st.good++;
+      if (typeof st.onGood === "function") {
+        try {
+          st.onGood(sentAt);
+        } catch (e) {}
+      }
+    } else st.fail++;
+  };
+  window.fetch = function (input, init) {
+    if (!isDb(input)) return real(input, init);
+    if (st.snapshot) return Promise.reject(new TypeError("Offline — the copy kept on this device is shown; nothing is sent until the page reloads."));
+    const sentAt = Date.now();
+    const p = real(input, init);
+    p.then(res => answered(res, sentAt), () => {
+      st.fail++;
+    });
+    return p;
+  };
+  st.mark = () => {
+    const m = {
+      good: st.good,
+      fail: st.fail
+    };
+    st.good = 0;
+    st.fail = 0;
+    return m;
+  };
+  return st;
+})();
+const DSG_WATCH = Object.freeze({
+  FAST_MS: 5000,
+  STEPS: Object.freeze([30000, 60000, 120000]),
+  level: () => {
+    try {
+      const n = Number(sessionStorage.getItem("dsg-offline-watch"));
+      return Number.isInteger(n) && n > 0 && n < DSG_WATCH.STEPS.length ? n : 0;
+    } catch (e) {
+      return 0;
+    }
+  },
+  ms: () => DSG_WATCH.STEPS[DSG_WATCH.level()],
+  bump: () => {
+    try {
+      sessionStorage.setItem("dsg-offline-watch", String(Math.min(DSG_WATCH.level() + 1, DSG_WATCH.STEPS.length - 1)));
+    } catch (e) {}
+  },
+  reset: () => {
+    try {
+      sessionStorage.removeItem("dsg-offline-watch");
+    } catch (e) {}
+  }
+});
 function CallSchedule() {
   var _sMap$callNow$sid, _aMap$appNow$aid, _sMap$mineViewId, _find, _surgeons$find18;
-  const isPublicMode = useMemo(() => {
+  const urlPublicMode = useMemo(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       return params.get("public") === "1";
@@ -375,6 +533,13 @@ function CallSchedule() {
       return false;
     }
   }, []);
+  const [isPublicMode, setIsPublicMode] = useState(urlPublicMode);
+  const offlineSnapRef = useRef(null);
+  const [offlineSnap, setOfflineSnap] = useState(null);
+  const offlineLineRef = useRef(null);
+  const [offlineLine, setOfflineLine] = useState(null);
+  const keptAtRef = useRef(0);
+  const [keepNudge, setKeepNudge] = useState(0);
   const isOrView = useMemo(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -408,6 +573,8 @@ function CallSchedule() {
     return next;
   }, [commitSchedule]);
   const [appShifts, setAppShifts] = useState({});
+  const appShiftsKeepRef = useRef(appShifts);
+  appShiftsKeepRef.current = appShifts;
   const [appShiftsLoaded, setAppShiftsLoaded] = useState(false);
   const [appDayOff, setAppDayOff] = useState({});
   const [appDayOffLoaded, setAppDayOffLoaded] = useState(false);
@@ -960,6 +1127,8 @@ function CallSchedule() {
   const [tradeReturnWeek, setTradeReturnWeek] = useState("");
   const [tradeReturnShift, setTradeReturnShift] = useState("");
   const [authUser, setAuthUser] = useState(null);
+  const authUidKeepRef = useRef(null);
+  authUidKeepRef.current = authUser && authUser.id ? authUser.id : null;
   const [authLoading, setAuthLoading] = useState(true);
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -1838,9 +2007,11 @@ function CallSchedule() {
       setVacations(vac);
       setNoCallDays(nc);
       if (Array.isArray(rows) && rows.length > 0) everHadRealDataRef.current = true;
+      return true;
     } catch (e) {
       console.error("time_off load failed", e);
       if (!quiet) showToast("Couldn't load vacations — data shown may be incomplete.", "error");
+      return false;
     }
   };
   const loadSilvisFeed = async quiet => {
@@ -2172,14 +2343,171 @@ function CallSchedule() {
     if (r.ok) clearHere();
     return r;
   };
+  const keepOfflineCopy = () => {
+    if (offlineSnapRef.current || !schedSyncRef.current || !schedSyncRef.current.isSeeded() || loadFailedRef.current || !stateBundleRef.current) return false;
+    if (schedSyncRef.current.pending().length) return false;
+    const who = urlPublicMode ? "public" : authUidKeepRef.current ? "u:" + authUidKeepRef.current : null;
+    if (!who) return false;
+    const ok = DSG_KEEP.write(who, DSG_KEEP.make(stateBundleRef.current(), appShiftsKeepRef.current, new Date().toISOString()));
+    if (ok) keptAtRef.current = Date.now();
+    return ok;
+  };
+  const enterOfflineCopy = kept => {
+    if (offlineSnapRef.current || !kept || !kept.bundle) return false;
+    const b = kept.bundle;
+    offlineSnapRef.current = {
+      at: kept.at
+    };
+    DSG_NET.snapAt = Date.now();
+    DSG_NET.snapshot = true;
+    commitSchedule(b.schedule);
+    if (Array.isArray(b.surgeons)) setSurgeons(b.surgeons);
+    if (Array.isArray(b.apps)) setApps(b.apps);
+    if (b.vacations && typeof b.vacations === "object") setVacations(b.vacations);
+    if (b.noCallDays && typeof b.noCallDays === "object") setNoCallDays(b.noCallDays);
+    if (Array.isArray(b.backupMondays)) setBackupMondaySet(new Set(b.backupMondays));
+    if (Array.isArray(b.fierceBackup)) setFierceBackupSet(new Set(b.fierceBackup));
+    if (b.priorCounts && typeof b.priorCounts === "object") setPriorCounts(b.priorCounts);
+    if (b.year1Counts && typeof b.year1Counts === "object") setYear1Counts(b.year1Counts);
+    if (b.startMonth !== undefined) setStartMonth(b.startMonth);
+    if (b.startYear !== undefined) setStartYear(b.startYear);
+    if (b.numWeeks) setNumWeeks(b.numWeeks);
+    if (b.startMondayOverride !== undefined) setStartMondayOverride(b.startMondayOverride || "");
+    if (b.holidayAssignments && typeof b.holidayAssignments === "object") setHolidayAssignments(b.holidayAssignments);
+    if (b.silvisRule) setSilvisRule(sfRule(b.silvisRule));
+    if (kept.appShifts && typeof kept.appShifts === "object") setAppShifts(kept.appShifts);
+    setOfflineSnap({
+      at: kept.at
+    });
+    setIsPublicMode(true);
+    setAuthLoading(false);
+    setLoaded(true);
+    setToasts([]);
+    showToast(`Offline — showing the schedule kept on this device, as of ${DSG_KEEP.asOf(kept.at)}. It updates by itself when the connection is back.`, "info");
+    return true;
+  };
+  const keptForUidRef = useRef(null);
+  useEffect(() => {
+    const uid = authUser && authUser.id ? authUser.id : null,
+      prev = keptForUidRef.current;
+    if (prev && prev !== uid) DSG_KEEP.drop("u:" + prev);
+    keptForUidRef.current = uid;
+  }, [authUser]);
+  useEffect(() => {
+    if (keepNudge) keepOfflineCopy();
+  }, [keepNudge]);
+  useEffect(() => {
+    let reloading = false;
+    DSG_NET.onGood = sentAt => {
+      if (offlineSnapRef.current) {
+        if (sentAt >= DSG_NET.snapAt && !reloading) {
+          reloading = true;
+          try {
+            window.location.reload();
+          } catch (e) {
+            reloading = false;
+          }
+        }
+        return;
+      }
+      if (offlineLineRef.current) {
+        offlineLineRef.current = null;
+        setOfflineLine(null);
+      }
+    };
+    return () => {
+      DSG_NET.onGood = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!offlineSnap) return;
+    const probe = async () => {
+      if (!DSG_NET.realFetch) return;
+      const t0 = Date.now();
+      try {
+        const r = await DSG_NET.realFetch(`${SUPABASE_URL}/rest/v1/schedule_weeks?select=week_monday&limit=1`, {
+          headers: dbHeaders,
+          cache: "no-store"
+        });
+        if (r.status < 500 && Date.now() - t0 < DSG_WATCH.FAST_MS && DSG_NET.onGood) {
+          DSG_WATCH.bump();
+          DSG_NET.onGood(t0);
+        }
+      } catch (e) {}
+    };
+    const onVis = () => {
+      if (!document.hidden) probe();
+    };
+    const t = setInterval(probe, DSG_WATCH.ms());
+    window.addEventListener("online", probe);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("online", probe);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [offlineSnap]);
+  useEffect(() => {
+    if (!loaded || offlineSnap) return;
+    let streak = 0,
+      probeT = null;
+    DSG_NET.mark();
+    const show = () => {
+      if (offlineLineRef.current || offlineSnapRef.current) return;
+      offlineLineRef.current = {
+        at: DSG_NET.lastGoodAt ? new Date(DSG_NET.lastGoodAt).toISOString() : new Date().toISOString()
+      };
+      setOfflineLine(offlineLineRef.current);
+    };
+    const probe = async () => {
+      probeT = null;
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/schedule_weeks?select=week_monday&limit=1`, {
+          headers: dbHeaders,
+          cache: "no-store"
+        });
+        if (r.status < 500) {
+          streak = 0;
+          return;
+        }
+      } catch (e) {}
+      streak = Math.max(streak, 1) + 1;
+      show();
+    };
+    const tick = () => {
+      const m = DSG_NET.mark();
+      if (m.good > 0) {
+        streak = 0;
+        if (!m.fail && Date.now() - keptAtRef.current > 600000) keepOfflineCopy();
+        return;
+      }
+      if (!m.fail) return;
+      streak++;
+      if (streak >= 2) show();else if (!probeT) probeT = setTimeout(probe, 15000);
+    };
+    const onHide = () => {
+      if (!offlineLineRef.current && Date.now() - keptAtRef.current > 60000) keepOfflineCopy();
+    };
+    const t = setInterval(tick, 60000);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      clearInterval(t);
+      if (probeT) clearTimeout(probeT);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [loaded, offlineSnap]);
   useEffect(() => {
     const readSignedIn = (table, opts) => typeof db.querySignedIn === "function" ? db.querySignedIn(table, opts) : db.query(table, opts);
+    const offlineWatch = setTimeout(() => {
+      if (!offlineSnapRef.current && DSG_NET.lastGoodAt === 0 && !schedSyncRef.current.isSeeded()) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
+    }, 12000);
     (async () => {
       loadFailedRef.current = false;
       try {
         const {
           data: row
         } = await supabase.from("call_schedule_data").select("data,updated_at").eq("id", "main").single();
+        if (offlineSnapRef.current) return;
         setupReadRef.current = true;
         if (setupSyncRef.current.loadFail) {
           setupSyncRef.current.loadFail = false;
@@ -2275,17 +2603,32 @@ function CallSchedule() {
       } catch (e) {
         console.error("Supabase load error:", e);
         loadFailedRef.current = true;
+        if (offlineSnapRef.current) return;
         showToast("Couldn't load the latest data — check your connection and reload.", "error");
       }
+      if (offlineSnapRef.current) return;
+      let engineOk = false,
+        engineGotNoAnswer = false;
       {
         const sr = await schedSyncRef.current.load();
+        engineOk = !!sr.ok;
+        engineGotNoAnswer = !sr.ok && (!!sr.thrown || sr.reason === "timeout");
         if (sr.ok && Object.keys(scheduleRef.current).length) everHadRealDataRef.current = true;
       }
+      if (!engineOk && engineGotNoAnswer && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));
+      if (offlineSnapRef.current) return;
+      let timeOffOk = true;
       if (USE_TIME_OFF) {
-        await loadTimeOff();
+        timeOffOk = (await loadTimeOff()) === true;
       }
+      if (offlineSnapRef.current) return;
       await loadSilvisFeed();
       refreshSilvisFeed(true);
+      clearTimeout(offlineWatch);
+      if (!engineOk && DSG_NET.lastGoodAt === 0 && !offlineSnapRef.current) enterOfflineCopy(DSG_KEEP.read(dsgKeepWho()));else if (engineOk && timeOffOk && !loadFailedRef.current && !offlineSnapRef.current) {
+        setKeepNudge(n => n + 1);
+        DSG_WATCH.reset();
+      }
       setLoaded(true);
       loadedAtRef.current = Date.now();
     })();
@@ -2412,6 +2755,7 @@ function CallSchedule() {
     const pollInterval = setInterval(refreshAll, 60000);
     return () => {
       clearInterval(pollInterval);
+      clearTimeout(offlineWatch);
     };
   }, [reloadTrigger]);
   const [toasts, setToasts] = useState([]);
@@ -2499,7 +2843,14 @@ function CallSchedule() {
   const [reauthSheet, setReauthSheet] = useState(false);
   const [reauthPassword, setReauthPassword] = useState("");
   const [reauthError, setReauthError] = useState("");
+  const offlineRefusesEdit = () => {
+    const o = offlineSnapRef.current || offlineLineRef.current;
+    if (!o) return false;
+    showToast(`Offline — showing the schedule as of ${DSG_KEEP.asOf(o.at)}. Nothing was changed; try again when the connection is back.`, "error");
+    return true;
+  };
   const schedEditable = (job, own) => {
+    if (typeof offlineRefusesEdit === "function" && offlineRefusesEdit()) return false;
     if (!schedSyncRef.current.isSeeded()) {
       showToast("The schedule hasn't loaded yet — nothing was changed. It retries every minute; try again shortly.", "error");
       return false;
@@ -8116,6 +8467,7 @@ function CallSchedule() {
     });
   };
   const setupEditable = () => {
+    if (typeof offlineRefusesEdit === "function" && offlineRefusesEdit()) return false;
     if (setupReadRef.current && !loadFailedRef.current) return true;
     showToast("The shared setup hasn't loaded yet — nothing was changed. It retries every minute; try again shortly.", "error");
     return false;
@@ -10690,7 +11042,36 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: _objectSpread(_objectSpread({}, css.sub), {}, {
       color: dk ? "#8a9ab0" : "#5d6b78"
     })
-  }, isPublicMode ? React.createElement(React.Fragment, null, React.createElement("span", null, isOrView ? "OR board · read-only" : "Read-only view"), lastSyncRef.current && React.createElement(React.Fragment, null, " · Last updated: ", new Date(lastUpdatedAt).toLocaleString(undefined, {
+  }, isPublicMode ? React.createElement(React.Fragment, null, React.createElement("span", null, isOrView ? "OR board · read-only" : "Read-only view"), offlineSnap ? React.createElement("span", {
+    role: "status",
+    style: {
+      color: dk ? "#f0c070" : "#8a5a10",
+      fontWeight: 700,
+      fontSize: isOrView ? 20 : undefined
+    }
+  }, " · ⚠ Offline — showing the schedule as of ", DSG_KEEP.asOf(offlineSnap.at, null, isOrView), DSG_KEEP.isOld(offlineSnap.at) ? " — may be out of date" : "", " ", React.createElement("button", {
+    onClick: reloadToResync,
+    style: {
+      marginLeft: 4,
+      background: "transparent",
+      border: `1px solid ${dk ? "#f0c070" : "#8a5a10"}`,
+      color: "inherit",
+      borderRadius: 6,
+      padding: "1px 8px",
+      fontSize: "inherit",
+      fontWeight: 700,
+      cursor: "pointer",
+      fontFamily: font
+    }
+  }, "Try again")) : React.createElement(React.Fragment, null, offlineLine && React.createElement("span", {
+    role: "status",
+    "aria-live": "polite",
+    style: {
+      color: dk ? "#f0c070" : "#8a5a10",
+      fontWeight: 700,
+      fontSize: isOrView ? 20 : undefined
+    }
+  }, " · ⚠ Offline — showing the schedule as of ", DSG_KEEP.asOf(offlineLine.at, null, isOrView), DSG_KEEP.isOld(offlineLine.at) ? " — may be out of date" : ""), lastSyncRef.current && React.createElement(React.Fragment, null, " · Last updated: ", new Date(lastUpdatedAt).toLocaleString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -10741,7 +11122,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       cursor: "pointer",
       fontFamily: font
     }
-  }, "Reload"))) : React.createElement(React.Fragment, null, "Call Schedule · Surgeons + APPs", saveStatusShown && React.createElement("span", {
+  }, "Reload")))) : React.createElement(React.Fragment, null, "Call Schedule · Surgeons + APPs", offlineLine && React.createElement("span", {
+    role: "status",
+    "aria-live": "polite",
+    style: {
+      marginLeft: 8,
+      color: dk ? "#f0c070" : "#8a5a10",
+      fontWeight: 700,
+      fontSize: 11
+    }
+  }, "⚠ Offline — showing the schedule as of ", DSG_KEEP.asOf(offlineLine.at), " (new edits paused)"), saveStatusShown && React.createElement("span", {
     role: "status",
     "aria-live": "polite",
     style: {
@@ -23968,6 +24358,7 @@ function createSchedSync(deps) {
   let known = {};
   let seeded = false;
   let loadFailed = false;
+  let lastReadThrown = false;
   let gen = 0;
   const sent = {};
   const failed = new Set();
@@ -24315,6 +24706,7 @@ function createSchedSync(deps) {
   };
   const readAll = async () => {
     const r = await readReq(`${base()}?select=week_monday,data,version,updated_at&order=week_monday.asc&limit=5000`);
+    lastReadThrown = !!r.thrown;
     return r.thrown || !r.ok || !Array.isArray(r.body) ? null : r.body;
   };
   const readSome = async keys => {
@@ -24942,7 +25334,8 @@ function createSchedSync(deps) {
       loadFailed = true;
       report();
       return {
-        ok: false
+        ok: false,
+        thrown: lastReadThrown
       };
     }
     known = {};
