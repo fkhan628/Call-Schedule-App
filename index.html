@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-cMNYCsjJeowjqXBhHXxGeJnlTIuNrt9cVEJYT7pvF98=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-5TfrFj+5+yiSKo4Ctz9zPMO8rFHmqDMzrqtOGqTShOo=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-z5a5wWPiWakoZc02TSxCHhYDyTEKb6seNDyPmnZwO6w=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-zStTgyd9B+GULlm5Hxf9XIauBVvyV5tSAO93HAyeOfY=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -108,7 +108,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.07a";
+    var APP_VERSION = "2026.12.07b";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -715,7 +715,6 @@ function CallSchedule() {
   const [statsTab, setStatsTab] = useState(null);
   const [auditEntries, setAuditEntries] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
-  const [seedDebug, setSeedDebug] = useState(null);
   const [showAllMyVacs, setShowAllMyVacs] = useState(false);
   const [showAllMyNoCall, setShowAllMyNoCall] = useState(false);
   const [showAllMySilvis, setShowAllMySilvis] = useState(false);
@@ -6475,22 +6474,6 @@ function CallSchedule() {
     const prefs = buildPrefs();
     const availability = buildGenAvailability();
     const prevWeekSeed = buildPrevWeekSeed();
-    try {
-      const _first = mondays[0];
-      const _prevKey = _first ? fmt(addD(_first, -7)) : "(no mondays)";
-      setSeedDebug({
-        first: _first ? fmt(_first) : "(none)",
-        prevKey: _prevKey,
-        prevFound: !!schedule[_prevKey],
-        seedDayCall: prevWeekSeed && prevWeekSeed.dayCall ? nameOf(prevWeekSeed.dayCall) : "(none)",
-        recentDcCount: prevWeekSeed ? Object.keys(prevWeekSeed.recentDc || {}).length : 0,
-        scheduleWeeks: Object.keys(schedule).length
-      });
-    } catch (e) {
-      setSeedDebug({
-        error: String(e)
-      });
-    }
     if (silvisActive) {
       const st = sfStatus(silvisDays.fetchedAt);
       const periodEnd = mondays.length ? fmt(addD(mondays[mondays.length - 1], 6)) : null;
@@ -10681,6 +10664,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         /* Details/summary */
         details summary { color: #6080c0 !important; }
         details div { color: #9aa0b8 !important; }
+        /* C4 (the Generate tidy): "How was this ranked?" sits in Needs your OK's brown box, at the footnote's 0.85: the box's
+           own ink there (7.12:1), not the two rules above (the summary's blue read 3.05:1 on it, the text's grey 4.46) */
+        .gen-rank > summary, .gen-rank > div { color: #f0c890 !important; }
         /* Checkboxes labels */
         label[style*="color:#5a6a78"], label[style*="color:#3a4a58"] { color: #9aa0b8 !important; }
         /* Links and highlights */
@@ -14757,7 +14743,21 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         fontSize: 11,
         opacity: 0.85
       }
-    }, previewOrigin === "json" ? "These are in the loaded file — the generator didn't choose them. Everything the ranking looks at is listed here; review each before publishing. Re-roll replaces the file with a generated schedule; Search more keeps it unless it finds a better one." : "The search ranks schedules in this order: no time off and no two nights in a row (designed holiday runs aside — anything left breaking them is under Must fix), FAK's last resort, service weeks even, weekends even, the least strain, the mildest bends, totals even — this is the best it found. Search more looks further; Re-roll starts over."), React.createElement("label", {
+    }, previewOrigin === "json" ? "These are in the loaded file — the generator didn't choose them. Everything the ranking looks at is listed here; review each before publishing. Re-roll replaces the file with a generated schedule; Search more keeps it unless it finds a better one." : React.createElement(React.Fragment, null, "This is the best the search found — Search more looks further; Re-roll starts over.", React.createElement("details", {
+      className: "gen-rank",
+      style: {
+        marginTop: 3
+      }
+    }, React.createElement("summary", {
+      style: {
+        cursor: "pointer",
+        fontWeight: 600
+      }
+    }, "How was this ranked?"), React.createElement("div", {
+      style: {
+        marginTop: 3
+      }
+    }, "The search ranks schedules in this order: no time off and no two nights in a row (designed holiday runs aside — anything left breaking them is under Must fix), FAK's last resort, service weeks even, weekends even, the least strain, the mildest bends, totals even.")))), React.createElement("label", {
       style: {
         display: "flex",
         alignItems: "center",
@@ -14899,7 +14899,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         return React.createElement("div", {
           key: j,
           style: {
-            fontSize: 9,
+            fontSize: 10,
             marginBottom: 1,
             padding: "0 1px",
             borderRadius: 2,
@@ -14910,7 +14910,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           style: {
             color: "#8a6a10",
             fontWeight: 700,
-            fontSize: 7,
+            fontSize: 10,
             marginRight: 1
           }
         }, "B"), React.createElement("span", {
@@ -14929,7 +14929,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         return React.createElement("div", {
           key: "a" + j,
           style: {
-            fontSize: 9,
+            fontSize: 10,
             marginBottom: 1,
             padding: "0 1px",
             overflowWrap: "anywhere"
@@ -14946,29 +14946,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }, ((_aMap$e$appId2 = aMap[e.appId]) === null || _aMap$e$appId2 === void 0 ? void 0 : _aMap$e$appId2.name) || "?"));
       }), vacList.length > 0 && React.createElement("div", {
         style: {
-          fontSize: 8,
-          color: "#a07070",
+          fontSize: 10,
+          color: dk ? CAL_DK.vac.ink : "#4a5a68",
           marginTop: 1,
           overflowWrap: "anywhere"
         }
       }, "🏖", vacList.map(v => v.name).join(", ")));
-    }))), (isScheduler || (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin") && seedDebug && previewOrigin !== "json" && React.createElement("div", {
-      style: {
-        background: dk ? "#2a2410" : "#fffbe8",
-        border: "1px solid #e0c870",
-        borderRadius: 6,
-        padding: "8px 12px",
-        marginBottom: 10,
-        fontFamily: mono,
-        fontSize: 11,
-        color: dk ? "#d8c890" : "#7a5a10"
-      }
-    }, React.createElement("div", {
-      style: {
-        fontWeight: 700,
-        marginBottom: 3
-      }
-    }, "🔧 boundary seed (debug)"), seedDebug.error ? React.createElement("div", null, "error: ", seedDebug.error) : React.createElement(React.Fragment, null, React.createElement("div", null, "first week generated: ", React.createElement("strong", null, seedDebug.first)), React.createElement("div", null, "looked up prior week: ", React.createElement("strong", null, seedDebug.prevKey), " → ", seedDebug.prevFound ? "FOUND ✓" : "NOT in schedule ✗"), React.createElement("div", null, "prior service-week surgeon: ", React.createElement("strong", null, seedDebug.seedDayCall)), React.createElement("div", null, "recentDc surgeons captured: ", seedDebug.recentDcCount, " · schedule has ", seedDebug.scheduleWeeks, " weeks"))), (() => {
+    }))), (() => {
       const totals = surgeons.map(s => {
         const ps = pStats[s.id] || {};
         return {
