@@ -8532,6 +8532,10 @@ console.log("\nCZ2. Sunday handoff: the calendar and On Call Today");
     return Object.assign({}, n, { props: Object.assign({}, n.props, { style: st }) });
   });
   if (KO.cells) { const mainCells = KO.cells; KO.cells = (env) => batch3(mainCells(env)); }
+  // (changed ON PURPOSE 2026-12-06, release H: the light service / weekend inks #3080a8 / #908050 are #2b7296 / #776a42 -
+  // read as text at 4.5:1, RH2. Main's chips are read with exactly that change; everything else still main's, byte for byte.)
+  const releaseH = (nodes) => JSON.parse(JSON.stringify(nodes === undefined ? null : nodes).split('"#3080a8"').join('"#2b7296"').split('"#908050"').join('"#776a42"'));
+  if (KO.cells) { const mainCellsH = KO.cells; KO.cells = (env) => releaseH(mainCellsH(env)); }
   // (changed ON PURPOSE 2026-11-02, section DA — the UX quick wins change these pieces for every week, handoff or not:
   // main's output is compared after exactly these rewrites, and everything else still byte for byte)
   //   QW1 the service Saturday is a Svc row (main: Wknd) — so main's own todayCall, given the row, already says
@@ -15501,7 +15505,8 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
     meLabelOf("s3") === "Me — show only my call" && meLabelOf("a1") === "Me — show only my APP shifts (the surgeons' call stays shown)"
       && count("aria-pressed={meOn} aria-label={meLabel} title={meLabel}") === 1 && count('aria-label="Me — show only my call"') === 0,
     JSON.stringify([meLabelOf("s3"), meLabelOf("a1")]));
-  const meStyleM = nsrcX.match(/<button onClick=\{toggleMe\} aria-pressed=\{meOn\} aria-label=\{meLabel\} title=\{meLabel\}\n\s*style=\{(\{[^\n]*\})\}>/);
+  // (re-pinned ON PURPOSE 2026-12-06, release H: the button carries className="cal-filter-chip" - the dark sheet's off rule)
+  const meStyleM = nsrcX.match(/<button className="cal-filter-chip" onClick=\{toggleMe\} aria-pressed=\{meOn\} aria-label=\{meLabel\} title=\{meLabel\}\n\s*style=\{(\{[^\n]*\})\}>/);
   // (changed ON PURPOSE 2026-12-05, UI review U9: the bar's comment grew and a phone's Filters button stands before it;
   // the bar is found by its own id — the same fill read)
   const barBgM = nsrcX.match(/\n\s*<div id="cal-filters" className="cal-filters" data-open=\{calFiltersOpen \? "1" : undefined\} style=\{\{[^\n]*background:dk\?"(#[0-9a-fA-F]{6})":"#fff"/);
@@ -15513,7 +15518,8 @@ console.log("\nAX. calendar day sheet + 👤 Me filter");
   const meDk = meDark ? { onBg: meDark.on.background, crText: DARK_SHEET.cr(btnText, meDark.on.background), crOnOff: DARK_SHEET.cr(meDark.on.background, barBg), barBg, btnText } : null;
   check("AX7 review fix — dark mode, the Me button's on and off differ by more than a border: the dark sheet forces every button's text to one grey (button { color … !important }), so \"on\" is a SOLID fill, ≥ 1.5:1 against the Show bar's dark fill that \"off\" shows, with the forced text ≥ 4.5:1 on it; light mode as before",
     !!meDk && DARK_SHEET.hex(btnText) && DARK_SHEET.hex(barBg) && DARK_SHEET.hex(meDk.onBg) && meDk.crText >= 4.5 && meDk.crOnOff >= 1.5 && meDark.off.background === "transparent"
-      && JSON.stringify([meLight.on.background, meLight.on.border, meLight.on.color, meLight.off.background, meLight.off.border, meLight.off.opacity]) === JSON.stringify(["#1a6fa818", "1px solid #1a6fa8", "#1a6fa8", "transparent", "1px solid #d0d8e0", 0.75]),
+      // (changed ON PURPOSE 2026-12-06, release H: "off" is no longer faded to 0.75 (2.45:1) - its text is #677684, 4.67:1; RH3)
+      && JSON.stringify([meLight.on.background, meLight.on.border, meLight.on.color, meLight.off.background, meLight.off.border, meLight.off.color, meLight.off.opacity]) === JSON.stringify(["#1a6fa818", "1px solid #1a6fa8", "#1a6fa8", "transparent", "1px solid #d0d8e0", "#677684", undefined]),
     JSON.stringify({ meDk, meLight }));
 
   // AX8 — §P's rule, for this state
@@ -23155,8 +23161,12 @@ await (async () => {
     return Object.assign({}, n, { props: Object.assign({}, n.props, { style: st }) });
   });
   if (KM.cells) { const mainCellsD = KM.cells; KM.cells = (env) => batch3D(mainCellsD(env)); }
+  // (changed ON PURPOSE 2026-12-06, release H: main's chips read with the new light service / weekend inks - RH2; CZ2's way)
+  const releaseHD = (nodes) => JSON.parse(JSON.stringify(nodes === undefined ? null : nodes).split('"#3080a8"').join('"#2b7296"').split('"#908050"').join('"#776a42"'));
+  if (KM.cells) { const mainCellsDH = KM.cells; KM.cells = (env) => releaseHD(mainCellsDH(env)); }
   const prevRun = prevRows ? mkD(() => vm.runInContext(`(function (previewSchedule, appShifts) { ${prevRows}\n return pCalData; })`, sandbox, { filename: "da-preview.js" })) : null;
-  const prevChipRun = prevChips ? mkD(() => vm.runInContext(`(function (env) { const { h, entries, sMap } = env; return ${jsxD(stripD(prevChips))}; })`, sandbox, { filename: "da-preview-chip.js" })) : null;
+  // (changed ON PURPOSE 2026-12-06, release H: the preview's colour line reads dk / CAL_DK - light mode by default, as main draws)
+  const prevChipRun = prevChips ? mkD(() => vm.runInContext(`(function (env) { const { h, entries, sMap, dk = false, CAL_DK = null } = env; return ${jsxD(stripD(prevChips))}; })`, sandbox, { filename: "da-preview-chip.js" })) : null;
   const okD = (k) => !!(k.cal && k.cells && k.today && k.chips);
   const whD = vm.runInContext('typeof weekHolders === "function" ? weekHolders : null', sandbox);
   if (!okD(KD) || !okD(KM) || Object.keys(OLDD).length !== 5 || !prevRun || !prevChipRun || !whD) {
@@ -26923,7 +26933,9 @@ await (async () => {
     const sub = IS.includes('            <p style={{...css.sub, color: dk ? "#8a9ab0" : "#5d6b78"}}>\n') && cnt('<span style={{color:"#7a8a98"}}>{isOrView') === 0;
     const WD = 'color:dk?"#8a94a0":"#5d6b78",padding:"';
     const legA = IS.indexOf('<div style={{marginTop:10,display:"flex",gap:12,fontSize:10,color:dk?"#8a94a0":"#5d6b78",flexWrap:"wrap"}}>'), leg = legA < 0 ? "" : IS.slice(legA, IS.indexOf("\n          </div>", legA));
-    const letters = [...leg.matchAll(/<span style=\{\{color:([^,}]+),fontWeight:700\}\}>([A-Z])<\/span>/g)].map((m) => { let f = null; try { f = vm.runInContext(`(function (dk) { return (${m[1]}); })`, sandbox); } catch (ex) { f = null; } return { L: m[2], light: f && f(false), dark: f && f(true) }; });
+    // (changed ON PURPOSE 2026-12-06, release H: S, W and B take CAL_DK's dark inks - the letters are read with the real CAL_DK)
+    const CAL_DKub = (() => { try { return vm.runInNewContext("(" + (IS.match(/\nconst CAL_DK = (Object\.freeze\(\{[\s\S]*?\n\}\));\n/) || [])[1] + ")"); } catch (ex) { return null; } })();
+    const letters = [...leg.matchAll(/<span style=\{\{color:([^,}]+),fontWeight:700\}\}>([A-Z])<\/span>/g)].map((m) => { let f = null; try { f = vm.runInContext(`(function (dk, CAL_DK) { return (${m[1]}); })`, sandbox); } catch (ex) { f = null; } let light = null, dark = null; try { light = f && f(false, CAL_DKub); dark = f && f(true, CAL_DKub); } catch (ex) { light = dark = null; } return { L: m[2], light, dark }; });
     const lettersOk = letters.length === 5 && letters.every((x) => cr(x.light, PAGE.light) >= 3 && cr(x.dark, PAGE.dark) >= 3);
     check("UB6 (U19) the header's line (\"Read-only view · Last updated …\") is #5d6b78 in light mode (≥ 4.5:1 on the header, #7a8a98 was 3.4:1) and #8a9ab0 in dark (≥ 4.5:1); the weekday headers (Calendar and Generate's preview) #5d6b78 / #8a94a0 — ≥ 4.5:1 on the page and on a card in both themes (#8a94a0 was 2.7:1 on the light page); the legend's words the same, its letters ≥ 3:1 in both themes (N was 2.0:1 in dark, A 2.9:1 in light); the month's title #2c5a80 / #8ab8e0 (2.3:1 → 8.1:1 in dark)",
       sub && cr("#5d6b78", "#ffffff") >= 4.5 && cr("#5d6b78", "#f8f9fb") >= 4.5 && cr("#8a9ab0", CARD.dark) >= 4.5
@@ -28161,7 +28173,7 @@ await (async () => {
       && btnIn.length >= 1 && btnIn.every((q) => q === "(max-width: 600px)");
     // RH2
     const SITES = [
-      'const color = isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0";',
+      'const color = (dk && !isH && !isB) ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0");',
       'const color = dk ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isD?"#2b7296":isW?"#776a42":"#6850a0");',
       ': { svc:"#2b7296", sat:"#2b7296", night:"#6850a0", wkndFri:"#776a42", wkndSun:"#776a42",',
       '{key:"svc",label:"Service Wk",color:"#2b7296",icon:"S"},', '{key:"wknd",label:"Weekends",color:"#776a42",icon:"W"},',
@@ -28176,9 +28188,21 @@ await (async () => {
       return { g: m[2], light, dark, cl: cr(light, "#f0f2f5"), cd: cr(dark, "#1a1a2e") };
     });
     r.legend = leg;
+    // the generator preview's rows, executed: its own colour line for every S / W / N row, light and dark, plain, backup
+    // (a holiday row is H, not these inks), each on the fill it sits on - a plain row on the cell (dark #162016; light
+    // #f4faf4 / #e8f0e8), a backup row on its own light fill #fef8e8 in both modes (DAV 2037)
+    const pvLine = (IS.match(/\n\s*(const color = \(dk && !isH && !isB\)[^\n]*;)\n/) || [])[1] || "";
+    const pv = [];
+    if (pvLine && CAL_DK) for (const dk of [false, true]) for (const isB of [false, true]) for (const [g, isD, isW] of [["S", true, false], ["W", false, true], ["N", false, false]]) {
+      let c = null; try { c = vm.runInNewContext("(() => { " + pvLine + " return color; })()", { dk, isH: false, isB, isD, isW, CAL_DK }); } catch (e) { c = null; }
+      const fills = isB ? ["#fef8e8"] : dk ? ["#162016"] : ["#f4faf4", "#e8f0e8"];
+      pv.push({ g, dk, isB, c, min: Math.min(...fills.map((b) => cr(c, b))) });
+    }
+    r.preview = pv;
     r.RH2 = !/"#3080a8"|"#908050"/i.test(IS) && SITES.every((x) => cnt(IS, x) === 1)
       && FILLS.every((b) => cr(S, b) >= 4.5 && cr(W, b) >= 4.5)
-      && leg.length === 5 && J(leg.map((x) => x.g)) === J(["S", "N", "W", "A", "B"]) && leg.every((x) => x.cl >= 4.5 && x.cd >= 4.5);
+      && leg.length === 5 && J(leg.map((x) => x.g)) === J(["S", "N", "W", "A", "B"]) && leg.every((x) => x.cl >= 4.5 && x.cd >= 4.5)
+      && pv.length === 12 && pv.every((x) => x.min >= 4.5);
     // RH3
     // the bar: from its div to the surgeon select, which follows 👤 Me (AX7's order)
     const bar = (() => { const i = IS.indexOf('<div id="cal-filters" className="cal-filters"'), j = IS.indexOf('<select aria-label="Filter by surgeon"', i); return i >= 0 && j > i ? IS.slice(i, j) : ""; })();
@@ -28196,7 +28220,7 @@ await (async () => {
       && cr(showC, "#ffffff") >= 4.5 && cr(subDark, "#16213e") >= 4.5 && cnt(bar, '<span aria-hidden="true" style={{margin:"0 4px",color:dkSubtext}}>|</span>') === 1;
     // RH4
     const tColor = css.cardT && css.cardT.color, tUpper = css.cardT && css.cardT.textTransform === "uppercase";
-    const titleRule = `div:not([style*="linear-gradient"]) > div[style*="color: ${rgbOf(tColor)}"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }`;
+    const titleRule = `div:not([style*="linear-gradient"]) > div[style*=" color: ${rgbOf(tColor)}"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }`;
     const pale = ['background:"linear-gradient(135deg,#fff8e8,#fcf4e0)",border:"1px solid #e0c890"}}>\n              <div style={css.cardT}>✏️ Manual Adjustments</div>',
       'background:"linear-gradient(135deg,#f8f0ff,#f4f0f8)",border:"1px solid #d0c0e4"}}>\n              <div style={css.cardT}>🔄 Shift Swap Tool</div>',
       'background:"linear-gradient(135deg,#f8f9fb,#f0f2f5)",border:"1px solid #d0d8e4"}}>\n              <div style={css.cardT}>📅 Calendar App Integration</div>'];
@@ -28211,8 +28235,8 @@ await (async () => {
   const R = run(IS0, AS0);
   check("RH1 the field rule is its own block for any touch screen: @media (pointer: coarse), (max-width: 600px) holds the field list at 16 px and nothing else, and button { min-height: 36px } stays in (max-width: 600px) blocks only (the Silvis app's split; a phone held sideways measured 750 px, its selects at 10-12 px)",
     R.RH1, "");
-  check("RH2 the light service / weekend inks: no \"#3080a8\" / \"#908050\" left in code; the preview grid, the calendar chips, the day sheet and the Show bar carry #2b7296 / #776a42, each >= 4.5:1 on every fill it sits on (S was 4.17 on a month, W 3.66); the legend's S N W A B >= 4.5:1 on the page in both modes",
-    R.RH2, J(R.legend));
+  check("RH2 the light service / weekend inks: no \"#3080a8\" / \"#908050\" left in code; the preview grid, the calendar chips, the day sheet and the Show bar carry #2b7296 / #776a42, each >= 4.5:1 on every fill it sits on (S was 4.17 on a month, W 3.66); the legend's S N W A B >= 4.5:1 on the page in both modes; the generator preview's S / W / N rows, executed, >= 4.5:1 on their own fills in both modes - a backup row keeps its light ink on its light fill in dark mode",
+    R.RH2, J({ legend: R.legend, preview: R.preview }));
   check("RH3 the Show bar: each chip's on ink >= 4.5:1 on its own tint; the off ink >= 4.5 in light and, through the dark sheet's chip rule, in dark; no chip nor 👤 Me fades by opacity (an off chip was 1.75:1); every chip and 👤 Me carries the chip class and aria-pressed; \"Show:\" >= 4.5 in both modes; the \"|\" is aria-hidden",
     R.RH3, J(R.chips));
   check("RH4 dark card titles: the sheet's rule names css.cardT's own colour in the form the browser writes (rgb), uppercase, and gives #5aafe8 (>= 4.5 on the dark card and the page; every title read 2.94), skipping a gradient card's direct child - the three cards that stay pale, each title its first child",
@@ -28234,8 +28258,11 @@ await (async () => {
     ["the chips lose aria-pressed", "is", 'className="cal-filter-chip" aria-pressed={!!calFilters[f.key]} onClick', 'className="cal-filter-chip" onClick'],
     ["the dark off-chip rule goes", "is", '        button.cal-filter-chip[aria-pressed="false"] { color: #8a90a8 !important; }\n', ""],
     ["Show: back to dkSubtext in light", "is", 'color:dk?dkSubtext:"#677684",marginRight:4}}>Show:', 'color:dkSubtext,marginRight:4}}>Show:'],
-    ["the title rule in hex form", "is", '> div[style*="color: rgb(26, 111, 168)"][style*="text-transform: uppercase"]', '> div[style*="color:#1a6fa8"][style*="text-transform: uppercase"]'],
-    ["the title rule without the gradient guard", "is", '        div:not([style*="linear-gradient"]) > div[style*="color: rgb(26, 111, 168)"]', '        div[style*="color: rgb(26, 111, 168)"]'],
+    ["the title rule in hex form", "is", '> div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"]', '> div[style*="color:#1a6fa8"][style*="text-transform: uppercase"]'],
+    ["the title rule loses its leading space (background-color: would match)", "is", '> div[style*=" color: rgb(26, 111, 168)"]', '> div[style*="color: rgb(26, 111, 168)"]'],
+    ["the preview grid's dark ink on a backup row", "is", "const color = (dk && !isH && !isB) ?", "const color = (dk && !isH) ?"],
+    ["the preview grid's plain dark rows keep the light ink", "is", "const color = (dk && !isH && !isB) ?", "const color = (false && dk && !isH && !isB) ?"],
+    ["the title rule without the gradient guard", "is", '        div:not([style*="linear-gradient"]) > div[style*=" color: rgb(26, 111, 168)"]', '        div[style*=" color: rgb(26, 111, 168)"]'],
     ["css.cardT not uppercase", "as", 'cardT: { fontSize:13, fontWeight:700, color:"#1a6fa8", margin:"0 0 12px", textTransform:"uppercase", letterSpacing:1.2 },', 'cardT: { fontSize:13, fontWeight:700, color:"#1a6fa8", margin:"0 0 12px", letterSpacing:1.2 },'],
     ["the inactive tab back to #6a7a88", "as", 'color:a?"#ffffff":"#627280",', 'color:a?"#ffffff":"#6a7a88",'],
     ["the blue-button rule goes", "is", '        button[style*="background: rgb(26, 111, 168)"] { color: #fff !important; }\n', ""],

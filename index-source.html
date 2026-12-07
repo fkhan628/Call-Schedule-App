@@ -10400,8 +10400,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         /* Release H (2026-12-06). The browser writes an inline colour as rgb(), so the line above (hex) never matched and every
            card title (css.cardT: #1a6fa8, uppercase) read 2.94:1 on a dark card. This rule is in the form the browser writes and
            scoped to the uppercase title: 6.6:1. A pale card that stays pale here (a gradient: Manual Adjustments, the Swap tool,
-           Calendar App Integration) keeps its title, the card's direct child, as it is - 4.9-5.1:1 on its own fill. */
-        div:not([style*="linear-gradient"]) > div[style*="color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }
+           Calendar App Integration) keeps its title, the card's direct child, as it is - 4.9-5.1:1 on its own fill. The leading
+           space in " color:" keeps background-color: and border-color: out (cardT's colour is never first: fontSize is). */
+        div:not([style*="linear-gradient"]) > div[style*=" color: rgb(26, 111, 168)"][style*="text-transform: uppercase"] { color: #5aafe8 !important; }
         /* …and a button on the brand blue (the active tab, css.tab(true)) gets white text again, not the sheet's forced grey
            (3.22:1 -> 5.41), the way the gradient buttons already do. An off calendar filter chip reads #8a90a8 (5.02:1). */
         button[style*="background: rgb(26, 111, 168)"] { color: #fff !important; }
@@ -12089,7 +12090,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             const isW = e.type.includes("Wknd");
                             const isH = e.type==="Holiday";
                             const label = isH?"H":isD?"S":isW?"W":"N";
-                            const color = isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0"; // release H: the light service / weekend inks, 4.5:1 (were #3080a8, #908050)
+                            // release H: the light service / weekend inks at 4.5:1 (were #3080a8, #908050). In dark mode a row on the dark cell takes
+                            // CAL_DK's inks (S 7.33, W 8.09, N 7.45 on #162016); a backup or holiday row keeps its light fill, so it
+                            // keeps the light ink (DAV 2037: the dark ink there would be about 2:1)
+                            const color = (dk && !isH && !isB) ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0");
                             return (
                               <div key={j} style={{fontSize:9,marginBottom:1,padding:"0 1px",borderRadius:2,
                                 background:isH?"#fef0e8":isB?"#fef8e8":"transparent",overflowWrap:"anywhere"}}>
