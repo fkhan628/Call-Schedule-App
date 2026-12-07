@@ -62,14 +62,23 @@ param matches the code against `name` (or id).
 - Branch + PR for anything touching destructive paths, sync/state, or many call
   sites; trivial/cosmetic changes may go straight to main. **A push to main is a
   live deploy to 7 users.**
-- CI on push to main runs the transpile PLUS `node test/generator-regression.js`
-  and `node test/sync-guards.js` (~285 checks). PR branches get only the
-  CI-owned-files gate — run both harnesses locally before pushing. Neither
-  RENDERS the app: after any client merge, load the live app and confirm the
-  root renders without the error boundary (the 2026.09.24a TDZ crash class —
-  a hook deps array naming a const declared later; sync-guards §P now pins
-  declaration order). Before merging a client change, serve the local build
-  and load it once (`?public=1` needs no sign-in).
+- CI on push to main runs `node test/ci.test.js`, `node test/generator-regression.js`,
+  `node test/sync-guards.js` and `node test/cross-app.test.js`, bumps and transpiles,
+  then the RENDER CHECK (`scripts/render-check.mjs`, C1 2026-12-06): the page it
+  just built, at its real URL under its production CSP in headless Chromium,
+  every request answered from the checkout and from fixtures (nothing reaches a
+  live host). A page error, a CSP violation, the ErrorBoundary or no "On call now"
+  line naming a fixture code fails the run, and nothing is pushed; its
+  `--self-test` plants each of those and must see each caught. The write token
+  lives only in build.yml's last step ("Push the build"); `test/ci.test.js` pins
+  the steps. `.github/workflows/test.yml` runs the same suites, the build and the
+  render check on every push and PR. Locally: `node build.js && node
+  scripts/render-check.mjs` (it refuses a CSP_LOCAL build). It renders the public
+  view only, so after any client merge still load the live app and confirm the
+  root renders without the error boundary (the 2026.09.24a TDZ crash class — a
+  hook deps array naming a const declared later; sync-guards §P pins declaration
+  order). Before merging a client change, serve the local build and load it once
+  (`?public=1` needs no sign-in).
 
 ## Deploy path 2 — edge functions (7 of them)
 
