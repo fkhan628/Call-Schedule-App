@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-UIx/TmKkMy+2qt1y1VPSJIBEQ3n6sJdhk3vnLcG97aQ=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-TWCqpt4HyqlIJqJMfbetpNlDEKIBnk/rGr/0B4oe+yM=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-nK0qJaiBXJQQO0lPg/Dz8mka/+HVl6wgQ21s49vMVjY=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-XRPZHo5m4bXSQFf/S70t47vOMi04Lcijp/oRx/9Y95o=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -77,6 +77,13 @@
       .cal-picks-open > select { flex: 1 1 auto; min-height: 44px; }
       .cal-picks-open > input { min-height: 44px; font-size: 16px !important; width: 96px !important; }
     }
+    /* Recent errors' "N errors" at the end of the header's status line (2a, 2026-12-06 — the Silvis app's hdr-errors):
+       the button is the tap target only (transparent), the pill inside it is what shows; negative margins keep the
+       line's height - on a phone too, where every button is at least 36 px tall. */
+    .hdr-errors { min-height: 24px; margin-top: -7px; margin-bottom: -7px; }
+    @media (max-width: 600px) {
+      .hdr-errors { min-height: 36px; min-width: 36px; margin-top: -13px; margin-bottom: -13px; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -92,7 +99,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.06i";
+    var APP_VERSION = "2026.12.06j";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -2761,6 +2768,8 @@ function CallSchedule() {
   const [toasts, setToasts] = useState([]);
   const toastSeqRef = useRef(0);
   const [toastLift, setToastLift] = useState(0);
+  const [errorLog, setErrorLog] = useState([]);
+  const [showErrorLog, setShowErrorLog] = useState(false);
   const dismissToast = id => setToasts(list => list.some(t => t.id === id) ? list.filter(t => t.id !== id) : list);
   const showToast = (msg, tone) => {
     const t = {
@@ -2769,8 +2778,95 @@ function CallSchedule() {
       tone: tone || "info"
     };
     setToastLift(toastLiftNow());
+    if (t.tone === "error") {
+      const at = Date.now();
+      setErrorLog(p => typeof toastErrorLogPush === "function" ? toastErrorLogPush(p, t.msg, at) : p);
+    }
     setToasts(list => typeof toastAdd === "function" ? toastAdd(list, t) : [t]);
     setTimeout(() => dismissToast(t.id), typeof toastMs === "function" ? toastMs(t.tone, t.msg) : 4000);
+  };
+  const errorLogUidRef = useRef(null);
+  useEffect(() => {
+    const uid = authUser && authUser.id ? authUser.id : null,
+      prev = errorLogUidRef.current;
+    if (prev && prev !== uid) {
+      setErrorLog([]);
+      setShowErrorLog(false);
+    }
+    errorLogUidRef.current = uid;
+  }, [authUser]);
+  const [errorCopied, setErrorCopied] = useState("");
+  const errorCopiedTimerRef = useRef(null);
+  const copyErrorEntry = async text => {
+    let copied = false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch (e) {
+      console.warn("Recent errors: the clipboard refused the copy:", e);
+    }
+    if (!copied) {
+      const had = document.activeElement;
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch (e) {
+        console.warn("Recent errors: the fallback copy failed:", e);
+      }
+      if (had && typeof had.focus === "function" && document.contains(had)) {
+        try {
+          had.focus();
+        } catch (e) {
+          console.warn("Recent errors: could not return focus after the copy", e);
+        }
+      }
+    }
+    setErrorCopied(copied ? text : "!" + text);
+    if (errorCopiedTimerRef.current) clearTimeout(errorCopiedTimerRef.current);
+    errorCopiedTimerRef.current = setTimeout(() => setErrorCopied(""), 2500);
+  };
+  const errorLogOpenerRef = useRef(null);
+  const openErrorLog = () => {
+    errorLogOpenerRef.current = document.activeElement;
+    setShowErrorLog(true);
+  };
+  const closeErrorLog = () => {
+    setShowErrorLog(false);
+    const back = errorLogOpenerRef.current;
+    errorLogOpenerRef.current = null;
+    if (back && typeof back.focus === "function" && document.contains(back)) {
+      try {
+        back.focus();
+      } catch (e) {
+        console.warn("Recent errors: could not return focus", e);
+      }
+    }
+  };
+  const errorLogKeyDown = e => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      closeErrorLog();
+      return;
+    }
+    if (e.key !== "Tab" || typeof focusTrapNext !== "function") return;
+    const focusable = Array.from(e.currentTarget.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+    const next = focusTrapNext(e.shiftKey, focusable, document.activeElement);
+    if (next) {
+      e.preventDefault();
+      try {
+        next.focus();
+      } catch (err) {
+        console.warn("Recent errors: focus trap could not move focus", err);
+      }
+    }
   };
   const [schedSync, setSchedSync] = useState({
     seeded: false,
@@ -9979,7 +10075,164 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     dayOffId: dayOffId,
     onCommit: paintSheet === "app" ? commitAppPaint : commitTimeOffPaint,
     onClose: () => setPaintSheet(null)
-  }), React.createElement("div", {
+  }), showErrorLog && React.createElement("div", {
+    "data-testid": "error-log",
+    onClick: closeErrorLog,
+    style: {
+      position: "fixed",
+      inset: 0,
+      background: "rgba(0,0,0,0.45)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 9550,
+      padding: 16
+    }
+  }, React.createElement("div", {
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": "Recent errors",
+    tabIndex: -1,
+    onKeyDown: errorLogKeyDown,
+    onClick: e => e.stopPropagation(),
+    style: {
+      outline: "none",
+      background: dk ? "#16213e" : "#ffffff",
+      color: dk ? "#e0e0f0" : "#1a2a3a",
+      border: `1px solid ${dk ? "#2a3a5e" : "#d0d8e0"}`,
+      borderRadius: 12,
+      padding: 16,
+      maxWidth: 520,
+      width: "100%",
+      maxHeight: "80vh",
+      overflowY: "auto",
+      boxShadow: "0 8px 32px rgba(0,0,0,0.25)",
+      fontFamily: font
+    }
+  }, React.createElement("div", {
+    style: {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      marginBottom: 6
+    }
+  }, React.createElement("h3", {
+    style: {
+      margin: 0,
+      fontSize: 15,
+      color: dk ? "#e0e0f0" : "#1a2a3a"
+    }
+  }, "Recent errors"), React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 6,
+      alignItems: "center"
+    }
+  }, errorLog.length > 0 && React.createElement("button", {
+    type: "button",
+    "data-testid": "error-log-clear",
+    onClick: () => {
+      setErrorLog([]);
+      setShowErrorLog(false);
+      errorLogOpenerRef.current = null;
+    },
+    style: {
+      background: "none",
+      border: `1px solid ${dk ? "#3a4a6e" : "#c8d0d8"}`,
+      color: dk ? "#e0e0f0" : "#1a2a3a",
+      borderRadius: 6,
+      padding: "4px 10px",
+      fontSize: 12,
+      fontWeight: 600,
+      cursor: "pointer",
+      fontFamily: font,
+      minHeight: 32
+    }
+  }, "Clear"), React.createElement("button", {
+    type: "button",
+    "data-testid": "error-log-close",
+    autoFocus: true,
+    "aria-label": "Close recent errors",
+    onClick: closeErrorLog,
+    style: {
+      background: "none",
+      border: "none",
+      color: dk ? "#9aa0b8" : "#5a6a78",
+      fontSize: 20,
+      lineHeight: 1,
+      cursor: "pointer",
+      fontFamily: font,
+      minWidth: 36,
+      minHeight: 36
+    }
+  }, "✕"))), React.createElement("p", {
+    style: {
+      margin: "0 0 8px",
+      fontSize: 12,
+      color: dk ? "#9aa0b8" : "#5a6a78",
+      lineHeight: 1.5
+    }
+  }, "The last ", typeof TOAST_ERROR_LOG_MAX !== "undefined" ? TOAST_ERROR_LOG_MAX : 10, " error messages on this device, newest first — kept until you clear them, sign out or reload."), errorLog.length === 0 ? React.createElement("p", {
+    style: {
+      fontSize: 13,
+      color: dk ? "#9aa0b8" : "#5a6a78",
+      margin: "8px 0"
+    }
+  }, "No errors.") : errorLog.map(e => React.createElement("div", {
+    key: e.msg,
+    "data-testid": "error-log-row",
+    style: {
+      borderTop: `1px solid ${dk ? "#2a3a5e" : "#e4e8ee"}`,
+      padding: "8px 0",
+      display: "flex",
+      gap: 8,
+      alignItems: "flex-start"
+    }
+  }, React.createElement("div", {
+    style: {
+      flex: "1 1 auto",
+      minWidth: 0
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: dk ? "#9aa0b8" : "#5a6a78"
+    }
+  }, new Date(e.at).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit"
+  }), e.count > 1 ? " — " + e.count + " times since " + new Date(e.first).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit"
+  }) : ""), React.createElement("div", {
+    "data-testid": "error-log-msg",
+    style: {
+      fontSize: 13,
+      lineHeight: 1.45,
+      color: dk ? "#e0e0f0" : "#1a2a3a",
+      userSelect: "text",
+      overflowWrap: "anywhere"
+    }
+  }, e.msg)), React.createElement("button", {
+    type: "button",
+    "data-testid": "error-log-copy",
+    onClick: () => copyErrorEntry(e.msg),
+    style: {
+      flexShrink: 0,
+      background: "none",
+      border: `1px solid ${dk ? "#3a4a6e" : "#c8d0d8"}`,
+      color: dk ? "#e0e0f0" : "#1a2a3a",
+      borderRadius: 6,
+      padding: "4px 10px",
+      fontSize: 12,
+      fontWeight: 600,
+      cursor: "pointer",
+      fontFamily: font,
+      minHeight: 32
+    }
+  }, errorCopied === e.msg ? "Copied" : errorCopied === "!" + e.msg ? "Blocked" : "Copy"))))), React.createElement("div", {
     role: "status",
     "aria-live": "polite",
     style: {
@@ -11285,7 +11538,37 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       color: "#6a7a88",
       fontSize: 10
     }
-  }, "Connecting…"))))), !isPublicMode && React.createElement("div", {
+  }, "Connecting…")), errorLog.length > 0 && React.createElement("button", {
+    type: "button",
+    "data-testid": "hdr-errors",
+    className: "hdr-errors",
+    onClick: openErrorLog,
+    title: "The last error messages, newest first - read or copy them again",
+    style: {
+      marginLeft: 6,
+      background: "none",
+      border: "none",
+      padding: "0 4px",
+      fontSize: 10,
+      fontWeight: 700,
+      letterSpacing: 0.3,
+      cursor: "pointer",
+      fontFamily: font,
+      verticalAlign: "middle",
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center"
+    }
+  }, React.createElement("span", {
+    "data-testid": "hdr-errors-pill",
+    style: {
+      color: dk ? "#ff8a8a" : "#a83232",
+      border: `1px solid ${dk ? "#ff8a8a" : "#a83232"}`,
+      borderRadius: 9,
+      padding: "2px 8px",
+      lineHeight: "12px"
+    }
+  }, errorLog.length === 1 ? "1 error" : errorLog.length + " errors"))))), !isPublicMode && React.createElement("div", {
     style: css.nav
   }, (() => {
     const allTabs = [["calendar", "Calendar"], ["myschedule", "Mine"], ["requests", "Requests"], ["stats", "Stats"], ["totals", "Totals"], ["setup", "Setup"], ["generate", "Generate"], ["settings", "Settings"]];
