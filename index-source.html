@@ -48,6 +48,11 @@
       select, textarea, input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"],
       input[type="date"], input[type="time"], input[type="search"], input[type="tel"], input[type="url"] { font-size: 16px !important; min-height: 38px; }
     }
+    /* Release H: on a touch screen wider than a phone the Show bar's filter selects kept their own widths (100 / 90 / 100 px,
+       sized for 10 px text) and cut their 16 px words ("All Surge"): they take their own width there, as a phone's do below. */
+    @media (pointer: coarse) {
+      .cal-filters select { width: auto !important; }
+    }
     /* Mobile improvements */
     @media (max-width: 600px) {
       button { min-height: 36px; }

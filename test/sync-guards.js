@@ -28127,7 +28127,9 @@ await (async () => {
 // Measured first (SEC 2025 / 2033): the live public page, and a scheduler's every view from fixtures on a local build.
 //   RH1 the field rule is its own block for any touch screen - @media (pointer: coarse), (max-width: 600px) holds the field
 //       list at 16 px and nothing else - and `button { min-height: 36px }` stays in (max-width: 600px) blocks only (the
-//       Silvis app's split, SEC 1612). A phone held sideways measured 750 px wide, its filter selects at 10-12 px.
+//       Silvis app's split, SEC 1612). A phone held sideways measured 750 px wide, its filter selects at 10-12 px. On a
+//       touch screen the Show bar's three selects (100 / 90 / 100 px, sized for 10 px) take their own width - at 16 px a
+//       tablet cut "All Surgeons" to "All Surge" (DAV 2037 asked for the tablet look).
 //   RH2 the light service / weekend inks: no #3080a8 / #908050 left; the preview grid, the calendar chips, the day sheet,
 //       the legend and the Show bar carry #2b7296 / #776a42, each >= 4.5:1 as text on every fill it sits on (S was 4.17
 //       on a month, W 3.66); the legend's letters, parsed, >= 4.5:1 on the page in both modes (S, W and B had no dark ink;
@@ -28170,7 +28172,9 @@ await (async () => {
     const btnIn = blocks.filter((b) => /(^|[\s}])button \{ min-height: 36px; \}/.test(b.body)).map((b) => b.q);
     r.RH1 = touch.length === 1 && ["select", "textarea", "input:not([type])", 'input[type="text"]', 'input[type="number"]', 'input[type="date"]'].every((x) => fsel.includes(x))
       && !/\bbutton\b/.test(tb) && tb.replace(fieldRule, "").replace("{ font-size: 16px !important; min-height: 38px; }", "").trim() === ""
-      && btnIn.length >= 1 && btnIn.every((q) => q === "(max-width: 600px)");
+      && btnIn.length >= 1 && btnIn.every((q) => q === "(max-width: 600px)")
+      // the Show bar's selects (sized for 10 px) take their own width on any touch screen, or 16 px words are cut
+      && blocks.some((b) => b.q === "(pointer: coarse)" && b.body.trim() === ".cal-filters select { width: auto !important; }");
     // RH2
     const SITES = [
       'const color = (dk && !isH && !isB) ? (isD?CAL_DK.label.S:isW?CAL_DK.label.W:CAL_DK.label.N) : (isH?"#c06020":isD?"#2b7296":isW?"#776a42":"#6850a0");',
@@ -28233,7 +28237,7 @@ await (async () => {
     return r;
   };
   const R = run(IS0, AS0);
-  check("RH1 the field rule is its own block for any touch screen: @media (pointer: coarse), (max-width: 600px) holds the field list at 16 px and nothing else, and button { min-height: 36px } stays in (max-width: 600px) blocks only (the Silvis app's split; a phone held sideways measured 750 px, its selects at 10-12 px)",
+  check("RH1 the field rule is its own block for any touch screen: @media (pointer: coarse), (max-width: 600px) holds the field list at 16 px and nothing else, and button { min-height: 36px } stays in (max-width: 600px) blocks only (the Silvis app's split; a phone held sideways measured 750 px, its selects at 10-12 px); on a touch screen the Show bar's selects take their own width (a tablet cut \"All Surge\")",
     R.RH1, "");
   check("RH2 the light service / weekend inks: no \"#3080a8\" / \"#908050\" left in code; the preview grid, the calendar chips, the day sheet and the Show bar carry #2b7296 / #776a42, each >= 4.5:1 on every fill it sits on (S was 4.17 on a month, W 3.66); the legend's S N W A B >= 4.5:1 on the page in both modes; the generator preview's S / W / N rows, executed, >= 4.5:1 on their own fills in both modes - a backup row keeps its light ink on its light fill in dark mode",
     R.RH2, J({ legend: R.legend, preview: R.preview }));
@@ -28247,7 +28251,8 @@ await (async () => {
   const allOk = (x) => x.RH1 && x.RH2 && x.RH3 && x.RH4 && x.RH5;
   const MUTANTS = [
     ["the touch block loses (pointer: coarse)", "is", "    @media (pointer: coarse), (max-width: 600px) {\n", "    @media (max-width: 600px) {\n"],
-    ["the button rule moves into the touch block", "is", "min-height: 38px; }\n    }\n    /* Mobile improvements */\n    @media (max-width: 600px) {\n      button { min-height: 36px; }\n    }", "min-height: 38px; }\n      button { min-height: 36px; }\n    }\n    /* Mobile improvements */\n    @media (max-width: 600px) {\n    }"],
+    ["the touch screen's filter selects keep their 10-px widths", "is", "    @media (pointer: coarse) {\n      .cal-filters select { width: auto !important; }\n    }\n", ""],
+    ["the button rule moves into the touch block", "is", "min-height: 38px; }\n    }\n", "min-height: 38px; }\n      button { min-height: 36px; }\n    }\n"],
     ["the calendar chips' S ink back to #3080a8", "is", ': (isD?"#2b7296":isW?"#776a42":"#6850a0");', ': (isD?"#3080a8":isW?"#776a42":"#6850a0");'],
     ["the day sheet's weekend tone back to #908050", "is", 'wkndFri:"#776a42", wkndSun:"#776a42",', 'wkndFri:"#908050", wkndSun:"#908050",'],
     ["the legend's W loses its dark ink", "is", '<span><span style={{color:dk?CAL_DK.label.W:"#776a42",fontWeight:700}}>W</span>', '<span><span style={{color:"#776a42",fontWeight:700}}>W</span>'],
