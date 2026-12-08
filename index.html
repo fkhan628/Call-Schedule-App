@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-LJIhMz2FzlaK+fsSrVO0cHnKESiafu9MPAKssZQuyuo=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-eV6RzYv4KlMxXboGHbWgTO4Hwetn4p2uaLoj+naQo8k=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-q6LeDqHhInSKAWebk2S277qTth1LCGyY2wWf2TlIGpo=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-pg2mPfoJfQNdEmkUE8PbCzzeTLleV0r8ruKAoMLXCg8=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -108,7 +108,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.07d";
+    var APP_VERSION = "2026.12.08a";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -5805,6 +5805,54 @@ function CallSchedule() {
   const renameApp = (id, name) => setApps(p => p.map(a => a.id === id ? _objectSpread(_objectSpread({}, a), {}, {
     name
   }) : a));
+  const [rosterEndDraft, setRosterEndDraft] = useState({});
+  const rosterEndIsSet = s => !!s && s.end !== undefined && s.end !== null && s.end !== "";
+  const rosterEndIsBad = s => rosterEndIsSet(s) && !(typeof rosterIsoDay === "function" && rosterIsoDay(s.end));
+  const commitRosterEnd = id => {
+    const v = rosterEndDraft[id];
+    setRosterEndDraft(d => {
+      const o = _objectSpread({}, d);
+      delete o[id];
+      return o;
+    });
+    const s = surgeons.find(x => x.id === id);
+    if (!s || v === undefined || v === "" || v === s.end) return;
+    const end = typeof rosterIsoDay === "function" ? rosterIsoDay(v) : null;
+    if (!end) {
+      showToast(typeof rosterIsoDay === "function" ? `"${v}" isn't a date — the last call day was not changed.` : "This page is out of date — reload it, then set the last call day.", "error");
+      return;
+    }
+    setSurgeons(p => p.map(x => x.id === id ? _objectSpread(_objectSpread({}, x), {}, {
+      end
+    }) : x));
+    logAudit("roster.surgeon.end", `Set ${s.name}'s last call day to ${end}`, {
+      id,
+      name: s.name,
+      end,
+      was: s.end || null
+    });
+  };
+  const clearRosterEnd = id => {
+    const s = surgeons.find(x => x.id === id);
+    setRosterEndDraft(d => {
+      const o = _objectSpread({}, d);
+      delete o[id];
+      return o;
+    });
+    if (!s || s.end === undefined) return;
+    setSurgeons(p => p.map(x => {
+      if (x.id !== id) return x;
+      const o = _objectSpread({}, x);
+      delete o.end;
+      return o;
+    }));
+    logAudit("roster.surgeon.end", `Cleared ${s.name}'s last call day`, {
+      id,
+      name: s.name,
+      end: null,
+      was: s.end === null ? null : s.end
+    });
+  };
   const addSurgeon = () => {
     const id = "s" + Date.now();
     setSurgeons(p => [...p, {
@@ -6410,7 +6458,13 @@ function CallSchedule() {
     if (silvisActive) {
       availability[silvisFakId] = [...(availability[silvisFakId] || []), ...sfBusyRanges(silvisDays.primary)];
     }
-    return availability;
+    return typeof withRosterEnds === "function" ? withRosterEnds(surgeons, availability) : availability;
+  };
+  const rosterEndRefusal = () => {
+    if (!surgeons.some(s => s && s.end !== undefined && s.end !== null && s.end !== "")) return null;
+    if (typeof withRosterEnds !== "function" || typeof rosterEndsBad !== "function") return "This page's schedule generator is out of date and can't read a last call day — reload the page, then try again.";
+    const bad = rosterEndsBad(surgeons);
+    return bad.length ? `${bad.map(s => `${s.name}'s last call day (${JSON.stringify(s.end)})`).join(", ")} isn't a date — fix it in Setup → Surgeons, then try again.` : null;
   };
   const buildSilvisPrimary = () => silvisActive && silvisFakId ? {
     id: silvisFakId,
@@ -6505,6 +6559,13 @@ function CallSchedule() {
     if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0) {
       showToast("Time off hasn't loaded yet, so Generate would plan as if nobody were on vacation or no-call. Try again in a minute (it is re-read every minute).", "error");
       return "refused";
+    }
+    {
+      const why = rosterEndRefusal();
+      if (why) {
+        showToast(why, "error");
+        return "refused";
+      }
     }
     const genEpoch = schedSyncRef.current.epochNow();
     const prefs = buildPrefs();
@@ -7487,6 +7548,13 @@ function CallSchedule() {
     if (!base || searchRef.current || publishingRef.current) return;
     const keys = Object.keys(base).sort();
     if (!keys.length) return;
+    {
+      const why = rosterEndRefusal();
+      if (why) {
+        showToast(why, "error");
+        return;
+      }
+    }
     const ms = keys.map(parse);
     const search = createScheduleSearch(surgeons, ms, buildGenAvailability(), backupMondaySet, priorCounts, buildPrefs(), fierceBackupSet, holidayAssignments, pendingLocks, buildPrevWeekSeed(ms[0]), vacations, year1Counts, {
       silvisPrimary: buildSilvisPrimary()
@@ -7607,6 +7675,10 @@ function CallSchedule() {
       const rosterStart = (_surgeons$find12 = surgeons.find(s => s.id === id)) === null || _surgeons$find12 === void 0 ? void 0 : _surgeons$find12.start;
       startOf[id] = rosterStart || ((_INIT_SURGEONS$find = INIT_SURGEONS.find(s => s.id === id)) === null || _INIT_SURGEONS$find === void 0 ? void 0 : _INIT_SURGEONS$find.start) || null;
     });
+    const endOfP = {};
+    ids.forEach(id => {
+      endOfP[id] = typeof rosterEndOf === "function" ? rosterEndOf(surgeons.find(s => s.id === id)) : null;
+    });
     const lifetimeCt = {};
     const eligibleCt = {};
     ids.forEach(id => {
@@ -7627,7 +7699,7 @@ function CallSchedule() {
         if (h.surgeonB && h.surgeonB !== h.surgeonA && lifetimeCt[h.surgeonB]) lifetimeCt[h.surgeonB][h.type]++;
         if (h.date && (h.type === "major" || h.type === "minor")) {
           ids.forEach(id => {
-            if (!startOf[id] || h.date >= startOf[id]) eligibleCt[id][h.type]++;
+            if ((!startOf[id] || h.date >= startOf[id]) && (!endOfP[id] || h.date <= endOfP[id])) eligibleCt[id][h.type]++;
           });
         }
       });
@@ -7776,6 +7848,11 @@ function CallSchedule() {
           lockWarning = `⚠ Christmas ${year} was NOT auto-assigned: the designated surgeon (FAK) isn't in the roster. Assign it manually via the swap controls.`;
           return;
         }
+        if (endOfP[fakId] && endOfP[fakId] < hol.date) {
+          console.error(`Christmas lock: ${nameMap[fakId]}'s last call day is ${endOfP[fakId]} — Christmas ${year} left unassigned.`);
+          lockWarning = `⚠ Christmas ${year} was NOT auto-assigned: ${nameMap[fakId]}'s last call day is ${endOfP[fakId]}, before it. Assign it manually via the swap controls.`;
+          return;
+        }
         if (silvisActive && fakId === silvisFakId) {
           const hit = sfConflictDay(silvisDays.primary, holDatesFor(hol, fakId, "both"));
           if (hit) {
@@ -7813,6 +7890,7 @@ function CallSchedule() {
           [year]: xc ? [xc] : []
         }, fakId, takes) === id) days.push(eve);
       }
+      if (endOfP[id] && days.some(ds => ds > endOfP[id])) return true;
       if (days.some(ds => onVac(id, ds, vacations) || onVac(id, ds, noCallDays))) return true;
       if (days.some(ds => onVac(id, fmt(addD(parse(ds), 1)), vacations))) return true;
       if (silvisActive && id === silvisFakId && silvisDays.cover && sfConflictDay(silvisDays.cover, holDatesFor(hol, silvisFakId, role))) return true;
@@ -7822,10 +7900,11 @@ function CallSchedule() {
       var _lifetimeCt$id, _eligibleCt$id;
       return holidayRate(((_lifetimeCt$id = lifetimeCt[id]) === null || _lifetimeCt$id === void 0 ? void 0 : _lifetimeCt$id[type]) || 0, ((_eligibleCt$id = eligibleCt[id]) === null || _eligibleCt$id === void 0 ? void 0 : _eligibleCt$id[type]) || 0);
     };
+    const firstPlanned = toPlan.map(h => fmt(addD(parse(h.date), -1))).sort()[0] || null;
     const plan = planHolidayPairs({
       year,
       holidays: toPlan,
-      partners: ids.filter(id => id !== fakId),
+      partners: ids.filter(id => id !== fakId && !(endOfP[id] && firstPlanned && endOfP[id] < firstPlanned)),
       history: holidayAssignments,
       fixed: fixedCards,
       unavailable,
@@ -9442,6 +9521,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       var _sMap$id3;
       return ((_sMap$id3 = sMap[id]) === null || _sMap$id3 === void 0 ? void 0 : _sMap$id3.name) || id;
     };
+    const rosterEndById = {};
+    surgeons.forEach(s => {
+      const e = typeof rosterEndOf === "function" ? rosterEndOf(s) : null;
+      if (e) rosterEndById[s.id] = e;
+    });
     mondayStrs.forEach((mStr, wkIdx) => {
       var _wk$nights7, _wk$nights0, _wk$nights1;
       const wk = schedule[mStr];
@@ -9552,7 +9636,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }
       }
       const hw = weekHolders(mStr, wk);
-      const offKind = (id, ds) => onVac(id, ds, vacations || {}) ? "vacation" : onVac(id, ds, noCallDays || {}) ? "no-call" : null;
+      const offKind = (id, ds) => onVac(id, ds, vacations || {}) ? "vacation" : onVac(id, ds, noCallDays || {}) ? "no-call" : rosterEndById[id] && ds > rosterEndById[id] ? "ended" : null;
       const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const dayLbl = ds => `${DOW[parse(ds).getDay()]} ${md(ds)}`;
       const legs = [];
@@ -9598,7 +9682,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       legs.forEach(l => {
         const kind = offKind(l.sid, l.ds);
         if (!kind) return;
-        if (kind === "vacation" && cardRows.has(l.ds + "|" + l.sid)) return;
+        if ((kind === "vacation" || kind === "ended") && cardRows.has(l.ds + "|" + l.sid)) return;
         const last = runs[runs.length - 1];
         const next = r => fmt(addD(parse(r.to), r.fam === "wknd" && parse(r.to).getDay() === 5 ? 2 : 1));
         if (last && last.sid === l.sid && last.fam === l.fam && last.kind === kind && next(last) >= l.ds && last.to <= l.ds) {
@@ -9620,12 +9704,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         });
       });
       runs.filter(r => r.to >= todayStr).forEach(r => {
+        const what = `${r.fam === "svcday" && r.from !== r.to ? "service days" : r.label} ${NIGHT_KEYS.includes(r.fam) ? md(r.from) : r.from === r.to ? dayLbl(r.from) : dayLbl(r.from) + "–" + dayLbl(r.to)}`;
         issues.push({
           key: `on-off|${mStr}|${r.sid}|${r.fam}|${r.from}|${r.to}|${r.kind}`,
           type: "timeoff",
           severity: "error",
           week: mStr,
-          message: `${codeOf(r.sid)} is on call ${r.fam === "svcday" && r.from !== r.to ? "service days" : r.label} ${NIGHT_KEYS.includes(r.fam) ? md(r.from) : r.from === r.to ? dayLbl(r.from) : dayLbl(r.from) + "–" + dayLbl(r.to)} but is off (${r.kind})`
+          message: r.kind === "ended" ? `${codeOf(r.sid)} is on call ${what} — after their last call day, ${dayLbl(rosterEndById[r.sid])}` : `${codeOf(r.sid)} is on call ${what} but is off (${r.kind})`
         });
       });
       legs.forEach(l => {
@@ -9673,6 +9758,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
       d = addD(d, 1);
     }
+    const endById = {};
+    surgeons.forEach(s => {
+      const e = typeof rosterEndOf === "function" ? rosterEndOf(s) : null;
+      if (e) endById[s.id] = e;
+    });
     Object.values(holidayAssignments || {}).forEach(arr => {
       if (!Array.isArray(arr)) return;
       const fakV = (surgeons.find(s => (s.name || "").toUpperCase() === "FAK") || {}).id || null;
@@ -9687,6 +9777,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               date: c.date,
               severity: "error",
               message: `${((_sMap$sid = sMap[sid]) === null || _sMap$sid === void 0 ? void 0 : _sMap$sid.name) || sid} is assigned ${h.name} coverage (${c.date}) but has vacation then — holiday surgeons can't be on vacation during their holiday`
+            });
+          } else if (endById[sid] && c.date > endById[sid]) {
+            var _sMap$sid2;
+            warnings.push({
+              key: `holiday-ended|${h.date || ""}|${c.date}|${sid}`,
+              date: c.date,
+              severity: "error",
+              message: `${((_sMap$sid2 = sMap[sid]) === null || _sMap$sid2 === void 0 ? void 0 : _sMap$sid2.name) || sid} is assigned ${h.name} coverage (${c.date}) after their last call day (${endById[sid]}) — give it to someone else (Setup → Holiday Call Assignments: the swap controls, or re-generate that year)`
             });
           }
         });
@@ -12098,7 +12196,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     key: s.id,
     style: {
       display: "flex",
+      flexWrap: "wrap",
       alignItems: "center",
+      alignContent: "flex-start",
       gap: 6,
       background: dk ? "#16213e" : "#f4f6f8",
       borderRadius: 6,
@@ -12121,7 +12221,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       border: "none",
       padding: "3px 4px",
       background: "transparent",
-      width: "100%",
+      width: "auto",
+      flex: 1,
+      minWidth: 0,
       fontWeight: 600,
       letterSpacing: 0.5,
       color: dk ? "#e0e0f0" : css.inp.color
@@ -12138,7 +12240,65 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       flexShrink: 0,
       padding: "6px 8px"
     }
-  }, "✕"))))), React.createElement(Collapsible, {
+  }, "✕"), React.createElement("label", {
+    style: {
+      flexBasis: "100%",
+      minWidth: 0,
+      display: "flex",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: 4,
+      fontSize: 11,
+      color: dk ? "#a0a8c0" : "#5f6e7b"
+    },
+    title: "The last day they take call. Generate gives them nothing after it, and their share of a period is prorated to their days on the roster. Leave blank when there is no end."
+  }, React.createElement("span", {
+    style: {
+      whiteSpace: "nowrap"
+    }
+  }, "Last call day"), React.createElement("input", {
+    type: "date",
+    "aria-label": `${s.name}'s last call day`,
+    value: rosterEndDraft[s.id] !== undefined ? rosterEndDraft[s.id] : rosterEndIsBad(s) ? "" : s.end || "",
+    onChange: e => {
+      const v = e.target.value;
+      setRosterEndDraft(d => _objectSpread(_objectSpread({}, d), {}, {
+        [s.id]: v
+      }));
+    },
+    onBlur: () => commitRosterEnd(s.id),
+    onKeyDown: e => {
+      if (e.key === "Enter") commitRosterEnd(s.id);
+    },
+    style: _objectSpread(_objectSpread({}, css.inp), {}, {
+      padding: "2px 4px",
+      fontSize: 12,
+      minHeight: 0,
+      flex: "1 1 110px",
+      minWidth: 0,
+      maxWidth: "100%",
+      boxSizing: "border-box"
+    })
+  }), rosterEndIsSet(s) && React.createElement("button", {
+    "aria-label": `Clear ${s.name}'s last call day`,
+    onClick: () => clearRosterEnd(s.id),
+    style: {
+      background: "none",
+      border: "none",
+      color: "#1a6fa8",
+      cursor: "pointer",
+      fontSize: 11,
+      padding: "4px 6px",
+      flexShrink: 0
+    }
+  }, "Clear")), rosterEndIsBad(s) && React.createElement("div", {
+    role: "alert",
+    style: {
+      flexBasis: "100%",
+      fontSize: 11,
+      color: "#c04040"
+    }
+  }, "Last call day ", JSON.stringify(s.end), " isn't a date — Generate refuses until it's set again or cleared."))))), React.createElement(Collapsible, {
     css: css,
     ck: "setup_apps",
     defaultOpen: false,
@@ -14962,7 +15122,20 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }
       }, "🏖", vacList.map(v => v.name).join(", ")));
     }))), (() => {
-      const totals = surgeons.map(s => {
+      const pDays = [];
+      Object.keys(previewSchedule).sort().forEach(m => {
+        for (let k = 0; k < 7; k++) pDays.push(fmt(addD(parse(m), k)));
+      });
+      const pq = typeof rosterPeriodDays === "function" ? rosterPeriodDays(surgeons, pDays) : null;
+      const evenSet = pq ? surgeons.filter((s, p) => pq[p] === pDays.length) : surgeons;
+      const dated = pq ? surgeons.map((s, p) => ({
+        s,
+        p
+      })).filter(x => pq[x.p] < pDays.length) : [];
+      const nWk = Object.keys(previewSchedule).length,
+        shTot = pq ? rosterShareOf(6 * nWk, pq) : null,
+        shWk = pq ? rosterShareOf(nWk, pq) : null;
+      const totals = evenSet.map(s => {
         const ps = pStats[s.id] || {};
         return {
           id: s.id,
@@ -14977,7 +15150,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       const median = sorted[Math.floor(sorted.length / 2)].total;
       const spread = maxT - minT;
       const perTypeSpread = (regKey, bkKey) => {
-        const vals = surgeons.map(s => {
+        const vals = evenSet.map(s => {
           const ps = pStats[s.id] || {};
           return (ps[regKey] || 0) + (ps[bkKey] || 0);
         });
@@ -15043,7 +15216,27 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           color: "#1a8040",
           marginTop: 4
         }
-      }, "✓ Tight distribution"));
+      }, "✓ Tight distribution"), dated.length > 0 && React.createElement("div", {
+        style: {
+          fontSize: 11,
+          color: dk ? "#a0b0a0" : "#5a6a78",
+          marginTop: 4,
+          lineHeight: 1.5
+        },
+        "data-fair-dated": "1"
+      }, dated.map(({
+        s,
+        p
+      }) => {
+        const ps = pStats[s.id] || {},
+          sw = (ps.dc || 0) + (ps.dcB || 0),
+          wk = (ps.wknd || 0) + (ps.wkndB || 0),
+          e = rosterEndOf(s),
+          x = v => (v / 100).toFixed(1);
+        return React.createElement("div", {
+          key: "end" + s.id
+        }, "⏹ ", s.name, " — last call day ", e ? dayMonthLabel(e) : "?", ": ", pq[p] ? `${calcRawCount(ps)} shift${calcRawCount(ps) === 1 ? "" : "s"} (share ≈ ${x(shTot[p])}) · ${sw} service week${sw === 1 ? "" : "s"} (≈ ${x(shWk[p])}) · ${wk} weekend${wk === 1 ? "" : "s"} (≈ ${x(shWk[p])})` : "not on the roster in this period");
+      }), React.createElement("div", null, "The spread above leaves ", dated.length === 1 ? "them" : "these", " out: a share is their days on the roster ÷ everyone's.")));
     })(), (() => {
       if (Object.keys(schedule).length === 0) return null;
       const diffs = [];
