@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-cV5XzTfiJTYum0+4v3gS/SeaVnyehXkyWltESxo4OvM=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-G4yJCIuTXwV9bIm2tGdHt/Bj69B42kp3kasgPItyZMw=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-LJIhMz2FzlaK+fsSrVO0cHnKESiafu9MPAKssZQuyuo=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-eV6RzYv4KlMxXboGHbWgTO4Hwetn4p2uaLoj+naQo8k=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -108,7 +108,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.07c";
+    var APP_VERSION = "2026.12.07d";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -309,7 +309,8 @@ const CAL_DK = Object.freeze({
     fierceB: "#1e3050",
     border: "#2e3c5e",
     borderP: "#6a5a30",
-    borderB: "#3a5a80"
+    borderB: "#3a5a80",
+    out: "#23262d"
   }),
   day: Object.freeze({
     wkday: "#c8d0e0",
@@ -382,7 +383,7 @@ const CAL_DK = Object.freeze({
   })
 });
 const DK_SHEET = Object.freeze({
-  inks: Object.freeze([["#0b57d0", "#7ba5e8"], ["#0e6fa8", "#7ac0f0"], ["#197b3d", "#90d8a8"], ["#1a2a3a", "#e0e0f0"], ["#1a2a4a", "#8aa4d6"], ["#1a4a9a", "#7ca4e8"], ["#1a5a32", "#35b967"], ["#1a5f8f", "#5caae1"], ["#1a6030", "#32ba5d"], ["#1a6e3c", "#2cba66"], ["#1a6fa8", "#5aafe8"], ["#1a8040", "#40c060"], ["#2488c8", "#58abe1"], ["#2868a8", "#9cc0ec"], ["#2a3040", "#d0d6e0"], ["#2a6a3a", "#4cb867"], ["#2a7a40", "#40b961"], ["#2b7296", "#62acd2"], ["#2c3e50", "#e0e0f0"], ["#2c4a68", "#83a7cb"], ["#2c5888", "#9cc0ec"], ["#2c5a80", "#77a8d0"], ["#306080", "#98d0e8"], ["#3a2060", "#b396dc"], ["#3a4a58", "#b0b8c8"], ["#3a4a6e", "#94a4c7"], ["#3a5a78", "#86a7c5"], ["#3a6a3a", "#72b272"], ["#3a7048", "#9cd0a8"], ["#3e4e5e", "#92a5b7"], ["#487020", "#b8e098"], ["#4a3a60", "#ad9dc4"], ["#4a5868", "#96a4b5"], ["#4a5a68", "#b0b8c8"], ["#4a5a6a", "#95a5b5"], ["#4a7a4a", "#7db07d"], ["#4a8a4a", "#6fb26f"], ["#5030a0", "#ad98e0"], ["#566a89", "#95a5bd"], ["#5a3a90", "#af98d5"], ["#5a4a10", "#c29f22"], ["#5a4a30", "#b8a17a"], ["#5a4a90", "#c8b8f8"], ["#5a5030", "#b2a26f"], ["#5a6878", "#98a4b2"], ["#5a6a78", "#9aa0b8"], ["#5a8a5a", "#83ae83"], ["#5a8aa8", "#84a8be"], ["#5d6b78", "#9aa6b1"], ["#5f6e7b", "#9aa0b8"], ["#6030a0", "#b696e0"], ["#6030a8", "#c0a8f0"], ["#6080c0", "#8ca3d1"], ["#627280", "#98a5b0"], ["#677684", "#9aa5b0"], ["#6850a0", "#aa9bcd"], ["#6a4a90", "#b19bcb"], ["#6a4aa0", "#ae99d0"], ["#6a6030", "#b3a357"], ["#6a7a88", "#9aa0b8"], ["#6e4a08", "#d59726"], ["#7030a8", "#bc93e0"], ["#776a42", "#b1a273"], ["#7a4010", "#e0904e"], ["#7a4a00", "#d9952a"], ["#7a4e00", "#d69726"], ["#7a5010", "#da952d"], ["#7a5a18", "#d19a29"], ["#7a5a40", "#d8b898"], ["#7a5c10", "#cc9c24"], ["#7a6030", "#c09e5f"], ["#7a6a50", "#b0a187"], ["#7a6a98", "#a99fbc"], ["#7a8a98", "#9aa0b8"], ["#803030", "#d69292"], ["#804040", "#cb9696"], ["#81680f", "#e0c860"], ["#83650f", "#c89d23"], ["#866710", "#e0c060"], ["#883868", "#e8a8d0"], ["#8a3030", "#d99191"], ["#8a4010", "#e28f59"], ["#8a4a00", "#dd933e"], ["#8a5020", "#d9945b"], ["#8a5a10", "#da952b"], ["#8a5a20", "#d5964a"], ["#8a6040", "#c39b7d"], ["#8a6410", "#cf9a24"], ["#8a6820", "#ce9b30"], ["#8a6a10", "#c0a040"], ["#8a7a60", "#aea18b"], ["#8a7aa8", "#ab9fc0"], ["#8a8a40", "#a8a84e"], ["#8a8aaa", "#a2a2bb"], ["#903030", "#da8f8f"], ["#904040", "#d09494"], ["#945143", "#f0a898"], ["#965c2e", "#d19768"], ["#985020", "#e8a878"], ["#9a4a12", "#e19057"], ["#a02020", "#e78989"], ["#a04040", "#d49393"], ["#a04810", "#e28f5a"], ["#a04878", "#f0a0c8"], ["#a05010", "#e0904f"], ["#a05050", "#ca9696"], ["#a05a00", "#dc9437"], ["#a06020", "#db934b"], ["#a06060", "#c29999"], ["#a06868", "#c09a9a"], ["#a08040", "#bf9f5e"], ["#a5561f", "#f0b080"], ["#a82020", "#e88888"], ["#a82828", "#e38b8b"], ["#a8306a", "#f0a0c8"], ["#a83232", "#dd8e8e"], ["#a8342a", "#e18d85"], ["#a86a38", "#ce996d"], ["#aa3333", "#dd8d8d"], ["#b03030", "#e08c8c"], ["#b85020", "#e48d64"], ["#b9770e", "#d99529"], ["#c0392b", "#e38b82"], ["#c04040", "#da8f8f"], ["#c06020", "#e18f58"], ["#c06060", "#d49393"]]),
+  inks: Object.freeze([["#0b57d0", "#7ba5e8"], ["#0e6fa8", "#7ac0f0"], ["#167038", "#25bb5d"], ["#197b3d", "#90d8a8"], ["#1a2a3a", "#e0e0f0"], ["#1a2a4a", "#8aa4d6"], ["#1a4a9a", "#7ca4e8"], ["#1a5a32", "#35b967"], ["#1a5f8f", "#5caae1"], ["#1a6030", "#32ba5d"], ["#1a6e3c", "#2cba66"], ["#1a6fa8", "#5aafe8"], ["#1a8040", "#40c060"], ["#2488c8", "#58abe1"], ["#2868a8", "#9cc0ec"], ["#2a3040", "#d0d6e0"], ["#2a6a3a", "#4cb867"], ["#2a7a40", "#40b961"], ["#2b7296", "#62acd2"], ["#2c3e50", "#e0e0f0"], ["#2c4a68", "#83a7cb"], ["#2c5888", "#9cc0ec"], ["#2c5a80", "#77a8d0"], ["#306080", "#98d0e8"], ["#3a2060", "#b396dc"], ["#3a4a58", "#b0b8c8"], ["#3a4a6e", "#94a4c7"], ["#3a5a78", "#86a7c5"], ["#3a6a3a", "#72b272"], ["#3a7048", "#9cd0a8"], ["#3e4e5e", "#92a5b7"], ["#3e6e3e", "#75b175"], ["#3f7590", "#77aac3"], ["#487020", "#b8e098"], ["#4a3a60", "#ad9dc4"], ["#4a5868", "#96a4b5"], ["#4a5a68", "#b0b8c8"], ["#4a5a6a", "#95a5b5"], ["#4a7a4a", "#7db07d"], ["#4a8a4a", "#6fb26f"], ["#5030a0", "#ad98e0"], ["#566a89", "#95a5bd"], ["#5a3a90", "#af98d5"], ["#5a4a10", "#c29f22"], ["#5a4a30", "#b8a17a"], ["#5a4a90", "#c8b8f8"], ["#5a5030", "#b2a26f"], ["#5a6878", "#98a4b2"], ["#5a6a78", "#9aa0b8"], ["#5a8aa8", "#84a8be"], ["#5d6b78", "#9aa6b1"], ["#5f6e7b", "#9aa0b8"], ["#6030a0", "#b696e0"], ["#6030a8", "#c0a8f0"], ["#6080c0", "#8ca3d1"], ["#627280", "#98a5b0"], ["#677684", "#9aa5b0"], ["#6850a0", "#aa9bcd"], ["#6a4a90", "#b19bcb"], ["#6a4aa0", "#ae99d0"], ["#6a6030", "#b3a357"], ["#6e4a08", "#d59726"], ["#7030a8", "#bc93e0"], ["#776a42", "#b1a273"], ["#7a4010", "#e0904e"], ["#7a4a00", "#d9952a"], ["#7a4e00", "#d69726"], ["#7a5010", "#da952d"], ["#7a5a18", "#d19a29"], ["#7a5a40", "#d8b898"], ["#7a5c10", "#cc9c24"], ["#7a6030", "#c09e5f"], ["#7a6a50", "#b0a187"], ["#7a6a98", "#a99fbc"], ["#803030", "#d69292"], ["#804040", "#cb9696"], ["#806220", "#cb9c33"], ["#81680f", "#e0c860"], ["#83650f", "#c89d23"], ["#866710", "#e0c060"], ["#883868", "#e8a8d0"], ["#8a3030", "#d99191"], ["#8a4010", "#e28f59"], ["#8a4a00", "#dd933e"], ["#8a5020", "#d9945b"], ["#8a5a10", "#da952b"], ["#8a5a20", "#d5964a"], ["#8a6040", "#c39b7d"], ["#8a6410", "#cf9a24"], ["#8a6820", "#ce9b30"], ["#8a6a10", "#c0a040"], ["#8a7a60", "#aea18b"], ["#8a7aa8", "#ab9fc0"], ["#8a8a40", "#a8a84e"], ["#8a8aaa", "#a2a2bb"], ["#903030", "#da8f8f"], ["#904040", "#d09494"], ["#945143", "#f0a898"], ["#965a5a", "#c29999"], ["#965c2e", "#d19768"], ["#985020", "#e8a878"], ["#9a4a12", "#e19057"], ["#a02020", "#e78989"], ["#a04040", "#d49393"], ["#a04810", "#e28f5a"], ["#a04878", "#f0a0c8"], ["#a05010", "#e0904f"], ["#a05050", "#ca9696"], ["#a05a00", "#dc9437"], ["#a06020", "#db934b"], ["#a06060", "#c29999"], ["#a5501a", "#e28f5a"], ["#a5561f", "#f0b080"], ["#a82020", "#e88888"], ["#a82828", "#e38b8b"], ["#a8306a", "#f0a0c8"], ["#a83232", "#dd8e8e"], ["#a8342a", "#e18d85"], ["#aa3333", "#dd8d8d"], ["#b03030", "#e08c8c"], ["#b03434", "#de8e8e"], ["#b85020", "#e48d64"], ["#b9770e", "#d99529"], ["#c0392b", "#e38b82"], ["#c04040", "#da8f8f"], ["#c06060", "#d49393"]]),
   fills: Object.freeze([["#d8dce4", "#1f2a44", "#2e3c5e"], ["#dde8f4", "#1f2a44", "#2e3c5e"], ["#e0f0ff", "#1a2030", "#2a3a5e"], ["#e0f8e0", "#1a2a1a", "#2a4a2a"], ["#e4e7ec", "#16213e", "#2a3a5e"], ["#e4f0e0", "#1f2a44", "#2e3c5e"], ["#e6eef6", "#1a2030", "#2a3a5e"], ["#e8f0e8", "#16213e", "#2a3a5e"], ["#e8f0fa", "#1a2030", "#2a3a5e"], ["#e8f0fc", "#1a2030", "#2a3a5e"], ["#e8f4e8", "#1a2a1a", "#2a4a2a"], ["#e8f4f8", "#1f2a44", "#2e3c5e"], ["#e8f4fc", "#1f2a44", "#2e3c5e"], ["#e8f5ec", "#1a2a1a", "#2a4a2a"], ["#e8f6ec", "#1a2a1a", "#2a4a2a"], ["#e8f8e8", "#1a2a1a", "#2a4a2a"], ["#e8fce8", "#1f2a44", "#2e3c5e"], ["#eaf4fb", "#1a2030", "#2a3a5e"], ["#eaf7ee", "#1a2a1a", "#2a4a2a"], ["#eeeafa", "#1f2a44", "#2e3c5e"], ["#eef0f4", "#16213e", "#2a3a5e"], ["#eef1f4", "#16213e", "#2a3a5e"], ["#eef3f8", "#1a2030", "#2a3a5e"], ["#eef6fb", "#1a2030", "#2a3a5e"], ["#eef8ee", "#1a2a1a", "#2a4a2a"], ["#efe3c8", "#2a2820", "#4a4030"], ["#f0e4d4", "#1f2a44", "#2e3c5e"], ["#f0e8fc", "#1a1a2e", "#3a2a5e"], ["#f0f0f0", "#16213e", "#2a3a5e"], ["#f0f2f5", "#16213e", "#2a3a5e"], ["#f0f8e8", "#1f2a44", "#2e3c5e"], ["#f0f8f0", "#16213e", "#2a3a5e"], ["#f0f8ff", "#1a2030", "#2a3a5e"], ["#f0faf0", "#1a2a1a", "#2a4a2a"], ["#f3ecff", "#1a1a2e", "#3a2a5e"], ["#f3f6fd", "#1a2030", "#2a3a5e"], ["#f4f0fb", "#1a1a2e", "#3a2a5e"], ["#f4f4e8", "#2a2820", "#4a4030"], ["#f4f4f4", "#16213e", "#2a3a5e"], ["#f4f6f8", "#16213e", "#2a3a5e"], ["#f4f6f9", "#16213e", "#2a3a5e"], ["#f4f6fa", "#16213e", "#2a3a5e"], ["#f4faf4", "#16213e", "#2a3a5e"], ["#f6f9fc", "#16213e", "#2a3a5e"], ["#f8e8e8", "#2a1a1a", "#4a2a2a"], ["#f8e8f0", "#1f2a44", "#2e3c5e"], ["#f8f0e0", "#2a2820", "#4a4030"], ["#f8f0ff", "#1a1a2e", "#3a2a5e"], ["#f8f8f8", "#16213e", "#2a3a5e"], ["#f8f9fb", "#16213e", "#2a3a5e"], ["#f8faf8", "#16213e", "#2a3a5e"], ["#faeaea", "#2a1a1a", "#4a2a2a"], ["#faf0e4", "#1f2a44", "#2e3c5e"], ["#faf0f0", "#2a1a1a", "#4a2a2a"], ["#faf4e0", "#1f2a44", "#2e3c5e"], ["#faf8f0", "#2a2820", "#4a4030"], ["#fbfcfd", "#16213e", "#2a3a5e"], ["#fcdcd0", "#1f2a44", "#2e3c5e"], ["#fce0ec", "#1f2a44", "#2e3c5e"], ["#fce8e8", "#2a1a1a", "#4a2a2a"], ["#fce8f4", "#1f2a44", "#2e3c5e"], ["#fcecec", "#2a1a1a", "#4a2a2a"], ["#fcf0e8", "#1f2a44", "#2e3c5e"], ["#fcf3d0", "#1f2a44", "#2e3c5e"], ["#fcf4f0", "#2a2820", "#4a4030"], ["#fcf6e8", "#2a2820", "#4a4030"], ["#fcf9ef", "#2a2820", "#4a4030"], ["#fcf9ff", "#16213e", "#2a3a5e"], ["#fde8c4", "#2a2820", "#4a4030"], ["#fdeaea", "#2a1a1a", "#4a2a2a"], ["#fdecec", "#2a1a1a", "#4a2a2a"], ["#fdf0e0", "#2a2820", "#4a4030"], ["#fdf0e3", "#2a2820", "#4a4030"], ["#fdf0f0", "#2a1a1a", "#4a2a2a"], ["#fdf3e3", "#2a2820", "#4a4030"], ["#fdf3ec", "#2a2820", "#4a4030"], ["#fdf6e3", "#2a2820", "#4a4030"], ["#fef0e0", "#2a2820", "#4a4030"], ["#fef0e8", "#2a2820", "#4a4030"], ["#fef3e0", "#2a2820", "#4a4030"], ["#fef3e6", "#2a2820", "#4a4030"], ["#fef4d8", "#2a2820", "#4a4030"], ["#fef8e8", "#2a2820", "#4a4030"], ["#fef8f0", "#2a2820", "#4a4030"], ["#fefaf0", "#2a2820", "#4a4030"], ["#fff7e6", "#2a2820", "#4a4030"], ["#ffffff", "#16213e", "#2a3a5e"]]),
   grads: Object.freeze([["#e0ecf8", "#1a2030"], ["#eef3fc", "#1a2030"], ["#f0f8fd", "#1a2030"], ["#f3f7fb", "#16213e"], ["#f4f6f8", "#16213e"], ["#f5f5f5", "#16213e"], ["#f8f0ff", "#1a1a2e"], ["#f8f9fb", "#16213e"], ["#fef0f0", "#2a1a1a"], ["#fef8e8", "#2a2820"], ["#fff8e8", "#2a2820"], ["#fffaf3", "#2a2820"], ["#ffffff", "#16213e"]])
 });
@@ -9021,10 +9022,10 @@ function CallSchedule() {
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Outfit',sans-serif;background:#f0f2f5;color:#2c3e50;padding:16px;max-width:1100px;margin:0 auto}
 .hd{text-align:center;margin-bottom:16px;padding:18px;background:#fff;border:1px solid #dce2e8;border-radius:12px}
-.hd h1{font-size:20px;color:#1a2a3a;margin-bottom:4px}.hd p{font-size:12px;color:#6a7a88}
+.hd h1{font-size:20px;color:#1a2a3a;margin-bottom:4px}.hd p{font-size:12px;color:#5f6e7b}
 .cs{background:#fff;border:1px solid #dce2e8;border-radius:10px;padding:14px 16px;margin-bottom:16px}
 .ct{font-size:12px;font-weight:700;color:#1a6fa8;margin-bottom:4px}
-.cd-desc{font-size:10px;color:#7a8a98;margin-bottom:10px;line-height:1.4}
+.cd-desc{font-size:10px;color:#5f6e7b;margin-bottom:10px;line-height:1.4}
 .cb{display:flex;gap:6px;flex-wrap:wrap}
 .cal-btn{border-radius:6px;padding:6px 14px;font-size:11px;font-weight:600;border:1px solid;cursor:pointer;font-family:'Outfit',sans-serif}
 .cal-btn:hover{opacity:0.8}
@@ -9033,7 +9034,7 @@ body{font-family:'Outfit',sans-serif;background:#f0f2f5;color:#2c3e50;padding:16
 .mo{background:#fff;border:1px solid #dce2e8;border-radius:10px;margin-bottom:16px;padding:14px;overflow:hidden}
 .mh{font-size:16px;font-weight:700;color:#1a2a3a;margin-bottom:10px;text-align:center}
 .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-.ch{text-align:center;font-size:10px;font-weight:700;color:#8a94a0;padding:4px 0;text-transform:uppercase;letter-spacing:1px}
+.ch{text-align:center;font-size:10px;font-weight:700;color:#5f6e7b;padding:4px 0;text-transform:uppercase;letter-spacing:1px}
 .ce{background:#f8f9fb;min-height:80px;border-radius:3px}
 .cd{background:#fff;border:1px solid #e8ecf0;min-height:80px;padding:3px 4px;border-radius:3px}
 .cd.wknd{background:#f4f6f9}
@@ -9051,9 +9052,9 @@ body{font-family:'Outfit',sans-serif;background:#f0f2f5;color:#2c3e50;padding:16
 .fl{font-size:8px;color:#8a6a10;margin-top:1px;font-weight:600}
 .fbl{font-size:8px;color:#1a6fa8;margin-top:1px;font-weight:600}
 .vl{font-size:8px;color:#5a6a78;margin-top:1px}
-.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:10px;color:#6a7a88;padding:10px 0;justify-content:center}
+.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:10px;color:#5f6e7b;padding:10px 0;justify-content:center}
 .lg b{font-weight:700;margin-right:2px}
-.footer{text-align:center;margin-top:20px;font-size:10px;color:#a0a8b0}
+.footer{text-align:center;margin-top:20px;font-size:10px;color:#5f6e7b}
 @media print{body{background:#fff;padding:8px}.mo{break-inside:avoid}.cs{display:none}}
 ${"</"}style>${"</"}head><body>
 <div class="hd"><h1><span style="background:linear-gradient(135deg,#1a6fa8,#2488c8);color:#fff;padding:2px 8px;border-radius:5px;font-size:14px;font-weight:800;margin-right:8px">DSG</span> Davenport Surgical Group</h1><p>Call Schedule · ${periodText} · ${mondays.length} Weeks</p></div>
@@ -9828,7 +9829,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   const dkBg = dk ? "#1a1a2e" : "#f0f2f5";
   const dkCardBorder = dk ? "#2a3a5e" : "#e0e4ea";
   const dkText = dk ? "#e0e0f0" : "#2c3e50";
-  const dkSubtext = dk ? "#8a8aaa" : "#7a8a98";
+  const dkSubtext = dk ? "#8a8aaa" : "#5f6e7b";
   const dkHdr = dk ? "linear-gradient(180deg,#16213e,#1a1a2e)" : "linear-gradient(180deg,#ffffff,#f8f9fb)";
   const dkInp = dk ? {
     background: "#0f3460",
@@ -10131,7 +10132,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const s = sMap[id];
     if (!s) return React.createElement("span", {
       style: {
-        color: "#a0a8b0",
+        color: "#5f6e7b",
         fontSize: 10
       }
     }, "—");
@@ -10149,7 +10150,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const a = aMap[id];
     if (!a) return React.createElement("span", {
       style: {
-        color: "#a0a8b0",
+        color: "#5f6e7b",
         fontSize: 10
       }
     }, "—");
@@ -10714,7 +10715,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "DSG")), React.createElement("p", {
     style: {
       fontSize: 13,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "Loading…"))) : biometricPending && !isPublicMode ? React.createElement("div", {
     style: {
@@ -10756,7 +10757,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Welcome Back"), React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 16px"
     }
   }, biometric.getStoredUser() || "Use biometric to unlock"), authError && React.createElement("div", {
@@ -10876,7 +10877,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "DSG Call Schedule"), React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: 0
     }
   }, authMode === "login" ? "Sign in to your account" : authMode === "signup" ? "Create your account" : authMode === "reset" ? "Reset your password" : "Set a new password")), authMode === "newpassword" ? React.createElement("div", {
@@ -11237,7 +11238,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       background: "none",
       border: "none",
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontSize: 11,
       cursor: "pointer",
       fontFamily: font,
@@ -11272,7 +11273,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Welcome!"), React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: 0
     }
   }, "Select your name to complete setup"), React.createElement("p", {
@@ -11628,19 +11629,19 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "⚠ ", schedLine.n, " week", schedLine.n === 1 ? "" : "s", " replaced by someone else's change — tap for details"), schedLineKind === "saving" && React.createElement("span", {
     style: {
       marginLeft: 8,
-      color: "#6a7a88",
+      color: "#5f6e7b",
       fontSize: 10
     }
   }, "Saving ", schedLine.n, " week", schedLine.n === 1 ? "" : "s", "…"), schedSyncedShown && React.createElement("span", {
     style: {
       marginLeft: 8,
-      color: "#a0a8b0",
+      color: "#5f6e7b",
       fontSize: 10
     }
   }, "☁ Synced"), !loaded && React.createElement("span", {
     style: {
       marginLeft: 8,
-      color: "#6a7a88",
+      color: "#5f6e7b",
       fontSize: 10
     }
   }, "Connecting…")), errorLog.length > 0 && React.createElement("button", {
@@ -12039,7 +12040,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "(", surgeons.length, ")")),
     summary: React.createElement("div", {
@@ -12145,7 +12146,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "(", apps.length, ") — Intermittent Call (5p–7a weeknights, 7a–7a weekends)")),
     summary: React.createElement("div", {
@@ -12251,7 +12252,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 12,
       fontWeight: 600,
-      color: "#6a7a88",
+      color: "#5f6e7b",
       marginBottom: 8
     }
   }, "Add vacations:"), React.createElement("div", {
@@ -12265,7 +12266,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -12295,7 +12296,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -12405,14 +12406,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }), React.createElement("span", null, "Show completed vacations")), React.createElement("span", {
       style: {
-        color: "#8a94a0",
+        color: "#5f6e7b",
         fontFamily: mono
       }
     }, "(", showPastVacations ? "showing all" : `${pastCount} past hidden`, ")")), visiblePeople.length === 0 ? React.createElement("div", {
       style: {
         padding: "12px 10px",
         fontSize: 12,
-        color: "#8a94a0",
+        color: "#5f6e7b",
         fontStyle: "italic",
         textAlign: "center"
       }
@@ -12441,7 +12442,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, React.createElement("span", {
         style: {
           fontSize: 10,
-          color: "#a0a8b0",
+          color: "#5f6e7b",
           transition: "transform 0.15s",
           transform: expanded ? "rotate(90deg)" : "rotate(0deg)"
         }
@@ -12452,7 +12453,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }), React.createElement("span", {
         style: {
           fontSize: 11,
-          color: "#6a7a88",
+          color: "#5f6e7b",
           fontWeight: 600
         }
       }, v.length, " date", v.length !== 1 ? "s" : ""), React.createElement("div", {
@@ -12469,7 +12470,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           style: {
             fontFamily: mono,
             fontSize: 10,
-            color: isPast ? "#a8a8a8" : "#6a7a88",
+            color: "#5f6e7b",
             background: isPast ? "#f4f4f4" : "#eef0f4",
             padding: "1px 6px",
             borderRadius: 4,
@@ -12480,7 +12481,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }), v.length > 5 && React.createElement("span", {
         style: {
           fontSize: 10,
-          color: "#a0a8b0"
+          color: "#5f6e7b"
         }
       }, "+", v.length - 5))), expanded && React.createElement("div", {
         style: {
@@ -12612,12 +12613,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "— working, not on call")), React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 10px",
       lineHeight: 1.5
     }
@@ -12632,7 +12633,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -12662,7 +12663,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -12701,7 +12702,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         padding: "10px",
         fontSize: 12,
-        color: "#8a94a0",
+        color: "#5f6e7b",
         fontStyle: "italic"
       }
     }, "No no-call days recorded.");
@@ -12762,7 +12763,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }), React.createElement("span", null, "Show completed no-call days")), React.createElement("span", {
       style: {
-        color: "#8a94a0",
+        color: "#5f6e7b",
         fontFamily: mono
       }
     }, "(", showPastNoCall ? "showing all" : `${ncPastCount} past hidden`, ")")), ncVisible.map(p => React.createElement("div", {
@@ -12835,12 +12836,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "— Assign Individually")), React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 10px",
       lineHeight: 1.5
     }
@@ -12855,7 +12856,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -12869,7 +12870,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   })), React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -12945,7 +12946,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "▶"), appShiftsListExpanded ? "Hide" : "Show", " assigned shifts ", React.createElement("span", {
       style: {
         fontWeight: 400,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "(", soonAp.length, " upcoming)")), appShiftsListExpanded && React.createElement("div", {
       style: {
@@ -12980,7 +12981,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }), React.createElement("span", null, "Show completed shifts")), React.createElement("span", {
       style: {
-        color: "#8a94a0",
+        color: "#5f6e7b",
         fontFamily: mono
       }
     }, "(", showPastAppShifts ? "showing all" : `${pastAp.length} past hidden`, ")")), soonAp.length === 0 && !showPastAppShifts && React.createElement("div", {
@@ -13041,13 +13042,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "— weekday off rotation (display-only)"))
   }, React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 10px",
       lineHeight: 1.5
     }
@@ -13119,7 +13120,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 10,
       fontWeight: 700,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       textAlign: "center",
       textTransform: "uppercase",
       letterSpacing: 0.5
@@ -13155,7 +13156,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 10,
           fontWeight: 700,
-          color: "#8a94a0",
+          color: "#5f6e7b",
           marginBottom: 3
         }
       }, d.getDate()), React.createElement("div", {
@@ -13195,7 +13196,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "(Fierce = Primary)")), React.createElement("p", {
     style: {
@@ -13440,7 +13441,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -13515,13 +13516,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 12,
       fontWeight: 700,
-      color: "#6090a8",
+      color: "#3f7590",
       marginBottom: 6
     }
   }, "Fierce Backup Weeks ", React.createElement("span", {
     style: {
       fontWeight: 400,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "— Regular schedule, Fierce backs up the group")), React.createElement("div", {
     style: {
@@ -13534,7 +13535,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -13734,20 +13735,20 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 14,
           fontWeight: 700,
-          color: hol.type === "major" ? "#c06020" : "#2868a8"
+          color: hol.type === "major" ? "#a5501a" : "#2868a8"
         }
       }, hol.emoji, " ", hol.name, React.createElement("span", {
         style: {
           fontSize: 11,
           fontWeight: 400,
-          color: "#8a94a0",
+          color: "#5f6e7b",
           marginLeft: 8
         }
       }, hol.date, " (", ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][parse(hol.date).getDay()], ")")), React.createElement("span", {
         style: {
           fontSize: 10,
           fontWeight: 600,
-          color: hol.type === "major" ? "#c06020" : "#2868a8",
+          color: hol.type === "major" ? "#a5501a" : "#2868a8",
           background: hol.type === "major" ? "#fef0e0" : "#e0f0ff",
           padding: "2px 8px",
           borderRadius: 4
@@ -13763,7 +13764,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, React.createElement("div", null, React.createElement("label", {
         style: {
           fontSize: 10,
-          color: "#7a8a98",
+          color: "#5f6e7b",
           display: "block",
           marginBottom: 1
         }
@@ -13781,7 +13782,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, s.name, usedElsewhere.has(s.id) ? " ⚠️" : "")))), React.createElement("div", null, React.createElement("label", {
         style: {
           fontSize: 10,
-          color: "#7a8a98",
+          color: "#5f6e7b",
           display: "block",
           marginBottom: 1
         }
@@ -13815,8 +13816,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             fontWeight: 600,
             background: isEve ? dk ? "#2a2420" : "#fef8f0" : isSurgA ? dk ? "#1a3020" : "#e8f8e8" : dk ? "#2a2040" : "#f0e8f8",
             border: `1px solid ${isEve ? "#e0c890" : isSurgA ? "#a0d0a0" : "#c0b0e0"}`,
-            color: isEve ? "#8a6820" : isSurgA ? "#1a6030" : "#5030a0",
-            opacity: isEve ? 0.85 : 1
+            color: isEve ? "#8a6820" : isSurgA ? "#1a6030" : "#5030a0"
           }
         }, React.createElement("span", {
           style: {
@@ -13829,7 +13829,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }), React.createElement("span", {
           style: {
             fontSize: 9,
-            color: isEve ? "#b09050" : "#8a94a0",
+            color: isEve ? "#806220" : "#5f6e7b",
             marginLeft: 4
           }
         }, isEve ? "night before" : "24h"));
@@ -13839,7 +13839,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontSize: 12,
         fontWeight: 700,
-        color: "#c06020",
+        color: "#a5501a",
         marginBottom: 6
       }
     }, "⭐ Major Holidays"), majors.map((h, i) => renderCard(h, assignments.indexOf(h))), React.createElement("div", {
@@ -14007,7 +14007,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     value: w
   }, w, " weeks"))), React.createElement("span", {
     style: {
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontSize: 12
     }
   }, "→ ", MO[endMoIdx], " ", endYr)), React.createElement("div", {
@@ -14026,7 +14026,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("label", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontWeight: 600
     }
   }, "Or start on a specific Monday:"), React.createElement("input", {
@@ -14070,7 +14070,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, React.createElement("span", {
       style: {
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "Last existing week starts: ", React.createElement("span", {
       style: {
@@ -14893,7 +14893,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 10,
           fontWeight: 600,
-          color: isWknd ? "#5a8a5a" : "#3a6a3a",
+          color: isWknd ? "#3e6e3e" : "#3a6a3a",
           fontFamily: mono,
           marginBottom: 1
         }
@@ -14904,7 +14904,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         const isW = e.type.includes("Wknd");
         const isH = e.type === "Holiday";
         const label = isH ? "H" : isD ? "S" : isW ? "W" : "N";
-        const color = dk && !isH && !isB ? isD ? CAL_DK.label.S : isW ? CAL_DK.label.W : CAL_DK.label.N : isH ? "#c06020" : isD ? "#2b7296" : isW ? "#776a42" : "#6850a0";
+        const color = dk && !isH && !isB ? isD ? CAL_DK.label.S : isW ? CAL_DK.label.W : CAL_DK.label.N : isH ? "#a5501a" : isD ? "#2b7296" : isW ? "#776a42" : "#6850a0";
         return React.createElement("div", {
           key: j,
           style: {
@@ -14945,7 +14945,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           }
         }, React.createElement("span", {
           style: {
-            color: "#a86a38",
+            color: "#965c2e",
             fontWeight: 700
           }
         }, "A"), " ", React.createElement("span", {
@@ -15026,11 +15026,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           color: typeColor(wkndSpread)
         }
-      }, "Δ", wkndSpread), "  ", React.createElement("span", {
-        style: {
-          opacity: 0.65
-        }
-      }, "(1st + 2nd call combined)")), (outliersHigh.length > 0 || outliersLow.length > 0) && React.createElement("div", {
+      }, "Δ", wkndSpread), "  ", React.createElement("span", null, "(1st + 2nd call combined)")), (outliersHigh.length > 0 || outliersLow.length > 0) && React.createElement("div", {
         style: {
           fontSize: 11,
           color: "#a05010",
@@ -15274,7 +15270,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         marginTop: 8,
         fontSize: 11,
-        color: "#5a8a5a",
+        color: "#3e6e3e",
         lineHeight: 1.5
       }
     }, React.createElement("strong", {
@@ -15284,7 +15280,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "Total"), " = every assignment counts once — service weeks + week nights + weekends, 1st + 2nd call. The REGULAR columns show 1st call only."), React.createElement("p", {
       style: {
         fontSize: 11,
-        color: "#5a8a5a",
+        color: "#3e6e3e",
         marginTop: 8
       }
     }, "Click \"Re-roll\" to generate a different version. Use ◀ ▶ to browse months. Click \"🖨 Print Calendar\" for a printable view. Click \"Accept\" to commit this schedule."));
@@ -15296,12 +15292,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "— 1-Year and Multi-Year (Aug 2022 – present)")), React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 10px",
       lineHeight: 1.5
     }
@@ -15327,7 +15323,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "📄 Import from Spreadsheet"), React.createElement("div", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       lineHeight: 1.5,
       marginBottom: 10
     }
@@ -15496,7 +15492,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   })))))), React.createElement("div", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       lineHeight: 1.5
     }
   }, React.createElement("strong", {
@@ -16181,7 +16177,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       background: "none",
       border: "1px solid #d0d8e0",
-      color: "#8a94a0",
+      color: "#5f6e7b",
       borderRadius: 5,
       padding: "3px 8px",
       fontSize: 10,
@@ -16423,7 +16419,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontSize: 13,
         fontWeight: 700,
-        color: "#c06020"
+        color: "#a5501a"
       }
     }, "⚠️ Schedule Warnings — ", shownTotal)), warnShown.silvis.slice(0, 10).map((c, i) => React.createElement("div", {
       key: c.key || `s${i}`,
@@ -16661,7 +16657,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       });
       let cellBg;
       let cellBorder;
-      if (isFiercePrimaryWeek && calFilters.fierce) {
+      if (outM) {
+        cellBg = dk ? CAL_DK.cell.out : "#dee1e6";
+        cellBorder = `1px solid ${dk ? CAL_DK.cell.border : "#e8ecf0"}`;
+      } else if (isFiercePrimaryWeek && calFilters.fierce) {
         cellBg = dk ? CAL_DK.cell.fierceP : "#fef3d0";
         cellBorder = `1px solid ${dk ? CAL_DK.cell.borderP : "#e0c870"}`;
       } else if (isFierceBackupWeek && calFilters.fierce) {
@@ -16691,7 +16690,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         onKeyUp: e => {
           if (e.key === " ") openCalDay(ds, e.currentTarget);
         },
-        style: _objectSpread({
+        style: {
           background: cellBg,
           border: cellBorder,
           minHeight: 82,
@@ -16701,9 +16700,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           flexDirection: "column",
           minWidth: 0,
           cursor: "pointer"
-        }, outM ? {
-          opacity: 0.7
-        } : {})
+        }
       }, React.createElement("span", {
         style: SR_ONLY
       }, `${dayMonthLabel(ds)}${isToday ? ", today" : ""}: `), React.createElement("div", {
@@ -16735,7 +16732,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 11,
           fontWeight: 600,
-          color: dk ? isWknd ? CAL_DK.day.wknd : CAL_DK.day.wkday : isWknd ? "#566a89" : "#4a5868",
+          color: dk ? isWknd ? CAL_DK.day.wknd : CAL_DK.day.wkday : isWknd && !outM ? "#566a89" : "#4a5868",
           fontFamily: mono
         }
       }, dayN), holLbl && React.createElement("span", {
@@ -16847,7 +16844,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           }
         }, React.createElement("span", {
           style: {
-            color: "#c06020",
+            color: "#a5501a",
             fontWeight: 700
           },
           title: e.holName || ""
@@ -16897,7 +16894,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           }
         }, React.createElement("span", {
           style: {
-            color: dk ? CAL_DK.label.A : "#a86a38",
+            color: dk ? CAL_DK.label.A : "#965c2e",
             fontWeight: 700
           }
         }, "A"), " ", React.createElement("span", {
@@ -16911,21 +16908,21 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           style: {
             marginTop: 1,
             fontSize: 8.5,
-            color: dk ? CAL_DK.appOff : "#5d6b78",
+            color: dk ? CAL_DK.appOff : outM ? "#4a5868" : "#5d6b78",
             whiteSpace: "nowrap"
           }
         }, "☕ ", offNames.join(", ")) : null;
       })(), calFilters.fierce && hasFierce && React.createElement("div", {
         style: {
           fontSize: 8,
-          color: dk ? CAL_DK.fierceP : "#8a6a10",
+          color: dk ? CAL_DK.fierceP : outM ? "#7a5a18" : "#8a6a10",
           marginTop: 1,
           fontWeight: 600
         }
       }, "⚡ Fierce Primary"), calFilters.fierce && hasFierceBkp && !hasFierce && React.createElement("div", {
         style: {
           fontSize: 8,
-          color: dk ? CAL_DK.fierceB : "#1a6fa8",
+          color: dk ? CAL_DK.fierceB : outM ? "#2c5a80" : "#1a6fa8",
           marginTop: 1,
           fontWeight: 600
         }
@@ -17012,7 +17009,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       wkndFri: "#776a42",
       wkndSun: "#776a42",
       app: "#985020",
-      cover: "#c06020",
+      cover: "#a5501a",
       fierce: "#8a6a10",
       fierceBkp: "#1a6fa8"
     };
@@ -17090,7 +17087,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontSize: 13,
         fontWeight: 600,
-        color: dk ? "#f0a060" : "#c06020",
+        color: dk ? "#f0a060" : "#a5501a",
         marginTop: 2
       }
     }, holLabel.emoji, " ", holLabel.name)), React.createElement("button", {
@@ -17240,7 +17237,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, "🛡"), " Fierce Backup"), React.createElement("span", null, "🏖 Vacation"), React.createElement("span", null, React.createElement("span", {
     style: {
-      color: "#c06020"
+      color: "#a5501a"
     }
   }, "📅"), " Holiday Coverage")), React.createElement(Collapsible, {
     css: css,
@@ -17278,7 +17275,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "— read-only mirror of FAK's Silvis trauma call")), authUser ? React.createElement("button", {
       onClick: () => refreshSilvisFeed(false),
@@ -17291,7 +17288,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, silvisRefreshing ? "Refreshing…" : "↻ Refresh from Silvis") : React.createElement("span", {
       style: {
         fontSize: 11,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "sign in to refresh")), React.createElement("div", {
       style: {
@@ -17307,7 +17304,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }, "No cached Silvis days", silvisLoadError ? " — last read: " + silvisLoadError : "", ". Rule silvisBusy is BLIND until ", authUser ? "a refresh succeeds (↻ above)" : "a signed-in user refreshes", ".") : React.createElement(React.Fragment, null, React.createElement("b", null, silvisRuleRows.length), " days cached · FAK Silvis ", React.createElement("b", null, "primary"), " on ", React.createElement("b", null, silvisDays.primary.size), ", backup on ", silvisDays.backup.size, silvisDays.cover && silvisDays.cover.size > 0 && React.createElement(React.Fragment, null, ", ", React.createElement("b", null, "day cover"), " on ", React.createElement("b", null, silvisDays.cover.size)), " · ", "fetched ", st.ageHours === null ? "?" : st.ageHours + "h ago", st.stale && React.createElement("span", {
       style: {
-        color: "#c06020",
+        color: "#a5501a",
         fontWeight: 700
       }
     }, " · STALE"), silvisLoadError && React.createElement("span", {
@@ -17322,12 +17319,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, " · ", !isScheduler ? "Silvis conflict check is off" : !sfRuleActive(silvisRule) ? "rule silvisBusy is OFF (silvisRule.enabled = false in the config blob)" : `code "${silvisRule.code}" is not on the roster — rule silvisBusy is inactive`), silvisSoftNotes.length > 0 && React.createElement("div", {
       style: {
         marginTop: 3,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "Backup touches (standby — no action needed): ", silvisSoftNotes.map(n => n.short).join(" · ")))), React.createElement("div", {
       style: {
         fontSize: 11,
-        color: "#8a94a0",
+        color: "#5f6e7b",
         marginTop: 4
       }
     }, "Rule silvisBusy: on a Silvis PRIMARY day (07:00 → 07:00 next day) FAK cannot hold any overlapping Davenport call — the generator never assigns it; a manual edit or trade acceptance is refused (scheduler override with the reason shown). Backup days are standby and never block. Whichever app generates a period first wins those days; the other respects the feed."));
@@ -17410,7 +17407,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, isScheduler ? React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -17433,7 +17430,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Wk of ", m, m <= todayStr ? " (this week)" : "")))), React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -17456,7 +17453,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, swapTarget !== null && swapTarget !== void 0 && swapTarget.mondayStr ? slotLabel(swapTarget.mondayStr, sk) : SHIFT_LABELS[sk])))), React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -17479,13 +17476,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         padding: "6px 10px",
         fontSize: 12,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "—");
   })())) : React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -17588,7 +17585,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, coveredSaid(swapTarget.covered, nameOf)), swapSuggestions.length === 0 ? React.createElement("p", {
     style: {
-      color: "#8a94a0",
+      color: "#5f6e7b",
       fontSize: 13,
       padding: 10
     }
@@ -17620,7 +17617,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontSize: 10,
       fontWeight: 700,
-      color: "#1a8040",
+      color: "#167038",
       background: "#e0f8e0",
       padding: "1px 6px",
       borderRadius: 4
@@ -17688,7 +17685,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "↔ ", rs.label, rs.bends && rs.bends.length || rs.covered && rs.covered.length ? " ⚠" : "")))) : React.createElement("div", {
     style: {
       fontSize: 11,
-      color: "#a08040",
+      color: "#806220",
       background: "#fef8e8",
       border: "1px solid #e8d8a0",
       borderRadius: 5,
@@ -17717,7 +17714,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       background: "none",
       border: "1px solid #e0c0a0",
-      color: "#a08040",
+      color: "#806220",
       borderRadius: 5,
       padding: "3px 10px",
       fontSize: 10,
@@ -17899,8 +17896,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     },
     style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
       padding: "6px 16px",
-      background: "linear-gradient(135deg,#b07030,#d08838)",
-      borderColor: "#b07030"
+      background: "linear-gradient(135deg,#8c5622,#9a5f28)",
+      borderColor: "#8c5622"
     })
   }, "🖨 Open Printable View")), React.createElement("div", {
     style: {
@@ -18100,7 +18097,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "• unsaved")), React.createElement("div", {
       style: {
         fontSize: 11,
-        color: "#7a8a98",
+        color: "#5f6e7b",
         marginBottom: 14,
         lineHeight: 1.5
       }
@@ -18191,7 +18188,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "Service Day Coverage"), React.createElement("div", {
       style: {
         fontSize: 11,
-        color: "#8a94a0",
+        color: "#5f6e7b",
         marginBottom: 6,
         lineHeight: 1.4
       }
@@ -18447,13 +18444,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       textTransform: "none",
       letterSpacing: 0
     }
   }, " (all scheduled weeks)")) : React.createElement(React.Fragment, null, "This Period", madePeriodText ? React.createElement(React.Fragment, null, " — ", madePeriodText) : null)), !Object.values(statsScope === "ytd" ? statsYTD : statsMade).some(s => s.dc > 0 || s.nights > 0) ? React.createElement("p", {
     style: {
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontSize: 13
     }
   }, statsEmptyFor(statsScope)) : React.createElement("div", {
@@ -18557,7 +18554,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       marginTop: 8,
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       lineHeight: 1.5
     }
   }, React.createElement("strong", {
@@ -18807,7 +18804,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     })))), React.createElement("div", {
       style: {
         fontSize: 11,
-        color: "#7a8a98",
+        color: "#5f6e7b",
         lineHeight: 1.5,
         marginTop: 10
       }
@@ -18981,7 +18978,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           small: true
         })), React.createElement("td", {
           style: _objectSpread(_objectSpread({}, billTd), {}, {
-            color: empty ? "#a0a8b0" : "#1a8040",
+            color: empty ? "#5f6e7b" : "#1a8040",
             fontWeight: 700,
             fontSize: 14
           })
@@ -19023,7 +19020,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "— Monthly, 1st Call Only")), billView.caption && React.createElement("div", {
       style: {
@@ -19036,7 +19033,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, billView.caption), React.createElement("p", {
       style: {
         fontSize: 11,
-        color: "#7a8a98",
+        color: "#5f6e7b",
         margin: "0 0 14px",
         lineHeight: 1.5
       }
@@ -19066,7 +19063,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, billView.box.map(billMonth))), React.createElement("div", {
       style: {
         fontSize: 11,
-        color: "#7a8a98",
+        color: "#5f6e7b",
         lineHeight: 1.5,
         marginTop: 6
       }
@@ -19080,7 +19077,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: css.card
   }, React.createElement("p", {
     style: {
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontSize: 13,
       margin: 0
     }
@@ -19092,14 +19089,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       textTransform: "none",
       letterSpacing: 0
     }
   }, " — every assigned shift, ", appStatsSpan) : null), !Object.values(appStats).some(v => v > 0) ? React.createElement("p", {
     role: "status",
     style: {
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontSize: 13
     }
   }, !loaded ? "Loading the APP shifts…" : !appShiftsLoaded ? "The APP shifts didn't load — they'll show once they do." : "No APP shifts assigned yet.") : React.createElement("div", {
@@ -19155,7 +19152,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       textTransform: "none",
       letterSpacing: 0
     }
@@ -19163,7 +19160,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       textTransform: "none",
       letterSpacing: 0
     }
@@ -19208,7 +19205,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, "This year"))), !Object.values((statsScope === "ytd" ? vacDaysYTD : vacDaysPeriod).out).some(v => v.days > 0) ? React.createElement("p", {
     style: {
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontSize: 13
     }
   }, statsScope === "ytd" ? "No vacation days in this year's scheduled span." : "No vacation days fall within this schedule period.") : React.createElement("div", {
@@ -19265,11 +19262,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       key: i
     }, i > 0 ? " · " : "", rangeText(vs, ve))), ranges.length === 0 && React.createElement("span", {
       style: {
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "—"), workedD > 0 && React.createElement("span", {
       style: {
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, " · ", workedD, "d worked (excluded)")));
   }), (isScheduler || mySurgeon === "admin" || apps.some(a => a.id === mySurgeon)) && apps.filter(a => isScheduler || mySurgeon === "admin" || a.id === mySurgeon).map(a => {
@@ -19307,7 +19304,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       key: i
     }, i > 0 ? " · " : "", rangeText(vs, ve))), workedDA > 0 && React.createElement("span", {
       style: {
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, " · ", workedDA, "d worked (excluded)")));
   }))))), loaded && (isScheduler || mySurgeon === "admin") && Object.values(cum1yr).some(s => s.dc > 0) && React.createElement("div", {
@@ -19318,12 +19315,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "— 1-Year totals")), React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 10px",
       lineHeight: 1.5
     }
@@ -19384,7 +19381,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: {
       fontWeight: 400,
       fontSize: 11,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "— counted at each publish")), [{
     label: "1-Year",
@@ -19483,7 +19480,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   })))))), React.createElement("div", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       lineHeight: 1.5
     }
   }, React.createElement("strong", {
@@ -19688,7 +19685,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           type: `${c.type === "swap" ? c.label || "Coverage" : holidayTitleName(c)} 24h`,
           icon: holidayEmoji(c.holiday || c.label),
           detail: `${dayMonthLabel(c.ds)} · 7a–7a`,
-          color: "#c06020",
+          color: "#a5501a",
           shiftKey: null,
           date: c.ds
         });
@@ -19852,7 +19849,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           padding: "16px 14px",
           fontSize: 13,
-          color: "#8a94a0"
+          color: "#5f6e7b"
         }
       }, "No upcoming APP call days in the current schedule.") : React.createElement("div", {
         style: {
@@ -19905,7 +19902,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, mineDay(nextA.ds)), React.createElement("div", {
         style: {
           fontSize: 11,
-          color: "#9aa4ae",
+          color: "#5f6e7b",
           marginTop: 1
         }
       }, appHours(nextA)))), restA.length > 0 && React.createElement("div", {
@@ -19987,7 +19984,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         padding: "16px 14px",
         fontSize: 13,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "No upcoming call shifts in the current schedule.") : React.createElement("div", {
       style: {
@@ -20052,7 +20049,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, _range(e)), React.createElement("div", {
         style: {
           fontSize: 11,
-          color: "#9aa4ae",
+          color: "#5f6e7b",
           marginTop: 1
         }
       }, e.detail)));
@@ -20152,14 +20149,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, note.text), up.length === 0 && React.createElement("div", {
         style: {
           fontSize: 12,
-          color: "#8a94a0"
+          color: "#5f6e7b"
         }
       }, "No upcoming Silvis days."), shownS.map(it => React.createElement("div", {
         key: it.day,
         style: {
           fontSize: 12,
           padding: "3px 0",
-          color: it.role !== "B" ? dk ? "#c8d8f0" : "#1a2a4a" : "#7a8a98",
+          color: it.role !== "B" ? dk ? "#c8d8f0" : "#1a2a4a" : "#5f6e7b",
           fontWeight: it.role !== "B" ? 600 : 400
         }
       }, sfRowLabel(it))), up.length > LIMIT && React.createElement("button", {
@@ -20437,7 +20434,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, rowDate(wk.mStr, r)), React.createElement("span", {
       style: {
         fontSize: 11,
-        color: "#8a94a0",
+        color: "#5f6e7b",
         fontFamily: mono
       }
     }, r.detail), r.canSwap ? mineViewId && !isScheduler ? null : React.createElement("button", {
@@ -20479,13 +20476,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "in progress") : null)))), !mineApp && React.createElement(React.Fragment, null, myShifts.length === 0 && React.createElement("div", {
       style: _objectSpread(_objectSpread({}, css.card), {}, {
         textAlign: "center",
-        color: "#8a94a0",
+        color: "#5f6e7b",
         padding: 30
       })
     }, isScheduler ? "No shifts assigned yet. Generate a schedule first." : "No shifts assigned yet."), myShifts.length > 0 && myShiftsView.length === 0 && React.createElement("div", {
       style: _objectSpread(_objectSpread({}, css.card), {}, {
         textAlign: "center",
-        color: "#8a94a0",
+        color: "#5f6e7b",
         padding: 30
       })
     }, "No upcoming shifts in the current schedule.")));
@@ -20493,14 +20490,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     role: "status",
     style: _objectSpread(_objectSpread({}, css.card), {}, {
       textAlign: "center",
-      color: "#8a94a0",
+      color: "#5f6e7b",
       padding: 20,
       fontSize: 13
     })
   }, !loaded || !schedSync.seeded && !schedSync.loadFailed ? "Loading the schedule…" : schedSync.loadFailed ? "The schedule didn't load — it retries every minute; reload the app if this stays." : isScheduler ? "No call schedule is published yet. Generate a schedule first." : "No call schedule is published yet."), !mineId && React.createElement("div", {
     style: _objectSpread(_objectSpread({}, css.card), {}, {
       textAlign: "center",
-      color: "#8a94a0",
+      color: "#5f6e7b",
       padding: 30
     })
   }, "Select your name above to view your schedule.")), view === "requests" && !isPublicMode && React.createElement(React.Fragment, null, (() => {
@@ -20635,7 +20632,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, fmtPretty(deadlineDate)), " for the next schedule period", periodEndDate ? React.createElement(React.Fragment, null, " — ", React.createElement("strong", null, fmtPretty(periodDate)), " through ", React.createElement("strong", null, fmtPretty(periodEndDate)), " (", periodWeeks, " weeks)") : React.createElement(React.Fragment, null, " beginning ", React.createElement("strong", null, fmtPretty(periodDate))), "."), !isPast && daysRemaining > 7 && React.createElement("div", {
       style: {
         fontSize: 11,
-        color: "#7a8a98",
+        color: "#5f6e7b",
         marginTop: 6,
         fontStyle: "italic"
       }
@@ -20662,7 +20659,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -20679,7 +20676,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "🚫 No-Call Day"))), isScheduler ? React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -20704,7 +20701,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, a.name))))) : React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -20723,7 +20720,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("label", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -20750,7 +20747,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("label", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -20807,11 +20804,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 12,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "— ", pending.length)), pending.length === 0 ? React.createElement("p", {
       style: {
-        color: "#8a94a0",
+        color: "#5f6e7b",
         fontSize: 13
       }
     }, "No pending requests.") : groupOrder.map(pid => {
@@ -20923,7 +20920,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, React.createElement("label", {
         style: {
           fontSize: 10,
-          color: "#7a8a98",
+          color: "#5f6e7b",
           display: "block"
         }
       }, "Dates"), React.createElement(DateRangeField, {
@@ -20944,7 +20941,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       })), React.createElement("div", null, React.createElement("label", {
         style: {
           fontSize: 10,
-          color: "#7a8a98",
+          color: "#5f6e7b",
           display: "block"
         }
       }, "Reason"), React.createElement("input", {
@@ -21007,13 +21004,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, "🏖 Vacation"), r.reason && React.createElement("span", {
         style: {
           fontSize: 12,
-          color: "#7a8a98",
+          color: "#5f6e7b",
           fontStyle: "italic"
         }
       }, "\"", r.reason, "\""), React.createElement("span", {
         style: {
           fontSize: 11,
-          color: "#a0a8b0"
+          color: "#5f6e7b"
         }
       }, "Submitted ", stampText(r.submitted_at)), (r.surgeon_id !== mySurgeon || isScheduler) && React.createElement("div", {
         style: {
@@ -21144,7 +21141,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }), pending.length > 0 && !isScheduler && React.createElement("p", {
       style: {
         fontSize: 12,
-        color: "#8a94a0",
+        color: "#5f6e7b",
         margin: "10px 0 0",
         lineHeight: 1.5
       }
@@ -21163,7 +21160,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 12,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "— ", reviewed.length)), isScheduler && reviewed.length > 0 && React.createElement("button", {
       onClick: clearReviewedRequests,
@@ -21261,7 +21258,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, shortRange(r.start_date, r.end_date))), reqs.length > 6 && React.createElement("span", {
         style: {
           fontSize: 10,
-          color: "#a0a8b0"
+          color: "#5f6e7b"
         }
       }, "+", reqs.length - 6))), expanded && React.createElement("div", {
         style: {
@@ -21289,7 +21286,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, React.createElement("label", {
         style: {
           fontSize: 10,
-          color: "#7a8a98",
+          color: "#5f6e7b",
           display: "block"
         }
       }, "Dates"), React.createElement(DateRangeField, {
@@ -21363,7 +21360,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, "🏖 Vacation"), r.reason && React.createElement("span", {
         style: {
           fontSize: 11,
-          color: "#8a94a0"
+          color: "#5f6e7b"
         }
       }, "\"", r.reason, "\""), r.review_note && React.createElement("span", {
         style: {
@@ -21379,7 +21376,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, "Revoked"), React.createElement("span", {
         style: {
           fontSize: 11,
-          color: "#a0a8b0",
+          color: "#5f6e7b",
           marginLeft: "auto"
         }
       }, stampText(r.reviewed_at)), isScheduler && r.status === "approved" && React.createElement(React.Fragment, null, React.createElement("button", {
@@ -21445,7 +21442,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, isScheduler ? React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21463,7 +21460,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, s.name)))) : React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21477,7 +21474,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, ((_surgeons$find18 = surgeons.find(s => s.id === mySurgeon)) === null || _surgeons$find18 === void 0 ? void 0 : _surgeons$find18.name) || "—")), React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21501,7 +21498,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, s.name)))), isScheduler ? React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21519,7 +21516,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Wk of ", typeof monthDayLabel === "function" ? monthDayLabel(m, m.slice(0, 4) !== todayStr.slice(0, 4)) : m, m <= todayStr ? " (this week)" : "")))), React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21541,7 +21538,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   })))) : React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21598,7 +21595,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, isScheduler ? React.createElement(React.Fragment, null, React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21616,7 +21613,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Wk of ", typeof monthDayLabel === "function" ? monthDayLabel(m, m.slice(0, 4) !== todayStr.slice(0, 4)) : m, m <= todayStr ? " (this week)" : "")))), React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21638,7 +21635,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   })))) : React.createElement("div", null, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       display: "block",
       marginBottom: 2
     }
@@ -21846,7 +21843,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 12,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "— ", pendingTrades.length)), pendingTrades.map(r => React.createElement("div", {
       key: r.id,
@@ -21885,12 +21882,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, slotLabel(r.week_monday, r.shift_key)), r.return_shift && r.return_week ? React.createElement("span", {
       style: {
         fontSize: 11,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "↔ ", slotLabel(r.return_week, r.return_shift)) : React.createElement("span", {
       style: {
         fontSize: 11,
-        color: "#a08040"
+        color: "#806220"
       }
     }, "(one-way — no return shift)")), typeof tradeLegsFor === "function" && React.createElement("div", {
       style: {
@@ -21921,7 +21918,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, React.createElement("span", {
       style: {
         fontSize: 10,
-        color: "#a0a8b0"
+        color: "#5f6e7b"
       }
     }, "Proposed ", stampText(r.submitted_at)), silvisActive && (() => {
       const hits = [];
@@ -21993,7 +21990,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: _objectSpread({
         background: "none",
         border: "1px solid #d0d8e0",
-        color: "#8a94a0",
+        color: "#5f6e7b",
         borderRadius: 5,
         padding: "2px 8px",
         fontSize: 10,
@@ -22018,7 +22015,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 12,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "— ", reviewedTrades.length)), reviewedTrades.slice(0, 15).map(r => React.createElement("div", {
       key: r.id,
@@ -22059,12 +22056,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, slotLabel(r.week_monday, r.shift_key)), r.return_shift && r.return_week ? React.createElement("span", {
       style: {
         fontSize: 10,
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "↔ ", slotLabel(r.return_week, r.return_shift)) : React.createElement("span", {
       style: {
         fontSize: 10,
-        color: "#a08040"
+        color: "#806220"
       }
     }, "(one-way)"), isScheduler && React.createElement("button", {
       onClick: () => deleteTradeRequest(r.id),
@@ -22128,7 +22125,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "— who changed what")),
     right: React.createElement("button", {
@@ -22151,13 +22148,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, auditLoading ? React.createElement("div", {
     style: {
       fontSize: 12,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       padding: "6px 0"
     }
   }, "Loading…") : auditEntries.length === 0 ? React.createElement("div", {
     style: {
       fontSize: 12,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       padding: "6px 0"
     }
   }, "No activity recorded yet. Changes from here on will appear here.") : React.createElement("div", {
@@ -22206,7 +22203,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, en.summary), React.createElement("div", {
       style: {
         fontSize: 10,
-        color: "#9aa4ae",
+        color: "#5f6e7b",
         marginTop: 1,
         fontFamily: mono
       }
@@ -22219,7 +22216,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "— who's on which build")),
     right: React.createElement("button", {
@@ -22242,7 +22239,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("p", {
     style: {
       fontSize: 11.5,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 8px",
       lineHeight: 1.5
     }
@@ -22263,7 +22260,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "⚠ Couldn't check who has an account — \"Never signed up\" labels are unavailable this load (versions below are still correct)."), clientVersions === null && !clientVersionsErr ? React.createElement("div", {
     style: {
       fontSize: 12,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       padding: "6px 0"
     }
   }, "Loading…") : clientVersions !== null && React.createElement("div", {
@@ -22309,7 +22306,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }, row.app_version), React.createElement("span", {
           style: {
             fontSize: 11,
-            color: "#8a94a0"
+            color: "#5f6e7b"
           }
         }, fmtAuditTime(row.last_seen), uaLabel(row.user_agent) ? ` · ${uaLabel(row.user_agent)}` : ""));
       } else if (profilesKnown && !hasProfile) {
@@ -22320,7 +22317,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             padding: "2px 7px",
             borderRadius: 5,
             background: "#faeaea",
-            color: "#c04040",
+            color: "#b03434",
             border: "1px solid #eabcbc"
           }
         }, "Never signed up");
@@ -22332,7 +22329,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             padding: "2px 7px",
             borderRadius: 5,
             background: dk ? "#243240" : "#eef1f4",
-            color: "#7a8a98",
+            color: "#5f6e7b",
             border: "1px solid " + (dk ? "#2a3a48" : "#e0e4ea")
           }
         }, "Signed up · no heartbeat yet");
@@ -22340,7 +22337,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         status = React.createElement("span", {
           style: {
             fontSize: 11,
-            color: "#8a94a0"
+            color: "#5f6e7b"
           }
         }, "no heartbeat recorded");
       }
@@ -22368,7 +22365,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           flexShrink: 0,
           fontSize: 10,
-          color: "#9aa4ae",
+          color: "#5f6e7b",
           fontFamily: mono,
           minWidth: 22
         }
@@ -22399,21 +22396,21 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         fontWeight: 400,
         fontSize: 11,
-        color: "#7a8a98"
+        color: "#5f6e7b"
       }
     }, "— who can assign APP shifts")),
     summary: (() => {
       if (allProfiles.length === 0) return React.createElement("div", {
         style: {
           fontSize: 12,
-          color: "#8a94a0"
+          color: "#5f6e7b"
         }
       }, "Expand to load users and see who has access.");
       const grantees = allProfiles.filter(p => p.can_assign_apps);
       if (grantees.length === 0) return React.createElement("div", {
         style: {
           fontSize: 12,
-          color: "#8a94a0"
+          color: "#5f6e7b"
         }
       }, "No one has APP-assign access.");
       return React.createElement("div", {
@@ -22426,7 +22423,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }, React.createElement("span", {
         style: {
           fontSize: 11,
-          color: "#7a8a98"
+          color: "#5f6e7b"
         }
       }, "Can assign APPs:"), grantees.map(p => {
         var _find2;
@@ -22447,7 +22444,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 10px",
       lineHeight: 1.5
     }
@@ -22464,7 +22461,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "🔄 Load Users"), allProfiles.length === 0 ? React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#a0a8b0",
+      color: "#5f6e7b",
       fontStyle: "italic"
     }
   }, "Click \"Load Users\" to see all signed-up users.") : React.createElement("div", {
@@ -22493,7 +22490,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, p.display_name), React.createElement("span", {
     style: {
       fontSize: 11,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       marginLeft: 8
     }
   }, p.person_id), p.role === "admin" && React.createElement("span", {
@@ -22520,7 +22517,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("span", {
     style: {
       fontSize: 11,
-      color: p.can_assign_apps ? "#1a8040" : "#a0a8b0",
+      color: p.can_assign_apps ? "#1a8040" : "#5f6e7b",
       fontWeight: 600
     }
   }, p.can_assign_apps ? "Can assign APPs" : "No APP access"), React.createElement("input", {
@@ -22577,12 +22574,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     "aria-hidden": "true",
     style: {
       fontSize: 12,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, openSettingsCards.officeNotif ? "▾" : "▸")), openSettingsCards.officeNotif && React.createElement(React.Fragment, null, React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 12px",
       lineHeight: 1.5
     }
@@ -22608,7 +22605,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontWeight: 600,
       textTransform: "uppercase",
       letterSpacing: 0.5,
@@ -22629,7 +22626,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontWeight: 600,
       textTransform: "uppercase",
       letterSpacing: 0.5,
@@ -22650,7 +22647,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("label", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontWeight: 600,
       textTransform: "uppercase",
       letterSpacing: 0.5,
@@ -22688,14 +22685,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "+ Add")), newOfficeDepts.length === 0 && React.createElement("p", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "6px 0 0",
       fontStyle: "italic"
     }
   }, "No departments selected = receives all schedule changes.")), officeContacts.length === 0 ? React.createElement("p", {
     style: {
       fontSize: 12,
-      color: "#a0a8b0",
+      color: "#5f6e7b",
       fontStyle: "italic",
       margin: "0 0 12px"
     }
@@ -22732,7 +22729,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, c.name), React.createElement("div", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontFamily: mono,
       overflow: "hidden",
       textOverflow: "ellipsis"
@@ -22752,7 +22749,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         background: on ? "#1a6fa8" : "#fff",
         border: `1px solid ${on ? "#1a6fa8" : "#c8d0d8"}`,
-        color: on ? "#fff" : "#7a8a98",
+        color: on ? "#fff" : "#5f6e7b",
         borderRadius: 5,
         padding: "3px 8px",
         fontSize: 10,
@@ -22772,7 +22769,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("span", {
     style: {
       fontSize: 10,
-      color: c.active ? "#1a8040" : "#a0a8b0",
+      color: c.active ? "#1a8040" : "#5f6e7b",
       fontWeight: 600
     }
   }, c.active ? "Active" : "Off"), React.createElement("input", {
@@ -22816,7 +22813,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "📣 Publish New Period & Notify Office")), React.createElement("p", {
     style: {
       fontSize: 10,
-      color: "#a0a8b0",
+      color: "#5f6e7b",
       margin: "8px 0 0",
       lineHeight: 1.5
     }
@@ -22866,7 +22863,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Sends a \"new schedule published\" email to all ", React.createElement("strong", null, officeContacts.filter(c => c.active).length), " active office contact(s). They'll get a link to the public calendar."), React.createElement("label", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontWeight: 600,
       textTransform: "uppercase",
       letterSpacing: 0.5,
@@ -22922,7 +22919,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     "aria-hidden": "true",
     style: {
       fontSize: 12,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, openSettingsCards.notifSettings ? "▾" : "▸")), openSettingsCards.notifSettings && React.createElement(React.Fragment, null, React.createElement("div", {
     style: {
@@ -23153,7 +23150,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }), React.createElement("p", {
       style: {
         fontSize: 10,
-        color: myPref.email ? "#8a94a0" : dk ? "#ffcf8a" : "#a05a00",
+        color: myPref.email ? "#5f6e7b" : dk ? "#ffcf8a" : "#a05a00",
         margin: "0 0 12px"
       }
     }, myPref.email ? "E-mails go to this address." : "No address: you get no e-mails at all, the daily call reminder included.", !myPref.email && (authUser === null || authUser === void 0 ? void 0 : authUser.email) && React.createElement(React.Fragment, null, " ", React.createElement("button", {
@@ -23196,7 +23193,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, React.createElement("span", {
       style: {
         fontSize: 10,
-        color: "#7a8a98",
+        color: "#5f6e7b",
         fontWeight: 600,
         textTransform: "uppercase",
         letterSpacing: 0.4
@@ -23204,7 +23201,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }), React.createElement("span", {
       style: {
         fontSize: 10,
-        color: "#7a8a98",
+        color: "#5f6e7b",
         fontWeight: 600,
         textTransform: "uppercase",
         letterSpacing: 0.4,
@@ -23213,7 +23210,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "Email"), React.createElement("span", {
       style: {
         fontSize: 10,
-        color: "#7a8a98",
+        color: "#5f6e7b",
         fontWeight: 600,
         textTransform: "uppercase",
         letterSpacing: 0.4,
@@ -23278,7 +23275,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }, "Show pop-up alerts on ", React.createElement("strong", null, "this device"), " ", React.createElement("span", {
       style: {
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "— the in-app/browser notification banner while the app is open. Separate from the cross-device Push and Email categories above."))), mySurgeon !== "admin" && React.createElement("div", {
       style: {
@@ -23290,7 +23287,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }, "Reminder Times (Central time)"), mySurgeon !== "admin" && hourPicker("daily_reminder_hour", "Daily call reminder"), mySurgeon !== "admin" && hourPicker("vac_deadline_hour", "Vacation deadline reminder"), mySurgeon !== "admin" && React.createElement("p", {
       style: {
         fontSize: 10,
-        color: "#8a94a0",
+        color: "#5f6e7b",
         margin: "4px 0 0",
         fontStyle: "italic"
       }
@@ -23408,7 +23405,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     "aria-hidden": "true",
     style: {
       fontSize: 12,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, openSettingsCards.devTools ? "▾" : "▸")), openSettingsCards.devTools && React.createElement(React.Fragment, null, React.createElement("p", {
     style: {
@@ -23620,7 +23617,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, (userProfile === null || userProfile === void 0 ? void 0 : userProfile.display_name) || "—")), React.createElement("p", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: 0
     }
   }, authUser === null || authUser === void 0 ? void 0 : authUser.email)), React.createElement("button", {
@@ -23652,7 +23649,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "🔐 Biometric Login"), React.createElement("p", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: 0
     }
   }, biometricEnrolled ? "Face ID / Touch ID is enabled" : "Use Face ID or Touch ID to unlock the app")), biometricEnrolled ? React.createElement("button", {
@@ -23696,7 +23693,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "🔐 Biometric Login Unavailable"), React.createElement("p", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       margin: "0 0 4px",
       lineHeight: 1.4
     }
@@ -23750,7 +23747,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "🔓 Try Enable Anyway"), React.createElement("span", {
     style: {
       fontSize: 10,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       fontStyle: "italic"
     }
   }, "Bypasses the availability check — the browser will show a Face ID prompt if it actually works.")))), React.createElement("div", {
@@ -23767,7 +23764,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Subscribe to ", isScheduler ? "these URLs" : "your personal URL", " in Google Calendar, Outlook, or Apple Calendar. The calendar auto-updates when the schedule changes — no need to re-download."), React.createElement("div", {
     style: {
       fontSize: 11,
-      color: "#7a8a98",
+      color: "#5f6e7b",
       marginBottom: 8
     }
   }, React.createElement("strong", null, "How to subscribe:"), " In Google Calendar: Other calendars (+) → From URL → paste the link below.")), mySurgeon && mySurgeon !== "admin" && (() => {
@@ -23888,13 +23885,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "URL copied to clipboard"))), isScheduler ? React.createElement("p", {
     style: {
       fontSize: 10,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       marginTop: 6
     }
   }, "Click a name to copy their subscribe URL. Requires deploying the calendar-sync Edge Function.") : sMap[mySurgeon] ? React.createElement("p", {
     style: {
       fontSize: 10,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       marginTop: 6
     }
   }, "Paste this URL into your calendar app to subscribe.") : null), React.createElement("div", {
@@ -23970,7 +23967,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Danger Zone"), React.createElement("p", {
     style: {
       fontSize: 11,
-      color: "#a06868",
+      color: "#965a5a",
       marginBottom: 10,
       lineHeight: 1.4
     }
@@ -24007,7 +24004,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     "aria-hidden": "true",
     style: {
       fontSize: 12,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, openSettingsCards.restoreSnap ? "▾" : "▸")), openSettingsCards.restoreSnap && React.createElement(React.Fragment, null, React.createElement("p", {
     style: {
@@ -24019,7 +24016,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "Snapshots are saved automatically before destructive actions and periodically. Restoring replaces the current schedule and setup for everyone with the selected copy. A fresh snapshot of the current state is saved first, so a restore can itself be undone."), snapshotsLoading && React.createElement("div", {
     style: {
       fontSize: 12,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "Loading snapshots…"), !snapshotsLoading && snapshotLoadFailed && React.createElement("div", {
     style: {
@@ -24034,7 +24031,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "⚠ Couldn't load your backups — this does NOT mean none exist. Tap Refresh; if it keeps failing, reload the app (your session may have expired)."), !snapshotsLoading && !snapshotLoadFailed && (!snapshotList || snapshotList.length === 0) && React.createElement("div", {
     style: {
       fontSize: 12,
-      color: "#7a8a98"
+      color: "#5f6e7b"
     }
   }, "No snapshots yet."), !snapshotsLoading && snapshotList && snapshotList.map(sn => React.createElement("div", {
     key: sn.id,
@@ -24059,7 +24056,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, snapshotReasonLabel(sn.reason)), React.createElement("div", {
     style: {
       fontSize: 10,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       fontFamily: mono
     }
   }, new Date(sn.created_at).toLocaleString(undefined, {
@@ -24109,7 +24106,7 @@ const thS = {
 const thS2 = {
   textAlign: "left",
   padding: "4px 8px",
-  color: "#7a8a98",
+  color: "#5f6e7b",
   fontWeight: 500,
   fontSize: 10,
   textTransform: "uppercase",
@@ -24304,7 +24301,7 @@ function MonthPainterSheet({
   const panelBg = dk ? "#16213e" : "#fff";
   const border = dk ? "#2a3a5e" : "#e0e4ea";
   const text = dk ? "#e0e0f0" : "#2c3e50";
-  const muted = dk ? "#8a8aaa" : "#7a8a98";
+  const muted = dk ? "#8a8aaa" : "#5f6e7b";
   const kindChip = (k, label) => React.createElement("button", {
     key: k,
     onClick: () => setArmedKind(k),
@@ -26390,7 +26387,7 @@ function CallTotalsCard({
     border: dk ? "#2a3a5e" : "#dfe6ec",
     text: dk ? "#e0e0f0" : "#1a2a3a",
     sub: dk ? "#8a8aaa" : "#5a6a78",
-    faint: dk ? "#6a6a8a" : "#9aa4ae",
+    faint: dk ? "#9aa0b8" : "#5f6e7b",
     rule: dk ? "#2a3a5e" : "#e4ebf1",
     accent: dk ? "#7ab8ea" : "#1a6fa8",
     warn: dk ? "#f0a060" : "#a06020",
@@ -26753,7 +26750,7 @@ function Collapsible({
     "aria-hidden": "true",
     style: {
       fontSize: 11,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       transition: "transform .15s",
       transform: shown ? "rotate(90deg)" : "rotate(0deg)",
       display: "inline-block",
@@ -26768,7 +26765,7 @@ function Collapsible({
   }, title)), right), forceOpen && heldNote && React.createElement("div", {
     style: {
       fontSize: 10,
-      color: "#8a94a0",
+      color: "#5f6e7b",
       marginTop: 4
     }
   }, heldNote), !shown && summary != null && React.createElement("div", {
@@ -26981,7 +26978,7 @@ function DateRangeField({
     }), React.createElement("span", {
       "aria-hidden": "true",
       style: {
-        color: "#8a94a0"
+        color: "#5f6e7b"
       }
     }, "→"), React.createElement("input", {
       type: "date",
