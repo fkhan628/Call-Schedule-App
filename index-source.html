@@ -6407,6 +6407,32 @@ function CallSchedule() {
 
   const rename = (id,name) => setSurgeons(p=>p.map(s=>s.id===id?{...s,name}:s));
   const renameApp = (id,name) => setApps(p=>p.map(a=>a.id===id?{...a,name}:a));
+  // P1 (2026-12): a surgeon's LAST CALL DAY — the roster entry's `end`, "YYYY-MM-DD", the last day they take call (the
+  // overnight that starts on it is theirs). From the next day Generate gives them nothing, and their share of a period
+  // is prorated to their days on the roster in it (generator.js "ROSTER END"). Setup → Surgeons edits it: the field is
+  // a draft while it's being edited (rosterEndDraft — a half-typed year never reaches the roster) and is written when
+  // it's left or Enter is pressed, with one audit line; only a real day is ever written. An empty field changes
+  // nothing: Clear removes the day.
+  const [rosterEndDraft, setRosterEndDraft] = useState({});
+  const rosterEndIsSet = (s) => !!s && s.end !== undefined && s.end !== null && s.end !== "";
+  const rosterEndIsBad = (s) => rosterEndIsSet(s) && !(typeof rosterIsoDay === "function" && rosterIsoDay(s.end)); // shown in red in Setup
+  const commitRosterEnd = (id) => {
+    const v = rosterEndDraft[id];
+    setRosterEndDraft(d => { const o = { ...d }; delete o[id]; return o; });
+    const s = surgeons.find(x => x.id === id);
+    if (!s || v === undefined || v === "" || v === s.end) return;
+    const end = typeof rosterIsoDay === "function" ? rosterIsoDay(v) : null;
+    if (!end) { showToast(typeof rosterIsoDay === "function" ? `"${v}" isn't a date — the last call day was not changed.` : "This page is out of date — reload it, then set the last call day.", "error"); return; }
+    setSurgeons(p => p.map(x => x.id === id ? { ...x, end } : x));
+    logAudit("roster.surgeon.end", `Set ${s.name}'s last call day to ${end}`, { id, name: s.name, end, was: s.end || null });
+  };
+  const clearRosterEnd = (id) => {
+    const s = surgeons.find(x => x.id === id);
+    setRosterEndDraft(d => { const o = { ...d }; delete o[id]; return o; });
+    if (!s || s.end === undefined) return;
+    setSurgeons(p => p.map(x => { if (x.id !== id) return x; const o = { ...x }; delete o.end; return o; }));
+    logAudit("roster.surgeon.end", `Cleared ${s.name}'s last call day`, { id, name: s.name, end: null, was: s.end === null ? null : s.end });
+  };
 
   const addSurgeon = () => {
     const id = "s" + Date.now();
@@ -6991,7 +7017,20 @@ function CallSchedule() {
     if (silvisActive) {
       availability[silvisFakId] = [...(availability[silvisFakId] || []), ...sfBusyRanges(silvisDays.primary)];
     }
-    return availability;
+    // P1 (2026-12): the days after a surgeon's last call day (the roster's `end`, Setup → Surgeons) are no-call days —
+    // here too, not only inside the generator, so the box, the swap check and the holiday tools judge exactly as the
+    // generator does. Into `availability` ONLY, never the vacations map: their last night stays theirs. (An old
+    // cached generator.js has no withRosterEnds: Generate refuses then — rosterEndRefusal.)
+    return typeof withRosterEnds === "function" ? withRosterEnds(surgeons, availability) : availability;
+  };
+  // P1: a last call day the generator can't read must never be planned past. A value that is not a real day, or a
+  // generator.js too old to know `end` (a stale cache), refuses Generate and Search more with the reason — never a
+  // silent full share. null when there is nothing to refuse.
+  const rosterEndRefusal = () => {
+    if (!surgeons.some(s => s && s.end !== undefined && s.end !== null && s.end !== "")) return null;
+    if (typeof withRosterEnds !== "function" || typeof rosterEndsBad !== "function") return "This page's schedule generator is out of date and can't read a last call day — reload the page, then try again.";
+    const bad = rosterEndsBad(surgeons);
+    return bad.length ? `${bad.map(s => `${s.name}'s last call day (${JSON.stringify(s.end)})`).join(", ")} isn't a date — fix it in Setup → Surgeons, then try again.` : null;
   };
   // FAK's Silvis PRIMARY days for the search, Needs your OK and the G&P gate
   // (owner 2026-10-13): a Davenport overnight of his right before or after
@@ -7086,6 +7125,7 @@ function CallSchedule() {
     // shown, vacations and no-call days are EMPTY here, and the search would plan as if nobody were away
     // ("Needs your OK" reads the same empty lists, so it could not flag it). Refused before any search.
     if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0) { showToast("Time off hasn't loaded yet, so Generate would plan as if nobody were on vacation or no-call. Try again in a minute (it is re-read every minute).", "error"); return "refused"; }
+    { const why = rosterEndRefusal(); if (why) { showToast(why, "error"); return "refused"; } } // P1: a last call day the generator can't read
     // The engine epoch this result is computed from — the CLICK (the search
     // then runs SEARCH_MS of active time, minutes in a hidden tab): a preview
     // or a publish is refused if someone else changes one of its weeks
@@ -8035,6 +8075,7 @@ function CallSchedule() {
     if (!base || searchRef.current || publishingRef.current) return;
     const keys = Object.keys(base).sort();
     if (!keys.length) return;
+    { const why = rosterEndRefusal(); if (why) { showToast(why, "error"); return; } } // P1: a last call day the generator can't read
     const ms = keys.map(parse);
     const search = createScheduleSearch(surgeons, ms, buildGenAvailability(), backupMondaySet, priorCounts, buildPrefs(), fierceBackupSet, holidayAssignments, pendingLocks, buildPrevWeekSeed(ms[0]), vacations, year1Counts, { silvisPrimary: buildSilvisPrimary() });
     search.seed(base);
@@ -8156,6 +8197,10 @@ function CallSchedule() {
       const rosterStart = surgeons.find(s => s.id === id)?.start;
       startOf[id] = rosterStart || INIT_SURGEONS.find(s => s.id === id)?.start || null;
     });
+    // P1 (2026-12): the tenure's END too — the roster's last call day (`end`): no holiday after it counts toward their
+    // eligibility, and none after it is planned for them (the planner's partners and `unavailable`, below).
+    const endOfP = {};
+    ids.forEach(id => { endOfP[id] = typeof rosterEndOf === "function" ? rosterEndOf(surgeons.find(s => s.id === id)) : null; });
     const lifetimeCt = {};
     const eligibleCt = {};
     ids.forEach(id => { lifetimeCt[id] = { major: 0, minor: 0 }; eligibleCt[id] = { major: 0, minor: 0 }; });
@@ -8172,7 +8217,7 @@ function CallSchedule() {
         if (h.surgeonB && h.surgeonB !== h.surgeonA && lifetimeCt[h.surgeonB]) lifetimeCt[h.surgeonB][h.type]++;
         if (h.date && (h.type === "major" || h.type === "minor")) {
           ids.forEach(id => {
-            if (!startOf[id] || h.date >= startOf[id]) eligibleCt[id][h.type]++;
+            if ((!startOf[id] || h.date >= startOf[id]) && (!endOfP[id] || h.date <= endOfP[id])) eligibleCt[id][h.type]++;
           });
         }
       });
@@ -8314,6 +8359,12 @@ function CallSchedule() {
           lockWarning = `⚠ Christmas ${year} was NOT auto-assigned: the designated surgeon (FAK) isn't in the roster. Assign it manually via the swap controls.`;
           return;
         }
+        // P1: the same fail-LOUD shape when the designated surgeon's last call day (roster `end`) comes before it
+        if (endOfP[fakId] && endOfP[fakId] < hol.date) {
+          console.error(`Christmas lock: ${nameMap[fakId]}'s last call day is ${endOfP[fakId]} — Christmas ${year} left unassigned.`);
+          lockWarning = `⚠ Christmas ${year} was NOT auto-assigned: ${nameMap[fakId]}'s last call day is ${endOfP[fakId]}, before it. Assign it manually via the swap controls.`;
+          return;
+        }
         // silvisBusy: the standing rule is FAK, so check HIS dates (Eve is
         // display-only; the 24h day, plus its weekend leg when Dec 25 is a
         // Fri/Sun). Same fail-LOUD shape as the missing-roster case above:
@@ -8351,6 +8402,7 @@ function CallSchedule() {
         const takes = (mon) => { const p = holidayDesign({ [year]: xc ? [xc] : [] }, [mon], fakId, christmasSlotOk(buildGenAvailability(), vacations, buildSilvisPrimary())).pins[mon]; return !!p && p.wknd === fakId; };
         if (holidayEveHolder({ ...hol, surgeonB: id }, eve, { [year]: xc ? [xc] : [] }, fakId, takes) === id) days.push(eve);
       }
+      if (endOfP[id] && days.some(ds => ds > endOfP[id])) return true; // P1: past their last call day
       if (days.some(ds => onVac(id, ds, vacations) || onVac(id, ds, noCallDays))) return true;
       if (days.some(ds => onVac(id, fmt(addD(parse(ds), 1)), vacations))) return true;
       if (silvisActive && id === silvisFakId && silvisDays.cover && sfConflictDay(silvisDays.cover, holDatesFor(hol, silvisFakId, role))) return true; // his Silvis day cover (2026-12-05)
@@ -8362,7 +8414,10 @@ function CallSchedule() {
     // than MCC's 2 from 12. holidayRate (config.js) guards the zero-eligible
     // new hire: rate 0, never 0/0 = NaN.
     const rateOf = (id, type) => holidayRate(lifetimeCt[id]?.[type] || 0, eligibleCt[id]?.[type] || 0);
-    const plan = planHolidayPairs({ year, holidays: toPlan, partners: ids.filter(id => id !== fakId), history: holidayAssignments, fixed: fixedCards, unavailable, rate: rateOf, nameOf: (id) => nameMap[id] || id });
+    // P1: a partner whose last call day comes before every planned holiday's first day (its eve) is not a partner this
+    // year — left out, so the planner neither plans them nor says they "have no holiday"
+    const firstPlanned = toPlan.map(h => fmt(addD(parse(h.date), -1))).sort()[0] || null;
+    const plan = planHolidayPairs({ year, holidays: toPlan, partners: ids.filter(id => id !== fakId && !(endOfP[id] && firstPlanned && endOfP[id] < firstPlanned)), history: holidayAssignments, fixed: fixedCards, unavailable, rate: rateOf, nameOf: (id) => nameMap[id] || id });
     toPlan.forEach(hol => { const pk = plan.picks[hol.name]; if (pk) assignments.push(card(hol, pk.surgeonA, pk.surgeonB)); });
     if (plan.notes.length) lockWarning = [lockWarning, ...plan.notes.map(n => "⚠ " + n)].filter(Boolean).join(" · ");
 
@@ -9859,6 +9914,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }));
     const md = (ds) => { const d = parse(ds); return `${d.getMonth() + 1}/${d.getDate()}`; };
     const codeOf = (id) => sMap[id]?.name || id;
+    // P1: each surgeon's last call day (roster `end`), when it is a real day (an old cached generator.js: none)
+    const rosterEndById = {}; surgeons.forEach(s => { const e = typeof rosterEndOf === "function" ? rosterEndOf(s) : null; if (e) rosterEndById[s.id] = e; });
 
     mondayStrs.forEach((mStr, wkIdx) => {
       const wk = schedule[mStr];
@@ -9951,7 +10008,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       // full range, so its key — and any dismissal — stays the same); the
       // overnight "runs into" lines skip past dates. Dismissable like the rest.
       const hw = weekHolders(mStr, wk);
-      const offKind = (id, ds) => onVac(id, ds, vacations || {}) ? "vacation" : onVac(id, ds, noCallDays || {}) ? "no-call" : null;
+      // P1: a date after the surgeon's last call day (roster `end`) is off too — "ended" (said as "after their last call day")
+      const offKind = (id, ds) => onVac(id, ds, vacations || {}) ? "vacation" : onVac(id, ds, noCallDays || {}) ? "no-call" : (rosterEndById[id] && ds > rosterEndById[id]) ? "ended" : null;
       const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const dayLbl = (ds) => `${DOW[parse(ds).getDay()]} ${md(ds)}`;
       // One leg = one (surgeon, shift FAMILY) on one date. Families: the
@@ -9976,7 +10034,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       legs.forEach(l => {
         const kind = offKind(l.sid, l.ds);
         if (!kind) return;
-        if (kind === "vacation" && cardRows.has(l.ds + "|" + l.sid)) return;
+        if ((kind === "vacation" || kind === "ended") && cardRows.has(l.ds + "|" + l.sid)) return; // (a card row past a last call day: vacOverlapWarnings' "holiday-ended" line)
         const last = runs[runs.length - 1];
         const next = (r) => fmt(addD(parse(r.to), r.fam === "wknd" && parse(r.to).getDay() === 5 ? 2 : 1)); // a weekend's Fri → Sun is one run
         if (last && last.sid === l.sid && last.fam === l.fam && last.kind === kind && next(last) >= l.ds && last.to <= l.ds) { last.to = l.ds; return; }
@@ -9988,7 +10046,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       // same while it is in progress — a dismissal holds; only a run wholly in
       // the past is dropped (unactionable).
       runs.filter(r => r.to >= todayStr).forEach(r => {
-        issues.push({ key: `on-off|${mStr}|${r.sid}|${r.fam}|${r.from}|${r.to}|${r.kind}`, type: "timeoff", severity: "error", week: mStr, message: `${codeOf(r.sid)} is on call ${r.fam === "svcday" && r.from !== r.to ? "service days" : r.label} ${NIGHT_KEYS.includes(r.fam) ? md(r.from) : r.from === r.to ? dayLbl(r.from) : dayLbl(r.from) + "–" + dayLbl(r.to)} but is off (${r.kind})` });
+        const what = `${r.fam === "svcday" && r.from !== r.to ? "service days" : r.label} ${NIGHT_KEYS.includes(r.fam) ? md(r.from) : r.from === r.to ? dayLbl(r.from) : dayLbl(r.from) + "–" + dayLbl(r.to)}`;
+        issues.push({ key: `on-off|${mStr}|${r.sid}|${r.fam}|${r.from}|${r.to}|${r.kind}`, type: "timeoff", severity: "error", week: mStr, message: r.kind === "ended" ? `${codeOf(r.sid)} is on call ${what} — after their last call day, ${dayLbl(rosterEndById[r.sid])}` : `${codeOf(r.sid)} is on call ${what} but is off (${r.kind})` });
       });
       // (b) an overnight ending on a VACATION morning (not an off day itself):
       // a weeknight before a vacation day, the weekend's Sunday before a
@@ -10034,6 +10093,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     // Surgeon A/B should not be on vacation during the holiday they cover).
     // Each coverage entry names the surgeon responsible for that date; if that
     // surgeon has vacation then, flag it at setup time.
+    const endById = {}; surgeons.forEach(s => { const e = typeof rosterEndOf === "function" ? rosterEndOf(s) : null; if (e) endById[s.id] = e; }); // P1
     Object.values(holidayAssignments || {}).forEach(arr => {
       if (!Array.isArray(arr)) return;
       const fakV = (surgeons.find(s => (s.name || "").toUpperCase() === "FAK") || {}).id || null;
@@ -10044,6 +10104,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           const sid = c.isEve ? (holidayEveHolder(h, c.date, holidayAssignments, fakV, takesChristWknd) || c.surgeon) : c.surgeon;
           if (onVac(sid, c.date, vacations)) {
             warnings.push({ key: `holiday-vac|${h.date || ""}|${c.date}|${sid}`, date: c.date, severity: "error", message: `${sMap[sid]?.name || sid} is assigned ${h.name} coverage (${c.date}) but has vacation then — holiday surgeons can't be on vacation during their holiday` });
+          } else if (endById[sid] && c.date > endById[sid]) { // P1: a card past the surgeon's last call day (roster `end`)
+            warnings.push({ key: `holiday-ended|${h.date || ""}|${c.date}|${sid}`, date: c.date, severity: "error", message: `${sMap[sid]?.name || sid} is assigned ${h.name} coverage (${c.date}) after their last call day (${endById[sid]}) — give it to someone else (Setup → Holiday Call Assignments: the swap controls, or re-generate that year)` });
           }
         });
       });
@@ -11157,11 +11219,21 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 a faint ring so a near-black colour dot (REH's) still shows. Same in the APPs list below. */}
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))",gap:6}}>
               {surgeons.map((s,i)=>(
-                <div key={s.id} style={{display:"flex",alignItems:"center",gap:6,background:dk?"#16213e":"#f4f6f8",borderRadius:6,padding:"5px 8px",border:`1px solid ${dk?"#2a3a5e":"#e0e4ea"}`}}>
+                <div key={s.id} style={{display:"flex",flexWrap:"wrap",alignItems:"center",alignContent:"flex-start",gap:6,background:dk?"#16213e":"#f4f6f8",borderRadius:6,padding:"5px 8px",border:`1px solid ${dk?"#2a3a5e":"#e0e4ea"}`}}>
                   <div style={{width:8,height:8,borderRadius:2,background:surgeonColors(s.name, i).tx,flexShrink:0,boxShadow:dk?"0 0 0 1px rgba(224,224,240,0.55)":"none"}}/>
                   <input value={s.name} onChange={e=>rename(s.id,e.target.value)}
-                    style={{...css.inp,border:"none",padding:"3px 4px",background:"transparent",width:"100%",fontWeight:600,letterSpacing:0.5,color:dk?"#e0e0f0":css.inp.color}}/>
+                    style={{...css.inp,border:"none",padding:"3px 4px",background:"transparent",width:"auto",flex:1,minWidth:0,fontWeight:600,letterSpacing:0.5,color:dk?"#e0e0f0":css.inp.color}}/>
                   <button aria-label={`Remove surgeon ${s.name}`} onClick={()=>removeSurgeon(s.id)} style={{background:"none",border:"none",color:"#c04040",cursor:"pointer",fontSize:14,flexShrink:0,padding:"6px 8px"}}>✕</button>
+                  <label style={{flexBasis:"100%",minWidth:0,display:"flex",flexWrap:"wrap",alignItems:"center",gap:4,fontSize:11,color:dk?"#a0a8c0":"#5f6e7b"}} title="The last day they take call. Generate gives them nothing after it, and their share of a period is prorated to their days on the roster. Leave blank when there is no end.">
+                    <span style={{whiteSpace:"nowrap"}}>Last call day</span>
+                    <input type="date" aria-label={`${s.name}'s last call day`} value={rosterEndDraft[s.id] !== undefined ? rosterEndDraft[s.id] : rosterEndIsBad(s) ? "" : (s.end || "")}
+                      onChange={e=>{ const v = e.target.value; setRosterEndDraft(d => ({ ...d, [s.id]: v })); }}
+                      onBlur={()=>commitRosterEnd(s.id)}
+                      onKeyDown={e=>{ if (e.key === "Enter") commitRosterEnd(s.id); }}
+                      style={{...css.inp,padding:"2px 4px",fontSize:12,minHeight:0,flex:"1 1 110px",minWidth:0,maxWidth:"100%",boxSizing:"border-box"}}/>
+                    {rosterEndIsSet(s) && <button aria-label={`Clear ${s.name}'s last call day`} onClick={()=>clearRosterEnd(s.id)} style={{background:"none",border:"none",color:"#1a6fa8",cursor:"pointer",fontSize:11,padding:"4px 6px",flexShrink:0}}>Clear</button>}
+                  </label>
+                  {rosterEndIsBad(s) && <div role="alert" style={{flexBasis:"100%",fontSize:11,color:"#c04040"}}>Last call day {JSON.stringify(s.end)} isn't a date — Generate refuses until it's set again or cleared.</div>}
                 </div>
               ))}
             </div>
@@ -12354,7 +12426,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
                 {/* Fairness Summary */}
                 {(() => {
-                  const totals = surgeons.map(s => {
+                  // P1 (2026-12): a surgeon whose last call day (roster `end`) falls in this preview is measured against
+                  // THEIR SHARE — days on the roster ÷ everyone's, the generator's own rule — not the others' even split:
+                  // left out of the spread and the outliers below, and listed with their share. No end in the period:
+                  // pq is null and everything here is as it was.
+                  const pDays = []; Object.keys(previewSchedule).sort().forEach(m => { for (let k = 0; k < 7; k++) pDays.push(fmt(addD(parse(m), k))); });
+                  const pq = typeof rosterPeriodDays === "function" ? rosterPeriodDays(surgeons, pDays) : null;
+                  const evenSet = pq ? surgeons.filter((s, p) => pq[p] === pDays.length) : surgeons;
+                  const dated = pq ? surgeons.map((s, p) => ({ s, p })).filter(x => pq[x.p] < pDays.length) : [];
+                  const nWk = Object.keys(previewSchedule).length, shTot = pq ? rosterShareOf(6 * nWk, pq) : null, shWk = pq ? rosterShareOf(nWk, pq) : null;
+                  const totals = evenSet.map(s => {
                     const ps = pStats[s.id] || {};
                     return { id: s.id, name: s.name, total: calcRawCount(ps) };
                   });
@@ -12370,7 +12451,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   // category's regular-week count doesn't divide evenly by 7, so
                   // these combined figures are the honest measure of per-type fairness.
                   const perTypeSpread = (regKey, bkKey) => {
-                    const vals = surgeons.map(s => { const ps = pStats[s.id] || {}; return (ps[regKey]||0) + (ps[bkKey]||0); });
+                    const vals = evenSet.map(s => { const ps = pStats[s.id] || {}; return (ps[regKey]||0) + (ps[bkKey]||0); });
                     return vals.length ? (Math.max(...vals) - Math.min(...vals)) : 0;
                   };
                   const svcSpread = perTypeSpread("dc","dcB");
@@ -12400,6 +12481,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       )}
                       {spread <= 2 && outliersHigh.length===0 && outliersLow.length===0 && (
                         <div style={{fontSize:11,color:"#1a8040",marginTop:4}}>✓ Tight distribution</div>
+                      )}
+                      {dated.length > 0 && (
+                        <div style={{fontSize:11,color:dk?"#a0b0a0":"#5a6a78",marginTop:4,lineHeight:1.5}} data-fair-dated="1">
+                          {dated.map(({ s, p }) => { const ps = pStats[s.id] || {}, sw = (ps.dc||0) + (ps.dcB||0), wk = (ps.wknd||0) + (ps.wkndB||0), e = rosterEndOf(s), x = (v) => (v / 100).toFixed(1); return (
+                            <div key={"end" + s.id}>⏹ {s.name} — last call day {e ? dayMonthLabel(e) : "?"}: {pq[p] ? `${calcRawCount(ps)} shift${calcRawCount(ps) === 1 ? "" : "s"} (share ≈ ${x(shTot[p])}) · ${sw} service week${sw === 1 ? "" : "s"} (≈ ${x(shWk[p])}) · ${wk} weekend${wk === 1 ? "" : "s"} (≈ ${x(shWk[p])})` : "not on the roster in this period"}</div>
+                          ); })}
+                          <div>The spread above leaves {dated.length === 1 ? "them" : "these"} out: a share is their days on the roster ÷ everyone's.</div>
+                        </div>
                       )}
                     </div>
                   );

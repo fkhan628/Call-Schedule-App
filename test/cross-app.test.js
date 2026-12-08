@@ -26,7 +26,10 @@
 //        week's data whole (east_feed); Silvis's call-totals.js, the verbatim port of this app's counter, reads
 //        handoffs and holidayCoverage back from that cache (SIL 1231).
 //   2. call_schedule_data id=main, select=data (east-forecast: data,updated_at). In data:
-//        surgeons[] {id, name}: name IS the code (Silvis matches it case-insensitively);
+//        surgeons[] {id, name}: name IS the code (Silvis matches it case-insensitively); since P1 (2026-12) an entry
+//        may also carry `end`, that surgeon's last call day ("YYYY-MM-DD") — additive: {id, name} keep their meaning,
+//        and generate() honours `end` itself (generator.js "ROSTER END"), so east-forecast's call gets it unasked
+//        whenever the roster it passes carries it;
 //        backupMondays and fierceBackup: arrays of "YYYY-MM-DD" Mondays;
 //        east-forecast also: priorCounts, year1Counts, numWeeks, startMondayOverride, holidayAssignments, pendingLocks.
 //   3. time_off: select=person_id,kind,start_date,end_date with kind=eq.vacation
