@@ -22,7 +22,8 @@ admin, sole developer, and the user you're working with. 7 live users.
 Roster entries are `{ id, name }`: ids are `s1`–`s7` (surgeons) / `a1`–`a5` (APPs);
 the 3-letter code (DJA, MCC, RPC, KJH, REH, FAK, ARW) is the **`name`**. The
 **schedule stores ids**, not codes. FAK = `s6`. The calendar-sync `?surgeon=<CODE>`
-param matches the code against `name` (or id).
+param matches the code against `name` (or id). A surgeon's entry may also carry
+`end` (P1, 2026-12): their last call day — see Data layer.
 
 ## Working locations — three, don't mix them up
 
@@ -116,6 +117,19 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
 - **Roster/config → `call_schedule_data`** row `id="main"` (blob). Vacations/no-call
   → `time_off` table (normalized, the generator's source). APP shifts →
   `app_shifts_data`.
+- **A roster end (P1, 2026-12):** a surgeon's entry in the blob's `surgeons` may
+  carry `end`, "YYYY-MM-DD" — the LAST day they take call (the overnight that
+  starts on it is theirs). Setup → Surgeons writes it (a real day only, audited).
+  generator.js ("ROSTER END") makes every later day a no-call day — in `vac` only,
+  never vacationsOnly — and, when an end falls before a period's last day,
+  measures that period's evenness off each one's share (days on the roster ÷
+  everyone's). Generic and dated: no code or name in it. No end before a period's
+  last day = byte-identical to before (generator-regression `rosterEnd`, the old/new
+  seeded comparison in the PR). Generate refuses an end that isn't a day, or a
+  stale generator.js that can't read one (sync-guards LC). Warnings, the holiday
+  planner and the swap suggestions honour it. Silvis's east-forecast gets it
+  through `generate()` whenever the roster it passes carries the field (an
+  additive field on the cross-app contract).
 - **Silvis cache → `silvis_feed`** (day, primary_code, backup_code,
   cover_code, cover_start, cover_end, fetched_at — the three cover
   columns since 2026-12-05: Silvis's DAY COVER, which blocks FAK only

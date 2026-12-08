@@ -3455,7 +3455,7 @@ console.log("\nBF. toasts stack (up to 3), errors stay longer, no doubled ⚠");
   const PRODUCERS = [
     ["silvisConflicts", "  const silvisConflicts = useMemo(() => {", 8], // +1 Silvis on the service week's Sunday (2026-10-12); +1 a Davenport overnight next to a Silvis 24h (2026-10-13); +1 a Silvis day cover's hours (2026-12-05, section DV)
     ["conflicts", "  const conflicts = useMemo(() => {", 9], // +2 time-off lines (2026-10-11); +2 rule 1 Sunday / rule 2 Thu → weekend (2026-10-12)
-    ["vacOverlapWarnings", "  const vacOverlapWarnings = useMemo(() => {", 3],
+    ["vacOverlapWarnings", "  const vacOverlapWarnings = useMemo(() => {", 4], // +1 a holiday card past a surgeon's last call day (P1, 2026-12, "holiday-ended")
   ];
   // Q1
   const FORBIDDEN_IN_KEY = /message|sMap|SHIFT_LABELS|\.name\b|\bwho\b|\bmd\(/;
@@ -29372,6 +29372,168 @@ await (async () => {
   check(`RK4 every mutant turns an RK check red (${MUTANTS.length}: the fade back, the outM branch dropped, the grey too dark, too light, navy or blue in dark, each bare ink's in-month value on the grey, the APP letter back at either site, the backup chip's ink back)`,
     allOk(R) && survived.length === 0, J(survived));
 })().catch(ex => check("RK harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── LC. The roster end — a surgeon's last call day (P1, 2026-12) ───
+// A roster entry's `end` ("YYYY-MM-DD", inclusive) is the last day that surgeon takes call (generator.js "ROSTER END"
+// has the generator's side and test/generator-regression.js its behaviour). Here, the app's side, each piece run from
+// the REAL source on fixtures (ids and codes only — the repo is public):
+//   LC1 Setup → Surgeons writes it only as a real day, on leaving the field, with one audit line; an empty field
+//       changes nothing; Clear removes the key (and says so in the audit)
+//   LC2 Generate and Search more refuse with the reason when a stored end isn't a day, or when the page's
+//       generator.js is too old to know `end` — and say nothing when every end is fine (or there is none)
+//   LC3 doGenerate asks it after the time-off gate and before the prefs / the search; Search more before its search
+//   LC4 buildGenAvailability puts the days after an end in the generator's map only (never the vacations map)
+//   LC5 Warnings: a published shift after a last call day is one line ("after their last call day"), the weekend whose
+//       Sunday is the end is none; a holiday card past it is one "holiday-ended" line
+//   LC6 the holiday planner leaves a partner out whose last call day comes before every planned holiday of the year
+//       (no card, and no "has no … holiday" note about them); without the end they are planned as before
+//   LC7 every mutant of those pieces turns an LC check red
+console.log("\nLC. The roster end (a surgeon's last call day)");
+(() => {
+  const J = JSON.stringify, IS0 = src.replace(/\r\n/g, "\n");
+  const resb = { console: { log() {}, warn() {}, error() {}, info() {} }, window: {}, document: undefined, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    fetch: () => { throw new Error("fetch"); }, navigator: { userAgent: "node-test" }, setTimeout, clearTimeout };
+  resb.globalThis = resb; vm.createContext(resb);
+  for (const f of ["helpers.js", "config.js", "generator.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), resb, { filename: f });
+  const oldsb = { console: resb.console, window: {}, localStorage: resb.localStorage, navigator: resb.navigator, setTimeout, clearTimeout }; // a page whose generator.js predates P1
+  oldsb.globalThis = oldsb; vm.createContext(oldsb);
+  for (const f of ["helpers.js", "config.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), oldsb, { filename: f });
+  const cutOnce = (S, a, b) => { const i = S.indexOf(a); if (i < 0 || S.indexOf(a, i + 1) !== -1) return null; const j = S.indexOf(b, i + a.length); return j < 0 ? null : S.slice(i + a.length, j); };
+  const S7 = [{ id: "s1", name: "DJA" }, { id: "s2", name: "MCC" }, { id: "s3", name: "RPC" }, { id: "s4", name: "KJH" }, { id: "s5", name: "REH" }, { id: "s6", name: "FAK" }, { id: "s7", name: "ARW" }];
+  const withEnd = (end) => S7.map(s => s.id === "s7" ? Object.assign({}, s, { end }) : Object.assign({}, s));
+  const run = (IS) => {
+    const r = {};
+    // LC1
+    try {
+      const body = cutOnce(IS, "\n  const commitRosterEnd = (id) => {", "\n  };\n"), cbody = cutOnce(IS, "\n  const clearRosterEnd = (id) => {", "\n  };\n");
+      const mk = vm.runInContext(`(function (env) { const { surgeons, rosterEndDraft, setRosterEndDraft, setSurgeons, showToast, logAudit } = env; return { commit: (id) => {${body}}, clear: (id) => {${cbody}} }; })`, resb, { filename: "re1.js" });
+      const one = (stored, draft, how) => { const o = { roster: stored, audits: [], toasts: [], drafts: 0 };
+        const f = mk({ surgeons: stored, rosterEndDraft: { s7: draft }, setRosterEndDraft: () => { o.drafts++; }, setSurgeons: (u) => { o.roster = u(stored); }, showToast: (m, k) => o.toasts.push([String(m), k]), logAudit: (a, s, d) => o.audits.push([a, s, d]) });
+        f[how || "commit"]("s7"); return o; };
+      const s7end = (o) => (o.roster.find(s => s.id === "s7") || {});
+      const a = one(S7, "2027-03-07"), b = one(S7, ""), c = one(S7, "2027-02-30"), d = one(withEnd("2027-03-07"), "2027-03-07"), e = one(withEnd("2027-03-07"), undefined, "clear"), f = one(withEnd("2027-03-07"), "2027-03-21"), g = one(withEnd("2027-03-07"), "2027-02-21");
+      r.re1 = s7end(a).end === "2027-03-07" && a.roster.filter(s => s.end).length === 1 && a.audits.length === 1 && a.audits[0][0] === "roster.surgeon.end" && J(a.audits[0][2]) === J({ id: "s7", name: "ARW", end: "2027-03-07", was: null }) && a.toasts.length === 0
+        && b.roster === S7 && b.audits.length === 0 && b.toasts.length === 0
+        && c.roster === S7 && c.audits.length === 0 && c.toasts.length === 1 && c.toasts[0][1] === "error" && /isn't a date/.test(c.toasts[0][0])
+        && d.audits.length === 0 && d.toasts.length === 0
+        && !("end" in s7end(e)) && e.audits.length === 1 && /^Cleared ARW's last call day$/.test(e.audits[0][1]) && e.audits[0][2].end === null && e.audits[0][2].was === "2027-03-07"
+        && s7end(f).end === "2027-03-21" && f.audits.length === 1 && f.audits[0][2].was === "2027-03-07" && /^Set ARW's last call day to 2027-03-21$/.test(f.audits[0][1])
+        && s7end(g).end === "2027-02-21" && g.audits.length === 1 && g.audits[0][2].was === "2027-03-07" && g.audits[0][2].end === "2027-02-21";
+      r.re1why = J({ a: [s7end(a).end, a.audits.length], b: b.audits.length, c: c.toasts, d: d.audits.length, e: [s7end(e).end, e.audits.map(x => x[1])], f: [s7end(f).end], g: [s7end(g).end, g.audits.length] });
+    } catch (ex) { r.re1 = false; r.re1why = String(ex).slice(0, 200); }
+    // LC2
+    try {
+      const body = cutOnce(IS, "\n  const rosterEndRefusal = () => {", "\n  };\n");
+      const mkIn = (ctx) => vm.runInContext(`(function (env) { const { surgeons } = env; return () => {${body}}; })`, ctx, { filename: "re2.js" });
+      const now = mkIn(resb), old = mkIn(oldsb);
+      const none = now({ surgeons: S7 })(), fine = now({ surgeons: withEnd("2027-03-07") })(), empty = now({ surgeons: withEnd("") })(), bad = now({ surgeons: withEnd("2027-13-01") })();
+      const oldNone = old({ surgeons: S7 })(), oldSet = old({ surgeons: withEnd("2027-03-07") })();
+      r.re2 = none === null && fine === null && empty === null && typeof bad === "string" && /ARW's last call day \("2027-13-01"\)/.test(bad) && /isn't a date/.test(bad)
+        && oldNone === null && typeof oldSet === "string" && /out of date/.test(oldSet);
+      r.re2why = J({ none, fine, empty, bad, oldNone, oldSet });
+    } catch (ex) { r.re2 = false; r.re2why = String(ex).slice(0, 200); }
+    // LC3
+    { const dg = cutOnce(IS, "\n  const doGenerate = async (preview, via) => {", "\n  };\n") || "", sm = cutOnce(IS, "\n  const searchMore = async () => {", "\n  };\n") || "";
+      const at = (s, n) => s.indexOf(n), GATE = "{ const why = rosterEndRefusal(); if (why) { showToast(why, \"error\"); return \"refused\"; } }";
+      r.re3 = at(dg, GATE) > at(dg, "if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0)") && at(dg, "if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0)") > 0
+        && at(dg, GATE) < at(dg, "const prefs = buildPrefs();") && at(dg, GATE) < at(dg, "createScheduleSearch(") && dg.split("rosterEndRefusal()").length === 2
+        && at(sm, "{ const why = rosterEndRefusal(); if (why) { showToast(why, \"error\"); return; } }") > 0 && at(sm, "rosterEndRefusal()") < at(sm, "createScheduleSearch(") && sm.split("rosterEndRefusal()").length === 2;
+    }
+    // LC4
+    try {
+      const body = cutOnce(IS, "\n  const buildGenAvailability = () => {", "\n  };\n");
+      const mk = vm.runInContext(`(function (env) { const { vacations, noCallDays, silvisActive, silvisFakId, silvisDays, surgeons } = env; return () => {${body}}; })`, resb, { filename: "re4.js" });
+      const vac = { s1: [["2027-03-01", "2027-03-07"]] }, vacCopy = J(vac);
+      const got = mk({ vacations: vac, noCallDays: { s2: [["2027-03-03", "2027-03-03"]] }, silvisActive: false, silvisFakId: null, silvisDays: {}, surgeons: withEnd("2027-03-07") })();
+      const plain = mk({ vacations: vac, noCallDays: {}, silvisActive: false, silvisFakId: null, silvisDays: {}, surgeons: S7 })();
+      r.re4 = J(got.s7) === J([["2027-03-08", "9999-12-31"]]) && J(got.s1) === J(vac.s1) && J(got.s2) === J([["2027-03-03", "2027-03-03"]]) && J(vac) === vacCopy && !("s7" in plain) && J(plain) === J({ s1: vac.s1 });
+      r.re4why = J({ got, plain });
+    } catch (ex) { r.re4 = false; r.re4why = String(ex).slice(0, 200); }
+    // LC5
+    try {
+      const cm = cutOnce(IS, "\n  const conflicts = useMemo(() => {", "\n  }, ["), vm2 = cutOnce(IS, "\n  const vacOverlapWarnings = useMemo(() => {", "\n  }, [");
+      const runConf = vm.runInContext("(function (env) { const { schedule, surgeons, sMap, SHIFT_LABELS, holidayAssignments, vacations, noCallDays } = env; const buildGenAvailability = () => ({}); const buildSilvisPrimary = () => null; return (() => {" + cm + "})(); })", resb, { filename: "re5-conflicts.js" });
+      const runVac = vm.runInContext("(function (env) { const { mondays, surgeons, apps, vacations, holidayAssignments, sMap } = env; const takesChristWknd = () => false; return (() => {" + vm2 + "})(); })", resb, { filename: "re5-vac.js" });
+      const LABELS = vm.runInContext("SHIFT_LABELS", resb), P = vm.runInContext("parse", resb), F = vm.runInContext("fmt", resb), AD = vm.runInContext("addD", resb), DL = vm.runInContext("dayMonthLabel", resb);
+      // weeks from today on (the memo drops what is wholly past): m0's weekend ends on the last call day, m2's is after it
+      let m0d = AD(new Date(), 14); while (m0d.getDay() !== 1) m0d = AD(m0d, 1);
+      const m0 = F(m0d), m1 = F(AD(m0d, 7)), m2 = F(AD(m0d, 14)), END = F(AD(m0d, 6)), md2 = (d) => (d.getMonth() + 1) + "/" + d.getDate();
+      const sur = withEnd(END), sMap = Object.fromEntries(sur.map((s, i) => [s.id, { name: s.name, idx: i }]));
+      const wk = (wknd) => ({ dayCall: "s1", nights: { mon: "s2", tue: "s3", wed: "s4", thu: "s5", wknd } });
+      const sched = { [m0]: wk("s7"), [m1]: wk("s6"), [m2]: wk("s7") };
+      const fri2 = AD(m0d, 18), sun2 = AD(m0d, 20), WANT = `ARW is on call weekend Fri ${md2(fri2)}–Sun ${md2(sun2)} — after their last call day, ${DL(END)}`;
+      const lines = runConf({ schedule: sched, surgeons: sur, sMap, SHIFT_LABELS: LABELS, holidayAssignments: {}, vacations: {}, noCallDays: {} }).filter(x => x.type === "timeoff");
+      const none = runConf({ schedule: sched, surgeons: S7, sMap, SHIFT_LABELS: LABELS, holidayAssignments: {}, vacations: {}, noCallDays: {} }).filter(x => x.type === "timeoff");
+      const card = { "2027": [{ name: "Labor Day", date: "2027-09-06", type: "minor", surgeonA: "s7", surgeonB: "s2", coverage: [{ date: "2027-09-05", surgeon: "s2", label: "Labor Day Night Before", isEve: true }, { date: "2027-09-06", surgeon: "s7", label: "Labor Day 24h" }] }] };
+      const vw = runVac({ mondays: [m0d], surgeons: withEnd("2027-03-07"), apps: [], vacations: {}, holidayAssignments: card, sMap }), vw0 = runVac({ mondays: [m0d], surgeons: S7, apps: [], vacations: {}, holidayAssignments: card, sMap });
+      const hl = vw.filter(w => /^holiday-ended\|/.test(w.key));
+      r.re5 = lines.length === 1 && lines[0].week === m2 && lines[0].key === `on-off|${m2}|s7|wknd|${F(fri2)}|${F(sun2)}|ended` && lines[0].message === WANT
+        && none.length === 0 && hl.length === 1 && hl[0].key === "holiday-ended|2027-09-06|2027-09-06|s7" && /after their last call day \(2027-03-07\)/.test(hl[0].message) && vw0.filter(w => /^holiday-ended\|/.test(w.key)).length === 0;
+      r.re5why = J({ lines: lines.map(x => [x.key, x.message]), none: none.length, hl: hl.map(w => [w.key, w.message]) });
+    } catch (ex) { r.re5 = false; r.re5why = String(ex).slice(0, 300); }
+    // LC6
+    try {
+      const GA = "\n  const generateHolidayAssignments = useCallback((year) => {", GB = "\n  }, [surgeons, vacations, noCallDays, holidayAssignments, silvisActive, silvisFakId, silvisDays]);";
+      const body = cutOnce(IS, GA, GB);
+      const ENVG = "surgeons, vacations, noCallDays, holidayAssignments, silvisActive, silvisFakId, silvisDays, setHolidayLockWarning, setHolidayAssignments, logAudit, planHolidayPairs, sfConflictDay, buildGenAvailability, buildSilvisPrimary, Date, confirm, console";
+      const mk = vm.runInContext(`(function (env) { const { ${ENVG} } = env; return (year) => {${body}\n  }; })`, resb, { filename: "re6.js" });
+      const planR = vm.runInContext("planHolidayPairs", resb);
+      const HA = JSON.parse(fs.readFileSync(path.join(ROOT, "test", "fixtures", "holiday-assignments-2026-live.json"), "utf8"));
+      const rng = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const go = (sur, seed) => { const o = { saved: null, warn: "" };
+        mk({ surgeons: sur, vacations: {}, noCallDays: {}, holidayAssignments: JSON.parse(J(HA)), silvisActive: false, silvisFakId: "s6", silvisDays: { primary: new Set() },
+          setHolidayLockWarning: (v) => { o.warn = typeof v === "function" ? v(o.warn) : v; }, setHolidayAssignments: (u) => { o.saved = u(JSON.parse(J(HA)))["2027"]; }, logAudit() {},
+          planHolidayPairs: (p) => planR(Object.assign({}, p, { random: rng(seed) })), sfConflictDay: () => null, buildGenAvailability: () => ({}), buildSilvisPrimary: () => null,
+          Date, confirm: () => true, console: resb.console })(2027);
+        return o; };
+      const holds = (cards, id) => (cards || []).some(h => h.surgeonA === id || h.surgeonB === id);
+      // (a mid-year end too — after July 4th, before Labor Day: s7 stays a partner and may hold an earlier card, never a later one)
+      const after = (cards, id, end) => (cards || []).some(h => (h.surgeonA === id || h.surgeonB === id) && (h.coverage || []).some(c => c && c.date > end));
+      let ended = 0, without = 0, noted = 0, mid = 0, midHeld = 0, n = 0;
+      for (let seed = 1; seed <= 6; seed++) { n++;
+        const a = go(withEnd("2027-03-07"), seed), b = go(S7, seed), m = go(withEnd("2027-08-01"), seed);
+        if (a.saved && a.saved.length === 6 && !holds(a.saved, "s7")) ended++;
+        if (/ARW has no/.test(a.warn || "")) noted++;
+        if (b.saved && holds(b.saved, "s7")) without++;
+        if (m.saved && m.saved.length === 6 && !after(m.saved, "s7", "2027-08-01")) mid++;
+        if (m.saved && holds(m.saved, "s7")) midHeld++; }
+      r.re6 = ended === n && noted === 0 && without > 0 && mid === n && midHeld > 0;
+      r.re6why = J({ ended, noted, without, mid, midHeld, n });
+    } catch (ex) { r.re6 = false; r.re6why = String(ex).slice(0, 300); }
+    return r;
+  };
+  const R = run(IS0);
+  check("LC1 Setup → Surgeons: a last call day is written only as a real day, when the field is left, with one audit line (roster.surgeon.end, end + was); moved later or earlier it is replaced, with one line carrying the old day (Faraz 2026-12-07: \"adjust the date if needed\"); an empty field or the same day changes nothing; a non-day is refused with an error toast and nothing written; Clear removes the key and audits it", R.re1 === true, R.re1why);
+  check("LC2 Generate / Search more's refusal: nothing to say with no end, a real end or an empty one; a stored end that isn't a day is named with its value; a page whose generator.js predates P1 says it's out of date — never a silent full share", R.re2 === true, R.re2why);
+  check("LC3 doGenerate asks it once, after the time-off gate and before buildPrefs and the search; Search more once, before its search", R.re3 === true);
+  check("LC4 buildGenAvailability: the days after s7's end as one range [end + 1, 9999-12-31] in the generator's map, beside the vacation and no-call ranges; the vacations map untouched; no end, no range", R.re4 === true, R.re4why);
+  check("LC5 Warnings: s7 on a weekend after their last call day (a Sunday, two weeks out) is ONE line keyed …|ended and said \"after their last call day, Sun …\"; the weekend that ends on it is none; no end, no line; a Labor Day card naming s7 is one holiday-ended line", R.re5 === true, R.re5why);
+  check("LC6 the 2027 holiday cards with s7's last call day 2027-03-07 (before every 2027 holiday): s7 holds none of the six, and no \"ARW has no … holiday\" note — in every one of 6 seeded plans; without the end s7 is planned; with a mid-year end (2027-08-01) s7 still holds a card, never one with a day after it", R.re6 === true, R.re6why);
+  // LC7 mutants
+  const MUT = [
+    ["re1", "commit writes without checking the day", "    if (!end) { showToast(typeof rosterIsoDay === \"function\" ? `\"${v}\" isn't a date — the last call day was not changed.` : \"This page is out of date — reload it, then set the last call day.\", \"error\"); return; }\n", ""],
+    ["re1", "an empty field clears the day", "    if (!s || v === undefined || v === \"\" || v === s.end) return;", "    if (!s || v === undefined || v === s.end) return;"],
+    ["re1", "Clear leaves the key (end: null)", "    setSurgeons(p => p.map(x => { if (x.id !== id) return x; const o = { ...x }; delete o.end; return o; }));", "    setSurgeons(p => p.map(x => x.id === id ? { ...x, end: null } : x));"],
+    ["re2", "the refusal never refuses a bad day", "    return bad.length ? `${bad.map(s => `${s.name}'s last call day (${JSON.stringify(s.end)})`).join(\", \")} isn't a date — fix it in Setup → Surgeons, then try again.` : null;", "    return null;"],
+    ["re2", "an out-of-date generator.js goes on silently", "    if (typeof withRosterEnds !== \"function\" || typeof rosterEndsBad !== \"function\") return \"This page's schedule generator is out of date and can't read a last call day — reload the page, then try again.\";", "    if (typeof withRosterEnds !== \"function\" || typeof rosterEndsBad !== \"function\") return null;"],
+    ["re3", "Generate doesn't ask", "    { const why = rosterEndRefusal(); if (why) { showToast(why, \"error\"); return \"refused\"; } } // P1: a last call day the generator can't read\n", ""],
+    ["re3", "Search more doesn't ask", "    { const why = rosterEndRefusal(); if (why) { showToast(why, \"error\"); return; } } // P1: a last call day the generator can't read\n", ""],
+    ["re4", "the availability map without the ends", "    return typeof withRosterEnds === \"function\" ? withRosterEnds(surgeons, availability) : availability;", "    return availability;"],
+    ["re5", "Warnings blind to the end", "(rosterEndById[id] && ds > rosterEndById[id]) ? \"ended\" : null;", "null;"],
+    ["re5", "the end's own day counted as past it", "(rosterEndById[id] && ds > rosterEndById[id]) ? \"ended\" : null;", "(rosterEndById[id] && ds >= rosterEndById[id]) ? \"ended\" : null;"],
+    ["re5", "no holiday-ended line", "          } else if (endById[sid] && c.date > endById[sid]) { // P1: a card past the surgeon's last call day (roster `end`)", "          } else if (false) {"],
+    ["re6", "the planner keeps an ended partner", "partners: ids.filter(id => id !== fakId && !(endOfP[id] && firstPlanned && endOfP[id] < firstPlanned))", "partners: ids.filter(id => id !== fakId)"],
+    ["re6", "the planner's unavailable ignores the end", "      if (endOfP[id] && days.some(ds => ds > endOfP[id])) return true; // P1: past their last call day\n", ""],
+  ];
+  const survived = [];
+  for (const [k, what, from, to] of MUT) {
+    if (IS0.split(from).length !== 2) { survived.push(what + " (anchor not found once)"); continue; }
+    let m = null; try { m = run(IS0.replace(from, () => to)); } catch (ex) { m = null; }
+    if (m && m[k] === true) survived.push(what);
+  }
+  check(`LC7 every mutant turns its LC check red (${MUT.length}: the commit unchecked, an empty field clearing, Clear leaving end: null, the refusal silenced twice, Generate / Search more not asking, the map without the ends, Warnings blind or off by a day, no holiday-ended line, the planner keeping or not avoiding an ended partner)`,
+    survived.length === 0, J(survived));
+})();
 
 // ─── Verdict ───
 verdictReached = true;

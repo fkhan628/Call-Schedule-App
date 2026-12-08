@@ -115,7 +115,7 @@ function loadApp(transform, label) {
   let gen = fs.readFileSync(path.join(ROOT, "generator.js"), "utf8");
   if (transform) gen = transform(gen);
   vm.runInContext(gen, sb, { filename: label || "generator.js" });
-  return { sb, app: vm.runInContext("({ generate, createScheduleSearch, listScheduleBends, validateScheduleJson, shapeScheduleWeeks, INIT_SURGEONS, COUNTS_1YR, fmt, addD, parse })", sb) };
+  return { sb, app: vm.runInContext("({ generate, generateOnce, createScheduleSearch, listScheduleBends, validateScheduleJson, shapeScheduleWeeks, INIT_SURGEONS, COUNTS_1YR, fmt, addD, parse })", sb) }; // (generateOnce: the P1 deal check, rosterEnd)
 }
 const { sb: sandbox, app } = loadApp(null);
 // Top-level const/let live in the context's global lexical scope, not on the
@@ -973,6 +973,168 @@ function runLastResort() {
 }
 const lastResort = runLastResort();
 
+// ─── P1 (2026-12): a ROSTER END — a roster entry's `end`, the last day that surgeon takes call ───
+// Re-stated here, independently of generator.js:
+//   - THE FLOOR: they hold nothing whose day runs past the end — a weeknight dated after it, or a service week or a
+//     weekend whose Sunday is after it. The night that starts ON the end day stays theirs: the weekend whose Sunday
+//     is the end is open to them (its overnight ends 07:00 the next morning), and the next Monday is not.
+//   - THE SHARES: each one's share of a pool (service weeks, weekends, every slot) is the pool × their days on the
+//     roster ÷ everyone's. On a clean 14-week period every count is within one slot of its share, in every roll, and
+//     the search stops on a perfect schedule (no strain, no bend) as on a clean period without an end.
+//   - THE NO-OP: an end on or after the period's last day changes nothing, roll for roll (the same seeds).
+//   - THE RED CONTROL: the same fixture with the proration stripped (the old evenness rules over the same blocked
+//     days — what a no-call stand-in gives) crams them: a service-week or weekend count a full slot over its share in
+//     some roll. If it never does, the fixture is vacuous and the test fails.
+// Ids and codes only (the repo is public). Three ends: a Sunday (6 weeks of 14), a Wednesday, before the period.
+const GENERATE_BUDGET_P1 = 100000; // generate()'s own budget (generator.js GENERATE_PROPOSALS)
+function runRosterEnd() {
+  const failures = [], RE_ROLLS = 40, RED_ROLLS = 8;
+  const KEYS = MONDAY_KEYS, DAYS = []; MONDAYS.forEach(m => { for (let k = 0; k < 7; k++) DAYS.push(fmt(addD(m, k))); });
+  const withEnd = (id, end) => SURGEONS.map(s => s.id === id ? { ...s, end } : { ...s });
+  const daysOn = (sur) => sur.map(s => s.end ? DAYS.filter(ds => ds <= s.end).length : DAYS.length);
+  const countsOf = (sched) => { const c = {}; IDS.forEach(id => { c[id] = { svc: 0, wknd: 0, total: 0 }; });
+    KEYS.forEach(m => { const wk = sched[m]; if (!wk) return;
+      if (wk.dayCall) { c[wk.dayCall].svc++; c[wk.dayCall].total++; }
+      if (wk.nights.wknd) { c[wk.nights.wknd].wknd++; c[wk.nights.wknd].total++; }
+      WEEKNIGHTS.forEach(k => { if (wk.nights[k]) c[wk.nights[k]].total++; }); });
+    return c; };
+  const pastEnd = (sched, id, end) => { const out = [];
+    KEYS.forEach(m => { const wk = sched[m], mon = parse(m), d = (i) => fmt(addD(mon, i));
+      if (wk.dayCall === id && d(6) > end) out.push("service week " + m);
+      if (wk.nights.wknd === id && d(6) > end) out.push("weekend " + m);
+      WEEKNIGHTS.forEach((k, i) => { if (wk.nights[k] === id && d(i) > end) out.push(k + " night " + d(i)); }); });
+    return out; };
+  const stats = {};
+  const one = (label, end, gen, rolls, judge) => {
+    const sur = withEnd("s7", end), q = daysOn(sur), A = q.reduce((a, b) => a + b, 0);
+    const share = (n, p) => n * q[p] / A;
+    const st = { rolls, perfect: 0, maxDev: { svc: 0, wknd: 0, total: 0 }, over: 0, past: 0 };
+    for (let roll = 0; roll < rolls; roll++) {
+      seedRoll(`rosterEnd ${label}`, roll);
+      const sched = gen.generate(sur, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR);
+      const where = `rosterEnd ${label} roll ${roll}`;
+      checkWeekComplete(sched, failures, where);
+      const past = pastEnd(sched, "s7", end);
+      st.past += past.length;
+      past.forEach(x => failures.push(`${where}: s7 holds the ${x}, after their last call day ${end}`));
+      const c = countsOf(sched);
+      let ok = true;
+      IDS.forEach((id, p) => { if (!q[p]) return;
+        [["svc", KEYS.length], ["wknd", KEYS.length], ["total", 6 * KEYS.length]].forEach(([k, n]) => {
+          const dev = c[id][k] - share(n, p);
+          st.maxDev[k] = Math.max(st.maxDev[k], Math.abs(dev));
+          if (k !== "total" && id === "s7" && dev >= 1) st.over++;
+          if (Math.abs(dev) >= 1) ok = false; }); });
+      const rf = ruleFindings(sched, KEYS, { seed: null, pins: {}, designedRuns: new Set(), flexIds: [SURGEONS.find(s => FLEX_CODES.includes(s.name)).id] });
+      rf.hard.forEach(h => failures.push(`${where}: RULE 2 two overnights in a row — ${h}`));
+      if (ok && !rf.partner && !rf.flex && !rf.ladder && !rf.lastResort.length) st.perfect++;
+      if (judge === "green" && !ok) failures.push(`${where}: a count a full slot off its share — ${JSON.stringify(IDS.map((id, p) => [id, c[id].svc, c[id].wknd, c[id].total, +share(6 * KEYS.length, p).toFixed(2)]))}`);
+    }
+    stats[label] = st;
+    return st;
+  };
+  const SUN = "2026-02-15", WED = "2026-02-18", BEFORE = "2025-12-31";
+  for (const [label, end] of [["Sunday end", SUN], ["Wednesday end", WED], ["end before the period", BEFORE]]) {
+    const st = one(label, end, app, RE_ROLLS, "green");
+    if (st.perfect < RE_ROLLS) failures.push(`rosterEnd ${label}: ${RE_ROLLS - st.perfect}/${RE_ROLLS} rolls short of perfect (strain, a bend, or a count a slot off its share)`);
+  }
+  // the floor at the end itself, from listScheduleBends on hand-made weeks: the weekend whose Sunday is the end is
+  // s7's to hold (no item), the Monday night after it is not (one "after their last call day" item, key rosterEnd)
+  { const sur = withEnd("s7", SUN), base = generate(sur, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR);
+    const wEnd = KEYS.indexOf("2026-02-09"), wNext = wEnd + 1;
+    const own = JSON.parse(JSON.stringify(base));
+    const other = IDS.find(id => id !== "s7" && ![own[KEYS[wEnd]].dayCall, ...Object.values(own[KEYS[wEnd]].nights)].includes(id)) || "s1";
+    Object.keys(own[KEYS[wEnd]].nights).forEach(k => { if (own[KEYS[wEnd]].nights[k] === "s7") own[KEYS[wEnd]].nights[k] = other; });
+    if (own[KEYS[wEnd]].dayCall === "s7") own[KEYS[wEnd]].dayCall = other;
+    own[KEYS[wEnd]].nights.wknd = "s7";
+    const l1 = listScheduleBends(own, { surgeons: sur, mondays: MONDAYS, vac: {}, vacationsOnly: {}, holAssignments: null, prevWeekSeed: null });
+    const mine1 = l1.items.filter(i => i.kind === "timeoff" && i.who === "s7");
+    const after = JSON.parse(JSON.stringify(own)); after[KEYS[wNext]].nights.mon = "s7";
+    const l2 = listScheduleBends(after, { surgeons: sur, mondays: MONDAYS, vac: {}, vacationsOnly: {}, holAssignments: null, prevWeekSeed: null });
+    const mine2 = l2.items.filter(i => i.kind === "timeoff" && i.who === "s7");
+    if (mine1.length) failures.push(`rosterEnd: the weekend whose Sunday is the last call day was listed for s7 — ${JSON.stringify(mine1.map(i => i.text))}`);
+    if (!(mine2.length === 1 && mine2[0].key === "rosterEnd" && /after their last call day, Sun 2\/15$/.test(mine2[0].text))) failures.push(`rosterEnd: the Monday night after the last call day was not listed once as "after their last call day" — ${JSON.stringify(mine2.map(i => [i.key, i.text]))}`);
+    // the same with the map the app hands in (its buildGenAvailability already carries the end's range), and with no
+    // vacationsOnly at all (it falls back to that map): the last weekend still open, the Monday still said as the end
+    const APPVAC = { s7: [["2026-02-16", "9999-12-31"]] };
+    const l3 = listScheduleBends(own, { surgeons: sur, mondays: MONDAYS, vac: APPVAC, vacationsOnly: null, holAssignments: null, prevWeekSeed: null }).items.filter(i => i.kind === "timeoff" && i.who === "s7");
+    const l4 = listScheduleBends(after, { surgeons: sur, mondays: MONDAYS, vac: APPVAC, vacationsOnly: {}, holAssignments: null, prevWeekSeed: null }).items.filter(i => i.kind === "timeoff" && i.who === "s7");
+    if (l3.length) failures.push(`rosterEnd (the app's map, no vacationsOnly): the last weekend was listed — ${JSON.stringify(l3.map(i => i.text))}`);
+    if (!(l4.length === 1 && l4[0].key === "rosterEnd")) failures.push(`rosterEnd (the app's map): the Monday night after the end was not said as "after their last call day" — ${JSON.stringify(l4.map(i => [i.key, i.text]))}`);
+    stats.floorAtEnd = { weekendOk: !mine1.length && !l3.length, mondayListed: mine2.length === 1 && mine2[0].key === "rosterEnd" && l4.length === 1 && l4[0].key === "rosterEnd" }; }
+  // THE NO-OP: an end on the period's last day, or after it, gives the same schedules as no end at all, roll for roll
+  { let same = 0;
+    for (let roll = 0; roll < 12; roll++) {
+      const run = (sur) => { seedRoll("rosterEnd no-op", roll); return JSON.stringify(generate(sur, MONDAYS, LIGHT_VACATIONS, new Set(), {}, {}, new Set(), null, [], null, LIGHT_VACATIONS, COUNTS_1YR)); };
+      const a = run(SURGEONS), b = run(withEnd("s7", DAYS[DAYS.length - 1])), c = run(withEnd("s7", "2099-01-01"));
+      if (a === b && a === c) same++; else failures.push(`rosterEnd no-op roll ${roll}: an end on or after the period's last day changed the schedule`);
+    }
+    stats.noop = same; }
+  // THE SHARES, exactly: a Sunday end 6 weeks into 14 is 42 of the period's 98 days; s7's share of the 14 service weeks
+  // is 0.93 (hundredths: 93), of the 84 slots 5.60; the smallest spreads the slots allow are 1.00 and 0.47 — and the
+  // search STOPS on a perfect schedule there (it does not spend its whole budget)
+  { const sur = withEnd("s7", SUN), S = createScheduleSearch(sur, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR, { random: () => 0.5 });
+    const ev = S.rules.even, p7 = IDS.indexOf("s7");
+    const exact = !!ev && ev.q[p7] === 42 && ev.q[0] === 98 && ev.svc.sh[p7] === 93 && ev.svc.sh[0] === 218 && ev.tot.sh[p7] === 560 && ev.tot.sh[0] === 1307 && ev.svc.min === 100 && ev.tot.min === 47;
+    if (!exact) failures.push(`rosterEnd shares: not the exact numbers — ${JSON.stringify(ev && { q: Array.from(ev.q), svc: [Array.from(ev.svc.sh), ev.svc.min], tot: [Array.from(ev.tot.sh), ev.tot.min] })}`);
+    seedRoll("rosterEnd stops", 0);
+    const S2 = createScheduleSearch(sur, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR, { random: () => rand() });
+    S2.run({ proposals: GENERATE_BUDGET_P1 });
+    const st = S2.status();
+    if (!(st.perfect && st.checked < GENERATE_BUDGET_P1)) failures.push(`rosterEnd: the search did not stop on a perfect schedule (perfect ${st.perfect}, ${st.checked} of ${GENERATE_BUDGET_P1} checked) — the targets off the shares are not reachable`);
+    if (!ev || createScheduleSearch(SURGEONS, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR, {}).rules.even !== null) failures.push("rosterEnd: without an end in the period the shares must be null (the old rules)");
+    stats.exact = exact; stats.stopped = st.perfect && st.checked < GENERATE_BUDGET_P1 ? st.checked : null; }
+  // "N of M surgeons are off" counts those on the roster that day: s7, past the end, is not "off"
+  { const sur = withEnd("s7", SUN), base = generate(sur, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR);
+    const four = { s1: [["2026-03-04", "2026-03-05"]], s2: [["2026-03-04", "2026-03-05"]], s3: [["2026-03-04", "2026-03-05"]], s4: [["2026-03-04", "2026-03-05"]], s5: [["2026-03-05", "2026-03-05"]] };
+    const cr = listScheduleBends(base, { surgeons: sur, mondays: MONDAYS, vac: four, vacationsOnly: four, holAssignments: null, prevWeekSeed: null }).items.filter(i => i.kind === "crowded");
+    const d4 = cr.filter(i => i.date === "2026-03-04"), d5 = cr.filter(i => i.date === "2026-03-05");
+    if (d4.length || !(d5.length === 1 && /: 5 of 6 surgeons are off/.test(d5[0].text))) failures.push(`rosterEnd crowded: 4 off on 3/4 must be quiet and 5 off on 3/5 "5 of 6" (s7 past the end is not off) — ${JSON.stringify(cr.map(i => i.text))}`);
+    stats.crowded = !d4.length && d5.length === 1; }
+  // THE DEAL (generateOnce, the search's starting points): its balancing passes stop at the share too — a late end
+  // (12 of 14 weeks: share 10.50 of the 84 slots) is never dealt a total a full slot over it; with the passes back on
+  // raw counts (stripped below) most deals give 12
+  { const sur = withEnd("s7", "2026-03-29"), q = daysOn(sur), A = q.reduce((a, b) => a + b, 0), sh = 6 * KEYS.length * q[IDS.indexOf("s7")] / A;
+    const deal = (G) => { let over = 0; for (let roll = 0; roll < 60; roll++) { seedRoll("rosterEnd deal", roll);
+      const g = G.generateOnce(sur, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR); if (countsOf(g).s7.total - sh >= 1) over++; } return over; };
+    const green = deal(app), redDeal = deal(loadStripped([[/const gq = rosterPeriodDays\(surgeons, gDays\);/, "const gq = null;"]], "pass-proration-stripped"));
+    if (green) failures.push(`rosterEnd deal: ${green}/60 deals gave s7 a total a full slot over the share (${sh.toFixed(2)})`);
+    if (!redDeal) failures.push("rosterEnd deal red control: with the passes on raw counts no deal went a full slot over the share — the fixture doesn't bite");
+    // …and the deal keeps the last night theirs: with a Sunday end, the weekend whose Sunday it is goes to s7 in some
+    // deals (never, when the end leaks into the deal's vacation map — its eve rule would block the night)
+    let lastWk = 0; const surS = withEnd("s7", SUN);
+    for (let roll = 0; roll < 60; roll++) { seedRoll("rosterEnd last weekend", roll); if (app.generateOnce(surS, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR)["2026-02-09"].nights.wknd === "s7") lastWk++; }
+    if (!lastWk) failures.push("rosterEnd deal: in 60 deals s7 never got the weekend whose Sunday is the last call day — the deal blocks the last night");
+    stats.deal = { green, red: redDeal, lastWk }; }
+  // THE DATE MOVED (Faraz 2026-12-07 22:52, "We should make it so we can adjust the date if needed"): the end is roster
+  // data the generator reads on every run — the same roster generated with an end, the end moved later, moved earlier,
+  // and cleared (the key deleted): never a slot past the end in force; moved later, s7 is placed in the days it gave
+  // back; cleared, the schedule is the one with no end at all, roll for roll
+  { const LATER = "2026-03-08", EARLIER = "2026-02-01"; let gaveBack = 0, cleared = 0; const pastAt = [];
+    for (let roll = 0; roll < 6; roll++) {
+      const gen = (sur) => { seedRoll("rosterEnd date moved", roll); return generate(sur, MONDAYS, {}, new Set(), {}, {}, new Set(), null, [], null, {}, COUNTS_1YR); };
+      const a = gen(withEnd("s7", SUN)), b = gen(withEnd("s7", LATER)), c = gen(withEnd("s7", EARLIER));
+      const d = gen(withEnd("s7", SUN).map(s => { if (s.id !== "s7") return s; const o = { ...s }; delete o.end; return o; })), none = gen(SURGEONS);
+      [[a, SUN], [b, LATER], [c, EARLIER]].forEach(([g, e]) => pastEnd(g, "s7", e).forEach(x => pastAt.push(`roll ${roll}, end ${e}: ${x}`)));
+      if (pastEnd(b, "s7", SUN).length) gaveBack++;
+      if (JSON.stringify(d) === JSON.stringify(none)) cleared++;
+    }
+    pastAt.forEach(x => failures.push(`rosterEnd date moved: s7 placed past the end in force — ${x}`));
+    if (!gaveBack) failures.push("rosterEnd date moved later: s7 was never placed in the days it gave back (after the old end, up to the new one)");
+    if (cleared !== 6) failures.push(`rosterEnd date cleared: ${6 - cleared}/6 rolls differ from the same roster with no end`);
+    stats.dateMoved = { past: pastAt.length, gaveBack, cleared }; }
+  // THE RED CONTROL: the proration stripped — the old evenness rules (and perfect targets) over the same blocked days
+  const red = loadStripped([
+    [/const rq = rosterPeriodDays\(surgeons, rosterDays\);/, "const rq = null;"],
+    [/const gq = rosterPeriodDays\(surgeons, gDays\);/, "const gq = null;"],
+  ], "proration-stripped");
+  const r = one("red (proration stripped)", SUN, red, RED_ROLLS, "red");
+  if (!(r.over > 0)) failures.push(`rosterEnd red control: with the proration stripped, s7 never held a full slot over their share in ${RED_ROLLS} rolls — the fixture doesn't bite`);
+  if (r.past) failures.push(`rosterEnd red control: s7 held ${r.past} slot(s) past the end — the blocking itself must not depend on the proration`);
+  return { name: "rosterEnd", failures, stats, rolls: RE_ROLLS, redRolls: RED_ROLLS };
+}
+const rosterEnd = runRosterEnd();
+
 // ─── Report ───
 for (const r of [clean, cleanProxy, light, squeeze]) {
   const s = r.stats;
@@ -996,8 +1158,13 @@ console.log(`fuzz      ${FUZZ_N} broken copies of a live schedule — listSchedu
 console.log(`silvis    ${ROLLS} rolls — FAK off every overlapping slot (6 Silvis days: Mon/Tue/Wed/Sun/Fri/Sat); control without them put him on one in ${silvis.redFired}/${ROLLS} rolls; open neighbor legs given to him: ${silvis.given}`);
 console.log(`          rule 2 across the two jobs (opts.silvisPrimary): no Davenport overnight next to a Silvis day in ${silvis.cleanWith}/${ROLLS} rolls (${silvis.adjWith} in all; without it ${silvis.adjWithout}); service week after the Silvis Sunday still his ×${silvis.dayMonWith}`);
 console.log(`cover     ${cover.rolls} rolls — FAK off every slot a Silvis day cover's hours overlap (6 covers: Mon evening / Tue / Thu to 7p / Fri / Sat / Sun morning); control without them put him on one in ${cover.redFired}/${cover.rolls} rolls; open legs given to him: ${cover.given}`);
+{ const s = rosterEnd.stats, f = (x) => `perfect ${x.perfect}/${x.rolls}, past the end ×${x.past}, max |count − share| svc ${x.maxDev.svc.toFixed(2)} wknd ${x.maxDev.wknd.toFixed(2)} total ${x.maxDev.total.toFixed(2)}`;
+  console.log(`rosterEnd s7's last call day (P1): Sunday end — ${f(s["Sunday end"])}; Wednesday end — ${f(s["Wednesday end"])}; end before the period — ${f(s["end before the period"])}`);
+  console.log(`          the weekend whose Sunday is the end open to s7 ${s.floorAtEnd.weekendOk}, the Monday night after it listed ${s.floorAtEnd.mondayListed}; an end on / after the last day changes nothing in ${s.noop}/12 rolls; proration-stripped control: s7 a full service week or weekend over the share in ${s["red (proration stripped)"].over} slot-counts of ${rosterEnd.redRolls} rolls`);
+  console.log(`          shares exact ${s.exact}; the search stopped on a perfect schedule after ${s.stopped} checked; crowded days count the roster only ${s.crowded}; the deal over the share in ${s.deal.green}/60 deals (passes on raw counts: ${s.deal.red}/60); the last weekend dealt to s7 in ${s.deal.lastWk}/60`);
+  console.log(`          the date moved (later / earlier / cleared): past the end in force ×${s.dateMoved.past}; moved later, placed in the days given back in ${s.dateMoved.gaveBack}/6 rolls; cleared = no end in ${s.dateMoved.cleared}/6`); }
 
-const failures = [...clean.failures, ...cleanProxy.failures, ...light.failures, ...squeeze.failures, ...stress.failures, ...silvis.failures, ...cover.failures, ...live.failures, ...sunday.failures, ...fuzz.failures, ...lastResort.failures, ...softJ.failures];
+const failures = [...clean.failures, ...cleanProxy.failures, ...light.failures, ...squeeze.failures, ...stress.failures, ...silvis.failures, ...cover.failures, ...live.failures, ...sunday.failures, ...fuzz.failures, ...lastResort.failures, ...softJ.failures, ...rosterEnd.failures];
 if (failures.length) {
   console.error(`\nFAIL — ${failures.length} violation(s) at seed ${RUN_SEED} (replay: REGRESSION_SEED=${RUN_SEED} node test/generator-regression.js):`);
   failures.slice(0, 25).forEach(f => console.error("  • " + f));

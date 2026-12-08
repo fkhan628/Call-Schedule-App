@@ -146,6 +146,14 @@
       avoided nights. Spacing (service weeks ≤ MIN_DC_GAP apart) is strain
       item b there.
 
+   5. A ROSTER END (P1, 2026-12 — "ROSTER END" below christmasSlotOk): a
+      roster entry's `end` is their last call day. The days after it are
+      no-call days (vac only), and when one falls before a period's last day
+      the "even" rules of #3 and #4 and the search's perfect targets measure
+      each one OFF THEIR SHARE — days on the roster ÷ everyone's — instead of
+      against everyone's equal count. No end before the period's last day:
+      every one of those rules is exactly as it was.
+
    NOT here: BILLING (SW=7 / night=1 / wknd=3), used only for the pay/'$'
    display in the app UI. Equal weights to #2 but computed and shown
    separately — don't unify them.
@@ -336,6 +344,83 @@ function christmasSlotOk(vac, vacOnly, silvisPrimary) {
   };
 }
 
+// ═══ ROSTER END (P1, 2026-12) ═══
+// A roster entry may carry `end`: the LAST DAY that surgeon takes call, "YYYY-MM-DD", inclusive. The overnight that
+// starts on it is theirs to work (it ends 07:00 the next morning). Generic and dated: no code or name is written here.
+//   - From the day after it, every day is a NO-CALL day for them: added to the merged `vac` only, never to
+//     vacationsOnly (the eve rule is for vacations, so their last night stays theirs). withRosterEnds does it, inside
+//     scheduleRules and generateOnce, so every caller gets it (the app, the tests, Silvis's east-forecast).
+//   - Their share of a period's calls is prorated to their days on the roster in it (scheduleRules' even tiers,
+//     generateOnce's balancing passes, the search's targets) — not "as even as the slot counts allow" across
+//     everyone, which would cram a whole period's share into their last weeks.
+//   - With no end before a period's last day, nothing here changes anything: withRosterEnds hands back the same map,
+//     and every evenness rule takes its old branch (the tests prove it).
+// Absent, null or "" = no end. A value that is not a real day is BAD: the app refuses to Generate with one
+// (rosterEndsBad) and the generator leaves it out — it never guesses a day.
+const ROSTER_END_FAR = "9999-12-31";
+const ROSTER_SHARE_UNIT = 100; // shares are kept in hundredths of a slot (integers: exact, Float64-safe)
+function rosterIsoDay(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  return fmt(parse(v)) === v ? v : null;
+}
+const rosterEndSet = (s) => !!s && s.end !== undefined && s.end !== null && s.end !== "";
+function rosterEndOf(s) { return rosterEndSet(s) ? rosterIsoDay(s.end) : null; }
+function rosterEndsBad(surgeons) { return (Array.isArray(surgeons) ? surgeons : []).filter(s => rosterEndSet(s) && !rosterIsoDay(s.end)); }
+// vac with each roster end's following days added as one no-call range [end + 1, ROSTER_END_FAR]; the SAME object when
+// no roster entry has an end (so nothing downstream can tell the difference).
+function withRosterEnds(surgeons, vac) {
+  let out = null;
+  (Array.isArray(surgeons) ? surgeons : []).forEach(s => {
+    const e = rosterEndOf(s);
+    if (!e) return;
+    if (!out) out = Object.assign({}, vac || {});
+    out[s.id] = [...(out[s.id] || []), [fmt(addD(parse(e), 1)), ROSTER_END_FAR]];
+  });
+  return out || vac;
+}
+// vac without the ranges withRosterEnds adds — a caller may hand in a map that already carries them (the app's
+// buildGenAvailability does, so its swap check sees them): the generator strips them first, so its "without the roster
+// end" floor, and a vacationsOnly that falls back to vac, never see them. The SAME object when there is nothing to strip.
+function withoutRosterEnds(surgeons, vac) {
+  let out = null;
+  (Array.isArray(surgeons) ? surgeons : []).forEach(s => {
+    const e = rosterEndOf(s), rs = e && vac ? vac[s.id] : null;
+    if (!Array.isArray(rs)) return;
+    const from = fmt(addD(parse(e), 1)), kept = rs.filter(r => !(Array.isArray(r) && r[0] === from && r[1] === ROSTER_END_FAR));
+    if (kept.length === rs.length) return;
+    if (!out) out = Object.assign({}, vac);
+    out[s.id] = kept;
+  });
+  return out || vac;
+}
+// Each surgeon's days on the roster in a period: q[p] = its days (dayStrs, ascending "YYYY-MM-DD") up to and including
+// their last call day. null when no roster entry ends before the period's last day — then the old evenness rules apply.
+function rosterPeriodDays(surgeons, dayStrs) {
+  const n = dayStrs.length, ends = (surgeons || []).map(rosterEndOf);
+  if (!n || !ends.some(e => e && e < dayStrs[n - 1])) return null;
+  return ends.map(e => { if (!e) return n; let k = 0; for (let i = 0; i < n; i++) if (dayStrs[i] <= e) k++; return k; });
+}
+// A pool of n slots shared by roster days q: each one's share, in hundredths of a slot.
+function rosterShareOf(n, q) {
+  const A = q.reduce((a, b) => a + b, 0), sh = new Int32Array(q.length);
+  if (A > 0) for (let p = 0; p < q.length; p++) sh[p] = Math.round(ROSTER_SHARE_UNIT * n * q[p] / A);
+  return sh;
+}
+// The smallest spread of (100 × count − share) that n whole slots allow, over those on the roster (q > 0): everyone
+// gets the floor of their share and the K = n − Σ floors slots left go to the largest remainders. (No other split
+// does better: inside the floors and ceilings that spread is ≤ 100, outside them it is > 100.)
+function rosterMinSpread(n, sh, q) {
+  const U = ROSTER_SHARE_UNIT, fr = [];
+  let k = n;
+  for (let p = 0; p < sh.length; p++) { if (!(q[p] > 0)) continue; const f = Math.floor(sh[p] / U); k -= f; fr.push(sh[p] - U * f); }
+  if (!fr.length) return 0;
+  k = Math.max(0, Math.min(fr.length, k));
+  fr.sort((a, b) => b - a);
+  let mn = Infinity, mx = -Infinity;
+  fr.forEach((f, i) => { const e = (i < k ? U : 0) - f; if (e < mn) mn = e; if (e > mx) mx = e; });
+  return mx - mn;
+}
+
 // Who works a holiday card's Night Before (owner 2026-10-13): its surgeon B —
 // except a weekend night (Fri / Sun) of FAK's Christmas design week when the
 // cards give him that weekend (decision 3: a Tuesday Christmas's New Year's
@@ -486,7 +571,8 @@ function scheduleRules(ctx) {
   const pOf = new Map(ids.map((id, p) => [id, p]));
   const sp = (id) => (id && pOf.has(id)) ? pOf.get(id) : -1;
   const code = (p) => p >= 0 && p < P ? String(surgeons[p].name || ids[p]) : "";
-  const vac = c.vac || {}, vacOnly = c.vacationsOnly || vac;
+  // P1: the days after a roster end are no-call days — in vac only (vac0 and vacOnly never carry them)
+  const vac0 = withoutRosterEnds(surgeons, c.vac || {}), vacOnly = c.vacationsOnly || vac0, vac = withRosterEnds(surgeons, vac0);
   const mStrs = (c.mondays || []).map(m => typeof m === "string" ? m : fmt(m));
   const W = mStrs.length, X = W * 6, ND = 7 + 7 * W, TN = RULE_TIERS.length;
   const m0 = W ? parse(mStrs[0]) : new Date(2000, 0, 3);
@@ -501,6 +587,18 @@ function scheduleRules(ctx) {
   for (let w = 0; w < W; w++) {
     const wk = sched && sched[mStrs[w]];
     isBackup[w] = (wk && wk.isBackup) || (bset && (typeof bset.has === "function" ? bset.has(mStrs[w]) : Array.isArray(bset) && bset.includes(mStrs[w]))) ? 1 : 0;
+  }
+  // P1: when a roster end falls before the period's last day, each one's share of its calls — prorated to their days
+  // on the roster in its present weeks (rq). `even` holds each pool's shares (hundredths), the smallest spread its
+  // slots allow, and the Σe² bound. null (no roster end in the period) keeps every evenness rule exactly as it was.
+  const rosterDays = []; for (let w = 0; w < W; w++) if (present[w]) for (let k = 0; k < 7; k++) rosterDays.push(dayStr[7 + 7 * w + k]);
+  const rq = rosterPeriodDays(surgeons, rosterDays);
+  let even = null;
+  if (rq) {
+    let nWk = 0, nReg = 0;
+    for (let w = 0; w < W; w++) if (present[w]) { nWk++; if (!isBackup[w]) nReg++; }
+    const pool = (n) => { const sh = rosterShareOf(n, rq); return { n, sh, min: rosterMinSpread(n, sh, rq), big: P * (ROSTER_SHARE_UNIT * n) ** 2 + 1 }; };
+    even = { q: rq, svc: pool(nWk), tot: pool(6 * nWk), reg: pool(nReg) };
   }
   const fakId = c.christmasDcId || (surgeons.find(s => String(s.name || "").toUpperCase() === "FAK") || {}).id || null;
   const flex = new Uint8Array(P);
@@ -630,6 +728,10 @@ function scheduleRules(ctx) {
   const lrWeek = new Uint8Array(W);
   const spreadSq = (m) => { let mn = 1e9, mx = -1e9, sq = 0; for (let p = 0; p < P; p++) { const v = m[p]; if (v < mn) mn = v; if (v > mx) mx = v; sq += v * v; } return P ? (mx - mn) * 1e5 + sq : 0; };
   const spread = (m) => { let mn = 1e9, mx = -1e9; for (let p = 0; p < P; p++) { const v = m[p]; if (v < mn) mn = v; if (v > mx) mx = v; } return P ? mx - mn : 0; };
+  // P1 (`even`, a roster end in the period): each one's deviation from their share, in hundredths — e = 100 × count −
+  // share — over those on the roster (rq > 0): the spread of e first, then Σe² (always < o.big, so the spread ranks first).
+  const devSq = (m, o) => { let mn = Infinity, mx = -Infinity, sq = 0; for (let p = 0; p < P; p++) { if (!rq[p]) continue; const e = ROSTER_SHARE_UNIT * m[p] - o.sh[p]; if (e < mn) mn = e; if (e > mx) mx = e; sq += e * e; } return mn === Infinity ? 0 : (mx - mn) * o.big + sq; };
+  const devSpread = (m, o) => { let mn = Infinity, mx = -Infinity; for (let p = 0; p < P; p++) { if (!rq[p]) continue; const e = ROSTER_SHARE_UNIT * m[p] - o.sh[p]; if (e < mn) mn = e; if (e > mx) mx = e; } return mn === Infinity ? 0 : mx - mn; };
 
   // One pass over schedule `a` (Int8Array, W×6: dayCall, mon, tue, wed, thu, wknd; -1 empty).
   // Fills T (RULE_TIERS order). With `out` (an object), also collects the raw findings for list().
@@ -750,12 +852,12 @@ function scheduleRules(ctx) {
     for (let p = 0; p < P; p++) tot[p] = svc[p] + wkc[p] + ntc[p];
     T[0] = dropped * 1e6 + (hard + timeoff) * 1e3 + empty;
     T[1] = lastRes;
-    T[2] = spreadSq(svc);
-    T[3] = spreadSq(wkc);
+    T[2] = even ? devSq(svc, even.svc) : spreadSq(svc);
+    T[3] = even ? devSq(wkc, even.svc) : spreadSq(wkc);
     T[4] = strain;
     T[5] = bend + FLEX_STRAIN_COST * flexU;
-    T[6] = spreadSq(tot);
-    T[7] = spread(svcR) * 10 + spread(wkR);
+    T[6] = even ? devSq(tot, even.tot) : spreadSq(tot);
+    T[7] = even ? devSpread(svcR, even.reg) * 10 + devSpread(wkR, even.reg) : spread(svcR) * 10 + spread(wkR);
     T[8] = avoided;
     if (out) Object.assign(out.n, { empty, timeoff, dropped, hard, lastRes, silvisAdj: silAdj, strain, flexUnits: flexU, ladder: bend });
   }
@@ -786,7 +888,8 @@ function scheduleRules(ctx) {
   const evaluate = (a, T) => { scan(a, T, null); return T; };
   const tiersOf = (T) => {
     const o = {}; RULE_TIERS.forEach((k, i) => { o[k] = T[i]; });
-    o.svcSpread = Math.floor(T[2] / 1e5); o.wkndSpread = Math.floor(T[3] / 1e5); o.totalSpread = Math.floor(T[6] / 1e5);
+    if (even) { const sl = (v, b) => (v - v % b) / b / ROSTER_SHARE_UNIT; o.svcSpread = sl(T[2], even.svc.big); o.wkndSpread = sl(T[3], even.svc.big); o.totalSpread = sl(T[6], even.tot.big); } // P1: slots off the shares
+    else { o.svcSpread = Math.floor(T[2] / 1e5); o.wkndSpread = Math.floor(T[3] / 1e5); o.totalSpread = Math.floor(T[6] / 1e5); }
     return o;
   };
 
@@ -820,11 +923,14 @@ function scheduleRules(ctx) {
       push({ kind: "empty", key: "empty", cost: 0, who: null, mondayStr: mStrs[w], slots: [BEND_SLOTS[s]], free,
         text: `${slotName(w, s)} is EMPTY — ${free.length ? "everyone free for it is blocked by a harder rule (free: " + free.join(", ") + ")" : "nobody is free for it"}` }); });
     F.timeoff.forEach(x => { const w = (x / 6) | 0, s = x % 6, p = a[x], b = 7 + 7 * w;
-      const sunOnly = s === 0 && onVac(ids[p], dayStr[b + 6], vac) && [0, 1, 2, 3, 4, 5].every(o => !onVac(ids[p], dayStr[b + o], vac));
+      // P1: past their last call day alone — the floor without the roster end would take them — so say that
+      const endP = vac !== vac0 ? rosterEndOf(surgeons[p]) : null, byEnd = !!endP && slotFloorOk(ids[p], mStrs[w], BEND_SLOTS[s], vac0, vacOnly, c.silvisPrimary);
+      const sunOnly = !byEnd && s === 0 && onVac(ids[p], dayStr[b + 6], vac) && [0, 1, 2, 3, 4, 5].every(o => !onVac(ids[p], dayStr[b + o], vac));
       // his Silvis DAY COVER alone (2026-12-05): the floor without it would take him — so say so, not "time off"
-      const sil = c.silvisPrimary, byCover = !sunOnly && !!(sil && sil.id === ids[p] && sil.coverBlocked) && slotFloorOk(ids[p], mStrs[w], BEND_SLOTS[s], vac, vacOnly);
-      push({ kind: "timeoff", key: sunOnly ? "sunday" : "timeoff", cost: 0, who: ids[p], mondayStr: mStrs[w], slots: [BEND_SLOTS[s]], date: sunOnly ? dayStr[b + 6] : undefined,
-        text: sunOnly ? `${code(p)}: ${slotName(w, s)} — off Sun ${md(b + 6)}; the service-week surgeon must be free that Sunday`
+      const sil = c.silvisPrimary, byCover = !byEnd && !sunOnly && !!(sil && sil.id === ids[p] && sil.coverBlocked) && slotFloorOk(ids[p], mStrs[w], BEND_SLOTS[s], vac, vacOnly);
+      push({ kind: "timeoff", key: byEnd ? "rosterEnd" : sunOnly ? "sunday" : "timeoff", cost: 0, who: ids[p], mondayStr: mStrs[w], slots: [BEND_SLOTS[s]], date: sunOnly ? dayStr[b + 6] : byEnd ? endP : undefined,
+        text: byEnd ? `${code(p)}: ${slotName(w, s)} — after their last call day, ${dayMonthLabel(endP)}`
+            : sunOnly ? `${code(p)}: ${slotName(w, s)} — off Sun ${md(b + 6)}; the service-week surgeon must be free that Sunday`
                       : byCover ? `${code(p)}: ${slotName(w, s)} — covering Silvis in those hours (a Silvis day cover overlaps the shift)`
                       : `${code(p)}: ${slotName(w, s)} — on time off (or the night before a vacation)` }); });
     // rule 2: consecutive pairs merged into runs per surgeon
@@ -894,15 +1000,17 @@ function scheduleRules(ctx) {
     });
     // days with more than 4 surgeons off (information; costs nothing)
     if (W && !costOnly) for (let d = 7; d < ND; d++) {
-      const off = ids.filter(id => onVac(id, dayStr[d], vac));
-      if (off.length > 4) push({ kind: "crowded", key: "crowded", cost: 0, who: null, mondayStr: null, date: dayStr[d], slots: [], free: ids.filter(id => !off.includes(id)).map(id => code(sp(id))),
-        text: `${md(d)}: ${off.length} of ${ids.length} surgeons are off (${off.map(id => code(sp(id))).join(", ")})` });
+      // P1: of those on the roster that day — a surgeon past their last call day is not "off"
+      const onR = vac === vac0 ? ids : ids.filter((id, p) => { const e = rosterEndOf(surgeons[p]); return !e || dayStr[d] <= e; });
+      const off = onR.filter(id => onVac(id, dayStr[d], vac));
+      if (off.length > 4) push({ kind: "crowded", key: "crowded", cost: 0, who: null, mondayStr: null, date: dayStr[d], slots: [], free: onR.filter(id => !off.includes(id)).map(id => code(sp(id))),
+        text: `${md(d)}: ${off.length} of ${onR.length} surgeons are off (${off.map(id => code(sp(id))).join(", ")})` });
     }
     const tiers = tiersOf(T);
     return { cost: T[5], items, tiers, counts: F.n };
   }
 
-  return { W, X, P, TN, ids, mStrs, floorTab, fixedHolder, present, flex, pin, isBackup, encode, decode, evaluate, list, tiersOf, scan, silvisPrimary: c.silvisPrimary || null };
+  return { W, X, P, TN, ids, mStrs, floorTab, fixedHolder, present, flex, pin, isBackup, encode, decode, evaluate, list, tiersOf, scan, silvisPrimary: c.silvisPrimary || null, even };
 }
 
 // Every finding of ANY schedule — generated, loaded or hand-edited — for the
@@ -1026,7 +1134,9 @@ function generateOnce(surgeons, mondays, vac, backupMondays, priorCounts, prefer
   // 2026): a surgeon may be on call the night before a NO-CALL day, but NOT the
   // night before VACATION. The merged `vac` (vacation + no-call) still gates the
   // shift's OWN day(s) — you can't be on call during your no-call day itself.
+  vac = withoutRosterEnds(surgeons, vac); // P1: a map handed in already carrying roster-end ranges (the app's) — without them first
   const vacOnly = vacationsOnly || vac;
+  vac = withRosterEnds(surgeons, vac); // P1: the days after a roster end are no-call days — in vac only (vacOnly is taken before them)
   const sched = {};
   const ids = surgeons.map(s=>s.id);
   const nameMap = {}; surgeons.forEach(s => nameMap[s.id] = s.name);
@@ -2218,6 +2328,17 @@ function generateOnce(surgeons, mondays, vac, backupMondays, priorCounts, prefer
   // eves, holiday weeks' service weeks, 24h nights and weekends) are untouchable.
   const isPreAssigned = (mStr, slot, surgeonId) => preAssign[mStr]?.[slot] === surgeonId || isDesignPin(mStr, slot, surgeonId);
 
+  // P1: when a roster end falls before the period's last day, the three phases below even each one's count OFF THEIR
+  // SHARE (days on the roster ÷ everyone's), in hundredths: dv = 100 × count − share, over those on the roster in the
+  // period (gIds). Without one, the shares are null, gIds is ids and dv is 100 × the count — every sort and every
+  // "≤ 1 apart" test below is exactly the old one, scaled by 100.
+  const gDays = []; mondays.forEach(m => { for (let k = 0; k < 7; k++) gDays.push(fmt(addD(m, k))); });
+  const gq = rosterPeriodDays(surgeons, gDays);
+  const gIds = gq ? ids.filter((id, p) => gq[p] > 0) : ids;
+  const gShare = (n) => { if (!gq) return null; const sh = rosterShareOf(n, gq), o = {}; ids.forEach((id, p) => { o[id] = sh[p]; }); return o; };
+  const shWeek = gShare(mondayStrs.length), shRaw = gShare(6 * mondayStrs.length);
+  const dv = (ct, sh, id) => ROSTER_SHARE_UNIT * (ct[id] || 0) - (sh ? sh[id] : 0);
+
   // canTakeSlot — the single eligibility chokepoint — is defined ABOVE the
   // validation pass (moved there in N10, Jul 2026) so the hard-rule repairs
   // and these fairness passes share one definition.
@@ -2286,15 +2407,15 @@ function generateOnce(surgeons, mondays, vac, backupMondays, priorCounts, prefer
   // ≤ 1 (for a multiple-of-7 period that means exactly even); vacations may force
   // a wider spread, in which case the !found break stops at the best achievable.
   for (let iter = 0; iter < 100; iter++) {
-    const sorted = [...ids].sort((a,b) => (dcCt[b]||0) - (dcCt[a]||0));
-    if ((dcCt[sorted[0]]||0) - (dcCt[sorted[sorted.length-1]]||0) <= 1) break;
+    const sorted = [...gIds].sort((a,b) => dv(dcCt, shWeek, b) - dv(dcCt, shWeek, a));
+    if (dv(dcCt, shWeek, sorted[0]) - dv(dcCt, shWeek, sorted[sorted.length-1]) <= ROSTER_SHARE_UNIT) break;
 
     let found = false;
     for (let h = 0; h < sorted.length && !found; h++) {
       const hi = sorted[h];
       for (let l = sorted.length - 1; l > h && !found; l--) {
         const lo = sorted[l];
-        if ((dcCt[hi]||0) - (dcCt[lo]||0) <= 1) break;
+        if (dv(dcCt, shWeek, hi) - dv(dcCt, shWeek, lo) <= ROSTER_SHARE_UNIT) break;
         for (let wkIdx = 0; wkIdx < mondayStrs.length && !found; wkIdx++) {
           const mStr = mondayStrs[wkIdx];
           const wk = sched[mStr];
@@ -2310,7 +2431,7 @@ function generateOnce(surgeons, mondays, vac, backupMondays, priorCounts, prefer
       // direct swaps stalled — try routing through a middle surgeon
       for (let h = 0; h < sorted.length && !found; h++) {
         for (let l = sorted.length - 1; l > h && !found; l--) {
-          if ((dcCt[sorted[h]]||0) - (dcCt[sorted[l]]||0) <= 1) break;
+          if (dv(dcCt, shWeek, sorted[h]) - dv(dcCt, shWeek, sorted[l]) <= ROSTER_SHARE_UNIT) break;
           if (tryChainSwap("dayCall", sorted[h], sorted[l])) found = true;
         }
       }
@@ -2324,15 +2445,15 @@ function generateOnce(surgeons, mondays, vac, backupMondays, priorCounts, prefer
   // with someone on 3 and someone on 1. This balance is now FINAL: Phase 2 moves
   // only weeknights, so it can never re-spread the weekends established here.
   for (let iter = 0; iter < 100; iter++) {
-    const sorted = [...ids].sort((a,b) => (wkndCt[b]||0) - (wkndCt[a]||0));
-    if ((wkndCt[sorted[0]]||0) - (wkndCt[sorted[sorted.length-1]]||0) <= 1) break;
+    const sorted = [...gIds].sort((a,b) => dv(wkndCt, shWeek, b) - dv(wkndCt, shWeek, a));
+    if (dv(wkndCt, shWeek, sorted[0]) - dv(wkndCt, shWeek, sorted[sorted.length-1]) <= ROSTER_SHARE_UNIT) break;
 
     let found = false;
     for (let h = 0; h < sorted.length && !found; h++) {
       const hi = sorted[h];
       for (let l = sorted.length - 1; l > h && !found; l--) {
         const lo = sorted[l];
-        if ((wkndCt[hi]||0) - (wkndCt[lo]||0) <= 1) break;
+        if (dv(wkndCt, shWeek, hi) - dv(wkndCt, shWeek, lo) <= ROSTER_SHARE_UNIT) break;
         for (let wkIdx = 0; wkIdx < mondayStrs.length && !found; wkIdx++) {
           const mStr = mondayStrs[wkIdx];
           const wk = sched[mStr];
@@ -2351,7 +2472,7 @@ function generateOnce(surgeons, mondays, vac, backupMondays, priorCounts, prefer
       // one-way swaps + best-of-N alone left behind on constrained live data.
       for (let h = 0; h < sorted.length && !found; h++) {
         for (let l = sorted.length - 1; l > h && !found; l--) {
-          if ((wkndCt[sorted[h]]||0) - (wkndCt[sorted[l]]||0) <= 1) break;
+          if (dv(wkndCt, shWeek, sorted[h]) - dv(wkndCt, shWeek, sorted[l]) <= ROSTER_SHARE_UNIT) break;
           if (tryChainSwap("wknd", sorted[h], sorted[l])) found = true;
         }
       }
@@ -2382,26 +2503,28 @@ function generateOnce(surgeons, mondays, vac, backupMondays, priorCounts, prefer
   const slotOrder = ["mon", "tue", "wed", "thu"];
   const rawCount = (id) => (dcCt[id]||0) + (nCt[id]||0) + (wkndCt[id]||0);
   const weightedTotal = (id) => 6 * (dcCt[id]||0) + (nCt[id]||0) + 2 * (wkndCt[id]||0);
+  const rawDv = (id) => ROSTER_SHARE_UNIT * rawCount(id) - (shRaw ? shRaw[id] : 0); // P1: 100 × the raw count, less the share
 
   for (let iter = 0; iter < 200; iter++) {
     // Primary key: raw count (descending). Tiebreak: weighted burden (descending)
     // — so on the high end the weighted-heaviest among equal-count surgeons sorts
     // first (we lighten them), and on the low end the weighted-lightest sorts last
-    // (we fill them).
-    const sorted = [...ids].sort((a,b) =>
-      (rawCount(b) - rawCount(a)) || (weightedTotal(b) - weightedTotal(a))
+    // (we fill them). (P1: off their shares when a roster end falls in the period.)
+    const sorted = [...gIds].sort((a,b) =>
+      (rawDv(b) - rawDv(a)) || (weightedTotal(b) - weightedTotal(a))
     );
-    if (rawCount(sorted[0]) - rawCount(sorted[sorted.length-1]) <= 1) break;
+    if (rawDv(sorted[0]) - rawDv(sorted[sorted.length-1]) <= ROSTER_SHARE_UNIT) break;
 
     let found = false;
     for (let h = 0; h < sorted.length && !found; h++) {
       const hi = sorted[h];
       for (let l = sorted.length - 1; l > h && !found; l--) {
         const lo = sorted[l];
-        if (rawCount(hi) - rawCount(lo) <= 1) break;
+        if (rawDv(hi) - rawDv(lo) <= ROSTER_SHARE_UNIT) break;
         // A weeknight move shifts raw count by exactly 1 (hi−1, lo+1). The break
         // above guarantees rawCount(hi) − rawCount(lo) ≥ 2 here, so the move can't
-        // overshoot (hi stays ≥ lo) — no separate overshoot guard needed.
+        // overshoot (hi stays ≥ lo) — no separate overshoot guard needed. (P1: off
+        // the shares the gap is > 1 slot, so after the move it is under 1 either way.)
         for (let wkIdx = 0; wkIdx < mondayStrs.length && !found; wkIdx++) {
           const mStr = mondayStrs[wkIdx];
           const wk = sched[mStr];
@@ -2471,6 +2594,7 @@ function createImprover(R, a0, rnd) {
   const ok = (x, p) => p < 0 || ft[x * P + p] === 1;
   const pick = (arr) => arr[(rnd() * arr.length) | 0];
   const tl = new Int16Array(P), hiX = new Int16Array(X), loP = new Int8Array(P);
+  const evT = R.even, tlE = new Float64Array(P); // P1: the shares, when a roster end falls in the period
   let evals = 0, since = 0, kicks = 0;
   function propose() {
     nc = 0;
@@ -2489,12 +2613,16 @@ function createImprover(R, a0, rnd) {
       if (r >= 0.70) {
         tl.fill(0);
         for (let y = 0; y < X; y++) if (a[y] >= 0 && R.present[(y / 6) | 0]) tl[a[y]]++;
-        let mx = -1, mn = 1e9;
-        for (let p = 0; p < P; p++) { if (tl[p] > mx) mx = tl[p]; if (tl[p] < mn) mn = tl[p]; }
-        if (mx - mn >= 2) {
+        // P1 (a roster end in the period): busiest and least busy off their shares, in hundredths (NaN: not on the
+        // roster in it — never picked). Without one, tv is the counts themselves, as before.
+        if (evT) for (let p = 0; p < P; p++) tlE[p] = evT.q[p] ? ROSTER_SHARE_UNIT * tl[p] - evT.tot.sh[p] : NaN;
+        const tv = evT ? tlE : tl;
+        let mx = -Infinity, mn = Infinity;
+        for (let p = 0; p < P; p++) { if (tv[p] > mx) mx = tv[p]; if (tv[p] < mn) mn = tv[p]; }
+        if (mx - mn >= (evT ? 2 * ROSTER_SHARE_UNIT : 2)) {
           let nh = 0, nl = 0;
-          for (const y of byT[1]) if (a[y] >= 0 && tl[a[y]] === mx) hiX[nh++] = y;
-          for (let p = 0; p < P; p++) if (tl[p] === mn) loP[nl++] = p;
+          for (const y of byT[1]) if (a[y] >= 0 && tv[a[y]] === mx) hiX[nh++] = y;
+          for (let p = 0; p < P; p++) if (tv[p] === mn) loP[nl++] = p;
           if (nh) { x = hiX[(rnd() * nh) | 0]; q = loP[(rnd() * nl) | 0]; }
         }
       }
@@ -2566,7 +2694,11 @@ function createScheduleSearch(surgeons, mondays, vac, backupMondays, priorCounts
   // bends 0; service weeks, weekends, totals and the 1st-call splits as even
   // as the slot counts allow. Preferences have no known floor, so the search
   // then polishes for SEARCH_PREFS_POLISH more schedules and stops (done()).
-  const isPerfect = (T) => !!T && T[0] === 0 && T[1] === 0 && Math.floor(T[2] / 1e5) <= tgtSvc && Math.floor(T[3] / 1e5) <= tgtSvc && T[4] === 0 && T[5] === 0 && Math.floor(T[6] / 1e5) <= tgtTot && T[7] <= tgtReg * 11;
+  const ev = R.even; // P1: a roster end in the period — the floors are the smallest spreads off the shares (scheduleRules)
+  const sl = (v, b) => (v - v % b) / b;
+  const isPerfect = ev
+    ? (T) => !!T && T[0] === 0 && T[1] === 0 && sl(T[2], ev.svc.big) <= ev.svc.min && sl(T[3], ev.svc.big) <= ev.svc.min && T[4] === 0 && T[5] === 0 && sl(T[6], ev.tot.big) <= ev.tot.min && T[7] <= ev.reg.min * 11
+    : (T) => !!T && T[0] === 0 && T[1] === 0 && Math.floor(T[2] / 1e5) <= tgtSvc && Math.floor(T[3] / 1e5) <= tgtSvc && T[4] === 0 && T[5] === 0 && Math.floor(T[6] / 1e5) <= tgtTot && T[7] <= tgtReg * 11;
   const done = () => { if (!isPerfect(bestT)) { perfectAt = null; return false; } if (perfectAt === null) perfectAt = checked; return checked - perfectAt >= SEARCH_PREFS_POLISH; };
   const newStart = () => {
     starts++;
