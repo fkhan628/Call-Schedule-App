@@ -199,6 +199,26 @@
       .warning-panel [data-warn-line] > button { grid-column: 3; grid-row: 1 / 3; align-self: center; }
       .warning-panel [data-warn-line] > [role="group"] { grid-column: 1 / -1; }
     }
+    /* Mine: identity, next assignment, then personal calendar actions. */
+    .mine-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
+    .mine-identity > div:first-child { font-size: 22px; font-weight: 700; color: var(--ui-ink); letter-spacing: -.5px; }
+    .mine-identity > p { order: 2; flex-basis: 100%; margin: 0 !important; color: var(--ui-muted) !important; }
+    .mine-identity select { min-height: 44px; max-width: 100%; border-radius: 10px !important; }
+    .mine-identity button { min-height: 44px; }
+    #root .mine-next, #root .mine-calendar { background: var(--ui-paper) !important; border-radius: 16px !important; border: 1px solid var(--ui-line) !important; }
+    #root .mine-next > div:first-child { color: var(--ui-service) !important; background: var(--ui-serviceBg) !important; font-size: 13px !important; }
+    .mine-next > div:nth-child(2) { font-variant-numeric: tabular-nums; line-height: 1.4; }
+    .mine-next button, .mine-week button { min-height: 44px; font-size: 13px !important; border-radius: 10px !important; }
+    .mine-calendar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; padding: 14px; margin-bottom: 14px; }
+    .mine-calendar > div:first-child { flex-basis: 100%; color: var(--ui-ink); font-size: 18px; font-weight: 700; }
+    .mine-calendar > a, .mine-calendar > button { display: inline-flex !important; justify-content: center; align-items: center; flex: 1 1 auto; min-height: 44px; font-size: 14px !important; border-radius: 10px !important; padding: 8px 10px !important; }
+    #root .mine-calendar > a, #root .mine-calendar > button:only-of-type { background: var(--ui-action) !important; color: var(--ui-white) !important; }
+    #root .mine-calendar > div:last-child { color: var(--ui-muted) !important; font-size: 13px !important; }
+    @media screen and (max-width: 600px) {
+      .mine-identity { justify-content: space-between; }
+      .mine-identity select { width: 146px !important; }
+      .mine-calendar > button:last-of-type { flex-basis: 100%; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -14826,8 +14846,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
         {/* ════════════════ MY SCHEDULE ════════════════ */}
         {view==="myschedule" && !isPublicMode && <>
-          <div style={css.card}>
-            <div style={css.cardT}>My Call Schedule</div>
+          <div className="mine-identity">
+            <div>My Call Schedule</div>
             <p style={{fontSize:13,color:"#5a6a78",margin:"0 0 12px",lineHeight:1.5}}>
               {mineViewId ? <>
                 {`Viewing ${sMap[mineViewId]?.name || mineViewId}'s schedule.`}
@@ -14837,21 +14857,24 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 {isScheduler && " As scheduler, you can view any surgeon's schedule."}
               </>}
             </p>
-            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:16}}>
-              <select value={mineId} onChange={e=>setMineViewId(e.target.value === mySurgeon ? "" : e.target.value)} style={{...css.inp,width:180,fontSize:14}}>
+            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",maxWidth:"100%"}}>
+              <select value={mineId} onChange={e=>setMineViewId(e.target.value === mySurgeon ? "" : e.target.value)} style={{...css.inp,width:180,fontSize:16}} aria-label="Whose schedule">
                 <option value="">Select your name…</option>
                 {surgeons.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
                 {/* A signed-in APP's own name, so their picker shows it instead of the placeholder (picking it = Back to mine) */}
                 {aMap[mySurgeon] && <option value={aMap[mySurgeon].id}>{aMap[mySurgeon].name}</option>}
               </select>
-              {(() => {
+            </div>
+          </div>
+          {(() => {
                 // Subscribe (UX audit 2026-10-19): a surgeon's OWN Mine offers the live calendar-sync feed, which keeps
                 // itself up to date; a downloaded .ics is a one-time copy (its random UIDs add every shift again on a
                 // re-import). Not while viewing a colleague (mineViewId), not for an APP or "admin" (calendar-sync
                 // matches surgeon codes only — an APP's link would 404).
                 const mineFeed = !mineViewId && sMap[mySurgeon] && typeof calendarFeedUrls === "function" ? calendarFeedUrls(SUPABASE_URL, sMap[mySurgeon].name) : null;
                 const dkBtn = dk ? {background:"#0f3460",color:"#e0e0f0",border:"1px solid #2a3a5e"} : {};
-                return <>
+                const calendarLinks = (mineId || mineFeed) && <div className="mine-calendar">
+                  <div>Calendar</div>
                   {mineFeed && <>
                     <a href={mineFeed.webcal} style={{...css.btn(true),padding:"8px 18px",textDecoration:"none",display:"inline-block"}}>📅 Subscribe in Calendar</a>
                     <button onClick={()=>copyText(mineFeed.https, "my")} style={{...css.btn(false),padding:"8px 14px",...dkBtn}}>{copiedUrl==="my" ? "✓ Copied" : "Copy link"}</button>
@@ -14866,10 +14889,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       Subscribed, your calendar updates itself when the schedule changes. On Android or in Google Calendar: Copy link, then Other calendars (+) → From URL. A downloaded copy never updates, and importing it again adds every shift twice.
                     </div>
                   )}
-                </>;
-              })()}
-            </div>
-          </div>
+                </div>;
+                return <>
 
           {mineId && Object.keys(schedule).length > 0 && (() => {
             const myId = mineId;
@@ -15073,7 +15094,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const appIcon = (d) => (d.weekend ? "🌗" : "🌙");
                   const appHours = (d) => (d.weekend ? "7a–7a (24h)" : "5p–7a");
                   return (
-                  <div style={{...css.card, padding:0, overflow:"hidden", marginBottom:16, border:"1px solid "+(dk?"#2a3a48":"#dfe6ec")}}>
+                  <div style={{...css.card, padding:0, overflow:"hidden", marginBottom:16, border:"1px solid "+(dk?"#2a3a48":"#dfe6ec")}} className="mine-next">
                     <div style={{background:dk?"linear-gradient(135deg,#16202c,#1b2735)":"linear-gradient(135deg,#f3f7fb,#e9f1f8)", padding:"9px 14px", borderBottom:"1px solid "+(dk?"#243240":"#e4ebf1"), fontSize:11, fontWeight:800, letterSpacing:0.6, color:dk?"#9fb4c8":"#3a5a78", textTransform:"uppercase"}}>
                       🗓 Next APP Call{myAppDays.length > 0 && <span style={{fontWeight:600}}> · {myAppDays.length} upcoming</span>}
                     </div>
@@ -15117,7 +15138,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
                 {/* Next call at-a-glance — pinned summary of upcoming assignments (a surgeon's; an APP has the card above) */}
                 {!mineApp && (
-                <div style={{...css.card, padding:0, overflow:"hidden", marginBottom:16, border:"1px solid "+(dk?"#2a3a48":"#dfe6ec")}}>
+                <div style={{...css.card, padding:0, overflow:"hidden", marginBottom:16, border:"1px solid "+(dk?"#2a3a48":"#dfe6ec")}} className="mine-next">
                   <div style={{background:dk?"linear-gradient(135deg,#16202c,#1b2735)":"linear-gradient(135deg,#f3f7fb,#e9f1f8)", padding:"9px 14px", borderBottom:"1px solid "+(dk?"#243240":"#e4ebf1"), fontSize:11, fontWeight:800, letterSpacing:0.6, color:dk?"#9fb4c8":"#3a5a78", textTransform:"uppercase"}}>
                     🗓 Next Call
                   </div>
@@ -15200,6 +15221,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     css={css} dk={dk} />
                 )}
 
+                {calendarLinks}
+
                 {/* My Vacations — completed (past) ones hidden; shown in date order */}
                 {myVacsView.length > 0 && (() => {
                   const VAC_LIMIT = 5;
@@ -15264,7 +15287,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
                 {/* My Shifts */}
                 {myShiftsView.map(wk => (
-                  <div key={wk.mStr} style={{...css.card,padding:12,marginBottom:8,border:wk.isBackup?"1px solid #e8d090":"1px solid #e0e4ea"}}>
+                  <div key={wk.mStr} style={{...css.card,padding:12,marginBottom:8,border:wk.isBackup?"1px solid #e8d090":"1px solid #e0e4ea"}} className="mine-week">
                     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,flexWrap:"wrap",gap:4}}>
                       <span style={{fontSize:13,color:wk.isBackup?"#8a6a10":"#1a6fa8",fontWeight:600}}>{weekHead(wk)}</span>
                       {wk.isBackup && <span style={css.backupBanner}>⚡ BACKUP</span>}
@@ -15301,6 +15324,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </>}
               </>
             );
+          })()}
+
+          {(!mineId || Object.keys(schedule).length === 0) && calendarLinks}
+                </>;
           })()}
 
           {/* No weeks to show (UX audit 2026-10-19): this used to leave the page blank. Say which —

@@ -29584,6 +29584,16 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     src.includes('.warning-panel [data-warn-line] > [role="group"] { grid-column: 1 / -1; }'));
 }
 
+{
+  const mine = src.slice(src.indexOf('className="mine-identity"'),src.indexOf('{view==="requests"'));
+  const links = mine.indexOf("{calendarLinks}");
+  check("C5 the month links leave only whitespace before My Vacations", /\{calendarLinks\}\s*\{\/\* My Vacations/.test(mine));
+  check("C5 both next-call cards precede the calendar controls, retained too while no week has loaded",
+    mine.split('className="mine-next"').length === 3 && links > mine.lastIndexOf('className="mine-next"') &&
+    links < mine.indexOf("{myVacsView.length") && mine.includes("(!mineId || Object.keys(schedule).length === 0) && calendarLinks") &&
+    mine.includes("!mineViewId && sMap[mySurgeon]") && mine.includes('aria-label="Whose schedule"'));
+}
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);
