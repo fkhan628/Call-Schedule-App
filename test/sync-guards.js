@@ -7852,7 +7852,7 @@ ${nsrcX.slice(iM, eM)}
   const iPM = onceAt("  const previewMarksMoved = (weeks) => {"), ePM = endAt("\n  };", iPM), iMT = onceAt("  const marksMovedText = (ms, how) => {"), eMT = endAt("\n  };", iMT);
   const iAP = onceAt("  const acceptPreview = async () => {"), eAP = iAP < 0 ? -1 : nsrcX.indexOf("\n  };\n", iAP);
   const cx16 = iPM < 0 || iMT < 0 || iAP < 0 ? { threw: "previewMarksMoved / marksMovedText missing" } : await tryX(async () => {
-    const mk = vm.runInContext(`(function (env) { const { stateBundleRef, previewSchedule, previewSchedRef, previewNeedsOk, previewAck, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished } = env;
+    const mk = vm.runInContext(`(function (env) { const { stateBundleRef, previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished } = env;
 ${nsrcX.slice(iPM, ePM)}
 ${nsrcX.slice(iMT, eMT)}
 ${nsrcX.slice(iAP, eAP)}
@@ -14104,7 +14104,7 @@ console.log("\nGT. The Generate tidy (2026-12-06)");
   check("GT2 a generated preview's footnote keeps one visible line (Search more looks further; Re-roll starts over) and folds the ranking order into a closed native <details> whose summary is 'How was this ranked?'; a loaded file's footnote is unchanged", RG.fold === true);
   check("GT3 the Generate preview grid's own block draws no text under 10 px (the Calendar tab's size), and its vacation line takes the Calendar's vacation inks", RG.size === true);
   const GT_MUTANTS = [
-    ["the debug box back", "  const [previewAck, setPreviewAck]", "  const [seedDebug, setSeedDebug] = useState(null);\n  const [previewAck, setPreviewAck]"],
+    ["the debug box back", "  const [reviewedPreview, setReviewedPreview]", "  const [seedDebug, setSeedDebug] = useState(null);\n  const [reviewedPreview, setReviewedPreview]"],
     ["the seed dropped", "    const prevWeekSeed = buildPrevWeekSeed();\n", "    const prevWeekSeed = null;\n"],
     ["the ranking order always shown", "<details className=\"gen-rank\" style={{marginTop:3}}><summary style={{cursor:\"pointer\",fontWeight:600}}>How was this ranked?</summary>", "<div style={{marginTop:3}}><span style={{fontWeight:600}}>How was this ranked?</span>"],
     ["the details open by default", "<details className=\"gen-rank\" style={{marginTop:3}}>", "<details open className=\"gen-rank\" style={{marginTop:3}}>"],
@@ -14794,7 +14794,7 @@ await (async () => {
 
   // CD2 — the REAL acceptPreview (AE1's harness shape), every sender a spy
   const apBody = afterCD("  const acceptPreview = async () => {", "\n  };\n");
-  const AP_ENV = "previewSchedule, previewSchedRef, previewNeedsOk, previewAck, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished, addNotification, sendEmailNotif, sendPushNotif, notifyPublished, document, previewMarksMoved, marksMovedText";
+  const AP_ENV = "previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished, addNotification, sendEmailNotif, sendPushNotif, notifyPublished, document, previewMarksMoved, marksMovedText";
   const apCode = apBody === null ? null : "async () => {" + apBody + "\n  }";
   const apMk = fnCD(AP_ENV, apCode), apMkOld = fnCD(AP_ENV, apCode, OLD_SB);
   const PS = { "2026-11-16": { dayCall: "s1", nights: {} }, "2026-11-23": { dayCall: "s2", nights: {} } };
@@ -15184,7 +15184,7 @@ await (async () => {
   const body = i < 0 || e < 0 ? null : "async () => {" + nsrcAE.slice(i + A0.length, e) + "\n  }";
   // (+ setJustPublished, on purpose — 2026-10-20: a publish that lands raises the Calendar's "Nobody has been notified
   // yet" banner; a stub here, CD runs what it is handed)
-  const ENV = "previewSchedule, previewSchedRef, previewNeedsOk, previewAck, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished, previewMarksMoved, marksMovedText";
+  const ENV = "previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished, previewMarksMoved, marksMovedText";
   let mk = null; try { mk = body ? vm.runInContext(`(function (env) { const { ${ENV} } = env; return (${body}); })`, sandbox) : null; } catch (ex) { mk = null; }
   // o: busy (a publish in progress) · pubSearch (a Generate & Publish search running) · moved (a week of the preview adopted
   // since it was made) · movedAfter (…adopted during the snapshot's await) · gated (the edit gate refuses) · snapFail · landed:false
@@ -15259,7 +15259,7 @@ await (async () => {
   check("AE2 ✓ Accept & Publish is disabled while the box has items and is unticked; the checkbox drives previewAck; a new preview resets it",
     count('<button onClick={acceptPreview} disabled={publishing || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)}') === 1
       && count("checked={previewAck} onChange={e=>setPreviewAck(e.target.checked)}") === 1
-      && count("useEffect(() => { setPreviewAck(false); }, [previewSchedule]);") === 1
+      && count("useEffect(() => { setReviewedPreview(null); }, [previewSchedule]);") === 1
       && count("{previewNeedsOk.items.length > 0 && (") === 1
       && /I've reviewed these \{previewNeedsOk\.items\.length\} item/.test(src));
   check("AE2 the box sits above the preview calendar and the spacing box, and wraps at phone width (#72)",
@@ -18622,7 +18622,7 @@ await (async () => {
 
   // DC3 — the wiring
   const iView = nsrcDC.indexOf('  const [view, setView] = useState("calendar");'), iRef = nsrcDC.indexOf("  const viewNowRef = useRef(view); viewNowRef.current = view;");
-  const iAck = nsrcDC.indexOf("  useEffect(() => { setPreviewAck(false); }, [previewSchedule]);"), iEff = nsrcDC.indexOf(EFF_A);
+  const iAck = nsrcDC.indexOf("  useEffect(() => { setReviewedPreview(null); }, [previewSchedule]);"), iEff = nsrcDC.indexOf(EFF_A);
   check("DC3 (QW10) the wiring: the tab as last rendered (viewNowRef) is set every render right after the view state; doGenerateAndNotify calls generateAndPublishDone once — after the notice, behind its own session check — and nothing else does; the preview effect is the one right after the Needs-your-OK reset, listing exactly [previewSchedule, showPreview]",
     countDC("  const viewNowRef = useRef(view); viewNowRef.current = view;") === 1 && iRef > iView && iRef - iView < 400
       && !!dgnB && /\n    const told = await notifyPublished\(ep, period\);\n    if \(sessionEpochRef\.current !== ep\) return;\n    generateAndPublishDone\(period, told\);$/.test(dgnB)
@@ -21820,6 +21820,73 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
       periodOk, JDB({ want: want5, full: fullLabels, per: (per5.turned || []).map((t) => (t.rows || []).map((r) => r[0])), range: per5.range, allRange: all5.range }).slice(0, 600));
   }
 }
+
+// A5 preview regression
+{
+  // Run the real gate with a second render before the click or during capture.
+  // The checkbox state and the ref survive renders. No schedule reaches a transport.
+  const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); return i >= 0 && j > i ? src.slice(i, j) : ""; };
+  const state = cut('  // "I\'ve reviewed these N items"', '  // A preview that is ready');
+  const review = cut("  // A5: a review", "  // End A5 review");
+  const accept = cut("  const acceptPreview = async () => {", "\n  };\n") + "\n  };";
+  const w = { kind:"timeoff", who:"s1", mondayStr:"2026-12-14", slots:["dayCall"], text:"Service week on time off" };
+  const other = { ...w, who:"s2", text:"Someone else is off" };
+  const scenario = async (initial, change, during, opt = {}) => {
+    let value, weeks = { "2026-12-14":{ dayCall:"s1", nights:{} } }, items = initial, dates = ["2026-12-15"];
+    let snapped = 0, commits = 0, jobs = 0, count = -1, status = "", closed = false;
+    const noop = () => {}, ref = {current:null}, to = {current:{shown:1}}, pub = {current:false}, notes = [];
+    const env = {
+      useState: init => [value === undefined ? init : value, v => { value = v; }],
+      useEffect: (fn, deps) => { if (deps.length > 1) fn(); }, useMemo: fn => fn(), useRef: () => ref,
+      parse: s => Date.parse(s), fmt: t => new Date(t).toISOString().slice(0,10), addD: (t,n) => t+n*86400000,
+      onVac: (id,d,m) => (m[id] || []).includes(d), noCallDays:{}, timeOffLoadSeqRef:to, USE_TIME_OFF:true,
+      previewOrigin:"json", startMonth:11, startYear:2026, numWeeks:1, publishingRef:pub, sessionEpochRef:{current:1},
+      schedEditable: () => true, previewEpochRef:{current:1}, previewMarksMoved: () => [],
+      schedSyncRef:{current:{changedSince:() => [], knownSchedule:() => ({})}},
+      publishSearchRunning:() => false, cancelSearch:noop, showToast:s => notes.push(s), setSaveStatus:s => { status=s; },
+      snapshots:{capture:async () => { snapped++; if (during) refresh(); return {ok:true}; }},
+      publishWeeks: (s,how) => { commits++; count = how.meta.needsOk; }, runPublish:async () => { jobs++; return {ok:true}; },
+      setPreviewSchedule: () => { closed=true; }, setPublishing:noop, setShowPreview:noop, setCalMonth:noop,
+      setCalYear:noop, setView:noop, setJustPublished:noop, setTimeout:noop
+    };
+    const render = () => vm.runInNewContext("(()=>{\n"+state+review+accept+"\nreturn {acceptPreview, previewAck, setPreviewAck};})()", {
+      ...env, previewSchedule:weeks, previewSchedRef:{current:weeks}, previewNeedsOk:{items,cost:0}, vacations:{s1:dates}
+    });
+    if (initial.length) render().setPreviewAck(true);
+    const tap = render();
+    function refresh() {
+      if (opt.dates) dates = opt.dates;
+      if (opt.uncheck) tap.setPreviewAck(false);
+      if (opt.newPreview) weeks = {...weeks};
+      to.current.shown++;
+      items = change;
+      if (!opt.pending) render();
+      if (opt.back) { items = initial; render(); }
+    }
+    if (!during) refresh();
+    if (opt.recheck) render().setPreviewAck(true);
+    const at = during || opt.oldTap ? tap : render();
+    await at.acceptPreview();
+    return { snapped, commits, jobs, count, checked:at.previewAck, notes,
+      stopped:!commits && !jobs && !closed && !pub.current && !status && notes.length > 0 };
+  };
+  const before = await scenario([w],[w,other],false), replacement = await scenario([w],[other],false);
+  check("A5 a new or replaced item clears review before the tap, even at the same count",
+    [before,replacement].every(r => r.stopped && !r.snapped && !r.checked));
+  const changes = await Promise.all([scenario([w],[w],false,{dates:["2026-12-16"]}),
+    scenario([w],[other],false,{back:true}),scenario([w],[w],false,{newPreview:true}),scenario([w],[other],false,{oldTap:true})]);
+  check("A5 moving the absence under the same wording, returning to the old list, a new preview and an old tap all need review",
+    changes.every(r => r.stopped && !r.snapped));
+  const late = await Promise.all([scenario([], [w],true), scenario([w],[other],true), scenario([w],[w],true,{uncheck:true}),
+    scenario([w],[w],true,{pending:true}), scenario([w],[],true)]);
+  check("A5 an added, replaced or removed issue, unchecking or an unrendered read during backup leaves the preview open without a publish",
+    late.every(r => r.stopped && r.snapped===1));
+  const same = await scenario([w],[{...w}],true,{dates:["2027-01-01","2026-12-15"]});
+  const newly = await scenario([w],[other,w],false,{recheck:true}), clear = await scenario([],[],true);
+  check("A5 an unchanged poll, explicit re-review and clean preview each publish once with the correct audit count",
+    [same,newly,clear].every((r,i) => r.commits===1 && r.jobs===1 && r.count===[1,2,0][i]));
+}
+// End A5 preview regression
 
 // ─── BB. Setup: ✕ on time off asks first, Clear All wants DELETE typed, the backup pickers snap to Monday (UX audit 2026-10-19) ───
 // Time off (time_off rows) is in neither Undo nor a Restore. Setup's ✕ on a

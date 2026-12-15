@@ -1497,9 +1497,9 @@ function CallSchedule() {
   const [newLockSurgeon, setNewLockSurgeon] = useState("");
   const [showPreview, setShowPreview] = useState(false);
   // "I've reviewed these N items" on the preview's Needs-your-OK box (2026-10-11).
-  // Reset whenever a new preview is generated.
-  const [previewAck, setPreviewAck] = useState(false);
-  useEffect(() => { setPreviewAck(false); }, [previewSchedule]);
+  // Record which preview and warnings the scheduler actually reviewed.
+  const [reviewedPreview, setReviewedPreview] = useState(null);
+  useEffect(() => { setReviewedPreview(null); }, [previewSchedule]);
   // A preview that is ready is brought into view (UX audit 2026-11-01, QW10): 👁 Preview Schedule's result (and Generate
   // & Publish's, when it needs your OK) opened below the bottom of a phone's screen — at 390 px only its title showed —
   // with nothing pointing to it. 60 ms after it appears on the Generate tab, and only while its top is near the bottom
@@ -8191,6 +8191,36 @@ function CallSchedule() {
       return { cost: 0, items: [{ kind: "error", key: "error", cost: 0, text: "⚠ The bend check itself failed (" + ((e && e.message) || e) + ") — review the calendar by hand before publishing." }] };
     }
   }, [previewSchedule, schedule, surgeons, vacations, noCallDays, holidayAssignments, silvisActive, silvisFakId, silvisDays, pendingLocks]);
+  // A5: a review belongs to this preview and this exact list, not to a count.
+  // A service-week warning can have identical text for different days off.
+  // Compare the days themselves (including the night-before vacation boundary),
+  // ignoring row IDs, row order, and time off outside the affected week.
+  const previewReviewKey = useMemo(() => {
+    const { cost, items } = previewNeedsOk;
+    const days = items.filter(it => it.kind === "timeoff" && it.who && it.mondayStr).map(it => {
+      const monday = parse(it.mondayStr);
+      return Array.from({ length: 8 }, (_, i) => {
+        const ds = fmt(addD(monday, i));
+        return [!!onVac(it.who, ds, vacations), i < 7 && !!onVac(it.who, ds, noCallDays)];
+      });
+    });
+    return JSON.stringify([cost, items, days]);
+  }, [previewNeedsOk, vacations, noCallDays]);
+  const previewAck = !!reviewedPreview && reviewedPreview.weeks === previewSchedule && reviewedPreview.key === previewReviewKey;
+  const setPreviewAck = checked => setReviewedPreview(checked ? { weeks: previewSchedule, key: previewReviewKey } : null);
+  // A -> B -> A must not bring back a checkmark discarded on B.
+  useEffect(() => { if (reviewedPreview && !previewAck) setReviewedPreview(null); }, [reviewedPreview, previewAck]);
+  const latestReviewRef = useRef(null);
+  latestReviewRef.current = { key: previewReviewKey, ack: previewAck, shown: timeOffLoadSeqRef.current.shown };
+  const reviewStillCurrent = () => {
+    const latest = latestReviewRef.current;
+    if (latest.key === previewReviewKey && (!previewNeedsOk.items.length || latest.ack) &&
+        latest.shown === timeOffLoadSeqRef.current.shown) return true;
+    setReviewedPreview(null);
+    showToast("The schedule warnings or your confirmation changed. Review the preview again. Nothing was published.", "error");
+    return false;
+  };
+  // End A5 review
   // A preview's Backup / Fierce Backup flags are the marks as they were when it
   // was made (the generator stamps them, the JSON loader too). A mark changed
   // since — the Backup Weeks card, its pasted schedule — would be published
@@ -8226,6 +8256,7 @@ function CallSchedule() {
       if (moved.length) { showToast(`The week${moved.length === 1 ? "" : "s"} of ${moved.join(", ")} changed since this preview was generated — nothing was published. Generate the preview again.`, "error"); return; }
       const marksMoved = previewMarksMoved(previewSchedule); // (…and no Backup mark changed since it was made — 2026-11-01)
       if (marksMoved.length) { showToast(marksMovedText(marksMoved, previewOrigin), "error"); return; }
+      if (!reviewStillCurrent()) return;
       const needsOkN = previewNeedsOk.items.length;
       const weeks = previewSchedule, origin = previewOrigin, sM = startMonth, sY = startYear, nW = numWeeks, bend = previewNeedsOk.cost;
       publishingRef.current = true; setPublishing(true);
@@ -8245,6 +8276,7 @@ function CallSchedule() {
         if (moved2.length) { showToast(`The week${moved2.length === 1 ? "" : "s"} of ${moved2.join(", ")} changed since this preview was generated — nothing was published. Generate the preview again.`, "error"); setSaveStatus(""); return; }
         const marksMoved2 = previewMarksMoved(weeks); // (a mark changed during the snapshot's await, too)
         if (marksMoved2.length) { showToast(marksMovedText(marksMoved2, origin), "error"); setSaveStatus(""); return; }
+        if (!reviewStillCurrent()) { setSaveStatus(""); return; }
         // Weeks already published get their counts replaced, not added again;
         // the published period merges into the existing schedule so prior
         // periods are preserved.
