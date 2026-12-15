@@ -2150,6 +2150,44 @@ ${chainSrc}
   check("CJ3 Vacation Days Used → This Period is the made period's first Monday → its last Sunday — \"— This Period (Nov 16, 2026 – Feb 21, 2027)\" with the Generate tab on Feb 22 × 14 (main: 2027-02-22 → 2027-05-30): synthetic ranges, raw days — one inside 4, one across each edge clamped to 3 and 3, one only in Feb 22 – May 30 0, an APP across both 98; nothing published → the all-time fallback",
     cj3.every((r) => r.ok), bad(cj3));
 
+  // A16 vacation date regression
+  {
+    // Run the real period and year counters, including the real worked-day set.
+    const html = src.replace(/\r\n/g, "\n");
+    const a = html.indexOf("  const countVacDaysInWindow = ");
+    const stop = "\n  }, [vacations, surgeons, apps, workedDaySet, ytdRange]);";
+    const b = html.indexOf(stop, a);
+    const counts = a < 0 || b < 0 ? null : vm.runInContext(
+      "(function({ vacations, surgeons, apps, schedule, appShifts, madeMondays, ytdRange }) { const useMemo = f => f();\n" +
+      html.slice(a, b + stop.length) +
+      "\nreturn { period:vacDaysPeriod.out, year:vacDaysYTD.out }; })", sandbox);
+    const mon = "2026-12-28", sun = "2027-01-03", fri = "2027-01-01";
+    const overlap = [["2026-12-30", fri, 11], [fri, "2027-01-02", 12]];
+    const nested = [["2027-01-02","2027-01-04"], [mon,"2026-12-31"], ["2026-12-30","2026-12-30"],
+      ["2026-12-25","2026-12-29"], [mon,"2026-12-31"]];
+    const vacations = { s1:overlap, s2:nested, s3:[[mon,mon], ["2026-12-29","2026-12-29"], [sun,sun]], a1:overlap };
+    const fixture = { vacations, surgeons:["s1","s2","s3","s4"].map(id=>({id})), apps:[{id:"a1"}],
+      schedule:{ [mon]:{dayCall:"other",dayCallOverrides:{[fri]:"s1"},nights:{}} }, appShifts:{[fri]:"a1"},
+      madeMondays:[mon], ytdRange:{start:mon,end:sun} };
+    const original = JSON.stringify(fixture);
+    const result = counts && counts(fixture);
+    const all = counts && counts({...fixture, madeMondays:[], ytdRange:{start:fri,end:sun}});
+    check("A16 a shared endpoint over New Year counts once in This Period for each surgeon and APP",
+      !!result && result.period.s1.days === 4 && result.period.a1.days === 4);
+    check("A16 This year subtracts a shared worked date once per person. It still excludes a day worked in a clipped window",
+      !!result && ["s1","a1"].every(id => result.year[id].days === 3 && result.year[id].worked === 1 &&
+        all.year[id].days === 1 && all.year[id].worked === 1));
+    check("A16 nested, duplicate and unsorted overlaps count once after both bounds clip. No published period still counts all dates",
+      !!result && result.period.s2.days === 6 && result.year.s2.days === 6 && all.period.s2.days === 10);
+    const display = [["2027-01-02",sun], [mon,"2026-12-31"], ["2026-12-30","2026-12-30"], [mon,"2026-12-29"], [mon,"2026-12-31"]];
+    check("A16 retains each clipped display row in order and leaves source dates and IDs alone",
+      !!result && JSON.stringify(result.year.s2.ranges) === JSON.stringify(display) &&
+      JSON.stringify(result.period.s2.ranges) === JSON.stringify(display) && JSON.stringify(fixture) === original);
+    check("A16 adjacent and separate days still count. A person with no vacations stays at zero",
+      !!result && result.period.s3.days === 3 && result.year.s3.days === 3 && result.period.s4.days === 0 && result.year.s4.worked === 0);
+  }
+  // End A16 vacation date regression
+
   // CJ4 — pins
   // the readers of vacDaysPeriod, comments aside (whole-line // comments and JSX {/* … */})
   const strip = (s) => s.replace(/^[ \t]*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
