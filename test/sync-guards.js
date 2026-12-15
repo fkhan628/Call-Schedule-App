@@ -29535,6 +29535,23 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     survived.length === 0, J(survived));
 })();
 
+// Visual checks for the calendar and signed-in views
+{
+  const row = src.slice(src.indexOf('className="cal-tools-row"'), src.indexOf('<div id="cal-filters"'));
+  const today = row.indexOf('aria-label="Go to today"'), filters = row.indexOf('className="cal-filters-toggle"');
+  check("C3 month controls keep Today and the counted filter toggle together, with space below for both pickers",
+    today > 0 && filters > today && row.indexOf('id="cal-picks"') > filters && row.indexOf('id="cal-picks"') < row.indexOf('onClick={doRegenerate}')
+    && src.includes(".cal-tools-row .cal-picks { grid-column: 1 / -1; }") && src.includes(".cal-tools-row .cal-filters-toggle { grid-column: 3 / 5; }"));
+  const ui = vm.runInNewContext(src.slice(src.indexOf("const DK_SHEET ="), src.indexOf("const dkRgb =")) + "\nDK_SHEET.ui");
+  const lum = hex => hex.slice(1).match(/../g).map(x => parseInt(x,16)/255).map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4).reduce((s,x,i) => s + x*[.2126,.7152,.0722][i],0);
+  const pairs = ["ink paper","muted paper","ink page","muted page","accent paper","accent page","white action",
+    ...["service","night","weekend","app","warning","live"].flatMap(k => [k+" "+k+"Bg",k+" paper"])];
+  check("C3 component palette has both themes and 4.5 to 1 text contrast", [0,1].every(i => pairs.every(p => {
+    const [a,b] = p.split(" ").map(k => lum(ui[k][i]));
+    return (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5;
+  })) && src.includes("<style>{UI_VARS[darkMode ? 1 : 0]}</style>"));
+}
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);
