@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-vm+qHOcBqXrbNxklwF5wfVsyfK+i/wA2DUo0uqURcS8=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-dQZVNaHwTGshzbwiVltT6cIhMAexdEPiqKEl3Kg/uKA=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-UunKBkW0tQzfq+9kEYkoBJm+ikCyH9SxfnbzMGYxSEw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-GBV//LLnXLaqqnKooGOh7BVadNW0i0hVxc8RHIipfgw=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15j";
+    var APP_VERSION = "2026.12.15k";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -904,6 +904,39 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     const r = e && e.reason;
     if (r && typeof crashFromApp === "function" && crashFromApp(dsgAppFolder, null, r.stack)) dsgReportCrash(r);
   });
+}
+function vacationStaffing(surgeons, vacations, noCallDays) {
+  const ends = surgeons.map(s => {
+    if (typeof rosterEndOf === "function") return rosterEndOf(s);
+    const v = s.end;
+    return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && fmt(parse(v)) === v ? v : null;
+  });
+  const onDay = (date, requesterId) => {
+    const roster = surgeons.filter((s, i) => !ends[i] || date <= ends[i]);
+    const requesting = roster.some(s => s.id === requesterId);
+    const off = roster.filter(s => s.id !== requesterId && (onVac(s.id, date, vacations) || noCallDays && onVac(s.id, date, noCallDays)));
+    return {
+      date,
+      active: roster.length,
+      requesting,
+      off,
+      available: roster.length - off.length - Number(requesting)
+    };
+  };
+  const forRequest = req => {
+    if (!surgeons.some(s => s.id === req.surgeon_id)) return null;
+    let worst = null;
+    for (let d = parse(req.start_date), end = parse(req.end_date); d <= end; d = addD(d, 1)) {
+      const day = onDay(fmt(d), req.surgeon_id);
+      if (!day.requesting) break;
+      if (!worst || day.available < worst.available) worst = day;
+    }
+    return worst;
+  };
+  return {
+    onDay,
+    forRequest
+  };
 }
 function revealScheduleTab(button) {
   if (!button) return;
@@ -4483,21 +4516,13 @@ function CallSchedule() {
       tapH = dbAuthHeaders();
     const live = () => sessionEpochRef.current === ep;
     const isNoCall = req.request_type === "nocall";
-    const reqStart = parse(req.start_date);
-    const reqEnd = parse(req.end_date);
-    let d = new Date(reqStart);
-    let maxOff = 0;
-    while (d <= reqEnd) {
-      const ds = fmt(d);
-      const alreadyOff = surgeons.filter(s => s.id !== req.surgeon_id && (onVac(s.id, ds, vacations) || onVac(s.id, ds, noCallDays))).length + 1;
-      if (alreadyOff > maxOff) maxOff = alreadyOff;
-      d = addD(d, 1);
-    }
-    if (maxOff > 4) {
-      if (!confirm(`Warning: Approving this would put ${maxOff} surgeons off/unavailable at the same time (max 4). Approve anyway?`)) return;
+    const worst = vacationStaffing(surgeons, vacations, noCallDays).forRequest(req);
+    const kindLabel = isNoCall ? "no-call days" : "vacation";
+    const range = (a, b) => typeof mineRangeLabel === "function" ? mineRangeLabel(a, b, fmt(new Date())) : a === b ? a : `${a} → ${b}`;
+    if (worst && worst.available < MIN_AVAILABLE_SURGEONS) {
+      if (!confirm(`Warning: Only ${worst.available} of ${worst.active} surgeons would be available on ${range(worst.date, worst.date)} (minimum ${MIN_AVAILABLE_SURGEONS}). No-call days count as unavailable. Approve ${req.surgeon_name}'s ${kindLabel} ${range(req.start_date, req.end_date)} anyway?`)) return;
     } else {
-      const kindLabel = isNoCall ? "no-call days" : "vacation";
-      if (!confirm(`Approve ${req.surgeon_name}'s ${kindLabel} ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} → ${req.end_date}`}? ${isNoCall ? "" : "It goes on the calendar, and "}${req.surgeon_name} and the schedulers are told.`)) return;
+      if (!confirm(`Approve ${req.surgeon_name}'s ${kindLabel} ${range(req.start_date, req.end_date)}? ${isNoCall ? "" : "It goes on the calendar, and "}${req.surgeon_name} and the schedulers are told.`)) return;
     }
     reqDecidingRef.current.add(req.id);
     setReqDeciding(p => _objectSpread(_objectSpread({}, p), {}, {
@@ -4548,7 +4573,6 @@ function CallSchedule() {
         request_id: req.id,
         surgeon_id: req.surgeon_id
       });
-      const kindLabel = isNoCall ? "no-call days" : "vacation";
       const approveTargets = [...new Set([req.surgeon_id, ...schedulerAdminIds].filter(Boolean))];
       await addNotification("vacation_approved", isNoCall ? "No-Call Approved" : "Vacation Approved", typeof requestNoticeText === "function" ? requestNoticeText("approved", req, {
         today: fmt(new Date())
@@ -9724,24 +9748,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   const vacRequestCoverage = req => {
     if (!(req !== null && req !== void 0 && req.start_date) || !(req !== null && req !== void 0 && req.end_date) || req.start_date > req.end_date) return null;
     if (!sMap[req.surgeon_id]) return null;
-    const surgeonIds = surgeons.map(s => s.id);
-    const onVac = (id, ds) => (vacations[id] || []).some(([s, e]) => s <= ds && ds <= e);
-    const conflictIds = new Set();
-    let worst = null;
-    for (let d = parse(req.start_date), end = parse(req.end_date); d <= end; d = addD(d, 1)) {
-      const ds = fmt(d);
-      const outToday = surgeonIds.filter(id => id !== req.surgeon_id && onVac(id, ds));
-      outToday.forEach(id => conflictIds.add(id));
-      const available = surgeonIds.length - outToday.length - 1;
-      if (!worst || available < worst.available) worst = {
-        date: ds,
-        available
-      };
-    }
-    const conflicts = [...conflictIds].map(id => ({
+    const worst = vacationStaffing(surgeons, vacations).forRequest(req);
+    const conflicts = surgeons.filter(s => s.id !== req.surgeon_id).map(({
+      id
+    }) => ({
       id,
       ranges: (vacations[id] || []).filter(([s, e]) => s <= req.end_date && req.start_date <= e).map(([s, e]) => [s < req.start_date ? req.start_date : s, e > req.end_date ? req.end_date : e])
-    }));
+    })).filter(c => c.ranges.length);
     const pendingOverlaps = vacRequests.filter(o => o.id !== req.id && o.status === "pending" && o.request_type !== "nocall" && o.surgeon_id !== req.surgeon_id && sMap[o.surgeon_id] && o.start_date <= req.end_date && req.start_date <= o.end_date);
     return {
       worst,
@@ -10124,17 +10137,22 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     if (!mondays.length) return warnings;
     const startDate = mondays[0];
     const endDate = addD(mondays[mondays.length - 1], 6);
+    const staffing = vacationStaffing(surgeons, vacations);
     let d = new Date(startDate);
     while (d <= endDate) {
       const ds = fmt(d);
-      const surgeonsOff = surgeons.filter(s => onVac(s.id, ds, vacations));
+      const {
+        active,
+        available,
+        off: surgeonsOff
+      } = staffing.onDay(ds);
       const appsOff = apps.filter(a => onVac(a.id, ds, vacations));
-      if (surgeonsOff.length > 4) {
+      if (surgeonsOff.length && available < MIN_AVAILABLE_SURGEONS) {
         warnings.push({
           key: `surgeons-off|${ds}|${surgeonsOff.map(s => s.id).sort().join("+")}`,
           date: ds,
           severity: "error",
-          message: `${surgeonsOff.length} surgeons off on ${ds} (max 4): ${surgeonsOff.map(s => s.name).join(", ")}`
+          message: `Only ${available} of ${active} surgeons available on ${ds} (minimum ${MIN_AVAILABLE_SURGEONS}). On vacation: ${surgeonsOff.map(s => s.name).join(", ")}`
         });
       }
       if (appsOff.length > 2) {
@@ -21847,7 +21865,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               padding: "4px 9px",
               marginBottom: 4
             }
-          }, "⚠ Coverage below minimum — only ", cov.worst.available, " of ", surgeons.length, " surgeons available on ", dayText(cov.worst.date), " if approved (floor: ", MIN_AVAILABLE_SURGEONS, ")"), cov.conflicts.length > 0 && React.createElement("div", {
+          }, "⚠ Coverage below minimum — only ", cov.worst.available, " of ", cov.worst.active, " surgeons available on ", dayText(cov.worst.date), " if approved (floor: ", MIN_AVAILABLE_SURGEONS, ")"), cov.conflicts.length > 0 && React.createElement("div", {
             style: {
               fontSize: 11,
               color: "#8a6a10",
