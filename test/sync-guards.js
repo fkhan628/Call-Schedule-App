@@ -29740,32 +29740,28 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     /@media screen and \(max-width: 360px\) \{\s*\.schedule-tabs > button \{ padding: 6px 5px !important; font-size: 12px !important; \}/.test(src));
 }
 
-// C12b phone table regression
+// C12b phone fit (Astra's patch as trimmed on Faraz's call, 2026-12-15 08:36 CT: "Prefer the before layout because it
+// can be used to compare the docs across multiple time periods")
 {
-  const phone = src.slice(src.indexOf("/* Phone counts."), src.indexOf("\n    }",src.indexOf("/* Phone counts.")));
-  const grid = src.split('className="count-grid"').slice(1).map(s => s.split("</table>")[0]);
-  const totals = (src.split('className="totals-edit"')[1] || "").split("</table>")[0];
-  check("C12b both Totals tiers keep one labelled input per metric in the original edit order",
-    phone.includes("@media screen and (max-width: 600px)") && phone.includes("repeat(3, minmax(0,1fr))") &&
-    phone.includes("min-height: 44px") && totals.includes('aria-label={`${tier.label}, ${s.name}, ${label}`}') &&
-    totals.includes("onChange={e=>upd(field,e.target.value)}") &&
+  const ROT = "/* Setup's APP weekday rotation on a phone:";
+  const phone = src.slice(src.indexOf(ROT), src.indexOf("\n    }\n", src.indexOf(ROT)));
+  const styles = src.slice(0, src.indexOf("</style>"));
+  const totals = src.slice(src.indexOf("const ci = (field, label) => ("), src.indexOf("</table>", src.indexOf("const ci = (field, label) => (")));
+  check("C12b the tables that compare surgeons across periods stay tables on a phone: no phone rule re-lays a table row, hides a header or wraps the months (Totals, Counts, Monthly, the Generate preview)",
+    src.indexOf(ROT) > 0 && !/\.(totals-edit|count-grid)\b/.test(src) && !/data-metric\b/.test(src) &&
+    !/tbody tr\s*\{[^}]*display:\s*grid/.test(styles) && !/thead\s*\{[^}]*position:\s*absolute/.test(styles) &&
+    !/\.stats-monthly \.stats-scroll[^{]*tbody tr\s*\{[^}]*grid-template-columns/.test(styles));
+  check("C12b Totals' inputs each carry an accessible name (tier, surgeon, metric) in the original edit order",
+    totals.includes('aria-label={`${tier.label}, ${s.name}, ${label}`}') && totals.includes("onChange={e=>upd(field,e.target.value)}") &&
     [...totals.matchAll(/ci\("([a-zA-Z]+)", "([12])/g)].map(m => m[1]+m[2]).join() === "dc1,nights1,wknd1,dcB2,nightsB2,wkndB2");
-  check("C12b Preview, Counts and Running Totals label all four metrics and only show a second line with backup cells",
-    grid.length === 3 && grid.every(t => t.includes("<thead>") && t.includes("showBackupStats &&") &&
-      ["Svc wk","Nights","Weekends","Off"].every(k => t.includes('data-metric="' + k + '"') ||
-        t.includes('data-metric={["Svc wk","Nights","Weekends","Off"][i]}'))) &&
-    phone.includes("content: attr(data-metric)") && phone.includes('content: "1st call"') &&
-    phone.includes('tr:has(> td:nth-child(7))::after { content: "2nd call"'));
-  check("C12b both monthly series wrap by month, leaving Billing independent",
-    src.split("data-metric={moLabels[i]}").length === 3 &&
-    phone.includes(".stats-monthly .stats-scroll tbody tr { grid-template-columns: repeat(4, minmax(0,1fr))") &&
-    !phone.includes(".billing-month"));
-  check("C12b the APP weekday rotation fits five days and keeps each roster button tied to its date, person and off state",
-    phone.includes(".dayoff-grid { grid-template-columns: repeat(5, minmax(0,1fr))") &&
-    src.includes('className="dayoff-grid"') && src.includes("aria-pressed={on}") &&
+  check("C12b the APP weekday rotation fits five days on a phone and keeps each roster button tied to its date, person and off state",
+    phone.includes("@media screen and (max-width: 600px)") && phone.includes(".dayoff-grid { grid-template-columns: repeat(5, minmax(0,1fr))") &&
+    phone.includes("min-height: 44px") && src.includes('className="dayoff-grid"') && src.includes("aria-pressed={on}") &&
     src.includes("onClick={()=>toggleAppDayOff(ds, a.id)} disabled={!appDayOffLoaded}"));
+  check("C12b the expanded Billing history keeps a 7 px inset at 360 px and below",
+    /@media screen and \(max-width: 360px\) \{\s*\.billing-summary \{ padding-inline: 7px !important; \}\s*\}/.test(styles));
 }
-// End C12b phone table regression
+// End C12b phone fit
 
 {
   // C13 (2026-12-15): two inks that missed 4.5:1 — Setup Issues' info line in dark mode (#506070 had no dark twin,

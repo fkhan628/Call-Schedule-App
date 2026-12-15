@@ -298,60 +298,10 @@
     @media screen and (max-width: 360px) {
       .billing-summary { padding-inline: 7px !important; }
     }
-    /* Phone counts. Keep the native table and one input per value. The breakpoint
-       changes only layout. A header on every row stays close to its numbers. */
+    /* Setup's APP weekday rotation on a phone: the five weekdays fit the width, the same roster stacked under each day.
+       (Faraz, 2026-12-15 08:36 CT: the tables that compare surgeons across periods - Totals, Counts, Monthly, the
+       Generate preview - stay tables on a phone, scrolling inside their own box; only this grid is re-laid.) */
     @media screen and (max-width: 600px) {
-      :is(.totals-edit,.count-grid,.stats-monthly .stats-scroll) { min-width: 0; max-width: 100%; overscroll-behavior-x: contain; }
-      :is(.totals-edit,.count-grid,.stats-monthly .stats-scroll) :is(table,tbody) { display: block; width: 100%; }
-      :is(.totals-edit,.count-grid)::before {
-        content: "Svc wk = service weeks · 2nd call = backup"; display: block; margin: 4px 0;
-        color: var(--ui-muted); font-size: 12px; line-height: 1.4;
-      }
-      :is(.totals-edit,.count-grid,.stats-monthly .stats-scroll) thead {
-        position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap;
-      }
-      :is(.totals-edit,.count-grid,.stats-monthly .stats-scroll) tbody tr {
-        display: grid; align-items: center; padding-block: 10px; gap: 4px 2px;
-        border-color: var(--ui-line) !important; font-variant-numeric: tabular-nums;
-      }
-      #root :is(.totals-edit,.count-grid,.stats-monthly .stats-scroll) td {
-        padding: 0 !important; border: 0 !important; min-width: 0; text-align: center !important; overflow-wrap: anywhere;
-      }
-      #root :is(.totals-edit,.count-grid,.stats-monthly .stats-scroll) td:first-child {
-        position: static; justify-self: start; line-height: 18px;
-      }
-      :is(.totals-edit,.count-grid) td[data-metric] { align-self: end; }
-      :is(.totals-edit,.count-grid,.stats-monthly .stats-scroll) td[data-metric]::before {
-        content: attr(data-metric); display: block; color: var(--ui-muted);
-        font-family: var(--metric-font); font-size: 12px; font-weight: 600; line-height: 18px; margin-bottom: 3px;
-      }
-      :is(.totals-edit,.count-grid,.stats-monthly .stats-scroll) table { --metric-font: 'Outfit', sans-serif; }
-      .totals-edit tbody tr { grid-template-columns: 52px repeat(3, minmax(0,1fr)); column-gap: 5px; }
-      .totals-edit td:first-child { grid-area: 1 / 1; align-self: start; }
-      .totals-edit input[type="number"] {
-        width: 100% !important; min-width: 0; min-height: 44px; box-sizing: border-box; padding-inline: 2px !important;
-      }
-      /* Six cells in Counts means the backup columns are off. */
-      :is(.totals-edit,.count-grid) tbody tr::before, :is(.totals-edit,.count-grid) tbody tr:has(> td:nth-child(7))::after {
-        content: "1st call"; align-self: end; display: flex; align-items: center; grid-column: 1;
-        color: var(--ui-service); font: 600 12px/1.25 var(--metric-font);
-      }
-      :is(.totals-edit,.count-grid) tbody tr:has(> td:nth-child(7))::after { content: "2nd call"; color: var(--ui-weekend); }
-      .totals-edit tbody tr::before { grid-row: 1; height: 44px; }
-      .totals-edit tbody tr::after { grid-row: 2; height: 44px; }
-      .count-grid tbody tr { grid-template-columns: 48px minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.34fr) minmax(0,.72fr); }
-      .count-grid tbody tr::before { grid-row: 2; height: 24px; }
-      .count-grid tbody tr::after { grid-row: 3; height: 24px; }
-      #root .count-grid td:nth-child(n+3) { color: var(--ui-ink) !important; font-size: 14px; line-height: 24px; }
-      .count-grid td:first-child, .stats-monthly .stats-scroll td:first-child { grid-area: 1 / 1 / 2 / 3; }
-      .count-grid td:nth-child(2), .stats-monthly .stats-scroll td:last-child {
-        grid-area: 1 / 3 / 2 / -1; justify-self: end; line-height: 22px;
-      }
-      .count-grid td:nth-child(2)::before, .stats-monthly .stats-scroll td:last-child::before {
-        content: "Total "; color: var(--ui-muted); font: 600 12px/1.4 var(--metric-font);
-      }
-      .stats-monthly .stats-scroll tbody tr { grid-template-columns: repeat(4, minmax(0,1fr)); row-gap: 8px; }
-      /* Setup's weekday rotation. Stack the same roster under each day. */
       .dayoff-grid { grid-template-columns: repeat(5, minmax(0,1fr)) !important; min-width: 0 !important; gap: 2px !important; }
       .dayoff-grid > div:nth-child(-n+5) { display: none; }
       .dayoff-grid > .weekday-cell { min-width: 0; padding: 3px 1px !important; background: var(--ui-paper) !important; border-color: var(--ui-line) !important; }
@@ -12876,7 +12826,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     {showBackupStats ? "Hide 2nd Call" : "Show 2nd Call"}
                   </button>
                 </div>
-                <div className="count-grid" style={{overflowX:"auto"}}>
+                <div style={{overflowX:"auto"}}>
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                     <thead>
                       <tr style={{borderBottom:"2px solid #b0d8b0"}}>
@@ -12900,10 +12850,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           <tr key={s.id} style={{borderBottom:"1px solid #c0e0c0"}}>
                             <td style={{padding:"5px 6px"}}><Badge id={s.id} small/></td>
                             <td style={{...tdS,color:"#1a8040",fontWeight:700,fontSize:14}}>{total}</td>
-                            <td data-metric="Svc wk" style={tdS}>{ps.dc||0}</td>
-                            <td data-metric="Nights" style={tdS}>{ps.nights||0}</td>
-                            <td data-metric="Weekends" style={tdS}>{ps.wknd||0}</td>
-                            <td data-metric="Off" style={tdS}>{ps.off||0}</td>
+                            <td style={tdS}>{ps.dc||0}</td>
+                            <td style={tdS}>{ps.nights||0}</td>
+                            <td style={tdS}>{ps.wknd||0}</td>
+                            <td style={tdS}>{ps.off||0}</td>
                             {showBackupStats && <>
                               <td style={{...tdS,borderLeft:"2px solid #d8c880"}}>{ps.dcB||0}</td>
                               <td style={tdS}>{ps.nightsB||0}</td>
@@ -12965,7 +12915,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             ].map(tier=>(
               <div key={tier.label} style={{marginBottom:16}}>
                 <div style={{fontSize:12,fontWeight:700,color:tier.color,marginBottom:6,textTransform:"uppercase",letterSpacing:0.8}}>{tier.label}</div>
-                <div className="totals-edit" style={{overflowX:"auto"}}>
+                <div style={{overflowX:"auto"}}>
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                     <thead>
                       <tr style={{borderBottom:"1px solid #d0d8e0"}}>
@@ -12990,9 +12940,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         return (
                           <tr key={s.id} style={{borderBottom:"1px solid #e8ecf0"}}>
                             <td style={{padding:"5px 6px"}}><Badge id={s.id} small/></td>
-                            <td data-metric="Svc wk" style={{padding:"3px 4px"}}>{ci("dc", "1st call service weeks")}</td>
-                            <td data-metric="Nights" style={{padding:"3px 4px"}}>{ci("nights", "1st call nights")}</td>
-                            <td data-metric="Weekends" style={{padding:"3px 4px"}}>{ci("wknd", "1st call weekends")}</td>
+                            <td style={{padding:"3px 4px"}}>{ci("dc", "1st call service weeks")}</td>
+                            <td style={{padding:"3px 4px"}}>{ci("nights", "1st call nights")}</td>
+                            <td style={{padding:"3px 4px"}}>{ci("wknd", "1st call weekends")}</td>
                             <td style={{padding:"3px 4px",borderLeft:"1px solid #d8c880"}}>{ci("dcB", "2nd call service weeks")}</td>
                             <td style={{padding:"3px 4px"}}>{ci("nightsB", "2nd call nights")}</td>
                             <td style={{padding:"3px 4px"}}>{ci("wkndB", "2nd call weekends")}</td>
@@ -14443,7 +14393,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             {!Object.values(statsScope==="ytd"?statsYTD:statsMade).some(s=>s.dc>0||s.nights>0) ? (
               <p style={{color:"#5f6e7b",fontSize:13}}>{statsEmptyFor(statsScope)}</p>
             ) : (
-              <div className="count-grid" style={{overflowX:"auto"}}>
+              <div style={{overflowX:"auto"}}>
                 <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                   <thead>
                     <tr style={{borderBottom:"2px solid #d0d8e0"}}>
@@ -14468,7 +14418,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           <td style={{padding:"7px 8px"}}><Badge id={s.id}/></td>
                           <td style={{...tdS,color:"#1a8040",fontWeight:700,fontSize:15}}>{total}</td>
                           {[st.dc,st.nights,st.wknd,st.off].map((v,i)=>
-                            <td key={i} data-metric={["Svc wk","Nights","Weekends","Off"][i]} style={tdS}>{v||0}</td>
+                            <td key={i} style={tdS}>{v||0}</td>
                           )}
                           {showBackupStats && [st.dcB,st.nightsB,st.wkndB,st.offB].map((v,i)=>
                             <td key={"b"+i} style={{...tdS,...(i===0?{borderLeft:"2px solid #d8c880"}:{})}}>{v||0}</td>
@@ -14574,7 +14524,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         return (
                           <tr key={s.id} style={{borderBottom:"1px solid #e8ecf0"}}>
                             <td style={{padding:"4px 6px",position:"sticky",left:0,background:dk?"#16213e":"#fff",zIndex:1}}><Badge id={s.id} small/></td>
-                            {vals.map((v,i)=><td key={i} data-metric={moLabels[i]} style={{...tdS,textAlign:"center",fontSize:12,padding:"4px 3px",color:v===0?"#c0c8d0":undefined}}>{v||"–"}</td>)}
+                            {vals.map((v,i)=><td key={i} style={{...tdS,textAlign:"center",fontSize:12,padding:"4px 3px",color:v===0?"#c0c8d0":undefined}}>{v||"–"}</td>)}
                             <td style={{...tdS,textAlign:"center",fontSize:13,fontWeight:700,color:"#1a8040"}}>{total}</td>
                           </tr>
                         );
@@ -14601,7 +14551,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         return (
                           <tr key={s.id} style={{borderBottom:"1px solid #e8ecf0"}}>
                             <td style={{padding:"4px 6px",position:"sticky",left:0,background:dk?"#16213e":"#fff",zIndex:1}}><Badge id={s.id} small/></td>
-                            {vals.map((v,i)=><td key={i} data-metric={moLabels[i]} style={{...tdS,textAlign:"center",fontSize:12,padding:"4px 3px",color:v===0?"#c0c8d0":undefined}}>{v||"–"}</td>)}
+                            {vals.map((v,i)=><td key={i} style={{...tdS,textAlign:"center",fontSize:12,padding:"4px 3px",color:v===0?"#c0c8d0":undefined}}>{v||"–"}</td>)}
                             <td style={{...tdS,textAlign:"center",fontSize:13,fontWeight:700,color:"#8a6a10"}}>{total}</td>
                           </tr>
                         );
@@ -14991,7 +14941,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               ].map(tier=>(
                 <div key={tier.label} style={{marginBottom:16}}>
                   <div style={{fontSize:12,fontWeight:700,color:tier.color,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>{tier.label}</div>
-                  <div className="count-grid" style={{overflowX:"auto"}}>
+                  <div style={{overflowX:"auto"}}>
                     <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                       <thead>
                         <tr style={{borderBottom:"1px solid #d0d8e0"}}>
@@ -15010,7 +14960,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                               <td style={{padding:"5px 6px"}}><Badge id={s.id} small/></td>
                               <td style={{...tdS,color:tier.color,fontWeight:700,fontSize:14}}>{total}</td>
                               {[c.dc,c.nights,c.wknd,c.off].map((v,i)=>
-                                <td key={i} data-metric={["Svc wk","Nights","Weekends","Off"][i]} style={{...tdS,fontWeight:600}}>{v||0}</td>
+                                <td key={i} style={{...tdS,fontWeight:600}}>{v||0}</td>
                               )}
                               {showBackupStats && [c.dcB,c.nightsB,c.wkndB,c.offB].map((v,i)=>
                                 <td key={"b"+i} style={{...tdS,fontWeight:600,...(i===0?{borderLeft:"1px solid #d8c880"}:{})}}>{v||0}</td>
