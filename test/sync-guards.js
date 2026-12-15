@@ -2488,14 +2488,14 @@ ${chainSrc}
     // deps. Here every edit is the requester's own or the scheduler's, so the stand-in allows any request it is
     // handed; CA3 runs the real predicate, colleagues included.)
     const editMk = fnBE("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq",
-      afterBE("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest]);"));
+      afterBE("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);"));
     const edit = async (draft, o = {}) => {
       if (!editMk) return null;
       const ev = [], ep = { current: 0 };
       await editMk({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), editingVacReq: Object.assign({ id: 7, reason: "trip" }, draft), isScheduler: o.member ? false : true, canChangeVacRequest: (r) => !!r,
         showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m), vacRequests: [VREQ_BE("approved")], SUPABASE_URL: "https://x.test", console: quietBE,
         fetch: async () => { ev.push("request"); if (o.cross) ep.current++; return respBE(200, [{ id: 7 }]); },
-        setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: () => {}, setVacRequests: () => ev.push("list"), toEdit: () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") })();
+        setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: () => {}, setVacRequests: () => ev.push("list"), toEdit: () => () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") })();
       return ev;
     };
     const NEED = JSON.stringify(["toast error: Both dates are needed."]), INV = JSON.stringify(["toast error: The end date is before the start date."]);
@@ -2508,8 +2508,8 @@ ${chainSrc}
     check("BE4 the REAL saveVacRequestEdit (the scheduler's editor and a member's): an empty start or end, or an end before the start, is refused BEFORE anything is sent — zero requests, no time-off write, the editor left open — and says why",
       !!editMk && bad.every(([, , ev, want]) => JSON.stringify(ev) === want), JSON.stringify(bad));
     const ok = await edit({ start_date: "2099-03-09", end_date: "2099-03-13" }), gone = await edit({ start_date: "2099-03-09", end_date: "2099-03-13" }, { cross: true });
-    check("BE4 …a save that lands says so (\"Changes saved.\") after the list update and before the approved request's time off is moved; the session changing while it is out: nothing said (set back, as before)",
-      !!ok && JSON.stringify(ok) === JSON.stringify(["request", "list", "toast success: Changes saved.", "time off", "editor closed"]) && !!gone && JSON.stringify(gone) === JSON.stringify(["request", "set back"]),
+    check("BE4 …a save that lands says so (\"Changes saved.\") after the list update and after the approved request's time off is moved; the session changing while it is out: nothing said (set back, as before)",
+      !!ok && JSON.stringify(ok) === JSON.stringify(["request", "list", "time off", "toast success: Changes saved.", "editor closed"]) && !!gone && JSON.stringify(gone) === JSON.stringify(["request", "set back"]),
       JSON.stringify({ ok, gone }));
   }
 
@@ -9493,8 +9493,8 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
   check("U4 both empty states: nothing assigned vs nothing left",
     count("{myShifts.length === 0 && (") === 1 && count("No shifts assigned yet. Generate a schedule first.") === 1
     && count("{myShifts.length > 0 && myShiftsView.length === 0 && (") === 1 && count("No upcoming shifts in the current schedule.") === 1);
-  check("U4 the Next call card still reads the unfiltered list",
-    count("myShifts.forEach(s => {") === 1 && count("const myShiftsView = mineUpcoming(") === 1);
+  check("U4 the Next call card uses the same upcoming roles as My Shifts",
+    count("myShiftsView.forEach(s => {") === 1 && count("const myShiftsView = mineUpcoming(") === 1);
 
   // U5 — U1 and U2 again under TZ=America/Chicago. The named trap, new Date("YYYY-MM-DD"), parses as UTC
   // midnight, which is the PREVIOUS day in Central, so a UTC run (CI's) cannot see it. Like R7, a child
@@ -11796,9 +11796,8 @@ console.log("\nAO. On Call Today banner on a covered holiday");
 
   // X8 — the Next call card's own code (sliced verbatim), run on real roles
   const na = src.indexOf("            const _nextUp = [];"), nb = na < 0 ? -1 : src.indexOf("_nextUp.sort((a, b) => a.start - b.start);", na);
-  // (review fix 2026-10-20, on purpose: the builder reads the clock, _now — a service week's Saturday 24h ends Sun 7a,
-  // sync-guards CF7; run here at the day's midnight, as before)
-  const nextRun = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { ${src.slice(na, nb + "_nextUp.sort((a, b) => a.start - b.start);".length)}\n return _nextUp; })`, sandbox) : null;
+  // Give the real Mine filter the same local clock as the card. X8 runs at midnight.
+  const nextRun = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + "_nextUp.sort((a, b) => a.start - b.start);".length)}\n return _nextUp; })`, sandbox) : null;
   const P = (ds) => vm.runInContext(`parse("${ds}")`, sandbox);
   const nextOf = (sid, today, sched) => (nextRun && mineRun ? nextRun(mineRun(sched || LIVE, sid, nameOf, holidayEmoji, today).myShifts, P(today), 86400000, { dayCall: 0, mon: 0, tue: 1, wed: 2, thu: 3, wknd: 4 }, P(today))
     .map((e) => ({ type: e.type, start: vm.runInContext(`fmt`, sandbox)(e.start), end: vm.runInContext(`fmt`, sandbox)(e.end), span: e.span, days: e.days })) : []);
@@ -13237,6 +13236,50 @@ console.log("\nAT. A trade waiting on your answer");
   }
 }
 
+// A13 regression: exercise both real Mine lists, the displayed range, date chip and swap gate on one fixed local clock.
+{
+  const source=src.replace(/\r/g,""), read=f=>fs.readFileSync(path.join(ROOT,f),"utf8").replace(/\r/g,"");
+  const config=read("config.js"), m="2026-12-14", fri="2026-12-18", sat="2026-12-19", sun="2026-12-20";
+  const ctx=vm.createContext({aMap:{},nameOf:id=>id,holidayEmoji:()=>"H",dk:false});
+  vm.runInContext(config.slice(config.indexOf("const NIGHT_KEYS ="),config.indexOf("\n",config.indexOf("const MO =")))+"\n"+read("helpers.js"),ctx);
+  const mine=source.slice(source.indexOf("            const myShifts = [];"),source.indexOf("            // Mine dates (UX audit"));
+  const picker=source.match(/  const slotTradable = [^\n]+;/)[0];
+  const view=vm.runInContext("(function(schedule,myId,myToday,now){ const todayStr=myToday;\n"+picker+"\n"+mine.replaceAll("new Date()","new Date(now)")+
+    "\nreturn {raw:myShifts.flatMap(w=>w.roles),list:myShiftsView.flatMap(w=>w.roles),next:_upNext.map(r=>({...r,label:_range(r),single:_nice(r.start),ds:fmt(r.end)})),"+
+    "hidden:slotHidden('"+m+"',schedule['"+m+"'],'wknd'),trade:slotTradable('"+m+"','wknd'),chip:r=>roleDateLabel('"+m+"',r)};})",ctx);
+  const cover=(...dates)=>Object.fromEntries(dates.map(ds=>[ds,{surgeonId:ds===fri?"s4":"s3",type:"major",name:"Holiday",holiday:"Holiday"}]));
+  const show=(hc={},date=fri,time="12:00",id="s2",more={})=>view({[m]:{dayCall:"s1",nights:{wknd:"s2"},holidayCoverage:hc,...more}},id,date,date+"T"+time+":00");
+  const both=show(cover(fri,sun)),none=x=>!x.raw.length&&!x.list.length&&!x.next.length;
+  check("A13 CL1/SW1/SW8 no weekend or trade when both legs are covered",none(both)&&both.hidden&&!both.trade,JSON.stringify(both));
+  const friOnly=show(cover(sun)), early=show(cover(sun),sat,"06:59"), ended=show(cover(sun),sat,"07:00");
+  check("A13 CL1/AU2 Friday alone has one date, its own hours and the Sunday coverage note",
+    friOnly.next[0]?.label===friOnly.next[0]?.single && friOnly.next[0]?.ds===fri && friOnly.chip(friOnly.list[0])==="Fri 12/18" &&
+    friOnly.list[0].detail.startsWith("Fri 5p–Sat 7a · ") && friOnly.list[0].detail.includes("s3"),JSON.stringify(friOnly));
+  check("A13 CL1 Friday night stays through 06:59 Saturday and leaves both views at 07:00",
+    early.next.length===1&&early.list.length===1&&!early.list[0].canSwap&&!ended.next.length&&!ended.list.length,JSON.stringify(ended));
+  const sunday=show(cover(fri),sat), onFri=show(cover(fri),fri);
+  check("A13 AU2/SW8 Sunday alone reads once, retaining the Friday trade cutoff",
+    sunday.next[0]?.label===sunday.next[0]?.single && sunday.next[0]?.ds===sun && sunday.chip(sunday.list[0])==="Sun 12/20" &&
+    sunday.list[0].detail.startsWith("Sun 7a–Mon 7a · ") && sunday.list[0].detail.includes("s4") &&
+    !sunday.hidden && !sunday.trade && !sunday.list[0].canSwap && onFri.trade && onFri.list[0].canSwap,JSON.stringify(sunday));
+  const service=show(cover(m,"2026-12-15","2026-12-16","2026-12-17",fri,sat),m,"12:00","s1");
+  check("A13 CL1 no service week when every service date has a coverer",none(service),JSON.stringify(service));
+  const days=[show(cover(fri,sun),m,"12:00","s4"),show(cover(fri,sun),m,"12:00","s3")];
+  check("A13 both coverers keep their separate dated shifts",days.every((d,i)=>d.list.length===1 && d.list[0].date===[fri,sun][i] && !d.list[0].canSwap && d.next[0].date===d.list[0].date));
+  const night=show(cover(fri,sun),m,"12:00","s2",{nights:{wknd:"s2",thu:"s2"}});
+  const own=show({...cover(fri,sun),[fri]:{surgeonId:"s2",type:"major",name:"Holiday",holiday:"Holiday"}},m);
+  check("A13 hiding an empty weekend keeps a separate night or a holiday held by that surgeon",
+    night.list.length===1 && night.next.length===1 && night.list[0].shiftKey==="thu" &&
+    own.list.length===1 && own.next.length===1 && own.list[0].date===fri && own.next[0].date===fri);
+  const split={handoffs:{[sun]:{from:"s2",to:"s5",at:"17:00"}}}, give=show(cover(fri),m,"12:00","s2",split), take=show(cover(fri),m,"12:00","s5",split);
+  check("A13 Sunday alone retains both handoff descriptions",give.list[0].detail.startsWith("Sun 7a–5p · ") && give.list[0].detail.includes("5p–Mon 7a: s5") &&
+    take.list[0]?.type==="Weekend — from 5p" && take.next[0]?.date===sun,JSON.stringify(give.list));
+  const up=vm.runInContext("mineUpcoming",ctx), w=roles=>[{mStr:m,roles}];
+  for(const shiftKey of ["dayCall","wknd"]) check("A13 explicit empty "+shiftKey+" differs from older missing held data",
+    up(w([{shiftKey,held:[]}]),m).length===0 && up(w([{shiftKey}]),m).length===1);
+}
+// End A13 regression
+
 // ─── CF. The Next call card reads a service week Mon–Sat (owner decision 2026-10-20) ───
 // The card read a service week "Mon, Nov 2 – Sun, Nov 8" while the My Shifts
 // chip under it (roleDateLabel, helpers.js) read "Mon 11/2 – Sat 11/7". The
@@ -13259,9 +13302,8 @@ console.log("\nAT. A trade waiting on your answer");
 //   CF2 everything else is exactly as before: the card's code from main
 //       (0839440, frozen below) and the new code give the same entries in the
 //       same order, every field, on every day of the live weeks and synthetic
-//       weeks, but a service week's end and its range flag; worked examples:
-//       the weekend Fri → Sun, a weekend whose Friday is covered still a
-//       Sun → Sun range, a night and a dated role their one day
+//       weeks, except for the held service dates and single-leg weekends.
+//       A full weekend reads Fri → Sun. A Sunday alone reads once.
 //   CF3 the card's line, executed (the real _nice and the real expression,
 //       which the card writes twice): the service week reads "Mon, Nov 2 –
 //       Sat, Nov 7" in the device's words — never its Sunday; one day reads as
@@ -13297,8 +13339,8 @@ await (async () => {
   const tryRun = (f) => { try { return f(); } catch (ex) { return "threw: " + String((ex && ex.message) || ex).slice(0, 120); } };
   // The REAL Mine builder (sliced, as X3 / AU2 do); the REAL card builder and its _startOff, _nice, _range and
   // _whenTxt (sliced, as X8 does); the card's date line, as the page writes it (twice: {_range(e)} since the review
-  // fixes — the runs, PH-6). The builder now also reads the clock (_now: a Saturday's 24h ends Sun 7a — NC-1 / F3);
-  // `at` below is that clock, the day's midnight unless a check gives an hour.
+  // fixes — the runs, PH-6). Both views use the clock passed to mineUpcoming.
+  // 'at' below defaults to midnight.
   const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
   const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
@@ -13308,7 +13350,7 @@ await (async () => {
   const SO = lineOf("const _startOff = "), NI = lineOf("const _nice = "), WT = lineOf("const _whenTxt = "), RG = lineOf("const _range = ");
   const LINE = "{_range(e)}", OLD_LINE = "{e.span ? `${_nice(e.start)} – ${_nice(e.end)}` : _nice(e.start)}";
   const MINE_SRC = ma > 0 && mb > 0 ? `(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })` : null;
-  const CARD_SRC = na > 0 && nb > 0 ? `(function (myShifts, _today0, _DAY, _startOff, _now) { ${src.slice(na, nb + NB.length)}\n return _nextUp; })` : null;
+  const CARD_SRC = na > 0 && nb > 0 ? `(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + NB.length)}\n return _nextUp; })` : null;
   const HE_SRC = ha > 0 && hb > 0 ? `(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()` : null;
   // The card's builder as main had it (0839440), byte for byte but the indentation — CF2 holds the new one to it
   const OLD_CARD = [
@@ -13395,8 +13437,8 @@ await (async () => {
     for (const s of SURG) {
       const shifts = mineB(sched, s.id);
       for (let today = from; today <= to; today = nextDay(today)) {
-        // (review fix 2026-10-20, on purpose: main's entries for a service week that ended early — CF7 — are taken out first)
-        const a = raw(oldB, shifts, today).map(view).filter((x) => { const gone = x.key === "dayCall" && endedEarly(roleOf(shifts, x), today); if (gone) cb2N.endedEarly = (cb2N.endedEarly || 0) + 1; return !gone; }), b = raw(cardB, shifts, today).map(view);
+        // Compare the old card with its Sunday-only span corrected and expired service weeks omitted.
+        const a = raw(oldB, shifts, today).map(view).map(x => x.key === "wknd" && x.start === x.end ? { ...x, span:false } : x).filter((x) => { const gone = x.key === "dayCall" && endedEarly(roleOf(shifts, x), today); if (gone) cb2N.endedEarly = (cb2N.endedEarly || 0) + 1; return !gone; }), b = raw(cardB, shifts, today).map(view);
         if (a.length !== b.length) { cb2Bad.push(`${tag} ${s.name} ${today}: ${a.length} entries before, ${b.length} now`); continue; }
         a.forEach((x, i) => {
           const y = b[i], kind = x.key === "dayCall" ? "service week" : x.key === "wknd" ? "weekend" : /^\d{4}-/.test(x.key) ? "dated" : "night";
@@ -13407,7 +13449,7 @@ await (async () => {
       }
     }
   }
-  check(`CF2 everything else on the card is exactly as before: main's code and the new code give the same entries in the same order, every field, but a service week's end and range flag, and a service week that ended early (its last held day a weekday — CF7) — every surgeon, every day of the live weeks (8/24–11/17) and the synthetic weeks (${J(cb2N)})`,
+  check(`CF2 everything else on the card is exactly as before: main's code and the new code give the same entries in the same order, every field, except a Sunday-only range flag, a service week's end and range flag, and a service week that ended early (its last held day a weekday — CF7) — every surgeon, every day of the live weeks (8/24–11/17) and the synthetic weeks (${J(cb2N)})`,
     READY && cb2Bad.length === 0 && ["service week", "weekend", "night", "dated"].every((k) => (cb2N[k] || 0) >= 50) && (cb2N.endedEarly || 0) >= 2, NOT_READY || cb2Bad.slice(0, 3).join(" | ") || J(cb2N));
   const c2 = {
     weekend: se(pick(cardOf(SYN, "s6", "2026-10-20"), "wknd", "2026-11-06")),
@@ -13417,8 +13459,8 @@ await (async () => {
     holiday: se(pick(cardOf(SYN, "s1", "2026-10-20"), "2026-11-26", "2026-11-26")),
     noHeldWknd: READY ? se(raw(cardB, [{ mStr: "2026-11-02", roles: [{ type: "Weekend", shiftKey: "wknd" }] }], "2026-10-20").map(view)[0]) : null,
   };
-  check("CF2 worked examples: the weekend still reads Fri 11/6 → Sun 11/8 (and with no held list); a weekend whose Friday is covered is still its Sunday as a range, as before; a Mon night, a dated Service Day and a holiday 24h are their one day",
-    READY && J(c2) === J({ weekend: "2026-11-06..2026-11-08 range", sundayOnly: "2026-11-29..2026-11-29 range", monNight: "2026-11-02..2026-11-02 one day",
+  check("CF2 worked examples: the weekend still reads Fri 11/6 → Sun 11/8 (and with no held list); a weekend whose Friday is covered reads Sunday once; a Mon night, a dated Service Day and a holiday 24h are their one day",
+    READY && J(c2) === J({ weekend: "2026-11-06..2026-11-08 range", sundayOnly: "2026-11-29..2026-11-29 one day", monNight: "2026-11-02..2026-11-02 one day",
       serviceDay: "2026-11-14..2026-11-14 one day", holiday: "2026-11-26..2026-11-26 one day", noHeldWknd: "2026-11-06..2026-11-08 range" }),
     NOT_READY || J(c2));
 
@@ -17467,8 +17509,8 @@ await (async () => {
     const PICK = ["2099-05-03", "2099-05-07"];
     const SETTERS = "setVacStart, setVacEnd, setNcStart, setNcEnd, setEditVac, setMyVacEdit, setVacReqStart, setVacReqEnd, setEditingVacReq";
     const STATE = "vacStart, vacEnd, ncStart, ncEnd, editVac, myVacEdit, vacReqStart, vacReqEnd, editingVacReq";
-    const state0 = () => ({ vacStart: TODAY_BK, vacEnd: TODAY_BK, ncStart: TODAY_BK, ncEnd: TODAY_BK, editVac: { sid: "s3", idx: 1, start: "2099-11-09", end: "2099-11-13" },
-      myVacEdit: { idx: 0, start: "2099-11-02", end: "2099-11-06" }, vacReqStart: "", vacReqEnd: "", editingVacReq: { id: 7, start_date: "2099-03-02", end_date: "2099-03-06", reason: "trip" } });
+    const state0 = () => ({ vacStart: TODAY_BK, vacEnd: TODAY_BK, ncStart: TODAY_BK, ncEnd: TODAY_BK, editVac: { sid: "s3", rowId: "setup-id", oldStart: "2099-11-09", oldEnd: "2099-11-13", start: "2099-11-09", end: "2099-11-13" },
+      myVacEdit: { sid: "s3", rowId: "mine-id", oldStart: "2099-11-02", oldEnd: "2099-11-06", start: "2099-11-02", end: "2099-11-06" }, vacReqStart: "", vacReqEnd: "", editingVacReq: { id: 7, start_date: "2099-03-02", end_date: "2099-03-06", reason: "trip" } });
     const fnBK = (names, code, ctxCode = "") => { if (!code) return null; try { return vm.runInContext(`(function () { ${ctxCode}\n return function (env) { const { ${names} } = env; return (${code}); }; })()`, sandbox, { filename: "bk-site.js" }); } catch (ex) { console.log("  (BK compile error) " + String(ex).slice(0, 200)); return null; } };
     const sliceBK = (decl, end) => { const a = nsrcBK.indexOf(decl); if (a < 0 || nsrcBK.indexOf(decl, a + 1) !== -1) return null; const b = nsrcBK.indexOf(end, a + decl.length); return b < 0 ? null : nsrcBK.slice(a, b + end.length); };
     const wfrBK = (() => { const a = nsrcBK.indexOf("function writeFailReason(err) {"); const b = a < 0 ? -1 : nsrcBK.indexOf("\n}\n", a); return a < 0 || b < 0 ? "" : nsrcBK.slice(a, b + 2); })();
@@ -17482,11 +17524,11 @@ await (async () => {
         if (!f) return null; f({ vacSurgeon: "s3", vacStart: S.vacStart, vacEnd: S.vacEnd, toAdd: (p, k, s, e) => w.push(["toAdd", p, k, s, e]), setVacStart: () => {}, setVacEnd: () => {}, addedLine: () => "added" })(); return w; },
       addNoCall: async (S) => { const w = []; const f = fnBK("ncSurgeon, ncStart, ncEnd, toAdd, setNcStart, setNcEnd, addedLine", asFn(sliceBK("  const addNoCall = () => {", "\n  };")));
         if (!f) return null; f({ ncSurgeon: "s3", ncStart: S.ncStart, ncEnd: S.ncEnd, toAdd: (p, k, s, e) => w.push(["toAdd", p, k, s, e]), setNcStart: () => {}, setNcEnd: () => {}, addedLine: () => "added" })(); return w; },
-      saveEditVac: async (S) => { const w = []; const f = fnBK("editVac, vacations, toEdit, setEditVac", asFn(sliceBK("  const saveEditVac = () => {", "\n  };")));
-        if (!f) return null; f({ editVac: S.editVac, vacations: { s3: [["2099-01-04", "2099-01-08"], ["2099-11-09", "2099-11-13"]] }, toEdit: (...a) => w.push(["toEdit", ...a]), setEditVac: () => {} })(); return w; },
-      saveMyVacEdit: async (S) => { const w = []; const f = fnBK("myVacEdit, myVacs, isScheduler, showToast, setMyVacEdit, toEdit, addNotification, myId, myName, schedulerAdminIds, alert, console",
+      saveEditVac: async (S) => { const w = []; const f = fnBK("editVac, saveVacationDraft, setEditVac", asFn(sliceBK("  const saveEditVac = () => {", "\n  };")));
+        if (!f) return null; f({ editVac: S.editVac, saveVacationDraft: d => w.push(["saveVacationDraft", d.sid, d.rowId, d.oldStart, d.oldEnd, d.start, d.end]), setEditVac: () => {} })(); return w; },
+      saveMyVacEdit: async (S) => { const w = []; const f = fnBK("myVacEdit, canEditTimeOff, isScheduler, showToast, setMyVacEdit, saveVacationDraft, addNotification, myId, myName, schedulerAdminIds, alert, console",
         asFn(sliceBK("            const saveMyVacEdit = () => {", "\n            };")));
-        if (!f) return null; f({ myVacEdit: S.myVacEdit, myVacs: [["2099-11-02", "2099-11-06"]], isScheduler: false, showToast: (m) => w.push(["toast", m]), setMyVacEdit: () => {}, toEdit: (...a) => w.push(["toEdit", ...a]),
+        if (!f) return null; f({ myVacEdit: S.myVacEdit, canEditTimeOff: true, isScheduler: false, showToast: (m) => w.push(["toast", m]), setMyVacEdit: () => {}, saveVacationDraft: d => w.push(["saveVacationDraft", d.sid, d.rowId, d.oldStart, d.oldEnd, d.start, d.end]),
           addNotification: () => {}, myId: "s3", myName: "RPC", schedulerAdminIds: ["s6"], alert: (m) => w.push(["alert", m]), console: quietBK })(); return w; },
       submitVacRequest: async (S) => { const w = [];
         const f = fnBK("vacReqSurgeon, vacReqStart, vacReqEnd, vacReqReason, vacReqType, surgeons, apps, showToast, db, setVacRequests, addNotification, schedulerAdminIds, sendEmailNotif, setVacReqStart, setVacReqEnd, setVacReqReason, setVacReqType, vacSubmitBusyRef, sessionEpochRef, setVacSubmitting, console",
@@ -17500,12 +17542,12 @@ await (async () => {
       // "member" here is the request's own requester, so the stand-in allows — CA3 runs the real predicate)
       saveVacRequestEdit: async (S, member) => { const w = [];
         const f = fnBK("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq",
-          (() => { const s = sliceBK("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest]);"); return s ? s.slice("  const saveVacRequestEdit = useCallback(".length, s.lastIndexOf(", [editingVacReq")) : null; })());
+          (() => { const s = sliceBK("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);"); return s ? s.slice("  const saveVacRequestEdit = useCallback(".length, s.lastIndexOf(", [editingVacReq")) : null; })());
         if (!f) return null;
         await f({ sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({}), editingVacReq: S.editingVacReq, isScheduler: !member, canChangeVacRequest: (r) => !!r, showToast: () => {}, SUPABASE_URL: "https://x.test", console: quietBK,
           vacRequests: [{ id: 7, surgeon_id: "s3", surgeon_name: "RPC", start_date: "2099-03-02", end_date: "2099-03-06", request_type: "vacation", reason: "trip", status: member ? "pending" : "approved" }],
           fetch: async (url, init) => { const b = JSON.parse(init.body); w.push(["PATCH", b.start_date, b.end_date]); return respBK(200, [{ id: 7 }]); },
-          setBackRequest: async () => true, logAudit: () => {}, setVacRequests: () => {}, toEdit: (...a) => w.push(["toEdit", ...a]), setEditingVacReq: () => {} })();
+          setBackRequest: async () => true, logAudit: () => {}, setVacRequests: () => {}, toEdit: (...a) => () => w.push(["toEdit", ...a]), setEditingVacReq: () => {} })();
         return w; },
     };
     const [P0, P1] = PICK;
@@ -17513,11 +17555,11 @@ await (async () => {
       { name: "Setup vacation", lo: R.setupAdd, hi: R.nc, start: "vacStart", end: "vacEnd", min: ["", ""], save: "<button onClick={addVac}", run: (S) => SAVES.addVac(S),
         keys: ["vacStart", "vacEnd"], wrote: [["toAdd", "s3", "vacation", P0, P1]] },
       { name: "Setup vacation edit", lo: R.setupAdd, hi: R.nc, start: "editVac.start", end: "editVac.end", min: ["", ""], save: "<button onClick={saveEditVac}", run: (S) => SAVES.saveEditVac(S),
-        keys: ["editVac"], wrote: [["toEdit", "s3", "vacation", "2099-11-09", "2099-11-13", P0, P1]] },
+        keys: ["editVac"], wrote: [["saveVacationDraft", "s3", "setup-id", "2099-11-09", "2099-11-13", P0, P1]] },
       { name: "Setup no-call", lo: R.nc, hi: R.mine, start: "ncStart", end: "ncEnd", min: ["", ""], save: "<button onClick={addNoCall}", run: (S) => SAVES.addNoCall(S),
         keys: ["ncStart", "ncEnd"], wrote: [["toAdd", "s3", "nocall", P0, P1]] },
       { name: "My vacations edit", lo: R.mine, hi: R.form, start: "myVacEdit.start", end: "myVacEdit.end", min: ["", ""], save: "<button onClick={saveMyVacEdit}", run: (S) => SAVES.saveMyVacEdit(S),
-        keys: ["myVacEdit"], wrote: [["toEdit", "s3", "vacation", "2099-11-02", "2099-11-06", P0, P1]] },
+        keys: ["myVacEdit"], wrote: [["saveVacationDraft", "s3", "mine-id", "2099-11-02", "2099-11-06", P0, P1]] },
       { name: "Request form", lo: R.form, hi: R.pending, start: "vacReqStart", end: "vacReqEnd", min: [TODAY_BK, TODAY_BK], save: "<button onClick={submitVacRequest}", run: (S) => SAVES.submitVacRequest(S),
         keys: ["vacReqStart", "vacReqEnd"], wrote: [["insert", "vacation_requests", P0, P1]] },
       { name: "Request edit (requester)", lo: R.pending, hi: R.reviewed, start: "editingVacReq.start_date", end: "editingVacReq.end_date", min: ["", TODAY_BK], save: "<button onClick={saveVacRequestEdit}", run: (S) => SAVES.saveVacRequestEdit(S, true),
@@ -17559,7 +17601,7 @@ await (async () => {
     const bad = SITES.filter((s) => !okSite(s)).map((s) => s.name);
     check("BK5 each of the 7 date pairs is ONE DateRangeField (7, one line each, no other in the component): Setup vacation, its edit, Setup no-call, My vacations edit, the request form, the request edit (requester) and (scheduler) — each in its own form, before its own save button",
       els.length === 7 && els.every((x) => !!x.text) && SITES.every((s) => res[s.name] && res[s.name].el && res[s.name].beforeSave), J({ n: els.length, found: SITES.map((s) => [s.name, !!(res[s.name] && res[s.name].el), res[s.name] && res[s.name].beforeSave]) }));
-    check("BK5 …each one's onChange, run on its site's REAL state: sets only that site's state (an edit keeps its id / sid / idx / reason), and its start / end read back exactly the picked range; then the site's REAL save handler, run on that state, writes the picked dates — toAdd / toEdit / the request insert / the request PATCH (+ an approved request's time off), as before",
+    check("BK5 …each one's onChange, run on its site's REAL state: sets only that site's state (an edit keeps its id / sid / rowId / original dates / reason), and its start / end read back exactly the picked range; then the site's REAL save handler, run on that state, writes the picked dates — toAdd / saveVacationDraft / the request insert / the request PATCH (+ an approved request's time off), as before",
       bad.length === 0, "wrong: " + bad.join(", ") + " · " + J(res).slice(0, 2400));
     check("BK5 …each one's min, evaluated: Setup (vacation, its edit, no-call), My vacations and the scheduler's request edit — none (back-dating allowed); the request form — today for everyone (as before); the requester's edit — today for a member, none for the scheduler (as before)",
       SITES.every((s) => res[s.name] && J(res[s.name].min) === J(s.min)), J(SITES.map((s) => [s.name, res[s.name] && res[s.name].min])));
@@ -17577,8 +17619,8 @@ await (async () => {
     // editing, as written there), one tap — a new end inside the range, or a day before its start — or Start over and
     // two taps, Done → the site's REAL onChange on its state → the site's REAL save handler: it writes exactly that.
     const E2E = {
-      "Setup vacation edit": { inside: "2099-11-11", before: "2099-11-06", re: ["2099-12-01", "2099-12-04"], wrote: (a, b) => [["toEdit", "s3", "vacation", "2099-11-09", "2099-11-13", a, b]] },
-      "My vacations edit": { inside: "2099-11-04", before: "2099-10-30", re: ["2099-12-01", "2099-12-04"], wrote: (a, b) => [["toEdit", "s3", "vacation", "2099-11-02", "2099-11-06", a, b]] },
+      "Setup vacation edit": { inside: "2099-11-11", before: "2099-11-06", re: ["2099-12-01", "2099-12-04"], wrote: (a, b) => [["saveVacationDraft", "s3", "setup-id", "2099-11-09", "2099-11-13", a, b]] },
+      "My vacations edit": { inside: "2099-11-04", before: "2099-10-30", re: ["2099-12-01", "2099-12-04"], wrote: (a, b) => [["saveVacationDraft", "s3", "mine-id", "2099-11-02", "2099-11-06", a, b]] },
       "Request edit (requester)": { inside: "2099-03-04", before: "2099-02-26", re: ["2099-04-05", "2099-04-09"], wrote: (a, b) => [["PATCH", a, b]] },
       "Request edit (scheduler)": { inside: "2099-03-04", before: "2099-02-26", re: ["2099-04-05", "2099-04-09"], wrote: (a, b) => [["PATCH", a, b], ["toEdit", "s3", "vacation", "2099-03-02", "2099-03-06", a, b]] },
     };
@@ -17609,7 +17651,7 @@ await (async () => {
     // Control: the same tap through the same site WITHOUT editing (the field before this fix) writes a one-day range.
     const ctlE = await runEdit(SITES.find((s) => s.name === "My vacations edit"), elOf(SITES.find((s) => s.name === "My vacations edit")), ["2099-11-04"], false);
     check("BK5 (review fix) control: My vacations without editing (as before this fix) — the same one tap on Nov 4 then Done + Save writes the one-day 2099-11-04 → 2099-11-04, not Nov 2 → Nov 4; the end-to-end comparison above catches it",
-      !!ctlE && J(ctlE.wrote) === J([["toEdit", "s3", "vacation", "2099-11-02", "2099-11-06", "2099-11-04", "2099-11-04"]]) && J(ctlE.wrote) !== J(e2eWant["My vacations edit"].inside.wrote), J(ctlE));
+      !!ctlE && J(ctlE.wrote) === J([["saveVacationDraft", "s3", "mine-id", "2099-11-02", "2099-11-06", "2099-11-04", "2099-11-04"]]) && J(ctlE.wrote) !== J(e2eWant["My vacations edit"].inside.wrote), J(ctlE));
   }
 
   // BK6 — the markup, the fallback, the colors
@@ -17741,7 +17783,7 @@ await (async () => {
     // The Setup inline edit row: pale in both themes, like its group box (whose background:"#f8f9fb" the dark stylesheet
     // never matches — React writes it rgb(248, 249, 251)); ✓ / ✕ in their own colored spans (the dark sheet forces button
     // text to #c0c8d8). Measured: each glyph ≥ 4.5:1 on the row; the forced color would have been unreadable there.
-    const ROW = '<div key={i} style={{display:"inline-flex",gap:4,alignItems:"center",flexWrap:"wrap",maxWidth:"100%",boxSizing:"border-box",background:"#f0f8ff",border:"1px solid #a0c0e0",borderRadius:5,padding:"3px 6px",marginBottom:4,marginRight:4}}>';
+    const ROW = '<div key={row[2] || i} style={{display:"inline-flex",gap:4,alignItems:"center",flexWrap:"wrap",maxWidth:"100%",boxSizing:"border-box",background:"#f0f8ff",border:"1px solid #a0c0e0",borderRadius:5,padding:"3px 6px",marginBottom:4,marginRight:4}}>';
     const iRow = nsrcBK.indexOf(ROW), rowSrc = iRow < 0 ? "" : nsrcBK.slice(iRow, nsrcBK.indexOf("</div>", iRow));
     const lumR = (hex) => { const n = parseInt(hex.replace("#", ""), 16); return [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, k) => a + v * [0.2126, 0.7152, 0.0722][k], 0); };
     const crR = (a, b) => { const x = lumR(a), y = lumR(b); return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 100) / 100; };
@@ -18242,14 +18284,14 @@ console.log("\nAZ. Mine works for an APP");
   const rmA = mineZ.indexOf("            const removeMyVac = (idx) => {"), rmB = rmA < 0 ? -1 : mineZ.indexOf(ENDZ, rmA);
   let mkMineZ = null;
   try {
-    mkMineZ = NMZ && svB > svA && rmB > rmA ? vm.runInContext("(function (env) { const { sMap, aMap, myId, myVacs, myVacEdit, isScheduler, showToast, confirm, alert, toRemove, toEdit, setMyVacEdit, addNotification, schedulerAdminIds, console } = env;\n"
+    mkMineZ = NMZ && svB > svA && rmB > rmA ? vm.runInContext("(function (env) { const { sMap, aMap, myId, myVacs, myVacEdit, isScheduler, showToast, confirm, alert, toRemove, canEditTimeOff, saveVacationDraft, setMyVacEdit, addNotification, schedulerAdminIds, console } = env;\n"
       + NMZ[1] + "\n" + mineZ.slice(svA, svB + ENDZ.length) + "\n" + mineZ.slice(rmA, rmB + ENDZ.length) + "\n return { myName, saveMyVacEdit, removeMyVac }; })", sandbox, { filename: "az6-mine.js" }) : null;
   } catch (ex) { mkMineZ = null; }
   const SMAPZ = Object.fromEntries(ROSTERZ.map((s, idx) => [s.id, Object.assign({ idx }, s)]));
   const mineNotes = (myId) => (mkMineZ ? tryZ(() => {
     const notes = [], removed = [];
-    const m = mkMineZ({ sMap: SMAPZ, aMap: AMAPZ, myId, myVacs: [["2099-11-02", "2099-11-06"]], myVacEdit: { idx: 0, start: "2099-11-02", end: "2099-11-04" }, isScheduler: false,
-      showToast: () => {}, confirm: () => true, alert: () => {}, toRemove: (...a) => removed.push(a[0]), toEdit: () => {}, setMyVacEdit: () => {},
+    const m = mkMineZ({ sMap: SMAPZ, aMap: AMAPZ, myId, myVacs: [["2099-11-02", "2099-11-06", "mine-id"]], myVacEdit: { sid: myId, rowId: "mine-id", oldStart: "2099-11-02", oldEnd: "2099-11-06", start: "2099-11-02", end: "2099-11-04" }, isScheduler: false,
+      showToast: () => {}, confirm: () => true, alert: () => {}, toRemove: (...a) => removed.push(a[0]), canEditTimeOff: true, saveVacationDraft: (draft, close, notify) => notify(), setMyVacEdit: () => {},
       addNotification: (type, title, msg, data, targets) => { notes.push(`${type}: ${msg} → ${J(targets)}`); }, schedulerAdminIds: ["s6"], console: { error() {} } });
     m.saveMyVacEdit(); m.removeMyVac(0);
     return { name: m.myName, notes, removed };
@@ -19059,14 +19101,14 @@ await (async () => {
     J({ controls: ctM && ctM[1], editor: edM && edM[1], reviewedEditor: edRevM && edRevM[1], calls: count("canChangeVacRequest(r)") }));
 
   // CA3 — the REAL saveVacRequestEdit
-  const EDIT_CA = mkCA("saveVacRequestEdit", "sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq");
+  const EDIT_CA = mkCA("saveVacRequestEdit", "sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq, vacations, noCallDays");
   const editCA = async (who, draft, o = {}) => {
     if (!EDIT_CA || !PRED) return null;
     const ev = [], ep = { current: 0 };
     const { fn } = EDIT_CA({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer " + who }), editingVacReq: Object.assign({ id: 7, reason: "trip" }, draft),
       isScheduler: V_CA[who].isScheduler, canChangeVacRequest: predFor(who), showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m), vacRequests: [VR_CA(o.req)],
       SUPABASE_URL: "https://x.test", console: quietCA, fetch: async (url, init) => { ev.push(init.method + " " + init.headers.Authorization); (o.urls || []).push(String(url).replace(/^.*\/rest\/v1\//, "")); if (o.cross) ep.current++; return respCA(200, o.rows || [{ id: 7 }]); },
-      setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: (a) => ev.push("audit " + a), setVacRequests: () => ev.push("list"), toEdit: () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") });
+      setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: (a) => ev.push("audit " + a), setVacRequests: () => ev.push("list"), toEdit: () => () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") });
     return runCA(ev, () => fn());
   };
   const NEW_CA = { start_date: "2099-03-09", end_date: "2099-03-13" };
@@ -19080,7 +19122,7 @@ await (async () => {
     !!ca3 && ["colleague", "colleagueBadRange", "colleagueReviewed", "app", "signedOut"].every(k => J(ca3[k]) === "[]"), ca3 ? J(ca3) : NONE_CA);
   check("CA3 …the requester's own save (a surgeon's, an APP's) and the scheduler's (an approved one: its time off moves) land as before and say so; a member's past date is still refused with its message; the v2 fence kept — a session change during the PATCH sets it back, nothing said",
     !!ca3 && J(ca3.own) === J(["PATCH Bearer RPC", "list", "toast success: Changes saved.", "editor closed"]) && J(ca3.appOwn) === J(["PATCH Bearer MA", "list", "toast success: Changes saved.", "editor closed"])
-      && J(ca3.scheduler) === J(["PATCH Bearer FAK", "list", "toast success: Changes saved.", "time off", "editor closed"]) && ca3.ownPast.length === 1 && /^toast error: Requests are for upcoming time off/.test(ca3.ownPast[0])
+      && J(ca3.scheduler) === J(["PATCH Bearer FAK", "list", "time off", "toast success: Changes saved.", "editor closed"]) && ca3.ownPast.length === 1 && /^toast error: Requests are for upcoming time off/.test(ca3.ownPast[0])
       && J(ca3.ownCrossed) === J(["PATCH Bearer RPC", "set back"]), ca3 ? J({ own: ca3.own, appOwn: ca3.appOwn, scheduler: ca3.scheduler, ownPast: ca3.ownPast, ownCrossed: ca3.ownCrossed }) : NONE_CA);
   // (review fix 2026-10-20 — RQ-1) a member's save is of a request still PENDING: their list can be a minute behind a
   // scheduler's approval, and the id-only PATCH then rewrote the APPROVED request's dates under its unmoved time off
@@ -19090,8 +19132,8 @@ await (async () => {
     scheduler: await editCA("FAK", NEW_CA, { req: { status: "approved" }, urls: urlsS }),
     memberReviewed: await editCA("RPC", NEW_CA, { rows: [] }), schedulerGone: await editCA("FAK", NEW_CA, { rows: [] }),
   } : null;
-  check("CA3 (review fix — RQ-1) a member's save (a surgeon's, an APP's) asks for the request still pending (&status=eq.pending on its PATCH); a scheduler's correction stays id-only (pending or reviewed); a member's save the server finds already reviewed changes nothing and says so — \"This request was already reviewed or withdrawn — nothing was changed.\" (no list, no time off, the editor left open); a scheduler's on a deleted one keeps its words",
-    !!ca3p && J(urlsM) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsA) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsS) === J(["vacation_requests?id=eq.7"])
+  check("CA3 (review fix — RQ-1) a member's save (a surgeon's, an APP's) asks for the request still pending (&status=eq.pending on its PATCH); a scheduler's correction checks the approved dates it read; a member's save the server finds already reviewed changes nothing and says so — \"This request was already reviewed or withdrawn — nothing was changed.\" (no list, no time off, the editor left open); a scheduler's on a deleted one keeps its words",
+    !!ca3p && J(urlsM) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsA) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsS) === J(["vacation_requests?id=eq.7&status=eq.approved&start_date=eq.2099-03-02&end_date=eq.2099-03-06"])
       && J(ca3p.memberReviewed) === J(["PATCH Bearer RPC", "toast error: This request was already reviewed or withdrawn — nothing was changed."])
       && J(ca3p.schedulerGone) === J(["PATCH Bearer FAK", "toast error: This request no longer exists — nothing was changed."]),
     ca3p ? J({ urlsM, urlsA, urlsS, memberReviewed: ca3p.memberReviewed, schedulerGone: ca3p.schedulerGone }) : NONE_CA);
@@ -19593,7 +19635,7 @@ await (async () => {
     check("DD4 + Add (vacations, no-call) and + Assign (APP), rendered: dimmed (0.4), not tappable and titled \"Pick a person first\" / \"Pick an APP first\" until one is picked, then the primary button as before; + Assign stays off before the APP row has loaded (no hint then: the card's own line says why)",
       btnBad.length === 0, btnBad.join(" | "));
     // toAdd: the REAL one (today's and 3200f94's), its insert answered as asked
-    const TA = "sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded = () => {}"; // (+ setReauthNeeded 2026-12-05, review M65: a 401 says the sign-in expired)
+    const TA = "sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded = () => {}, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef = {current:{del:0}}, loadTimeOff = () => {}"; // (+ setReauthNeeded 2026-12-05, review M65: a 401 says the sign-in expired)
     const taN = compileD(TA, fnOf("async (personId, kind, start, end, said) => {", cutD("  const toAdd = async (personId, kind, start, end, said) => {", "\n  };")), "dd-toadd.js");
     const taO = compileD(TA, fnOf("async (personId, kind, start, end) => {", OLD.toAdd), "dd-toadd-old.js");
     if (!taN || !taO) check("DD4 toAdd (today's and 3200f94's) is extractable and compiles", false, JD({ now: !!taN, old: !!taO }));
@@ -19601,9 +19643,9 @@ await (async () => {
       const runTA = async (fn, args, o = {}) => {
         const r = { toasts: [], sets: [], audits: [], inserts: [], errors: [] }, ep = { current: 1 };
         try {
-          await fn({ sessionEpochRef: ep, showToast: (m, t) => r.toasts.push([String(m), t || "info"]), setterFor: () => (u) => r.sets.push(u({})), logAudit: (a, m, meta) => r.audits.push([a, m, meta]), nameOf: nameOfD,
+          await fn({ sessionEpochRef: ep, showToast: (m, t) => r.toasts.push([String(m), t || "info"]), setterFor: () => (u) => r.sets.push(u(r.sets.at(-1) || {})), logAudit: (a, m, meta) => r.audits.push([a, m, meta]), nameOf: nameOfD,
             USE_TIME_OFF: o.blob !== true, userProfile: { person_id: "s6" }, console: { error: (...a) => r.errors.push(a.map(String).join(" ")) },
-            db: { insert: async (t, row) => { r.inserts.push([t, row]); if (o.signOut) ep.current++; if (o.throws) throw new TypeError("Failed to fetch"); return { error: o.fails ? { message: "500" } : null }; } } })(...args);
+            db: { insert: async (t, row) => { r.inserts.push([t, row]); if (o.signOut) ep.current++; if (o.throws) throw new TypeError("Failed to fetch"); return { data:o.fails ? null : { ...row,id:42 }, error: o.fails ? { message: "500" } : null }; } } })(...args);
         } catch (ex) { r.threw = String(ex).slice(0, 160); }
         return r;
       };
@@ -19611,13 +19653,13 @@ await (async () => {
       const ok = await runTA(taN, [...ARGS, SAID]), okO = await runTA(taO, ARGS), plain = await runTA(taN, ARGS);
       const fail = await runTA(taN, [...ARGS, SAID], { fails: true }), threw = await runTA(taN, [...ARGS, SAID], { throws: true }), gone = await runTA(taN, [...ARGS, SAID], { signOut: true }), blob = await runTA(taN, [...ARGS, SAID], { blob: true });
       const failO = await runTA(taO, ARGS, { fails: true }), blobO = await runTA(taO, ARGS, { blob: true });
-      const same = (a, b) => JD([a.sets, a.audits, a.inserts, a.errors]) === JD([b.sets, b.audits, b.inserts, b.errors]);
-      check("DD4 toAdd (the real one) says the line it is handed once its insert has gone through — a success toast, after the optimistic entry and the audit line as 3200f94 writes them; with no line (a request's approval) it says nothing new — every effect exactly as 3200f94",
-        JD(ok.toasts) === JD([[SAID, "success"]]) && same(ok, okO) && okO.toasts.length === 0 && JD(plain) === JD(okO) && ok.inserts.length === 1 && !ok.threw,
+      const same = (a, b) => JD([a.sets.slice(0,1), a.audits, a.inserts, a.errors]) === JD([b.sets, b.audits, b.inserts, b.errors]);
+      check("DD4 toAdd (the real one) says the line it is handed once its insert has gone through — a success toast, after the optimistic entry and the audit line as 3200f94 writes them; with no line (a request's approval) it says nothing new — the confirmed entry now carries the returned ID",
+        JD(ok.toasts) === JD([[SAID, "success"]]) && same(ok, okO) && okO.toasts.length === 0 && same(plain,okO) && !plain.toasts.length && [ok,plain].every(x=>x.sets[1]?.s1[0]?.[2]===42) && ok.inserts.length === 1 && !ok.threw,
         JD({ ok: ok.toasts, plain: plain.toasts, same: same(ok, okO) }));
-      check("DD4 …a refused or failed insert says only 3200f94's \"Couldn't save that …\" (never the line); a session changed while it was out says nothing at all; time off kept in the blob (no time_off table) says the line at once — the rest exactly as 3200f94",
+      check("DD4 …a refused or failed insert says only 3200f94's \"Couldn't save that …\" (never the line); a session changed while it was out says nothing at all; time off kept in the blob (no time_off table) says the line at once — a failed optimistic entry is removed",
         JD(fail.toasts) === JD(failO.toasts) && JD(fail.toasts) === JD([["Couldn't save that — check your connection and try again.", "error"]]) && JD(threw.toasts) === JD(fail.toasts)
-          && gone.toasts.length === 0 && JD(blob.toasts) === JD([[SAID, "success"]]) && same(blob, blobO) && blob.inserts.length === 0 && same(fail, failO),
+          && gone.toasts.length === 0 && JD(blob.toasts) === JD([[SAID, "success"]]) && same(blob, blobO) && blob.inserts.length === 0 && same(fail, failO) && [fail,threw].every(x=>x.sets[1]?.s1.length===0),
         JD({ fail: fail.toasts, threw: threw.toasts, gone: gone.toasts, blob: blob.toasts }));
     }
     // addVac / addNoCall (the real ones, with the real addedLine and helpers.js rangeLabel): what they hand toAdd
@@ -19683,7 +19725,7 @@ await (async () => {
     const NSTART = "(()=>{\n              const allPeople = [...surgeons.map(s=>({...s,type:\"s\"})), ...apps.map(a=>({...a,type:\"a\"}))];\n              const withNc";
     const ni = nsrcD.indexOf(NSTART), nj = ni < 0 ? -1 : nsrcD.indexOf("\n            })()}", ni);
     const TOD = nsrcD.match(/\n  (const timeOffDates = \(s, e\) => \{\n[\s\S]*?\n  \};)\n/);
-    const LN = "h, surgeons, apps, vacations, noCallDays, showPastVacations, setShowPastVacations, showPastNoCall, setShowPastNoCall, expandedVacGroups, toggleVacGroup, editVac, setEditVac, saveEditVac, rmVac, rmNoCall, mono, font, MO, fmt, dk, css, updateBannerRef, updateAvailable, Date, dayMonthLabel";
+    const LN = "h, surgeons, apps, vacations, noCallDays, showPastVacations, setShowPastVacations, showPastNoCall, setShowPastNoCall, expandedVacGroups, toggleVacGroup, editVac, setEditVac, saveEditVac, rmVac, rmNoCall, mono, font, MO, fmt, dk, css, updateBannerRef, updateAvailable, Date, dayMonthLabel, vacationMatches, startVacationEdit";
     let vF = null, nF = null, why = "";
     try {
       vF = vi > 0 && vj > vi && TOD && compileD(LN, `(() => { ${TOD[1]}\n return ${jsxD(stripD(nsrcD.slice(vi, vj)) + "\n            })()")}; })()`, "dd-vac-list.js");
@@ -19692,7 +19734,7 @@ await (async () => {
     if (!vF || !nF) check("DD5 the vacation and no-call lists (with timeOffDates) are extractable and compile (JSX → h())", false, JD({ vac: !!vF, nc: !!nF, tod: !!TOD, why }));
     else {
       const S7L = S7D.slice(), APL = APPSD.slice();
-      const envL = (o) => Object.assign({ h: hD, surgeons: S7L, apps: APL, vacations: { s1: [["2026-12-14", "2026-12-18"], ["2027-03-08", "2027-03-12"]] }, noCallDays: { s3: [["2026-12-01", "2026-12-01"], ["2026-12-07", "2026-12-09"]] },
+      const envL = (o) => Object.assign({ h: hD, vacationMatches: vm.runInContext(nsrcD.match(/const vacationMatches = ([^\n;]+);/)[1], sandbox), surgeons: S7L, apps: APL, vacations: { s1: [["2026-12-14", "2026-12-18", "v1"], ["2027-03-08", "2027-03-12"]] }, noCallDays: { s3: [["2026-12-01", "2026-12-01"], ["2026-12-07", "2026-12-09"]] },
         showPastVacations: false, setShowPastVacations() {}, showPastNoCall: false, setShowPastNoCall() {}, expandedVacGroups: { sv_s1: true }, toggleVacGroup() {}, editVac: null, setEditVac() {}, saveEditVac() {},
         rmVac() {}, rmNoCall() {}, mono: "mono", font: "font", MO: vm.runInContext("MO", sandbox), fmt: vm.runInContext("fmt", sandbox), dk: false, css: cssD, updateBannerRef: { current: null }, updateAvailable: null, Date: DateD,
         dayMonthLabel: vm.runInContext("dayMonthLabel", sandbox) }, o);
@@ -19708,7 +19750,7 @@ await (async () => {
           && vx.every((b) => textD(b) === "✕") && xRed.every((c) => c === "#904040" && crD(c, "#ffffff") >= 4.5) && JD(calls) === JD([["stop"], ["rmVac", "s1", 0], ["stop"], ["rmVac", "s1", 1]]),
         JD({ n: vx.length, labels: vx.map((b) => b.props["aria-label"]), calls, xRed }));
       const ed = [];
-      const et = vF(envL({ editVac: { sid: "s1", idx: 0, start: "2026-12-14", end: "2026-12-18" }, saveEditVac: () => ed.push("save"), setEditVac: (v) => ed.push(["set", v]) }));
+      const et = vF(envL({ editVac: { sid: "s1", rowId: "v1", oldStart: "2026-12-14", oldEnd: "2026-12-18", start: "2026-12-14", end: "2026-12-18" }, saveEditVac: () => ed.push("save"), setEditVac: (v) => ed.push(["set", v]) }));
       const eb = allD(et).filter((n) => n.tag === "button" && /^(Save|Cancel|✓|✕)$/.test(textD(n)) && !(n.props["aria-label"] || ""));
       const save = eb.find((b) => textD(b) === "Save"), cancel = eb.find((b) => textD(b) === "Cancel");
       if (save) save.props.onClick(); if (cancel) cancel.props.onClick();
@@ -21890,7 +21932,7 @@ await (async () => {
     const holidayEmoji = ha > 0 && hb > 0 ? vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sandbox) : null;
     const mineFn = ma > 0 && mb > 0 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })`, sandbox) : null;
     build = mineFn ? (sched, sid) => JSON.parse(J(mineFn(sched, sid, nameOf, holidayEmoji, "2016-01-01"))) : null;
-    card = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { ${src.slice(na, nb + NB.length)}\n return _nextUp; })`, sandbox) : null;
+    card = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + NB.length)}\n return _nextUp; })`, sandbox) : null;
     H = SO && NI && WT && RG ? vm.runInContext(`(function () { ${SO} ${NI} ${RG} ${WT} return { _startOff, _nice, _range, _whenTxt }; })()`, sandbox) : null;
     rowDateOf = dA > 0 && dB > dA ? vm.runInContext(`(function (env) { const { schedule, weekRangeLabel, roleDateLabel, publishedThrough, monthDayLabel } = env; ${src.slice(dA, dB)} return rowDate; })`, sandbox) : null;
   } catch (ex) { build = card = H = rowDateOf = null; }
@@ -22673,7 +22715,7 @@ await (async () => {
     const delDF = fnDF("sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console, setReauthNeeded = () => {}",
       afterDF("  const deleteTimeOff = ", ";\n\n  // ─── Write helpers (the ONLY paths that mutate time_off) ───"), sandbox);
     const RM_ENV = "sessionEpochRef, setterFor, logAudit, USE_TIME_OFF, deleteTimeOff, showToast, console, Date";
-    const rmNew = fnDF(RM_ENV, afterDF("  const toRemoveRequested = ", ";\n\n  const toEdit = async ("), sandbox);
+    const rmNew = fnDF(RM_ENV, afterDF("  const toRemoveRequested = ", ";\n\n  // Approved requests have no time_off foreign key"), sandbox);
     const Nov2R = class extends Date { constructor(...a) { if (a.length) super(...a); else super(2026, 10, 2, 12, 0, 0); } };
     // one removal over the REAL deleteTimeOff: what the DELETE asks, what the server answers (o.answer: the rows it removed;
     // 500; "throw" — unanswered; "text" — an unreadable body), what the screen drops (the setter's function applied to a
@@ -26313,8 +26355,8 @@ await (async () => {
   let mkDel = null, mkAdd = null, mkEdit = null;
   try {
     mkDel = dBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console, setReauthNeeded } = env; return (${dBody}); })`, sandbox, { filename: "sz-del.js" });
-    mkAdd = taBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded } = env; return async (personId, kind, start, end, said) => {${taBody}\n  }; })`, sandbox, { filename: "sz-add.js" });
-    mkEdit = teBody && vm.runInContext(`(function (env) { const { sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded } = env; return async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {${teBody}\n  }; })`, sandbox, { filename: "sz-edit.js" });
+    mkAdd = taBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef, loadTimeOff = () => {} } = env; return async (personId, kind, start, end, said) => {${taBody}\n  }; })`, sandbox, { filename: "sz-add.js" });
+    mkEdit = teBody && vm.runInContext(`(function (env) { const { sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef, loadTimeOff = () => {} } = env; return async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {${teBody}\n  }; })`, sandbox, { filename: "sz-edit.js" });
   } catch (ex) { mkDel = mkDel || null; }
   if (!mkDel || !mkAdd || !mkEdit) check("SZ4 deleteTimeOff, toAdd and toEdit are extractable", false, JSON.stringify({ del: !!mkDel, add: !!mkAdd, edit: !!mkEdit }));
   else {
@@ -26327,7 +26369,7 @@ await (async () => {
     const add401 = envW({ ins: { data: null, error: { code: "PGRST301", message: "JWT expired" }, status: 401 } }); await mkAdd(add401.env)("s2", "vacation", "2026-12-20", "2026-12-22");
     const addOld = envW({ ins: { data: null, error: { code: "PGRST301", message: "JWT expired" } } }); await mkAdd(addOld.env)("s2", "vacation", "2026-12-20", "2026-12-22");
     const add409 = envW({ ins: { data: null, error: { code: "23505", message: "duplicate" }, status: 409 } }); await mkAdd(add409.env)("s2", "vacation", "2026-12-20", "2026-12-22");
-    const edit401 = envW({ upd: { error: "{\"message\":\"JWT expired\"}", status: 401 } }); await mkEdit(edit401.env)("s2", "vacation", "2026-12-20", "2026-12-22", "2026-12-21", "2026-12-23");
+    const edit401 = envW({ res: { ok:false, error: "{\"message\":\"JWT expired\"}", status: 401 } }); await mkEdit(edit401.env)("s2", "vacation", "2026-12-20", "2026-12-22", "2026-12-21", "2026-12-23");
     const lapsed = (x) => JSON.stringify(x.w.toasts) === JSON.stringify([LAPSED]) && JSON.stringify(x.w.reauth) === "[true]";
     check("SZ4 (M65) a time-off write refused because the sign-in expired (401 / 'JWT expired') says so — '" + LAPSED + "' — and shows 'Sign in again': the delete, the add (also with an older config.js: no status, the message) and the change",
       lapsed(del401) && lapsed(add401) && lapsed(addOld) && lapsed(edit401), JSON.stringify({ del401: del401.w, add401: add401.w, addOld: addOld.w, edit401: edit401.w }));
@@ -29541,6 +29583,139 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
   check(`LC7 every mutant turns its LC check red (${MUT.length}: the commit unchecked, an empty field clearing, Clear leaving end: null, the refusal silenced twice, Generate / Search more not asking, the map without the ends, Warnings blind or off by a day, no holiday-ended line, the planner keeping or not avoiding an ended partner)`,
     survived.length === 0, J(survived));
 })();
+
+// A2 vacation editor regression. Run the real open and save handlers across a poll, with an in-memory time_off response.
+{
+  const code = src.replace(/\r/g,"");
+  const helper = (code.match(/\n  const startVacationEdit = [\s\S]*?const saveVacationDraft = [\s\S]*?\n  };/) || [""])[0];
+  const save = (mine) => (code.match(mine ? /\n            const saveMyVacEdit = [\s\S]*?\n            };/ : /\n  const saveEditVac = [\s\S]*?\n  };/) || [""])[0];
+  const open = mine => (code.match(mine
+    ? /onClick=\{(\(\)=>[^\n]*?)\} style=\{\{background:"#e8f0fc",border:"1px solid #a8c8e0"[^\n]*>✏️ Edit<\/button>/
+    : /onClick=\{(\(\)=>[^\n]+)\}\n +title=\{isPast\?"Past vacation — click to edit"/) || [])[1];
+  const orig = ["2099-01-06","2099-01-08","id-B"], earlier = ["2099-01-01","2099-01-02","id-A"], end = "2099-01-09";
+  const run = async (mine, rows, opt={}) => {
+    const s = { rows, calls:[], audits:0, notices:0, errors:[], reads:0, reauth:false };
+    const sessionEpochRef = { current:1 }, timeOffLoadSeqRef = { current:{del:0} };
+    const set = d => { s.draft = typeof d==="function" ? d(s.draft) : d; };
+    const entry = opt.pending ? orig.slice(0,2) : orig.slice();
+    const ctx = { p:{id:"s3"}, myId:"s3", myName:"RPC", schedulerAdminIds:[], myVacs:[entry], row:entry, vs:orig[0], ve:orig[1], origIdx:0, originalIdx:0,
+      setMyVacEdit:set, setEditVac:set, canEditTimeOff:!opt.denied, isScheduler:!mine || !!opt.scheduler, fmt:()=>opt.today || "2099-01-01",
+      showToast:m=>s.errors.push(m), alert:m=>s.errors.push(m), logAudit:()=>s.audits++, addNotification:()=>s.notices++, nameOf:()=>"RPC",
+      toEdit:(...args)=>s.calls.push({oldRange:args.slice(2,4)}), USE_TIME_OFF:true, SUPABASE_URL:"", dbAuthHeaders:()=>({test:true}),
+      sessionEpochRef, timeOffLoadSeqRef, vacEditBusyRef:{current:new Set()}, loadTimeOff:()=>s.reads++, setReauthNeeded:v=>s.reauth=v,
+      setVacations:f=>{ s.rows=f({s3:s.rows}).s3; }, fetch:async (url,o)=>{
+        s.calls.push({url,method:o.method,auth:o.headers.test,rep:o.headers.Prefer,body:JSON.parse(o.body)});
+        if(opt.session) sessionEpochRef.current++;
+        if(opt.replace) set({rowId:"different"});
+        if(opt.newRows) s.rows=opt.newRows;
+        if(opt.lost) throw Error("offline");
+        const saved={id:"id-B",person_id:"s3",kind:"vacation",start_date:orig[0],end_date:end};
+        return {ok:!opt.expired,status:opt.expired?401:200,text:async()=>"",json:async()=>opt.empty?[]:opt.wrong?[{...saved,id:"id-A"}]:[saved]};
+      } };
+    vm.createContext(ctx);
+    vm.runInContext(helper+"\n("+open(mine)+")()",ctx);
+    if(!s.draft) return s;
+    set({...s.draft,end}); Object.assign(ctx,{editVac:s.draft,myVacEdit:s.draft,myVacs:rows,vacations:{s3:rows}});
+    const submit=vm.runInContext(save(mine)+(mine?"\nsaveMyVacEdit":"\nsaveEditVac"),ctx);
+    const task=submit(); if(opt.double) await submit(); await task;
+    return s;
+  };
+  const eq = (a,b) => JSON.stringify(a)===JSON.stringify(b);
+  for(const mine of [false,true]){
+    const label="A2 "+(mine?"Mine":"Setup");
+    const copies = [earlier,orig].map(r=>r.slice());
+    const s = await run(mine,copies,{double:true}), c = s.calls[0] || {};
+    const query = new URLSearchParams((c.url||"").split("?")[1]);
+    check(label+" inserting an earlier row targets only the original ID and dates, even on a double tap",
+      s.calls.length===1 && c.method==="PATCH" && c.url.startsWith("/rest/v1/time_off?") && c.auth && c.rep==="return=representation" &&
+      ["id","person_id","kind","start_date","end_date"].every((k,i)=>query.get(k)==="eq."+["id-B","s3","vacation",orig[0],orig[1]][i]) &&
+      eq(c.body,{start_date:orig[0],end_date:end}) && eq(s.rows,[earlier,[orig[0],end,"id-B"]]) && !s.draft && s.audits===1 && s.notices===Number(mine), JSON.stringify(s));
+    const twin=[orig[0],orig[1],"id-C"], dup=await run(mine,[twin,orig.slice(),earlier]);
+    check(label+" same dates, different IDs and a new order preserve the other two rows",
+      eq(dup.rows,[twin,[orig[0],end,"id-B"],earlier]),JSON.stringify(dup));
+    const moved=await Promise.all([[],[twin],[[orig[0],end,"id-B"]],[[earlier[0],orig[1],"id-B"]]].map(rs=>run(mine,rs)));
+    check(label+" removed, replaced or changed rows keep the draft, warn and never write or notify",
+      moved.every(x=>!x.calls.length && x.draft?.end===end && x.errors.length && !x.audits && !x.notices),JSON.stringify(moved));
+    const bad=await Promise.all(["empty","wrong","expired","lost"].map(key=>run(mine,[orig],{[key]:true})));
+    check(label+" zero matches or an unconfirmed PATCH keeps the draft and the original dates, with no adjustment notice",
+      bad.every(x=>x.calls.length===1 && x.draft?.end===end && x.errors.length && !x.notices && !x.audits && eq(x.rows,[orig])) && bad[2].reauth && bad[0].reads>0,JSON.stringify(bad));
+    const pending=await run(mine,[orig],{pending:true}), gone=await run(mine,[orig],{session:true}), switched=await run(mine,[orig],{replace:true});
+    check(label+" a pending insert cannot be edited by dates, a changed session gets no effects, and a later draft stays open",
+      !pending.calls.length && pending.errors.length && !gone.notices && !gone.errors.length && !gone.audits && eq(gone.rows,[orig]) && switched.draft?.rowId==="different");
+    const ahead=[[orig[0],"2099-01-12","id-B"]], updated=await run(mine,[orig],{newRows:ahead}), removed=await run(mine,[orig],{newRows:[]});
+    check(label+" a confirmed reply neither overwrites newer local dates nor recreates a missing row",
+      eq(updated.rows,ahead) && eq(removed.rows,[]) && updated.audits===1 && removed.audits===1);
+  }
+  check("A2 both lists attach the inline editor to its row and expose a stale draft outside the list",
+    code.includes("vacationMatches(editVac,row)") && code.includes("vacationMatches(myVacEdit,myVacs[origIdx])") &&
+    code.includes("vacationConflict(editVac, setEditVac)") && code.includes("vacationConflict(myVacEdit, setMyVacEdit)") &&
+    code.includes("Your draft: {timeOffDates(d.start,d.end)}"));
+  const past={today:"2099-01-10"};
+  check("A2 Mine keeps the original-end restriction and owner gate, while the scheduler can edit history",
+    !(await run(true,[orig],past)).calls.length && !(await run(true,[orig],{denied:true})).calls.length &&
+    (await run(true,[orig],{...past,scheduler:true})).audits===1);
+}
+
+// A3 regression: real insert/update wrappers, approved request callback and write helpers, synthetic responses only.
+{
+  const code=src.replace(/\r/g,""), cfg=fs.readFileSync(path.join(ROOT,"config.js"),"utf8").replace(/\r/g,"");
+  const methods=cfg.slice(cfg.indexOf("  async insert(table, row)"),cfg.indexOf("  async upsert(table, row)"));
+  const add=code.match(/  const toAdd = async [\s\S]*?\n  };/)[0], edit=code.match(/  const toEdit = async [\s\S]*?\n  };/)[0];
+  const save=code.match(/  const saveVacRequestEdit = useCallback\(([\s\S]*?)\n  }, \[editingVacReq,[^\n]+/);
+  const run=async (mode,kind="vacation")=>{
+    const start="2099-01-06",end="2099-01-08",next="2099-01-09", calls=[],toast=[],audit=[];
+    let stored=[], shown=[], reads=0,closed=0, patches=0;
+    const ctx=vm.createContext({userProfile:{person_id:"s1"},dbAuthHeaders:()=>({}),SUPABASE_URL:"",USE_TIME_OFF:true,
+      sessionEpochRef:{current:1},timeOffLoadSeqRef:{current:{del:0}},pendingTimeOffRef:{current:new WeakSet()},isScheduler:true,
+      logAudit:a=>audit.push(a),showToast:(m,t)=>toast.push(t),nameOf:x=>x,console:{error(){}},loadTimeOff:()=>reads++,
+      setterFor:()=>fn=>{shown=fn({s3:shown}).s3;},setVacRequests:()=>{},setEditingVacReq:()=>closed++,canChangeVacRequest:()=>true,
+      vacRequests:[{id:7,status:"approved",surgeon_id:"s3",request_type:kind,start_date:start,end_date:end}],editingVacReq:{id:7,start_date:start,end_date:next},
+      deleteTimeOff:async()=>{calls.push("DELETE");if(mode!=="delete fails")stored=[];return {ok:mode!=="delete fails"};},
+      fetch:async(url,o={})=>{
+        const reply=(rows,status=200)=>({ok:status<300,status,json:async()=>rows,text:async()=>JSON.stringify(rows)});
+        if(url.includes("/vacation_requests?")){patches++;return reply([{id:7}]);}
+        const m=o.method||"GET"; calls.push(m);
+        if(m==="POST"){
+          if(mode==="insert fails"||calls.length>1)return reply({message:"failure"},500);
+          const row={...JSON.parse(o.body),id:"b"};stored.push(row);return reply([row],201);
+        }
+        if(m==="GET")return reply(stored.slice());
+        const q=new URLSearchParams(url.split("?")[1]);
+        if(mode==="removed")stored=[];
+        if(mode==="lost")throw Error("offline");
+        if(mode==="refused")return reply({},500);
+        const matched=stored.filter(r=>["person_id","kind","id","start_date","end_date"].every(k=>q.get(k)==="eq."+r[k]));
+        matched.forEach(r=>Object.assign(r,JSON.parse(o.body)));
+        return reply(o.headers.Prefer==="return=representation"?matched:[]);
+      }});
+    const api=vm.runInContext("const db={"+methods+"};\n"+add+"\n"+edit+"\n({add:toAdd, save:"+save[1]+"\n}})",ctx);
+    await api.add("s3",kind,start,end,"added");
+    const id=shown[0]?.[2];
+    if(mode!=="insert fails"){
+      if(mode==="no id" || mode==="delete fails")shown=[[start,end]];
+      if(mode==="twins")stored.push({...stored[0],id:"other"});
+      if(mode==="replaced")stored[0].id="other";
+      ctx.vacations=ctx.noCallDays={s3:shown};toast.length=0;
+      await api.save(); for(let i=0;i<10;i++)await Promise.resolve();
+    }
+    return {id,calls,shown,stored:stored.map(r=>r.end_date),toast,patches,closed,reads,edits:audit.filter(a=>a.endsWith(".edit")).length};
+  };
+  for(const kind of ["vacation","nocall"]){
+    const ok=await run("ok",kind),fail=await run("insert fails",kind);
+    check("A3 "+kind+" reconciles only the pending add by its returned id and clears a refused add",
+      ok.id==="b" && !fail.shown.length && fail.toast.join()==="error" && fail.reads>0,JSON.stringify({ok,fail}));
+    const success=[ok,await run("no id",kind),await run("delete fails",kind)];
+    check("A3 "+kind+" immediate edits never delete or reinsert, including when DELETE would fail",
+      success.every(s=>s.calls.join()==="POST,GET,PATCH" && s.stored.join()==="2099-01-09" && s.shown[0][2]==="b" && s.toast.join()==="success" && s.closed===1 && s.edits===1),JSON.stringify(success));
+    const blocked=[await run("twins",kind),await run("replaced",kind)];
+    check("A3 "+kind+" duplicate or replaced rows stop both writes before an approved edit",
+      blocked.every(s=>s.calls.join()==="POST,GET"&&!s.patches&&!s.closed&&s.toast.join()==="error"),JSON.stringify(blocked));
+    const bad=await Promise.all(["refused","lost","removed"].map(m=>run(m,kind)));
+    check("A3 "+kind+" refused, unknown or zero-row updates never claim success or change displayed time off",
+      bad.every(s=>s.patches===1 && s.toast.join()==="error" && s.shown[0][1]==="2099-01-08" && s.reads && !s.edits),JSON.stringify(bad));
+  }
+}
+// End A3 regression
 
 // Visual checks for the calendar and signed-in views
 {

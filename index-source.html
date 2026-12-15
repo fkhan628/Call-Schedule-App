@@ -1486,7 +1486,9 @@ function CallSchedule() {
   const [ncSurgeon, setNcSurgeon] = useState("");
   const [ncStart, setNcStart] = useState(() => fmt(new Date()));
   const [ncEnd, setNcEnd] = useState(() => fmt(new Date()));
-  const [editVac, setEditVac] = useState(null); // {sid, idx, start, end}
+  const [editVac, setEditVac] = useState(null);
+  const vacEditBusyRef = useRef(new Set());
+  const pendingTimeOffRef = useRef(new WeakSet());
   // Backup Monday defaults to the CURRENT week's Monday (same Bucket-B rule).
   const mondayOfToday = () => { const t = new Date(); return fmt(addD(t, t.getDay() === 0 ? -6 : 1 - t.getDay())); };
   const [bkMonday, setBkMonday] = useState(mondayOfToday);
@@ -2834,8 +2836,8 @@ function CallSchedule() {
   };
 
   // ─── Write helpers (the ONLY paths that mutate time_off) ───
-  // Each does an optimistic local update + the DB op when ON; when OFF it does
-  // the old local-only mutation (the blob autosave persists it, as before).
+  // Vacation editor saves wait for confirmation. Other row changes update optimistically.
+  // When OFF the blob autosave persists the local-only mutation, as before.
   const setterFor = (kind) => kind === "nocall" ? setNoCallDays : setVacations;
   // (review r5 fix-1) Each of these writes with the headers of its call (the
   // session at the tap — db.insert / db.update / deleteTimeOff build them
@@ -2849,18 +2851,31 @@ function CallSchedule() {
     const ep = sessionEpochRef.current;
     const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error"); } else showToast("Couldn't save that — check your connection and try again.", "error"); }; // (a 401: the sign-in expired — review M65)
     const done = () => { if (said && sessionEpochRef.current === ep) showToast(said, "success"); };
-    setterFor(kind)(p => ({ ...p, [personId]: [...(p[personId] || []), [start, end]] }));
+    const pending = [start, end];
+    if (USE_TIME_OFF) pendingTimeOffRef.current.add(pending);
+    setterFor(kind)(p => ({ ...p, [personId]: [...(p[personId] || []), pending] }));
+    const settle = id => {
+      if (sessionEpochRef.current !== ep) return;
+      timeOffLoadSeqRef.current.del++;
+      setterFor(kind)(p => {
+        const rows = p[personId] || [];
+        if (!rows.includes(pending)) return p;
+        const next = id ? rows.map(r => r === pending ? [start,end,id] : r) : rows.filter(r => r !== pending);
+        return { ...p, [personId]:next };
+      });
+      loadTimeOff(true); // a poll may already have replaced the optimistic array
+    };
     logAudit(kind + ".add", `Added ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${start}${start !== end ? " → " + end : ""}`, { person_id: personId, kind, start, end });
     if (!USE_TIME_OFF) { done(); return; }
     try {
-      const { error, status } = await db.insert("time_off", {
+      const { data, error, status } = await db.insert("time_off", {
         person_id: personId, kind, start_date: start, end_date: end,
         created_by: userProfile?.person_id || null,
       });
-      if (error) { console.error("time_off insert error", error); tell(status === 401 || /JWT expired/i.test(JSON.stringify(error))); }
-      else done();
-      // realtime reload canonicalizes the optimistic entry (adds its id)
-    } catch (e) { console.error("time_off insert ex", e); tell(); }
+      if (error || !data?.id || data.person_id !== personId || data.kind !== kind || data.start_date !== start || data.end_date !== end) {
+        console.error("time_off insert error", error); settle(); tell(status === 401 || /JWT expired/i.test(JSON.stringify(error)));
+      } else { settle(data.id); done(); }
+    } catch (e) { console.error("time_off insert ex", e); settle(); tell(); }
   };
 
   const toRemove = async (personId, kind, start, end) => {
@@ -2918,46 +2933,125 @@ function CallSchedule() {
     } catch (e) { console.error("time_off revoke removal ex", e); }
   };
 
+  // Approved requests have no time_off foreign key. Resolve one unambiguous row BEFORE
+  // saving the request and return the conditional change to run only after its PATCH.
   const toEdit = async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {
-    if (!newStart || !newEnd) return;
     const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
-    const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error"); } else showToast("Couldn't save that change — check your connection and try again.", "error"); }; // (a 401: the sign-in expired — review M65)
-    const map = kind === "nocall" ? noCallDays : vacations;
-    const arr = map[personId] || [];
-    const idx = arr.findIndex(([s, e]) => s === oldStart && e === oldEnd);
-    const rowId = idx >= 0 ? arr[idx][2] : null;
-    setterFor(kind)(p => {
-      const a = [...(p[personId] || [])];
-      const i = a.findIndex(([s, e]) => s === oldStart && e === oldEnd);
-      if (i < 0) return p;
-      a[i] = a[i][2] !== undefined ? [newStart, newEnd, a[i][2]] : [newStart, newEnd];
-      return { ...p, [personId]: a };
-    });
-    logAudit(kind + ".edit", `Changed ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${oldStart}→${oldEnd} to ${newStart}→${newEnd}`, { person_id: personId, kind, oldStart, oldEnd, newStart, newEnd });
-    if (!USE_TIME_OFF) return;
-    try {
-      if (rowId) {
-        const { error, status } = await db.update("time_off", rowId, { start_date: newStart, end_date: newEnd });
-        if (error) { console.error("time_off update error", error); tell(status === 401 || /JWT expired/i.test(String(error))); }
-      } else {
-        // No id yet (optimistic): fall back to delete-old + insert-new (delete toasts on its own failure)
-        await deleteTimeOff(`person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`);
-        const row = { person_id: personId, kind, start_date: newStart, end_date: newEnd, created_by: userProfile?.person_id || null };
-        if (sessionEpochRef.current === ep) await db.insert("time_off", row);
-        else {
-          // (review r5 fix-1) Another session now — the old dates were removed
-          // as this account, between the two awaits: the new ones are added as
-          // it too (the tap's headers), never as the next account (nor refused
-          // as anon, the time off lost). Nothing said; a failure is logged (the
-          // console, and an audit line as this account) for a manual fix.
-          const res = await fetch(`${SUPABASE_URL}/rest/v1/time_off`, { method: "POST", headers: { ...tapH, Prefer: "return=minimal" }, body: JSON.stringify(row) }).catch((e) => ({ ok: false, status: String(e && e.message || e) }));
-          if (!res.ok) {
-            console.error("time_off edit not finished (the session changed): the old dates were removed, the new ones could NOT be added — needs a manual fix", personId, kind, newStart, newEnd, res.status);
-            logAudit(kind + ".edit_unfinished", `Changing ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)} ${oldStart}→${oldEnd} to ${newStart}→${newEnd}: the old dates were removed, the new ones could NOT be added (the session changed) — needs a manual fix`, { person_id: personId, kind, newStart, newEnd }, tapH);
-          }
-        }
+    const same = r => r[0] === oldStart && r[1] === oldEnd;
+    const local = ((kind === "nocall" ? noCallDays : vacations)[personId] || []).filter(same);
+    const filter = `person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`;
+    const url = `${SUPABASE_URL}/rest/v1/time_off?${filter}`;
+    const failed = (after, status) => {
+      if (ep !== sessionEpochRef.current) return false;
+      if (status === 401) setReauthNeeded(true);
+      showToast(after ? "Request saved, but the time off could not be confirmed. Check the dates in Setup." :
+        status === 401 ? "Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again." :
+        "Cannot match this request to one time-off entry. Check the refreshed dates in Setup.", "error");
+      if (USE_TIME_OFF) loadTimeOff(true);
+      return false;
+    };
+    if (local.length !== 1 || pendingTimeOffRef.current.has(local[0])) return failed(false);
+    let id = local[0][2];
+    const one = async (res,s,e) => {
+      const a = res.ok && await res.json(), r = Array.isArray(a) && a.length === 1 && a[0];
+      return r && r.person_id === personId && r.kind === kind && r.start_date === s && r.end_date === e && r.id;
+    };
+    if (USE_TIME_OFF) {
+      try {
+        const res = await fetch(url+"&select=id,person_id,kind,start_date,end_date&limit=2", { headers:tapH });
+        const found = await one(res,oldStart,oldEnd);
+        if (ep !== sessionEpochRef.current) return false; // lookup crossed sessions
+        if (!found || (id != null && found !== id)) return failed(false,res.status);
+        id = found;
+      } catch { return failed(false); }
+    }
+    return async () => {
+      if (ep !== sessionEpochRef.current) return false;
+      if (USE_TIME_OFF) {
+        try {
+          const res = await fetch(url+"&id=eq."+encodeURIComponent(id), { method:"PATCH", headers:{ ...tapH, Prefer:"return=representation" },
+            body:JSON.stringify({ start_date:newStart, end_date:newEnd }) });
+          if (await one(res,newStart,newEnd) !== id) return failed(true,res.status);
+          if (ep !== sessionEpochRef.current) return false;
+          timeOffLoadSeqRef.current.del++;
+        } catch { return failed(true); }
       }
-    } catch (e) { console.error("time_off edit ex", e); tell(); }
+      setterFor(kind)(p => {
+        const a = [...(p[personId] || [])];
+        const i = a.findIndex(r => same(r) && (r[2] != null ? r[2] === id : r === local[0]));
+        if (i < 0) return p;
+        a[i] = id == null ? [newStart,newEnd] : [newStart,newEnd,id];
+        return { ...p, [personId]:a };
+      });
+      logAudit(kind + ".edit", `Changed ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${oldStart}→${oldEnd} to ${newStart}→${newEnd}`, { person_id: personId, kind, oldStart, oldEnd, newStart, newEnd });
+      return true;
+    };
+  };
+
+  // A sorted list can change underneath an editor on any poll. Snapshot the original row at the tap.
+  const startVacationEdit = (sid, row, setDraft) => {
+    const [start, end, rowId] = row;
+    if (USE_TIME_OFF && !rowId) {
+      showToast("This vacation is still syncing. Wait for it to refresh, then reopen it.", "info");
+      loadTimeOff(true);
+      return;
+    }
+    setDraft({ sid, rowId, oldStart:start, oldEnd:end, start, end, source:row, epoch:sessionEpochRef.current });
+  };
+  const vacationMatches = (d, r) => (d.rowId ? r[2] === d.rowId : r === d.source) && r[0] === d.oldStart && r[1] === d.oldEnd;
+  const saveVacationDraft = async (d, setDraft, onSaved) => {
+    const { sid, rowId, oldStart, oldEnd, start, end, epoch } = d;
+    if (epoch !== sessionEpochRef.current || !start || !end || start > end) return;
+    const matches = r => vacationMatches(d, r);
+    const changed = "This vacation changed or was removed. Your draft is still here. Check the latest dates before editing again.";
+    if ((USE_TIME_OFF && !rowId) || !(vacations[sid] || []).some(matches)) {
+      showToast(changed, "error");
+      return;
+    }
+    if (USE_TIME_OFF) {
+      const busy = vacEditBusyRef.current;
+      if (busy.has(rowId)) return;
+      busy.add(rowId);
+      try {
+        // A concurrent edit or removal must match zero rows, even if another vacation has identical dates.
+        const filter = `id=eq.${encodeURIComponent(rowId)}&person_id=eq.${encodeURIComponent(sid)}&kind=eq.vacation&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`;
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/time_off?${filter}`, {
+          method:"PATCH", headers:{ ...dbAuthHeaders(), Prefer:"return=representation" },
+          body:JSON.stringify({ start_date:start, end_date:end }),
+        });
+        const rows = res.ok ? await res.json() : null;
+        if (epoch !== sessionEpochRef.current) return;
+        if (res.status === 401) {
+          setReauthNeeded(true);
+          showToast("Not saved — your sign-in has expired. Sign in again and check the vacation.", "error");
+          return;
+        }
+        const r = Array.isArray(rows) && rows.length === 1 && rows[0];
+        if (!r || r.id !== rowId || r.person_id !== sid || r.kind !== "vacation" || r.start_date !== start || r.end_date !== end) {
+          showToast(Array.isArray(rows) && rows.length === 0 ? changed : "Could not confirm the change. Check the refreshed dates before retrying.", "error");
+          loadTimeOff(true);
+          return;
+        }
+        // As for removals, a read sent before this answer may still carry the old dates.
+        timeOffLoadSeqRef.current.del++;
+      } catch (e) {
+        if (epoch === sessionEpochRef.current) {
+          showToast("Could not confirm the change. Check the refreshed dates before retrying.", "error");
+          loadTimeOff(true);
+        }
+        return;
+      } finally { busy.delete(rowId); }
+    }
+    setVacations(p => {
+      const rows = p[sid] || [], i = rows.findIndex(matches);
+      if (i < 0) return p;
+      const next = rows.slice();
+      next[i] = rowId == null ? [start,end] : [start,end,rowId];
+      return { ...p, [sid]:next };
+    });
+    setDraft(current => current === d ? null : current);
+    logAudit("vacation.edit", `Changed vacation for ${nameOf(sid)}: ${oldStart}→${oldEnd} to ${start}→${end}`, { person_id:sid, kind:"vacation", oldStart, oldEnd, newStart:start, newEnd:end });
+    if (onSaved) onSaved();
   };
 
   // Wipe time_off rows + clear local maps. kind omitted = both; else just that
@@ -5644,16 +5738,19 @@ function CallSchedule() {
     const live = () => sessionEpochRef.current === ep;
     try {
       const updates = { start_date: editingVacReq.start_date, end_date: editingVacReq.end_date, reason: editingVacReq.reason };
-      // Fail-closed row update. A scheduler's: id-only precondition — edits are
-      // valid on both pending and approved rows, so no status filter. A
-      // member's: only while still pending (review fix 2026-10-20 — their editor
+      const move = req.status === "approved" && (req.start_date !== updates.start_date || req.end_date !== updates.end_date);
+      const applyDates = move && await toEdit(req.surgeon_id, req.request_type === "nocall" ? "nocall" : "vacation",
+        req.start_date, req.end_date, updates.start_date, updates.end_date);
+      if (!live() || (move && !applyDates)) return;
+      const expected = move ? `&status=eq.approved&start_date=eq.${req.start_date}&end_date=eq.${req.end_date}` : "";
+      // A scheduler's approved date correction must still match the lookup. A
       // is the pending list's, and their list can be a minute behind an
       // approval: an approved request is never rewritten under its time off).
       // The rows-affected check still catches a request withdrawn/deleted (or
       // reviewed) meanwhile (and RLS zero-row no-ops). Abort BEFORE touching the
       // time_off bucket, else the bucket carries new dates while the request
       // records the old ones.
-      const editRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${editingVacReq.id}${isScheduler ? "" : "&status=eq.pending"}`, {
+      const editRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${editingVacReq.id}${isScheduler ? expected : "&status=eq.pending"}`, {
         method: "PATCH",
         headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
         body: JSON.stringify(updates),
@@ -5673,19 +5770,16 @@ function CallSchedule() {
         return;
       }
       if (!Array.isArray(editRows) || editRows.length === 0) {
-        showToast(isScheduler ? "This request no longer exists — nothing was changed." : "This request was already reviewed or withdrawn — nothing was changed.", "error");
+        showToast(move ? "Request changed or was removed. Refresh and check its dates." : isScheduler ? "This request no longer exists — nothing was changed." : "This request was already reviewed or withdrawn — nothing was changed.", "error");
         return;
       }
       setVacRequests(prev => prev.map(r => r.id === editingVacReq.id ? { ...r, ...updates } : r));
-      showToast("Changes saved.", "success"); // before the time off is moved: its failure toasts after this
-      // If approved, also update the bucket it landed in (vacations or no-call)
-      if (req?.status === "approved") {
-        toEdit(req.surgeon_id, req.request_type === "nocall" ? "nocall" : "vacation",
-          req.start_date, req.end_date, editingVacReq.start_date, editingVacReq.end_date);
-      }
+      const saved = !move || await applyDates();
+      if (!live()) return;
+      if (saved) showToast("Changes saved.", "success");
       setEditingVacReq(null);
     } catch(e) { console.error("Edit vacation error:", e); if (live()) showToast("Couldn't save the changes — check your connection and try again.", "error"); }
-  }, [editingVacReq, vacRequests, isScheduler, canChangeVacRequest]);
+  }, [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);
 
   // ─── Revoke Approved Vacation (scheduler only) ───
   const revokeApprovedVac = useCallback(async (req) => {
@@ -6889,10 +6983,16 @@ function CallSchedule() {
   };
   const rmNoCall = (sid,idx) => { const r=(noCallDays[sid]||[])[idx]; if(!r) return; if(!confirm(`Remove ${nameOf(sid)}'s no-call ${r[0]===r[1]?"day":"days"} ${timeOffDates(r[0],r[1])}?`)) return; toRemove(sid,"nocall",r[0],r[1]); };
   const saveEditVac = () => {
-    if (!editVac || !editVac.start || !editVac.end) return;
-    const old = (vacations[editVac.sid] || [])[editVac.idx];
-    if (old) toEdit(editVac.sid, "vacation", old[0], old[1], editVac.start, editVac.end);
-    setEditVac(null);
+    if (editVac) return saveVacationDraft(editVac, setEditVac);
+  };
+  // Keep the proposed dates visible even when a refresh removed the last row in a group.
+  const vacationConflict = (d, setDraft) => {
+    if (!d || d.epoch !== sessionEpochRef.current || (vacations[d.sid] || []).some(r => vacationMatches(d,r))) return null;
+    return <div role="alert" style={{...css.card,background:"var(--ui-warningBg)",color:"var(--ui-warning)"}}>
+      {nameOf(d.sid)}’s vacation {timeOffDates(d.oldStart,d.oldEnd)} changed or was removed. Check the latest dates.
+      <div>Your draft: {timeOffDates(d.start,d.end)}</div>
+      <button onClick={()=>setDraft(null)} style={{...css.btn(false),minHeight:44}}>Discard draft</button>
+    </div>;
   };
   // A typed word, not a tap (UX audit 2026-10-19): this deletes every
   // vacation for everyone, and time off is in neither Undo nor a Restore.
@@ -11518,6 +11618,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <button onClick={clearAllVacations} style={{background:"none",border:"1px solid #e0a0a0",color:"#904040",borderRadius:6,padding:"6px 12px",fontSize:11,cursor:"pointer",fontFamily:font}}>🗑 Clear All</button>
               )}
             </div>
+            {vacationConflict(editVac, setEditVac)}
             {(()=>{
               const allPeople = [...surgeons.map(s=>({...s,type:"s"})), ...apps.map(a=>({...a,type:"a"}))];
               const peopleWithVac = allPeople.filter(p=>(vacations[p.id]||[]).length>0);
@@ -11550,9 +11651,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const base = showPastVacations
                     ? all
                     : all.filter(([,ve]) => ve >= todayStr);
-                  // Sort a COPY by start date so display is chronological without
-                  // mutating the stored array (originalIdx is resolved by date match,
-                  // so reordering the display is safe for edit/remove).
+                  // Sorting a copy keeps the row references for the remove action.
                   const visible = [...base].sort((a,b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
                   return { ...p, all, visible };
                 })
@@ -11591,24 +11690,24 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       </div>
                     </div>
                     {expanded&&<div style={{borderTop:"1px solid #e0e4ea",padding:"6px 10px"}}>
-                      {v.map(([vs,ve],i)=>{
-                        // Look up the original index in the unfiltered list so edit/remove ops still work
-                        const originalIdx = (vacations[p.id]||[]).findIndex(([avs,ave]) => avs===vs && ave===ve);
+                      {v.map((row,i)=>{
+                        const [vs,ve] = row;
+                        const originalIdx = p.all.indexOf(row);
                         const isPast = ve < todayStr;
-                        return editVac && editVac.sid===p.id && editVac.idx===originalIdx ? (
+                        return editVac && editVac.sid===p.id && vacationMatches(editVac,row) ? (
                           // The edit row is pale in both themes, like the group box it sits in (whose background:"#f8f9fb" the
                           // dark stylesheet never matches — the browser writes it rgb(248, 249, 251) — so it stays pale in
                           // dark mode too; a navy row inside it looked broken). Save and Cancel keep their colors in their own
                           // spans: the dark stylesheet forces every button's text to #c0c8d8, unreadable on this pale row. They
                           // are words, finger-sized (UX audit 2026-11-01, QW15): a 9px ✓ and a ✕ that looked like the delete ✕.
-                          <div key={i} style={{display:"inline-flex",gap:4,alignItems:"center",flexWrap:"wrap",maxWidth:"100%",boxSizing:"border-box",background:"#f0f8ff",border:"1px solid #a0c0e0",borderRadius:5,padding:"3px 6px",marginBottom:4,marginRight:4}}>
+                          <div key={row[2] || i} style={{display:"inline-flex",gap:4,alignItems:"center",flexWrap:"wrap",maxWidth:"100%",boxSizing:"border-box",background:"#f0f8ff",border:"1px solid #a0c0e0",borderRadius:5,padding:"3px 6px",marginBottom:4,marginRight:4}}>
                             <DateRangeField label="Vacation dates" compact editing start={editVac.start} end={editVac.end} min="" onChange={(s, e) => setEditVac(pr => ({ ...pr, start: s, end: e }))} dk={dk} css={css} bannerRef={updateBannerRef} bannerOn={updateAvailable}/>
                             <button onClick={saveEditVac} style={{minHeight:44,minWidth:44,padding:"0 14px",background:"#1a7a3c",border:"none",borderRadius:6,cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:font}}><span style={{color:"#fff"}}>Save</span></button>
                             <button onClick={()=>setEditVac(null)} style={{minHeight:44,minWidth:44,padding:"0 12px",background:"#fff",border:"1px solid #d8b8b8",borderRadius:6,cursor:"pointer",fontSize:13,fontWeight:600,fontFamily:font}}><span style={{color:"#904040"}}>Cancel</span></button>
                           </div>
                         ) : (
-                          <span key={i} style={{display:"inline-flex",alignItems:"center",fontFamily:mono,fontSize:11,color:isPast?"#a8a8a8":"#5a6a78",cursor:"pointer",padding:"0 0 0 6px",borderRadius:4,border:`1px solid ${isPast?"#d8d8d8":"#e8ecf0"}`,background:isPast?"#f8f8f8":"#fff",marginBottom:4,marginRight:4,textDecoration:isPast?"line-through":"none"}}
-                            onClick={()=>setEditVac({sid:p.id,idx:originalIdx,start:vs,end:ve})}
+                          <span key={row[2] || i} style={{display:"inline-flex",alignItems:"center",fontFamily:mono,fontSize:11,color:isPast?"#a8a8a8":"#5a6a78",cursor:"pointer",padding:"0 0 0 6px",borderRadius:4,border:`1px solid ${isPast?"#d8d8d8":"#e8ecf0"}`,background:isPast?"#f8f8f8":"#fff",marginBottom:4,marginRight:4,textDecoration:isPast?"line-through":"none"}}
+                            onClick={()=>startVacationEdit(p.id,row,setEditVac)}
                             title={isPast?"Past vacation — click to edit":"Click to edit dates"}>
                             {vs} → {ve}
                             {/* finger-sized and named (QW15); its ✕ in its own span: the dark sheet's forced button text is unreadable on this white chip */}
@@ -14991,8 +15090,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const myVacs = vacations[myId] || [];
             const myNoCall = noCallDays[myId] || [];
             // Mine view hides completed vacations (end before today) and shows the
-            // rest in chronological order. Each row keeps its ORIGINAL array index
-            // so Edit/Remove still target the right entry after sort/filter.
+            // rest in chronological order. Use the original index only at the tap, never at save.
             const myToday = fmt(new Date());
             const myVacsView = myVacs
               .map((r, origIdx) => ({ vs: r[0], ve: r[1], origIdx }))
@@ -15006,10 +15104,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // Only the owner (or a scheduler) may adjust this person's time off.
             const canEditTimeOff = (userProfile && myId === userProfile.person_id) || isScheduler;
             const saveMyVacEdit = () => {
-              if (!myVacEdit) return;
-              const { idx, start, end } = myVacEdit;
+              if (!myVacEdit || !canEditTimeOff || myVacEdit.sid !== myId) return;
+              const { oldEnd, start, end } = myVacEdit;
               if (!start || !end || start > end) { alert("Please enter a valid date range (start on or before end)."); return; }
-              const old = myVacs[idx];
               // BOUNDED SELF-SERVE (owner ruling 2026-09-06): members may edit
               // their own entry only while it is ongoing or upcoming (original
               // end >= today) — trimming an ONGOING vacation, even to an end
@@ -15020,14 +15117,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               // saying otherwise would contradict that in the same release.
               // Schedulers keep full past access. The Mine list already hides
               // elapsed rows, so this is the belt to that suspender.
-              if (old && old[1] < fmt(new Date()) && !isScheduler) {
+              if (oldEnd < fmt(new Date()) && !isScheduler) {
                 showToast("This vacation has already ended — past records are corrected by the scheduler in Setup.", "error");
                 setMyVacEdit(null);
                 return;
               }
-              if (old) toEdit(myId, "vacation", old[0], old[1], start, end);
-              setMyVacEdit(null);
-              try { addNotification("vacation_revoked", "Vacation Adjusted", `${myName} adjusted a vacation to ${start} → ${end}.`, { surgeon_id: myId }, [...schedulerAdminIds]); } catch(e) { console.error("Vacation-adjust notification failed:", e); }
+              return saveVacationDraft(myVacEdit, setMyVacEdit, () => {
+                try { addNotification("vacation_revoked", "Vacation Adjusted", `${myName} adjusted a vacation to ${start} → ${end}.`, { surgeon_id: myId }, [...schedulerAdminIds]); } catch(e) { console.error("Vacation-adjust notification failed:", e); }
+              });
             };
             const removeMyVac = (idx) => {
               const r = myVacs[idx];
@@ -15039,14 +15136,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               }
               if (!confirm(`Remove your vacation ${r[0]} → ${r[1]}? This gives those days back.`)) return;
               toRemove(myId, "vacation", r[0], r[1]);
-              if (myVacEdit && myVacEdit.idx === idx) setMyVacEdit(null);
+              if (myVacEdit && (myVacEdit.rowId ? myVacEdit.rowId === r[2] : myVacEdit.source === r)) setMyVacEdit(null);
               try { addNotification("vacation_revoked", "Vacation Removed", `${myName} removed their vacation ${r[0]} → ${r[1]} (gave days back).`, { surgeon_id: myId }, [...schedulerAdminIds]); } catch(e) { console.error("Vacation-removal notification failed:", e); }
             };
 
             // Build my shifts. Who holds each date comes from weekHolders (helpers.js), the
             // calendar's rule: a covered holiday or a single-day override takes that date from
-            // its regular holder. A service week or weekend that lost a day keeps its role with
-            // a note; a night on a covered date is not listed; the surgeon covering a holiday or
+            // its regular holder. Keep a service or weekend role only for dates still held.
+            // A covered night is omitted. The surgeon covering a holiday or
             // a single service day gets a role with a date (it ends that day, no swap).
             const myShifts = [];
             Object.entries(schedule).forEach(([mStr, wk]) => {
@@ -15059,8 +15156,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               if (wk.dayCall === myId) {
                 // A day this surgeon still holds as its holiday coverer was not given away: no note
                 const notes = svcDays.filter(d => svcOf(d) !== myId && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : svcOf(d), nameOf));
-                roles.push({type: "Service Week (incl. Sat)", icon: "🏥", detail: ["M–F 7a–5p + Sat 7a–Sun 7a", ...notes].join(" · "), color: "#1a6fa8", shiftKey: "dayCall",
-                  held: svcDays.filter(d => svcOf(d) === myId).map(d => d.ds)});
+                const held = svcDays.filter(d => svcOf(d) === myId).map(d => d.ds);
+                if (held.length) roles.push({type: "Service Week (incl. Sat)", icon: "🏥", detail: ["M–F 7a–5p + Sat 7a–Sun 7a", ...notes].join(" · "), color: "#1a6fa8", shiftKey: "dayCall", held});
               }
               NIGHT_KEYS.forEach((sk, i) => {
                 if (hw.days[i].night === myId) roles.push({type: SHIFT_LABELS[sk], icon: "🌙", detail: SHIFT_TIMES[sk], color: "#6030a0", shiftKey: sk});
@@ -15075,8 +15172,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 const mine = (d) => (d.i === 4 ? d.wkndFri : d.wkndSun) === myId;
                 const notes = legs.filter(d => !mine(d) && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : null, nameOf));
                 if (ho) notes.push(`${dayMonthLabel(hw.days[6].ds)} ${hoAt}–Mon 7a: ${nameOf(ho.to)}`);
-                roles.push({type: "Weekend", icon: "🌗", detail: [ho ? SHIFT_TIMES.wknd.replace(/–Mon 7a$/, `–${hoAt}`) : SHIFT_TIMES.wknd, ...notes].join(" · "), color: "#7a6030", shiftKey: "wknd",
-                  held: legs.filter(mine).map(d => d.ds)});
+                const held = legs.filter(mine).map(d => d.ds);
+                const hours = SHIFT_TIMES.wknd.split(" & ").filter((_,i) => mine(legs[i])).join(" & ");
+                if (held.length) roles.push({type: "Weekend", icon: "🌗", detail: [ho ? hours.replace(/–Mon 7a$/, `–${hoAt}`) : hours, ...notes].join(" · "), color: "#7a6030", shiftKey: "wknd", held});
               }
               svcDays.forEach(d => {
                 if (wk.dayCall === myId || svcOf(d) !== myId) return;
@@ -15098,8 +15196,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               }
             });
             // The My Shifts list shows only shifts not yet done, and offers Find Swap only before a
-            // shift starts (the helper owns both rules). The full list stays for the Next call card.
-            // The clock ("HH:MM") is for a service week whose Saturday 24h runs to Sun 7a (2026-10-25).
+            // shift starts (the helper owns both rules). Next call uses the same live roles.
+            // The clock handles a Friday-only weekend ending Sat 7a and service ending Sun 7a.
             const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));
             // An APP (UX audit 2026-10-19; two of the seven users) holds no surgeon shift: their Mine shows
             // their APP call days (appShifts, the Calendar's source) in place of the surgeon Next call card
@@ -15108,22 +15206,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const myAppDays = mineApp && typeof appUpcoming === "function" ? appUpcoming(appShifts, myId, myToday) : [];
 
             // ─── Next call at-a-glance ───
-            // Flatten each upcoming role to a concrete start date (a night lands on
-            // its weekday; the service week and the weekend start on the first day
-            // the surgeon actually holds; a dated role is that one day), drop
-            // anything fully past, sort soonest-first. OFF weeks aren't call, so
-            // they're excluded. The service week READS Mon–Sat (owner decision
-            // 2026-10-20: it showed "Mon, Nov 2 – Sun, Nov 8" beside the My Shifts
-            // chip's "Mon 11/2 – Sat 11/7"): it ends on the last day the surgeon
-            // holds, the Saturday with no held list. The weekend still reads to its
-            // Sunday, through which it stays listed, as My Shifts. A service week
-            // stays only while its held shifts last (review fix 2026-10-20): through
-            // its last held weekday (7a–5p), or to Sun 7a when that is the Saturday
-            // (its 24h) — "in progress" never outlasts the dates the card shows, and
-            // the real next call takes the top slot. A day someone else holds in it
-            // splits the line into runs, as the My Shifts chip ("Mon, Dec 21 – Wed,
-            // Dec 23 + Sat, Dec 26").
-            const _now = new Date();
+            // Use the dates still held for both ends. An earlier service or weekend
+            // handoff can make the role a single day. Keep the whole-slot defaults
+            // only for older roles without held dates. OFF is never a call.
             const _today0 = new Date(); _today0.setHours(0, 0, 0, 0);
             const _DAY = 86400000;
             const _startOff = { dayCall: 0, mon: 0, tue: 1, wed: 2, thu: 3, wknd: 4 };
@@ -15133,27 +15218,23 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // Keep the translucent badge fills and the dark sheet's existing inks. Only light text needs the deeper shades.
             const _whenTone = (d, tint = false) => d <= 0 ? (dk || tint ? "#1a8040" : "#1a6e3c") : d <= 2 ? "#c0392b" : d <= 7 ? (dk || tint ? "#b9770e" : "#806220") : "#5a6a78";
             const _nextUp = [];
-            myShifts.forEach(s => {
+            myShiftsView.forEach(s => {
               const mon = parse(s.mStr);
               s.roles.forEach(r => {
                 if (!r.shiftKey && !r.date) return; // OFF isn't a call shift
                 if (r.date) {
                   const day = parse(r.date);
-                  if (day < _today0) return;
                   _nextUp.push({ ...r, start: day, end: day, days: Math.round((day - _today0) / _DAY), span: false, isBackup: s.isBackup, isFierceBackup: s.isFierceBackup });
                   return;
                 }
-                const span = (r.shiftKey === "dayCall" || r.shiftKey === "wknd");
                 const start = r.held && r.held.length ? parse(r.held[0]) : addD(mon, _startOff[r.shiftKey] ?? 0);
-                const end = r.shiftKey === "dayCall" ? (r.held && r.held.length ? parse(r.held[r.held.length - 1]) : addD(mon, 5)) : span ? addD(mon, 6) : start;
-                if (r.shiftKey === "dayCall" ? (end.getDay() === 6 ? _now >= new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1, 7) : end < _today0)
-                  : (span ? addD(mon, 6) : start) < _today0) return; // over: a service week once its last held shift ended (a Saturday's at Sun 7a); the weekend after its Sunday
+                const end = r.held?.length ? parse(r.held[r.held.length - 1])
+                  : r.shiftKey === "dayCall" ? addD(mon, 5) : r.shiftKey === "wknd" ? addD(mon, 6) : start;
                 const days = Math.round((start - _today0) / _DAY);
                 // the held days as runs of consecutive days (roleDateLabel's rule): a day someone else holds splits the line
                 const runs = [];
                 if (r.shiftKey === "dayCall" && r.held) r.held.slice().sort().forEach(ds => { const last = runs[runs.length - 1]; if (last && ds <= fmt(last[1])) return; if (last && fmt(addD(last[1], 1)) === ds) last[1] = parse(ds); else runs.push([parse(ds), parse(ds)]); });
-                // A service week held on one day only reads as that day, not "Sat, Nov 7 – Sat, Nov 7"; the weekend as before
-                _nextUp.push({ ...r, start, end, runs, days, span: r.shiftKey === "wknd" || end > start, isBackup: s.isBackup, isFierceBackup: s.isFierceBackup });
+                _nextUp.push({ ...r, start, end, runs, days, span: end > start, isBackup: s.isBackup, isFierceBackup: s.isFierceBackup });
               });
             });
             _nextUp.sort((a, b) => a.start - b.start);
@@ -15316,6 +15397,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 {calendarLinks}
 
                 {/* My Vacations — completed (past) ones hidden; shown in date order */}
+                {canEditTimeOff && myVacEdit?.sid === myId && vacationConflict(myVacEdit, setMyVacEdit)}
                 {myVacsView.length > 0 && (() => {
                   const VAC_LIMIT = 5;
                   const shown = showAllMyVacs ? myVacsView : myVacsView.slice(0, VAC_LIMIT);
@@ -15323,9 +15405,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <div style={{...css.card,background:"#fef8f0",border:"1px solid #e8d8c0"}}>
                     <div style={{fontSize:12,fontWeight:700,color:"#8a6a10",marginBottom:6}}>🏖 My Vacations <span style={{fontWeight:400,color:dk?"#b09860":"#806220"}}>({myVacsView.length})</span></div>
                     {shown.map(({vs,ve,origIdx},i) => {
-                      const editing = myVacEdit && myVacEdit.idx === origIdx;
+                      const editing = canEditTimeOff && myVacEdit?.sid === myId && vacationMatches(myVacEdit,myVacs[origIdx]);
                       return (
-                        <div key={origIdx} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"4px 0",borderBottom:i<shown.length-1?"1px solid #f0e4d0":"none"}}>
+                        <div key={myVacs[origIdx][2] || origIdx} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"4px 0",borderBottom:i<shown.length-1?"1px solid #f0e4d0":"none"}}>
                           {editing ? (
                             <>
                               {/* One calendar for start and end (DateRangeField); editing: one tap moves one end (a new last day
@@ -15339,7 +15421,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             <>
                               <span style={{fontSize:13,color:"#5a5030",fontFamily:mono,flex:1,minWidth:140}}>{mineDay(vs)} → {mineDay(ve)}</span>
                               {canEditTimeOff && <>
-                                <button onClick={()=>setMyVacEdit({idx:origIdx,start:vs,end:ve})} style={{background:"#e8f0fc",border:"1px solid #a8c8e0",color:"#1a6fa8",borderRadius:5,padding:"2px 10px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>✏️ Edit</button>
+                                <button onClick={()=>startVacationEdit(myId,myVacs[origIdx],setMyVacEdit)} style={{background:"#e8f0fc",border:"1px solid #a8c8e0",color:"#1a6fa8",borderRadius:5,padding:"2px 10px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>✏️ Edit</button>
                                 <button onClick={()=>removeMyVac(origIdx)} style={{background:"#fdecec",border:"1px solid #e8a0a0",color:"#a82828",borderRadius:5,padding:"2px 10px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>Remove</button>
                               </>}
                             </>
