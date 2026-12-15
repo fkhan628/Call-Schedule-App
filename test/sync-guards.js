@@ -10741,16 +10741,20 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const hiddenS = nodesS.filter((x) => x.props.hidden || x.props["aria-hidden"] || (x.props.style && (x.props.style.display === "none" || x.props.style.visibility === "hidden" || x.props.style.opacity === 0)));
     const sectionsS = nodesS.filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || "")));
     const MONTHNAME = (mk) => `${vm.runInContext("MO", sandbox)[Number(mk.slice(5)) - 1]} ${mk.slice(0, 4)}`;
-    // (2026-12-04) a month with notes has a third part: "Notes" over a list, one item a note
+    // (2026-12-04) a month with notes has a part after its scope and table: "Notes" over a list, one item a note
     const notesBlockOk = (b) => !!b && b.tag === "div" && b.kids.length === 2 && b.kids[0].tag === "div" && textH(b.kids[0]) === "Notes" && b.kids[1].tag === "ul" && b.kids[1].kids.length > 0 && b.kids[1].kids.every((li) => li.tag === "li" && li.kids.every((t) => typeof t === "string"));
-    const shapeBad = sectionsS.filter((sec) => !((sec.kids.length === 2 || (sec.kids.length === 3 && notesBlockOk(sec.kids[2]))) && sec.kids[0].tag === "div" && textH(sec.kids[0]) === MONTHNAME(sec.props.key)
-      && sec.kids[1].tag === "div" && sec.kids[1].kids.length === 1 && sec.kids[1].kids[0].tag === "table")).map((sec) => sec.props.key);
-    const withNotes = sectionsS.filter((sec) => sec.kids.length === 3).map((sec) => sec.props.key);
+    const shapeBad = sectionsS.filter((sec) => !((sec.kids.length === 3 || (sec.kids.length === 4 && notesBlockOk(sec.kids[3]))) && sec.kids[0].tag === "div" && textH(sec.kids[0]) === MONTHNAME(sec.props.key)
+      && sec.kids[1].tag === "span" && textH(sec.kids[1]) === "All surgeons · 1st call"
+      && sec.kids[2].tag === "div" && sec.kids[2].kids.length === 1 && sec.kids[2].kids[0].tag === "table")).map((sec) => sec.props.key);
+    const withNotes = sectionsS.filter((sec) => sec.kids.length === 4).map((sec) => sec.props.key);
     const titleS = nodesS.filter((x) => x.tag === "div" && textH(x).startsWith("💰 Billing Summary")).sort((a, b) => textH(a).length - textH(b).length)[0]; // the innermost
-    check("DH12 what is drawn is all shown and nothing more: no node hidden (no hidden attribute, aria-hidden, display:none or visibility:hidden); each month is its name (\"November 2026\") over its one table — and, in November and May only, its notes; one paragraph (the explainer); the title reads \"💰 Billing Summary — Monthly, 1st Call Only\"",
+    check("DH12 what is drawn is all shown and nothing more: no node hidden (no hidden attribute, aria-hidden, display:none or visibility:hidden); each month is its name (\"November 2026\") and scope over its one table — and, in November and May only, its notes; one paragraph (the explainer); the title reads \"💰 Billing Summary — Monthly, 1st Call Only\"",
       nodesS.length > 100 && hiddenS.length === 0 && sectionsS.length === 15 && shapeBad.length === 0 && JH(withNotes) === JH(["2026-11", "2026-05"]) && nodesS.filter((x) => x.tag === "p").length === 1
         && !!titleS && textH(titleS) === "💰 Billing Summary — Monthly, 1st Call Only",
       JH({ hidden: hiddenS.map((x) => x.tag + JH(x.props.style || {})).slice(0, 3), shapeBad, withNotes, ps: nodesS.filter((x) => x.tag === "p").length, title: titleS && textH(titleS) }).slice(0, 500));
+    const memberMonths = member && !member.err ? allH(member).filter(n => n.props.className === "billing-month") : [];
+    check("DH12 a member's billing scope names only that member next to every month",
+      memberMonths.length === 14 && memberMonths.every(sec => textH(sec.kids[1]) === "RPC · 1st call"), JH(memberMonths.length));
     const mDark = monthsOf(draw({ dk: true }));
     check("DH12 dark mode draws the same months, rows and cells as light", !!mDark && !!mS && JH(mDark) === JH(mS), mDark ? "" : "no dark render");
     // The JSX text users read is the source's own: a // or /* */ written inside the explainer or the formula note is text there,
@@ -29625,6 +29629,15 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
   check("C8 preview tools, acknowledgment, spacing exceptions and the sole publish action remain in review order",
     order.every((s,i) => preview.includes(s) && (!i || preview.indexOf(s) > preview.indexOf(order[i-1]))) &&
     src.split("onClick={acceptPreview}").length === 2 && preview.includes("Review the Needs your OK items above first"));
+}
+
+{
+  const month = src.slice(src.indexOf('className="billing-month"'),src.indexOf("const billNoteList ="));
+  check("C9 each table scrolls locally, names stay in place, and notes follow the month's full table",
+    src.split('className="stats-scroll" role="region" tabIndex={0}').length === 4 &&
+    src.includes(".stats-scroll :is(th,td):first-child { position: sticky; left: 0;") &&
+    month.includes('canSeeAllBilling ? "All surgeons" : billVisible[0]?.name') &&
+    month.indexOf("</table>") > month.indexOf("{r.hol||") && month.indexOf("billNoteList(billNotes[mk])") > month.indexOf("</table>"));
 }
 
 // ─── Verdict ───

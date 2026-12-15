@@ -265,6 +265,30 @@
       .preview-tools button { flex: 1 1 120px; padding-inline: 6px !important; }
       .preview-publish button { width: 100%; }
     }
+    /* Keep row labels visible and each month with its own notes. Only tables scroll sideways. */
+    .stats-scroll { min-width: 0; max-width: 100%; overscroll-behavior-x: contain; }
+    .stats-scroll table { font-variant-numeric: tabular-nums; }
+    .stats-scroll tr { opacity: 1 !important; }
+    .stats-scroll :is(th,td):not(:first-child) { text-align: right !important; }
+    .stats-scroll :is(th,td):first-child { position: sticky; left: 0; z-index: 1; text-align: left; }
+    #root .stats-scroll td:first-child { background: var(--ui-paper) !important; }
+    #root .stats-scroll th { color: var(--ui-muted) !important; background: var(--ui-page) !important; }
+    #root .stats-scroll td:not(:first-child) { color: var(--ui-ink) !important; font-size: 13px !important; }
+    #root .billing-month td:nth-child(2), #root .stats-monthly td:last-child { color: var(--ui-live) !important; font-weight: 700; font-size: 14px !important; }
+    #root .stats-monthly .regular-label { color: var(--ui-service) !important; }
+    #root .stats-monthly .backup-label, #root .stats-monthly .backup-label + div td:last-child { color: var(--ui-weekend) !important; }
+    .stats-monthly .stats-scroll td { padding-block: 8px !important; }
+    .stats-monthly button { min-height: 44px; font-size: 13px !important; }
+    .billing-month { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; border-top: 1px solid var(--ui-line); padding-top: 14px; }
+    .billing-month > div:first-child { font-size: 17px !important; letter-spacing: 0 !important; text-transform: none !important; margin-bottom: 0 !important; }
+    .billing-month > span { font-size: 13px; font-weight: 600; color: var(--ui-muted); overflow-wrap: anywhere; }
+    .billing-month > .stats-scroll, .billing-month > .billing-notes { flex: 0 0 100%; }
+    #root .billing-notes { padding: 10px 12px; font-size: 13px !important; border-radius: 10px; color: var(--ui-ink) !important; background: var(--ui-page) !important; margin: 0 0 8px !important; overflow-wrap: anywhere; }
+    .billing-notes li + li { margin-top: 6px; }
+    .billing-summary > p, .billing-summary > div:last-child, .stats-monthly > div:last-child { font-size: 13px !important; }
+    @media screen and (max-width: 600px) {
+      .billing-summary, .stats-monthly { padding: 14px 10px !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -14415,7 +14439,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const monthlyShown = surgeons.filter(s => isScheduler || !mySurgeon || mySurgeon === "admin" || s.id === mySurgeon);
 
             return (
-              <div style={css.card}>
+              <div className="stats-monthly" style={css.card}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,flexWrap:"wrap",gap:8}}>
                   <div style={css.cardT}>📊 Monthly Call Summary</div>
                   <button onClick={()=>{
@@ -14435,8 +14459,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
 
                 {/* 1st Call (Regular) */}
-                <div style={{fontSize:11,fontWeight:700,color:"#1a6fa8",marginBottom:4}}>1st Call (Regular)</div>
-                <div style={{overflowX:"auto",marginBottom:14}}>
+                <div className="regular-label" style={{fontSize:15,fontWeight:700,color:"#1a6fa8",marginBottom:4}}>1st Call (Regular)</div>
+                <div className="stats-scroll" role="region" tabIndex={0} aria-label="Monthly first call by surgeon" style={{overflowX:"auto",marginBottom:14}}>
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
                     <thead>
                       <tr style={{borderBottom:"2px solid #d0d8e0"}}>
@@ -14462,8 +14486,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
 
                 {/* 2nd Call (Backup) */}
-                <div style={{fontSize:11,fontWeight:700,color:"#8a6a10",marginBottom:4}}>2nd Call (Backup)</div>
-                <div style={{overflowX:"auto"}}>
+                <div className="backup-label" style={{fontSize:15,fontWeight:700,color:"#8a6a10",marginBottom:4}}>2nd Call (Backup)</div>
+                <div className="stats-scroll" role="region" tabIndex={0} aria-label="Monthly backup by surgeon" style={{overflowX:"auto"}}>
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
                     <thead>
                       <tr style={{borderBottom:"2px solid #d8c880"}}>
@@ -14606,9 +14630,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 const billTh = {...thS2,color:"#5a6a78",padding:"4px 4px",letterSpacing:0};
                 const billTd = {...tdS,padding:"7px 4px"};
                 return (
-                  <div key={mk} style={{marginBottom:16}}>
+                  <div key={mk} className="billing-month" style={{marginBottom:16}}>
                     <div style={{fontSize:12,fontWeight:700,color:dk?"#5aafe8":"#1a6fa8",marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>{moLabel(mk)}</div>
-                    <div style={{overflowX:"auto"}}>
+                    <span>{canSeeAllBilling ? "All surgeons" : billVisible[0]?.name || "My shifts"} · 1st call</span>
+                    <div className="stats-scroll" role="region" tabIndex={0} aria-label={moLabel(mk) + " billing"} style={{overflowX:"auto"}}>
                       <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                         <thead>
                           <tr style={{borderBottom:"1px solid #d0d8e0"}}>
@@ -14647,13 +14672,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // here is set). The status line's colours, 4.5:1+ on the card in both modes; in the "Last 12 months" box the
             // dark sheet's "details div" colour decides, as for the months' names.
             const billNoteList = (list) => (
-              <div style={{fontSize:11,lineHeight:1.5,color:dk?"#a8b8c8":"#3a4a58",marginTop:6}}>
+              <div className="billing-notes" style={{fontSize:11,lineHeight:1.5,color:dk?"#a8b8c8":"#3a4a58",marginTop:6}}>
                 <div style={{fontWeight:700}}>Notes</div>
                 <ul style={{margin:"2px 0 0",paddingLeft:16}}>{list.map((n, i) => <li key={i}>{n.text}</li>)}</ul>
               </div>
             );
             return (
-            <div style={css.card}>
+            <div className="billing-summary" style={css.card}>
               <div style={css.cardT}>💰 Billing Summary <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— Monthly, 1st Call Only</span></div>
               {billView.caption && (
                 /* What is open and why it ends there (owner 2026-10-20), from the real dates. 4.5:1+ on the card in both modes. */
