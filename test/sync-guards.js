@@ -13175,9 +13175,60 @@ console.log("\nAT. A trade waiting on your answer");
     count(ACC7) === 1 && count("<button onClick={()=>acceptTradeRequest(r)}") === 1 && iCan7 > 0 && iAcc7 > iCan7 && iDec7 > iAcc7 && iDec7 - iCan7 < 900, JSON.stringify({ iCan7, iAcc7, iDec7 }));
 }
 
+// A7 APP call row. Real writer, fake REST endpoint. Reorder the two commits if allowed.
+{
+  const html = src.replace(/\r/g, ""), factory = html.match(/function createAppCalls\([\s\S]*?\n\}/);
+  const fri = "2026-12-18", sat = "2026-12-19", sun = "2026-12-20";
+  const first = {[fri]:"a1"}, both = {...first, [sat]:"a2"}, epoch = {current:0};
+  let row = {id:"main", data:{}, updated_at:"2026-12-14T10:00:00+00:00"}, shown, release, writes = 0, reads = 0, retry = false;
+  let peer, lost = false, badRead = false;
+  const fetch = async (url, opts) => {
+    const reply = rows => ({ok:true, json:async () => rows});
+    if (!opts.method) { reads++; return badRead ? {ok:false} : reply(row ? [row] : []); }
+    if (++writes === 1) await new Promise(r => { release = r; });
+    if (peer) { row = {...row, data:{...row.data,...peer}, updated_at:"2027-01-01T01:00:01Z"}; peer = null; }
+    if (row && opts.method !== "PATCH") throw Error("blind upsert");
+    if (row && !url.endsWith("&updated_at=eq." + encodeURIComponent(row.updated_at))) return reply([]);
+    row = JSON.parse(opts.body);
+    if (lost) { lost = false; throw Error("reply lost"); }
+    return reply([row]);
+  };
+  const make = factory && vm.runInNewContext("("+factory[0]+")", {fetch, SUPABASE_URL:"mock", dbAuthHeaders:()=>({}),
+    AbortController, setTimeout, clearTimeout, confirm:()=>{ const yes = retry; retry = false; return yes; }});
+  check("A7 Setup, week edits and paint share one APP call writer. Both reads guard adoption",
+    !!make && (html.match(/appCalls\.save\(/g)||[]).length === 2 && (html.match(/appCalls\.beginRead\(\)/g)||[]).length === 2);
+  if (make) {
+    const q = make(epoch, {current:null}, data => {shown = data;});
+    const late = q.beginRead(), one = q.save({}, first), two = q.save(first, both);
+    await new Promise(r => setImmediate(r));
+    const waiting = writes === 1 && reads === 1 && !!release && !q.canReset();
+    const during = q.beginRead(); during({data:{}});
+    check("A7 a second tap waits for the first commit. Polling cannot replace a pending edit", waiting && shown === undefined);
+    if (release) release();
+    const results = await Promise.all([one,two]);
+    late({data:{}}); during({data:first});
+    check("A7 both rapid edits survive. A pre-commit read arriving after success is ignored",
+      results.every(r=>r.ok) && writes === 2 && row.data[fri] === "a1" && row.data[sat] === "a2" && shown === row.data);
+    peer = {[sun]:"a3"};
+    const merged = await q.save(both, {[sat]:"a2"});
+    check("A7 another device changed Sunday between read and write. Only Friday is cleared",
+      merged.ok && writes === 4 && !row.data[fri] && row.data[sat] === "a2" && row.data[sun] === "a3");
+    const clash = await q.save({}, {[sun]:"a4"});
+    check("A7 a conflicting assignment is kept and the editor gets the date", clash.error?.includes(sun) && writes === 4 && row.data[sun] === "a3");
+    lost = retry = true;
+    const retried = await q.save(row.data, {...row.data,[fri]:"a1"}, true);
+    check("A7 retry after a lost reply confirms the commit without a second write", retried.ok && writes === 5 && !retry);
+    badRead = true;
+    const failed = await q.save(row.data, {});
+    const before = reads, stale = q.save(row.data, {}); epoch.current++;
+    check("A7 no write after a failed read, no queued request as another user", !!failed.error && !!(await stale).error && writes === 5 && reads === before);
+  }
+}
+// End A7 APP call regression
+const tellA7 = (src.replace(/\r/g, "").match(/  function tellWeekEdits\([\s\S]*?\n  \}/)||[""])[0];
 // ─── AB. APP call-shift edits wait for the APP-shift row (2026-10-11, audit QW4 + its review) ───
-// Every APP write upserts the WHOLE app_shifts_data 'main' map (no CAS, no
-// snapshot, no restore path). If the read failed, appShifts stayed at its
+// Every APP edit used to upsert the WHOLE main map without comparing stamps.
+// Still no snapshot or restore path. If the read failed, appShifts stayed at its
 // initial {} and the next tap — or ANY week-editor save, which wrote its 7-day
 // APP draft back unconditionally — replaced every APP's assignments. The
 // day-off row already had this guard; now the call-shift row does too, and the
@@ -13193,8 +13244,8 @@ console.log("\nAT. A trade waiting on your answer");
   const addSrc = arrowBody("const addAppShift = () => {", "() => {");
   const rmBody = arrowBody("const rmAppShift = (ds) => {", "(ds) => {");
   const paintBody = arrowBody("const commitAppPaint = async (draft) => {", "async (draft) => {");
-  const saveBody = arrowBody("const saveAppShifts = async (next, said) => {", "async (next, said) => {"); // (changed ON PURPOSE 2026-11-02, DD4: + Assign's saved line, said once it has saved)
-  const ENV = "appShiftsLoaded, appShifts, appDate, appPerson, showToast, setAppShifts, saveAppShifts, logAudit, nameOf, setAppDate, supabase, APP_SHIFTS_NOT_LOADED, setSaveError, setSaveStatus, sessionEpochRef, confirm"; // (22/n: saveAppShifts / commitAppPaint read the session at the call — review r5 fix-1)
+  const saveBody = arrowBody("const saveAppShifts = async (next, said, done) => {", "async (next, said, done) => {"); // (changed ON PURPOSE 2026-11-02, DD4: + Assign's saved line, said once it has saved)
+  const ENV = "appCalls, appShiftsLoaded, appShifts, appDate, appPerson, showToast, setAppShifts, saveAppShifts, logAudit, nameOf, setAppDate, supabase, APP_SHIFTS_NOT_LOADED, setSaveError, setSaveStatus, sessionEpochRef, confirm"; // (22/n: saveAppShifts / commitAppPaint read the session at the call — review r5 fix-1)
   // (Changed ON PURPOSE 2026-11-02, DD2: the APP ✕ asks first — confirm, answered OK here; DD2 runs the question and its Cancel.)
   const mk = (body) => { try { return body ? vm.runInContext(`(function (env) { const { ${ENV} } = env; return (${body}); })`, sandbox) : null; } catch (ex) { return null; } };
   const mkAdd = mk(addSrc), mkRm = mk(rmBody), mkPaint = mk(paintBody), mkSave = mk(saveBody);
@@ -13204,7 +13255,7 @@ console.log("\nAT. A trade waiting on your answer");
       appShiftsLoaded: loaded, appShifts: { "2026-10-12": "a1", "2026-10-13": "a2" }, appDate: "2026-10-14", appPerson: "a3",
       showToast: (m) => rec.toasts.push(String(m)), setAppShifts: (x) => rec.sets.push(x), saveAppShifts: (x) => rec.saves.push(x),
       logAudit: () => {}, nameOf: (x) => x, setAppDate: () => {}, setSaveError: () => {}, setSaveStatus: () => {},
-      supabase: { from: () => ({ upsert: async (row) => { rec.upserts++; rec.rows.push(row); return { error: null }; } }) },
+      appCalls: { save: async (_, data) => { rec.upserts++; rec.rows.push({id:"main",data}); return {ok:true}; } },
       APP_SHIFTS_NOT_LOADED: "APP shifts haven't loaded yet",
       sessionEpochRef: { current: 0 }, confirm: () => true,
     }, over) };
@@ -13228,7 +13279,7 @@ console.log("\nAT. A trade waiting on your answer");
   // AB2 — the REAL saveWeekEdits
   {
     const i = nsrcAB.indexOf("const saveWeekEdits = useCallback((openAfter) => {"), e = i < 0 ? -1 : nsrcAB.indexOf("\n  }, [editWeekModal,", i);
-    const weBody = i < 0 || e < 0 ? null : "(openAfter) => {" + nsrcAB.slice(i + "const saveWeekEdits = useCallback((openAfter) => {".length, e) + "\n  }";
+    const weBody = i < 0 || e < 0 ? null : "(openAfter) => {" + tellA7 + nsrcAB.slice(i + "const saveWeekEdits = useCallback((openAfter) => {".length, e) + "\n  }";
     // (sync v2 14/n: the save is the editor's pure merge, mergeEditorEdits — the real one, from the engine's anchors)
     const WE_ENV = "editWeekModal, schedule, appShifts, appShiftsLoaded, openWeekEditor, setEditWeekModal, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse, sfSlotDays, confirm, pushUndo, updateSchedule, scheduleRef, schedEditable, schedSyncRef, mergeEditorEdits, SHIFT_LABELS, backupMondaySet, fierceBackupSet, surgeons, showToast, APP_SHIFTS_NOT_LOADED, setAppShifts, saveAppShifts, logAudit, nameOf, aMap, sMap, schedulerAdminIds, addNotification, sendEmailNotif, setTimeout";
     let mkWE = null; try { mkWE = weBody ? vm.runInContext(`(function (env) { const { ${WE_ENV} } = env; return (${weBody}); })`, sandbox) : null; } catch (ex) { mkWE = null; }
@@ -13244,13 +13295,13 @@ console.log("\nAT. A trade waiting on your answer");
       const latest = movedUnderneath ? { ...wk, dayCall: "s5" } : wk;
       const env = {
         editWeekModal: { mondayStr: MON, appsBase, openWeek: wk, openEpoch: 3, draft: { dayCall: surgeonChange ? "s7" : "s1", nights: { ...wk.nights }, dayCallOverrides: {}, apps: draftApps, reason: "" } },
-        schedule: { [MON]: latest }, appShifts: real, appShiftsLoaded: loaded, openWeekEditor: () => {}, setEditWeekModal: (x) => { if (x === null) rec.closed++; },
+        schedule: { [MON]: latest }, appShifts: { ...real, "2026-10-15": "a6", "2026-10-21": "a5" }, appShiftsLoaded: loaded, openWeekEditor: () => {}, setEditWeekModal: (x) => { if (x === null) rec.closed++; },
         silvisActive: false, silvisFakId: null, silvisDays: { primary: new Set() }, silvisBlock: () => null, silvisRefuse: () => false, sfSlotDays: () => [],
         confirm: () => true, pushUndo: () => {}, updateSchedule: () => { rec.schedSets++; }, scheduleRef: { current: { [MON]: latest } }, schedEditable: () => true,
         schedSyncRef: { current: { epochOf: () => movedUnderneath ? 4 : 0 } }, mergeEditorEdits: mergeAB, SHIFT_LABELS: { dayCall: "Service Week (incl. Sat)" }, backupMondaySet: new Set(), fierceBackupSet: new Set(),
         surgeons: ["s1", "s2", "s3", "s4", "s5", "s6", "s7"].map(id => ({ id, name: id.toUpperCase() })),
         showToast: (m) => rec.toasts.push(String(m)), APP_SHIFTS_NOT_LOADED: "APP shifts haven't loaded yet",
-        setAppShifts: (u) => rec.appSets.push(u), saveAppShifts: (x) => rec.saves.push(x),
+        setAppShifts: (u) => rec.appSets.push(u), saveAppShifts: (x, said, done) => { rec.saves.push(x); if (done) done(true); },
         logAudit: (a, msg, meta) => rec.audits.push(meta), nameOf: (x) => x, aMap: {}, sMap: {}, schedulerAdminIds: ["s6"],
         addNotification: (t, title, msg) => rec.notifs.push(msg), sendEmailNotif: () => {}, setTimeout: () => {},
       };
@@ -13299,8 +13350,8 @@ console.log("\nAT. A trade waiting on your answer");
   check("AB3 the APP card disables + Assign and Paint Month until the row loads, and says why",
     count("disabled={!appShiftsLoaded}") === 1 && count("disabled={!appShiftsLoaded || !appPerson}") === 1 && count("⚠ {APP_SHIFTS_NOT_LOADED}") === 1);
   {
-    const s1 = envAB(true, { supabase: { from: () => ({ upsert: async () => ({ error: { code: "42501", message: "denied" } }) }) } });
-    const s2 = envAB(true, { supabase: { from: () => ({ upsert: async () => { throw new TypeError("Failed to fetch"); } }) } });
+    const s1 = envAB(true, {appCalls:{save:async () => ({error:"denied"})}});
+    const s2 = envAB(true, {appCalls:{save:async () => {throw new TypeError("Failed to fetch");}}});
     if (mkSave) { await mkSave(s1.env)({}); await mkSave(s2.env)({}); }
     check("AB3 a failed APP save toasts (it only set a status line before) — for an error result and for a thrown request",
       !!mkSave && /Couldn't save APP shifts/.test(s1.rec.toasts.join(" ")) && /Couldn't save APP shifts/.test(s2.rec.toasts.join(" ")), JSON.stringify([s1.rec.toasts, s2.rec.toasts]));
@@ -19637,7 +19688,7 @@ await (async () => {
         const r = { toasts: [], sets: [], saves: [], audits: [], dates: [], asked: [] };
         try {
           fn({ appShiftsLoaded: o.loaded !== false, appShifts: cloneD(MAPA), appDate: o.date, appPerson: o.app, showToast: (m, t) => r.toasts.push([String(m), t || "info"]),
-            setAppShifts: (x) => r.sets.push(x), saveAppShifts: (x) => r.saves.push(x), logAudit: (a, m, meta) => r.audits.push([a, m, meta]), nameOf: nameOfD, setAppDate: (v) => r.dates.push(v),
+            setAppShifts: (x) => r.sets.push(x), saveAppShifts: (x, said, done) => { r.saves.push(x); if (done) done(true); }, logAudit: (a, m, meta) => r.audits.push([a, m, meta]), nameOf: nameOfD, setAppDate: (v) => r.dates.push(v),
             APP_SHIFTS_NOT_LOADED: "APP shifts haven't loaded yet", confirm: (q) => { r.asked.push(q); return o.answer !== false; }, Date: DateD })(arg);
         } catch (ex) { r.threw = String(ex).slice(0, 160); }
         return r;
@@ -19821,13 +19872,14 @@ await (async () => {
         bad.length === 0 && none.calls.length === 0 && none.resets.length === 0, bad.join(" | "));
     }
     // saveAppShifts (the real one, today's and 3200f94's): the line once saved
-    const SA = "supabase, setSaveError, setSaveStatus, showToast, setTimeout, sessionEpochRef, console";
-    const saN = compileD(SA, fnOf("async (next, said) => {", cutD("  const saveAppShifts = async (next, said) => {", "\n  };")), "dd-saveapp.js"), saO = compileD(SA, fnOf("async (next) => {", OLD.saveAppShifts), "dd-saveapp-old.js");
+    const SA = "appCalls, appShifts, supabase, setSaveError, setSaveStatus, showToast, setTimeout, sessionEpochRef, console";
+    const saN = compileD(SA, fnOf("async (next, said, done) => {", cutD("  const saveAppShifts = async (next, said, done) => {", "\n  };")), "dd-saveapp.js"), saO = compileD(SA, fnOf("async (next) => {", OLD.saveAppShifts), "dd-saveapp-old.js");
     if (!saN || !saO) check("DD4 saveAppShifts (today's and 3200f94's) is extractable and compiles", false, JD({ now: !!saN, old: !!saO }));
     else {
       const runSA = async (fn, args, o = {}) => {
         const r = { toasts: [], status: [], errs: [], upserts: [] }, ep = { current: 1 };
-        await fn({ supabase: { from: () => ({ upsert: async (row) => { r.upserts.push(row.data); if (o.signOut) ep.current++; if (o.throws) throw new TypeError("Failed to fetch"); return { error: o.fails ? { code: "42501" } : null }; } }) },
+        const supabase = { from: () => ({ upsert: async (row) => { r.upserts.push(row.data); if (o.signOut) ep.current++; if (o.throws) throw new TypeError("Failed to fetch"); return { error: o.fails ? { code: "42501" } : null }; } }) };
+        await fn({supabase, appShifts:{}, appCalls:{save:(_,data)=>supabase.from().upsert({data})},
           setSaveError: (v) => r.errs.push(v), setSaveStatus: (v) => r.status.push(v), showToast: (m, t) => r.toasts.push([String(m), t || "info"]), setTimeout: () => {}, sessionEpochRef: ep, console: { error() {} } })(...args);
         return r;
       };
@@ -20026,7 +20078,7 @@ await (async () => {
   // (changed ON PURPOSE 2026-11-02, integration: OLD.saveWeekEdits re-frozen with ↩ Undo's step label and DF2's dated notices)
   {
     const WE = "editWeekModal, schedule, appShifts, appShiftsLoaded, openWeekEditor, setEditWeekModal, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse, sfSlotDays, confirm, pushUndo, updateSchedule, scheduleRef, schedEditable, schedSyncRef, mergeEditorEdits, SHIFT_LABELS, backupMondaySet, fierceBackupSet, surgeons, showToast, APP_SHIFTS_NOT_LOADED, setAppShifts, saveAppShifts, logAudit, nameOf, aMap, sMap, schedulerAdminIds, addNotification, sendEmailNotif, setTimeout"; // AB2's list
-    const weN = compileD(WE, fnOf("(openAfter) => {", cutD("  const saveWeekEdits = useCallback((openAfter) => {", "\n  }, [editWeekModal,")), "dd-save.js"), weO = compileD(WE, fnOf("(openAfter) => {", OLD.saveWeekEdits), "dd-save-old.js");
+    const weN = compileD(WE, fnOf("(openAfter) => {" + tellA7, cutD("  const saveWeekEdits = useCallback((openAfter) => {", "\n  }, [editWeekModal,")), "dd-save.js"), weO = compileD(WE, fnOf("(openAfter) => {", OLD.saveWeekEdits), "dd-save-old.js");
     let mergeD = null; try { const se = require("./sync-engine-se.js"); mergeD = se.compileMerge(se.extractEngine(src)); } catch (ex) { mergeD = null; }
     if (!weN || !weO || !mergeD) check("DD9 saveWeekEdits (today's and the fixture's) and mergeEditorEdits are extractable and compile", false, JD({ now: !!weN, old: !!weO, merge: !!mergeD }));
     else {
@@ -20047,7 +20099,7 @@ await (async () => {
             scheduleRef: { current: { [MON]: latest } }, schedEditable: () => true, schedSyncRef: { current: { epochOf: () => (o.moved ? 4 : 0) } }, mergeEditorEdits: mergeD,
             SHIFT_LABELS: vm.runInContext("SHIFT_LABELS", sandbox), backupMondaySet: new Set(), fierceBackupSet: new Set(), surgeons: S7D,
             showToast: (m, t) => ev.push(["toast", String(m), t || "info"]), APP_SHIFTS_NOT_LOADED: "APP shifts haven't loaded yet",
-            setAppShifts: (u) => ev.push(["apps", u(Object.assign({}, APPS0))]), saveAppShifts: (x) => ev.push(["saveApps", x]), logAudit: (a, msg, meta) => ev.push(["audit", a, msg, meta]),
+            setAppShifts: (u) => { const event = ["apps"]; ev.push(event); event.push(u({ ...APPS0 })); }, saveAppShifts: (x, said, done) => { ev.push(["saveApps", x]); if (done) done(true); }, logAudit: (a, msg, meta) => ev.push(["audit", a, msg, meta]),
             nameOf: nameOfD, aMap: aMapD, sMap: sMapD, schedulerAdminIds: ["s6", "admin"], addNotification: (...a) => ev.push(["notify", ...a]), sendEmailNotif: (...a) => ev.push(["email", ...a]),
             setTimeout: (f, ms) => ev.push(["later", ms]) })(o.next || null);
         } catch (ex) { ev.push(["threw", String(ex).slice(0, 160)]); }
@@ -22655,7 +22707,7 @@ await (async () => {
     let merge = null; try { const seDF = require("./sync-engine-se.js"); merge = seDF.compileMerge(seDF.extractEngine(src)); } catch (ex) { merge = null; }
     const weSrc = afterDF("  const saveWeekEdits = useCallback((openAfter) => {", "\n  }, [editWeekModal,");
     const WE_ENV = "editWeekModal, schedule, appShifts, appShiftsLoaded, openWeekEditor, setEditWeekModal, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse, sfSlotDays, confirm, pushUndo, updateSchedule, scheduleRef, schedEditable, schedSyncRef, mergeEditorEdits, SHIFT_LABELS, backupMondaySet, fierceBackupSet, surgeons, showToast, APP_SHIFTS_NOT_LOADED, setAppShifts, saveAppShifts, logAudit, nameOf, aMap, sMap, schedulerAdminIds, addNotification, sendEmailNotif, setTimeout";
-    const weCode = weSrc && "(openAfter) => {" + weSrc + "\n  }";
+    const weCode = weSrc && "(openAfter) => {" + tellA7 + weSrc + "\n  }";
     const weNew = fnDF(WE_ENV, weCode, sandbox), weOld = fnDF(WE_ENV, weCode, OLD_DF);
     const MON = "2026-12-14", WK = { dayCall: "s5", nights: { mon: "s2", tue: "s7", wed: "s4", thu: "s1", wknd: "s6" }, off: "s3" }, APPS = { "2026-12-17": "a1" };
     const runWE = (mk, edit, reason) => {
@@ -22670,7 +22722,7 @@ await (async () => {
           sfSlotDays: () => [], confirm: (q) => { rec.confirms.push(q); return true; }, pushUndo: () => { rec.undo++; }, updateSchedule: (f) => rec.writes.push(f({ [MON]: JSON.parse(J(week)) })),
           scheduleRef: { current: { [MON]: week } }, schedEditable: () => true, schedSyncRef: { current: { epochOf: () => 0 } }, mergeEditorEdits: merge, SHIFT_LABELS: H.SHIFT_LABELS,
           backupMondaySet: new Set(), fierceBackupSet: new Set(), surgeons: SURG, showToast: (m, t) => rec.toasts.push((t || "info") + ": " + m), APP_SHIFTS_NOT_LOADED: "APP shifts haven't loaded yet",
-          setAppShifts: (u) => rec.appSets.push(typeof u === "function" ? u(Object.assign({}, APPS)) : u), saveAppShifts: (x) => rec.saves.push(x),
+          setAppShifts: (u) => rec.appSets.push(typeof u === "function" ? u(Object.assign({}, APPS)) : u), saveAppShifts: (x, said, done) => { rec.saves.push(x); if (done) done(true); },
           logAudit: (a, m, meta) => rec.audits.push([a, m, meta]), nameOf: (id) => (sMap[id] || aMap[id] || {}).name || id, aMap, sMap, schedulerAdminIds: ["s6"],
           addNotification: (type, title, msg, data, to) => rec.notes.push([type, title, msg, data, (to || []).slice().sort()]),
           sendEmailNotif: (type, data, to) => rec.emails.push([type, data, (to || []).slice().sort()]), setTimeout: () => {} })(null);
@@ -25849,7 +25901,7 @@ await (async () => {
   const oweF = oweSrc && fnG("scheduleRef, parse, addD, fmt, appShifts, appShiftsLoaded, setEditWeekModal, schedSyncRef", "(mondayStr) => {" + oweSrc + "\n  }");
   const weSrc = after("  const saveWeekEdits = useCallback((openAfter) => {", "\n  }, [editWeekModal,");
   const weF = weSrc && fnG("editWeekModal, schedule, appShifts, appShiftsLoaded, openWeekEditor, setEditWeekModal, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse, sfSlotDays, confirm, pushUndo, updateSchedule, scheduleRef, schedEditable, schedSyncRef, mergeEditorEdits, SHIFT_LABELS, backupMondaySet, fierceBackupSet, surgeons, showToast, APP_SHIFTS_NOT_LOADED, setAppShifts, saveAppShifts, logAudit, nameOf, aMap, sMap, schedulerAdminIds, addNotification, sendEmailNotif, setTimeout",
-    "(openAfter) => {" + weSrc + "\n  }");
+    "(openAfter) => {" + tellA7 + weSrc + "\n  }");
   const noteSrc = after("            const adoptRefused = ", ";\n");
   const noteF = noteSrc && fnG("editWeekModal, appsBase, draft, schedule, mondayStr, mergeEditorEdits, schedSyncRef", noteSrc);
   const dirtySrc = after("            // Detect unsaved changes: what was changed IN THIS EDITOR", "\n            // After someone else's copy");
@@ -26562,7 +26614,7 @@ await (async () => {
 
   // SZ2 — the load effect: its first pass and the minute's refresh keep the lists when the read isn't sent
   const L0 = "  // ─── Supabase: Load on mount + real-time sync ───\n  useEffect(() => {", lBody = between(L0, "\n  }, [reloadTrigger]);");
-  const LOAD_NAMES = "loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, refreshListsRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval, sessionEpochRef = { current: 0 }, offlineSnapRef = { current: null }, DSG_NET = { lastGoodAt: 1 }, DSG_KEEP = { read: () => null }, dsgKeepWho = () => null, enterOfflineCopy = () => false, setKeepNudge = () => {}, DSG_WATCH = { ms: () => 12000, bump: () => {}, reset: () => {} }"; // (+ sessionEpochRef: changed ON PURPOSE 2026-12-06, DAV's list epoch — the six list reads take the session) (+ the offline names, 2026-12-06, SEC: the database always answers here (lastGoodAt 1), so no kept copy shows — section OF runs the offline path)
+  const LOAD_NAMES = "appCalls = { beginRead: () => () => {} }, loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, refreshListsRef, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval, sessionEpochRef = { current: 0 }, offlineSnapRef = { current: null }, DSG_NET = { lastGoodAt: 1 }, DSG_KEEP = { read: () => null }, dsgKeepWho = () => null, enterOfflineCopy = () => false, setKeepNudge = () => {}, DSG_WATCH = { ms: () => 12000, bump: () => {}, reset: () => {} }"; // (+ sessionEpochRef: changed ON PURPOSE 2026-12-06, DAV's list epoch — the six list reads take the session) (+ the offline names, 2026-12-06, SEC: the database always answers here (lastGoodAt 1), so no kept copy shows — section OF runs the offline path)
   let mkLoad = null;
   try { mkLoad = lBody && vm.runInContext(`(function (env) { const { ${LOAD_NAMES} } = env; return () => {${lBody}\n  }; })`, sandbox, { filename: "sz-load.js" }); } catch (ex) { mkLoad = null; }
   check("SZ2 the load effect is extractable", typeof mkLoad === "function");
