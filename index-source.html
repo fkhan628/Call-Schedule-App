@@ -234,7 +234,8 @@
       .request-body > div > div:has(> button + button) { flex-basis: 100%; }
       .request-body > div > div > button { flex: 1 1 auto; }
     }
-    /* On phones the tools stay by the title. The tabs have their own horizontal scroll area. */
+    /* On phones the tools stay by the title. The tabs wrap into rows and never scroll sideways (Faraz, 2026-12-15:
+       fit the screen's width whenever possible): six or more tabs go four to a row, fewer share one row. */
     .schedule-tabs, .schedule-tools { display: contents; }
     @media screen and (max-width: 600px) {
       .member-header { display: grid !important; grid-template-columns: minmax(0,1fr) auto; padding: 10px 12px 3px !important; gap: 3px 8px !important; }
@@ -243,10 +244,14 @@
       .member-header .schedule-identity h1 { font-size: 17px !important; line-height: 1.16; }
       .schedule-tools { display: flex; grid-row: 1; grid-column: 2; align-items: flex-end; flex-direction: column; gap: 2px; }
       .schedule-tools > button { min-height: 44px; min-width: 44px; padding: 4px 7px !important; border-radius: 12px !important; }
-      .schedule-tabs { display: flex; position: relative; grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: nowrap; gap: 3px; padding: 6px 5px 5px 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
-      .schedule-tabs > button { flex: 1 0 auto; min-height: 44px; white-space: nowrap; border-radius: 10px !important; padding: 6px 9px !important; font-size: 13px !important; }
+      .schedule-tabs { display: flex; position: relative; grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: wrap; gap: 7px 3px; padding: 6px 5px 5px 2px; }
+      .schedule-tabs > button { flex: 1 1 auto; min-height: 44px; white-space: nowrap; border-radius: 10px !important; padding: 6px 9px !important; font-size: 13px !important; }
+      .schedule-tabs:has(> button:nth-child(6)) > button { flex: 1 1 calc(25% - 3px); }
       #root .schedule-tabs > button:not([aria-current]) { color: var(--ui-muted) !important; border-color: var(--ui-line) !important; }
       #root .schedule-tabs > [aria-current] { background: var(--ui-action) !important; color: var(--ui-white) !important; border-color: var(--ui-action) !important; }
+    }
+    @media screen and (max-width: 360px) {
+      .schedule-tabs > button { padding: 6px 5px !important; font-size: 12px !important; }
     }
     /* Keep the publish decision with the review, separate from search and discard. */
     .preview-tools button, .preview-review label { min-height: 44px; }
