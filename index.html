@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-qeHW601VLQsRAJbTQY+NO4eRkwIeywPtTuR5ZRIqS3w=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-U3TA8BwB9WPFD7T97g1BIqFjWzc6cnFiVVasC+Kk49U=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-fmiZuagAA3Fc/P50NPMFl7yg3uGCbCFmWwAaYU/imqw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-wWpqSoRZrOWw+PLadGXrh15ZHdvzBnwVyejRPyz+Ed8=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15n";
+    var APP_VERSION = "2026.12.15o";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -2283,6 +2283,7 @@ function CallSchedule() {
     return ((_surgeons$find = surgeons.find(s => s.id === id)) === null || _surgeons$find === void 0 ? void 0 : _surgeons$find.name) || ((_apps$find = apps.find(a => a.id === id)) === null || _apps$find === void 0 ? void 0 : _apps$find.name) || id || "?";
   };
   const logAudit = (action, summary, details, hdrs) => {
+    const failed = status => console.error("audit log failed", action, Number.isInteger(status) ? `HTTP ${status}` : "insert not confirmed");
     (async () => {
       try {
         var _surgeons$find2;
@@ -2302,10 +2303,16 @@ function CallSchedule() {
             }),
             body: JSON.stringify(row)
           });
-          if (!res.ok) throw new Error(`audit_log insert: HTTP ${res.status}`);
-        } else await db.insert("audit_log", row);
-      } catch (e) {
-        console.error("audit log failed", e);
+          if (!res.ok) failed(res.status);
+        } else {
+          const {
+            error,
+            status
+          } = await db.insert("audit_log", row);
+          if (error != null || status != null && (status < 200 || status >= 300)) failed(status);
+        }
+      } catch (_unused) {
+        failed();
       }
     })();
   };
@@ -2726,7 +2733,7 @@ function CallSchedule() {
         if (ep !== sessionEpochRef.current) return false;
         if (!found || id != null && found !== id) return failed(false, res.status);
         id = found;
-      } catch (_unused) {
+      } catch (_unused2) {
         return failed(false);
       }
     }
@@ -2747,7 +2754,7 @@ function CallSchedule() {
           if ((await one(res, newStart, newEnd)) !== id) return failed(true, res.status);
           if (ep !== sessionEpochRef.current) return false;
           timeOffLoadSeqRef.current.del++;
-        } catch (_unused2) {
+        } catch (_unused3) {
           return failed(true);
         }
       }
