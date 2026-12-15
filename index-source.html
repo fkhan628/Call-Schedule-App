@@ -10005,22 +10005,25 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     return { out: countVacDaysInWindow(pStart, pEnd), pStart, pEnd, hasPeriod: !!(pStart && pEnd) };
   }, [vacations, surgeons, apps, madeMondays]);
   // Day-level "this person actually WORKED this calendar day" set — used ONLY
-  // by the year vacation table to exclude worked-vacation days. Mapping:
-  // Service Week covers Mon–Sat (a per-day dayCallOverride moves that day to
-  // the covering surgeon); each weeknight covers its own day; Weekend covers
-  // Fri/Sat/Sun; an APP works a day when appShifts assigns it to them.
+  // by the year vacation table to exclude worked-vacation days. A15: take
+  // holiday and swap coverage from the same rows as the calendar. Coverage
+  // replaces all ordinary roles on its date, including service overrides.
   const workedDaySet = useMemo(() => {
     const set = new Set();
+    const add = (id, ds) => { if (id) set.add(id + "|" + ds); };
     Object.entries(schedule).forEach(([mStr, wk]) => {
-      const mon = parse(mStr);
-      const dayOf = (i) => fmt(addD(mon, i)); // 0=Mon … 6=Sun
-      const ov = wk.dayCallOverrides || {};
-      if (wk.dayCall) for (let i = 0; i <= 5; i++) { const ds = dayOf(i); set.add((ov[ds] || wk.dayCall) + "|" + ds); }
-      const n = wk.nights || {};
-      ["mon","tue","wed","thu"].forEach((sk, i) => { if (n[sk]) set.add(n[sk] + "|" + dayOf(i)); });
-      if (n.wknd) [4,5,6].forEach(i => set.add(n.wknd + "|" + dayOf(i)));
+      const { days, covers } = weekHolders(mStr, wk);
+      covers.forEach(c => add(c.sid, c.ds));
+      days.forEach(d => {
+        if (d.cover) return; // even an unassigned coverage row hides the regular slots
+        add(d.svc || d.sat, d.ds);
+        add(d.night, d.ds);
+        // Keep this card's Fri/Sat/Sun convention, including the original
+        // weekend holder on a Sunday handoff. The calendar has no Sat weekend row.
+        add(d.i === 5 ? wk.nights?.wknd : d.wkndFri || d.wkndSun, d.ds);
+      });
     });
-    Object.entries(appShifts).forEach(([ds, aid]) => { if (aid) set.add(aid + "|" + ds); });
+    Object.entries(appShifts).forEach(([ds, aid]) => add(aid, ds));
     return set;
   }, [schedule, appShifts]);
   // Year vacation days (FAK-resolved 2026-07-18): window = the DERIVED
