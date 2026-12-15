@@ -12435,7 +12435,7 @@ console.log("\nAQ. calendar says why a month is blank");
   const between = iClose >= 0 && iHdr > iClose ? src.slice(iClose + 5, iHdr) : "";
   check("AQ4 the line is in the Calendar view once, after the Schedule Warnings and right before the weekday header (nothing in between but the header's grid)",
     count("calMonthStatus(schedule, calYear, calMonth)") === 1 && count(HDR) === 1 && iCal >= 0 && iCal < iWarn && iWarn < iUse && iUse < iHdr && iHdr < iNext
-      && /^\s*<div style=\{\{display:"grid",gridTemplateColumns:"repeat\(7,minmax\(0,1fr\)\)",gap:1,marginBottom:1\}\}>\s*$/.test(between),
+      && /^\s*<div className="month-head" style=\{\{display:"grid",gridTemplateColumns:"repeat\(7,minmax\(0,1fr\)\)",gap:1,marginBottom:1\}\}>\s*$/.test(between),
     `${iCal} < ${iWarn} < ${iUse} < ${iHdr} < ${iNext}; between: ${JSON.stringify(between.slice(0, 120))}`);
   // (changed ON PURPOSE 2026-11-02, review of the quick wins: the line may READ the sync status's two load flags —
   // schedSync.seeded and schedSync.loadFailed, nothing else of it; schedSyncRef, the engine, stays out)
@@ -29558,6 +29558,15 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
   check("C1 current holder, overnight APP and today's assignments retain their order and both handoff legs",
     current > 0 && overnight > current && shifts > overnight && card.indexOf("todayCall.weekendHandoff") > shifts &&
     card.includes("!isPublicMode && <button onClick={shareTonightMsg}") && src.includes(".duty-slots > div > div { flex-basis: 78px;"));
+}
+
+{
+  const grid = src.slice(src.indexOf('className="month-days"'),src.indexOf('{calDayOpen && (() => {'));
+  const chips = grid.slice(grid.indexOf('className="month-shifts"'),grid.indexOf("const offNames = calAppOffNames(ds)"));
+  check("C2 seven tracks retain handoff times and all assignment types before the separate absence rows",
+    grid.includes('repeat(7,minmax(0,1fr))') && grid.includes('openCalDay(ds, e.currentTarget)') &&
+    ["{hoHrs}", "holidayEmoji(e.holName)", "calSilvisChip(ds)", "aMap[e.appId]?.name"].every(s => chips.includes(s)) &&
+    grid.includes('className="cal-vac-count"') && src.includes('.month-shifts span[style*="white-space: nowrap"] { display: block;'));
 }
 
 // ─── Verdict ───

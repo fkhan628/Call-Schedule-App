@@ -144,6 +144,35 @@
       .duty-slots > div > div > span { display: none; } /* Decorative icons only. Role, date, hours and name remain. */
       .duty-slots > div > div > div { flex: 1; }
     }
+    /* Keep the month dense and type legible. Leave each person's color and each filter highlight intact. */
+    @media screen {
+      .month-head { background: var(--ui-paper); border: 1px solid var(--ui-line); border-radius: 12px 12px 0 0; }
+      #root .month-head > div { font-size: 12px !important; color: var(--ui-muted) !important; padding: 8px 0 !important; }
+      .month-days { background: var(--ui-line); font-variant-numeric: tabular-nums; }
+      .month-days > div { min-height: 98px !important; overflow-wrap: anywhere; }
+      .month-days > div:focus-visible { outline: 3px solid var(--ui-accent); outline-offset: -3px; z-index: 1; }
+      .month-days > div[data-cal-today] { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+      .month-days > div > div:first-of-type { min-height: 23px; flex-wrap: wrap !important; }
+      .month-days > div > div:first-of-type > span:first-child { font-size: 12px !important; }
+      .month-shifts > div { font-size: 13px !important; padding: 3px 5px !important; border-radius: 5px !important; margin-bottom: 3px !important; line-height: 1.3; }
+      .month-shifts span[style*="font-weight: 400"] { font-weight: 600 !important; }
+      .month-shifts span[style*="white-space: nowrap"] { font-size: 11px !important; }
+      #root .month-shifts span[style*="margin-right: 2px"] { color: var(--ui-warning) !important; font-size: 10px !important; }
+      .month-days .month-shifts ~ div { white-space: normal !important; }
+    }
+    @media screen and (max-width: 600px) {
+      .month-days > div { min-height: 88px !important; }
+      .month-days > div > div:first-of-type, .month-shifts { margin-inline: -2px; }
+      .month-days > div > div:first-of-type > span:not(:first-child) { padding-inline: 1px !important; letter-spacing: 0 !important; }
+      .month-days .cal-hol { font-size: 9px !important; }
+      .month-shifts > div { font-size: 11px !important; padding: 2px 0 !important; text-align: center; letter-spacing: -.15px; margin-bottom: 2px !important; }
+      .month-shifts span[style*="white-space: nowrap"] { display: block; font-size: 9px !important; letter-spacing: -.2px; }
+      .month-days .month-shifts ~ div { line-height: 1.25; }
+    }
+    @media screen and (max-width: 359px) {
+      .month-shifts > div { font-size: 10px !important; }
+      .month-shifts { margin-inline: -3px; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -13182,11 +13211,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             );
           })()}
 
-          <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1,marginBottom:1}}>
+          <div className="month-head" style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1,marginBottom:1}}>
             {DAY_HDR.map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:dk?"#8a94a0":"#5d6b78",padding:"5px 0",letterSpacing:1}}>{d}</div>)}
           </div>
 
-          <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1}}>
+          <div className="month-days" style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1}}>
             {(()=>{
               const now = new Date();
               const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
@@ -13320,6 +13349,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     {calFilters.fierce && hasFierceBkp && !hasFierce && <span style={{fontSize:8,fontWeight:700,color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}
                   </div>
 
+                  <div className="month-shifts">
                   {/* DENY-LIST: any calData type not excluded here renders as a chip,
                       and anything that is not Svc/Wknd renders as a NIGHT ("N").
                       So only Davenport call types may ever be pushed into calData
@@ -13406,6 +13436,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </div>
                   ))}
 
+                  </div>
                   {/* APP day-offs — display-only. NOT rendered in plain
                       ?public=1 (a deliberate gate: vacations are public by
                       design, day-offs are not) but DO render on the OR board
