@@ -21746,11 +21746,13 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
     const NAMES5 = "h, schedule, surgeons, css, startYear, isScheduler, mySurgeon, dk, thS2, tdS, Blob, URL, document";
     // (changed ON PURPOSE 2026-12-05, U8: today's block saves through saveAppFile — given here as its link path, onto the
     // same fake Blob / document as the frozen block's own link)
-    const newOf = MNEW ? viewDB(NAMES5 + ", statsTabShown, saveAppFile, showToast", MNEW.slice(1) + "\n          })()", "db5-monthly.js") : null;
+    // (changed ON PURPOSE 2026-12-15: the block shows the made period's months first - madeMondays, moAllMonths; these
+    // runs give no made period, so every month shows, as before; DB5 / period below runs it with one)
+    const newOf = MNEW ? viewDB(NAMES5 + ", statsTabShown, saveAppFile, showToast, madeMondays, moAllMonths, setMoAllMonths", MNEW.slice(1) + "\n          })()", "db5-monthly.js") : null;
     const oldOf = MOLD ? viewDB(NAMES5 + ", statsTab", MOLD, "db5-monthly-base.js") : null;
     const WEEKS5 = JSON.parse(fs.readFileSync(path.join(ROOT, "test", "fixtures", "stats-made-period-live-weeks-2026-10-24.json"), "utf8"));
     const SURG5 = [["s1", "DJA"], ["s2", "MCC"], ["s3", "RPC"], ["s4", "KJH"], ["s5", "REH"], ["s6", "FAK"], ["s7", "ARW"]].map(([id, name]) => ({ id, name }));
-    const monthly = (mk, tabKey, who) => {
+    const monthly = (mk, tabKey, who, opts) => {
       const out = { clicks: 0 };
       const env = { h: hDB, schedule: WEEKS5, surgeons: SURG5, css: { card: {}, cardT: {}, btn: () => ({}) }, startYear: 2026, isScheduler: who === "s6", mySurgeon: who, dk: false, thS2: {}, tdS: {},
         Blob: function (parts, o) { out.csv = parts.join(""); out.type = o && o.type; }, URL: { createObjectURL: () => "blob:db5", revokeObjectURL: () => {} },
@@ -21758,12 +21760,21 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
       env[tabKey] = "monthly";
       env.showToast = () => {};
       env.saveAppFile = (content, filename, type) => { new env.Blob([content], { type }); const a = env.document.createElement("a"); a.href = env.URL.createObjectURL(); a.download = filename; a.click(); return Promise.resolve("downloaded"); };
+      env.madeMondays = (opts && opts.made) || []; env.moAllMonths = !!(opts && opts.all); env.setMoAllMonths = () => {};
       const t = mk ? tryDB(() => mk(env)) : "not found";
       if (!okTree(t)) return { err: t };
       const n = allDB(t), btn = n.find((x) => x.tag === "button" && /Export CSV/.test(textDB(x)));
       if (btn) tryDB(() => btn.props.onClick());
-      const bodies = n.filter((x) => x.tag === "tbody");
-      return { csv: out.csv, file: out.file, clicks: out.clicks, screen: bodies.map((b) => b.kids.map((r) => r.props.key).join(",")), lines: String(out.csv || "").split("\n") };
+      // (changed ON PURPOSE 2026-12-15, C14: each table now has a phone view beside it, the same numbers turned on their
+      // side in a .mo-tall box - the old/new comparison reads the surgeon-by-month tables, and DB5/C14 below holds the
+      // turned ones to them)
+      const tallDivs = n.filter((x) => x.tag === "div" && /\bmo-tall\b/.test(String(x.props.className || "")));
+      const inTall = new Set(tallDivs.flatMap((d) => allDB(d).filter((y) => y.tag === "tbody")));
+      const bodies = n.filter((x) => x.tag === "tbody" && !inTall.has(x));
+      const rowsOf = (b) => (b ? b.kids.map((r) => r.kids.map(textDB)) : null);
+      return { csv: out.csv, file: out.file, clicks: out.clicks, screen: bodies.map((b) => b.kids.map((r) => r.props.key).join(",")), lines: String(out.csv || "").split("\n"),
+        wide: bodies.map(rowsOf), turned: tallDivs.map((d) => ({ ids: allDB(d).filter((y) => y.tag === "Badge").map((y) => y.props.id), rows: rowsOf(allDB(d).find((y) => y.tag === "tbody")) })),
+        range: textDB(n.find((x) => x.tag === "div" && x.props.className === "mo-range")) };
     };
     const runs = {};
     for (const who of ["s6", "admin", "", "s3", "a1"]) runs[who || "none"] = { now: monthly(newOf, "statsTabShown", who), before: monthly(oldOf, "statsTab", who) };
@@ -21775,6 +21786,38 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
       !!rpc.now.csv && rpc.now.lines.length === 2 && rpc.now.lines[0] === rpc.before.lines[0] && !!rpcLine && rpc.now.lines[1] === rpcLine && rpc.before.lines.length === 8
         && JDB(rpc.now.screen) === JDB(["s3", "s3"]) && JDB(rpc.before.screen) === JDB(["s3", "s3"]) && runs.a1.now.lines.length === 1 && runs.a1.before.lines.length === 8,
       JDB({ now: rpc.now.lines, before: rpc.before.lines.length, screen: rpc.now.screen, app: runs.a1.now.lines.length }).slice(0, 700));
+    // C14: each phone table is its wide table transposed - the same surgeons across in the same order, every month's
+    // numbers in the month's row, the totals as the last row (wide rows: [badge, ...months, total]; turned rows:
+    // [month, ...surgeons], then [Total, ...totals])
+    const turnedOk = (r) => !!r.now.turned && r.now.turned.length === 2 && r.now.wide.length === 2 && r.now.turned.every((tt, k) => {
+      const w = r.now.wide[k], ids = r.now.screen[k].split(",");
+      if (!w || !w.length || !tt.rows || JDB(tt.ids) !== JDB(ids) || tt.rows.length !== w[0].length - 1) return false;
+      return tt.rows.every((row, i) => row.length === ids.length + 1 && row.slice(1).every((v, j) => v === w[j][i + 1]))
+        && tt.rows[tt.rows.length - 1][0] === "Total";
+    });
+    check("DB5 / C14 Monthly's phone tables are its tables turned on their side: the same surgeons across, each month's numbers in its row and the totals last, for the scheduler, the admin, no identity and a member (their one column)",
+      ["s6", "admin", "none", "s3"].every((k) => turnedOk(runs[k])) && runs.s6.now.turned[0].ids.length === 7 && runs.s3.now.turned[0].ids.length === 1,
+      JDB(["s6", "admin", "none", "s3"].map((k) => [k, turnedOk(runs[k]), (runs[k].now.turned || []).map((t) => t.ids.length + "x" + (t.rows || []).length)])));
+    // The schedule period first (Faraz 2026-12-15 09:55 / 09:57): with a made period the tables open on the months it
+    // touches - each value the all-months table's own, the totals summed over those months - with "Show all N months"
+    // to reveal the rest; showing all is the all-months view exactly; the CSV still holds every month.
+    const mons5 = Object.keys(WEEKS5).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort(), made5 = mons5.slice(-3);
+    const moKey5 = (m, i) => { const d = new Date(m + "T12:00:00"); d.setDate(d.getDate() + i); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+    const lab5 = (k) => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(k.slice(5)) - 1] + " " + k.slice(2, 4);
+    const want5 = [...new Set(made5.flatMap((m) => [0, 6].map((i) => moKey5(m, i))))].sort().map(lab5);
+    const full5 = runs.s6.now, per5 = monthly(newOf, "statsTabShown", "s6", { made: made5 }), all5 = monthly(newOf, "statsTabShown", "s6", { made: made5, all: true });
+    const fullLabels = (full5.turned[0] && full5.turned[0].rows || []).slice(0, -1).map((r) => r[0]);
+    const num5 = (v) => (v === "–" ? 0 : Number(v));
+    const periodOk = !!per5.turned && per5.turned.length === 2 && per5.wide.length === 2 && want5.length > 0 && want5.length < fullLabels.length
+      && per5.turned.every((tt) => JDB(tt.rows.slice(0, -1).map((r) => r[0])) === JDB(want5))
+      && per5.wide.every((rows, k) => rows.every((row, j) => row.length === want5.length + 2
+        && want5.every((lb, x) => row[1 + x] === full5.wide[k][j][1 + fullLabels.indexOf(lb)])
+        && row[row.length - 1] === String(want5.reduce((a, lb, x) => a + num5(row[1 + x]), 0))))
+      && per5.csv === full5.csv && JDB(all5.wide) === JDB(full5.wide) && JDB(all5.turned) === JDB(full5.turned)
+      && per5.range.startsWith("This period: " + want5[0] + (want5.length > 1 ? " – " + want5[want5.length - 1] : "") + " (totals are for these months)") && per5.range.includes("Show all " + fullLabels.length + " months")
+      && all5.range.includes("All " + fullLabels.length + " months") && all5.range.includes("Show this period only") && full5.range === "";
+    check("DB5 / period Monthly opens on the schedule period's months (each value the full table's, totals over those months), \"Show all months\" reveals every month exactly as before, the CSV still holds every month, and with no period known every month shows",
+      periodOk, JDB({ want: want5, full: fullLabels, per: (per5.turned || []).map((t) => (t.rows || []).map((r) => r[0])), range: per5.range, allRange: all5.range }).slice(0, 600));
   }
 }
 
@@ -29762,6 +29805,32 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     /@media screen and \(max-width: 360px\) \{\s*\.billing-summary \{ padding-inline: 7px !important; \}\s*\}/.test(styles));
 }
 // End C12b phone fit
+
+{
+  // C14 (2026-12-15; Faraz: compare the docs across periods, then "Your choice" on the phone layout): Monthly on a phone
+  // is the same numbers turned on their side - a row per month, a column per surgeon, the totals last - in place of the
+  // surgeon-by-month table, which wider screens keep. Both read the same monthlyData / sortedMonths / monthlyShown.
+  const styles = src.slice(0, src.indexOf("</style>"));
+  const mo = src.slice(src.indexOf('{statsTabShown==="monthly" && Object.keys(schedule).length > 0 && (()=>{'),
+    src.indexOf('{statsTabShown==="billing" && Object.keys(schedule).length > 0 && (()=>{'));
+  const helper = mo.slice(mo.indexOf("const monthsDown = (key, label, line, extraClass) => {"), mo.indexOf("return (\n              <div className=\"stats-monthly\""));
+  const at = (s) => mo.indexOf(s);
+  check("C14 Monthly on a phone shows the months down and the surgeons across, from the same numbers, and wider screens keep the surgeon-by-month tables",
+    /\.mo-tall \{ display: none; \}\s*@media screen and \(max-width: 600px\) \{\s*\.stats-monthly \.stats-scroll:not\(\.mo-tall\) \{ display: none; \}\s*\.stats-monthly \.mo-tall \{ display: block; \}/.test(styles) &&
+    helper.includes("const cols = monthlyShown.map(s => {") && helper.includes("const vals = moShown.map(i => monthlyData[sortedMonths[i]]?.[s.id]?.[key] || 0);") &&
+    helper.includes("return { s, vals, total: vals.reduce((a,b)=>a+b,0) };") && helper.includes("{moShown.map((mi,i)=>(") &&
+    helper.includes("{cols.map(({s,vals})=><td key={s.id} style={cell}>{vals[i]||\"–\"}</td>)}") &&
+    helper.includes("{cols.map(({s,total})=><td key={s.id} style={{...cell,fontWeight:700}}>{total}</td>)}") &&
+    helper.includes('<div className={"stats-scroll mo-tall" + extraClass} role="region" tabIndex={0} aria-label={label}') &&
+    at('aria-label="Monthly first call by surgeon"') < at('{monthsDown("total1st", "Monthly first call by month", "#d0d8e0", "")}') &&
+    at('{monthsDown("total1st", "Monthly first call by month", "#d0d8e0", "")}') < at('className="backup-label"') &&
+    at('aria-label="Monthly backup by surgeon"') < at('{monthsDown("total2nd", "Monthly backup by month", "#d8c880", " mo-backup")}') &&
+    mo.split("monthsDown(").length === 3);
+  check("C14 the turned table's last column is a surgeon, not a total: the wide table's Total-column ink stops at it, and its Total row carries the tier's ink",
+    styles.includes("#root .stats-monthly .mo-tall td:last-child { color: var(--ui-ink) !important; font-weight: 400; font-size: 13px !important; }") &&
+    styles.includes("#root .stats-monthly .mo-tall tbody tr:last-child td { color: var(--ui-live) !important; font-weight: 700; }") &&
+    styles.includes("#root .stats-monthly .mo-tall.mo-backup tbody tr:last-child td { color: var(--ui-weekend) !important; }"));
+}
 
 {
   // C13 (2026-12-15): two inks that missed 4.5:1 — Setup Issues' info line in dark mode (#506070 had no dark twin,
