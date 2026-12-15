@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-q6LeDqHhInSKAWebk2S277qTth1LCGyY2wWf2TlIGpo=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-pg2mPfoJfQNdEmkUE8PbCzzeTLleV0r8ruKAoMLXCg8=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-gxdqrmJGfRjfv8vo6fGdzPrhB0/ZfL+AVTm5/v5Nc5o=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-RYPhq3bTdMMUvWEAwzYeCcOYt0y1aD8iBkgHOAL064Q=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -93,6 +93,86 @@
     @media (max-width: 600px) {
       .hdr-errors { min-height: 36px; min-width: 36px; margin-top: -13px; margin-bottom: -13px; }
     }
+    /* Month, navigation and filters share the first row when room permits. */
+    .cal-tools-row > div:first-child > button:not(.cal-title-btn) {
+      min-width: 44px; min-height: 44px; border-radius: 10px !important; font-size: 13px !important;
+      padding: 0 9px !important; color: var(--ui-accent) !important; background: var(--ui-paper) !important; border-color: var(--ui-line) !important;
+    }
+    .cal-tools-row > div:first-child > button[data-active="1"] { color: var(--ui-white) !important; background: var(--ui-action) !important; }
+    .cal-tools-row > div:first-child > button[aria-label$="month"] { background: transparent !important; border: 0 !important; }
+    .cal-tools-row > div:last-child:empty { display: none !important; }
+    .cal-tools-row [data-cal-month] { color: var(--ui-ink) !important; font-size: 17px !important; letter-spacing: -.3px; }
+    #cal-filters { border-radius: 12px !important; gap: 6px !important; }
+    #cal-filters .cal-filter-chip { border-radius: 8px !important; }
+    @media screen and (max-width: 600px) {
+      .cal-tools-row > div:first-child { display: grid !important; width: 100%; grid-template-columns: 44px minmax(0,1fr) 44px auto auto; gap: 4px !important; }
+      .cal-tools-row [data-cal-month] { min-width: 0 !important; font-size: 15px !important; overflow-wrap: anywhere; }
+      .cal-tools-row > div:first-child > button { padding: 0 7px !important; }
+      .cal-tools-row .cal-filters-toggle { gap: 3px !important; justify-content: center; }
+      .cal-tools-row .cal-picks { grid-column: 1 / -1; }
+      #cal-filters { padding: 10px !important; }
+      #cal-filters select, #cal-filters button { min-height: 44px; }
+    }
+    @media screen and (max-width: 369px) {
+      .cal-tools-row > div:first-child { grid-template-columns: 44px 1fr 1fr 44px; }
+      .cal-tools-row .cal-title { grid-column: 2 / 4; }
+      .cal-tools-row button[data-active]:not(.cal-filters-toggle) { grid-column: 1 / 3; }
+      .cal-tools-row .cal-filters-toggle { grid-column: 3 / 5; }
+    }
+    /* The current call is separate from today's list. A shift label always travels with its holder. */
+    #root .call-today {
+      background: var(--ui-paper) !important; border-color: var(--ui-line) !important; border-radius: 16px !important;
+      box-shadow: 0 2px 5px rgba(0,0,0,.05) !important; padding: 14px 16px !important; margin-bottom: 12px !important;
+      overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+    }
+    .call-today > div { line-height: 1.35; }
+    .call-today > div:first-child { font-size: 19px !important; letter-spacing: -.25px; }
+    #root .call-today > div:has(+ .duty-slots) { gap: 4px !important; margin-bottom: 8px !important; }
+    #root .call-today > div:has(+ .duty-slots):not(:first-child) { padding-top: 8px; border-top: 1px solid var(--ui-line); }
+    #root .call-today > div:has(+ .duty-slots) > div { color: var(--ui-ink) !important; }
+    #root .call-today > div > button { padding: 8px 10px !important; border-radius: 10px !important; background: var(--ui-action) !important; color: var(--ui-white) !important; }
+    .duty-slots > div { gap: 6px !important; }
+    .duty-slots > div > div { flex: 1 1 90px; min-width: 0; }
+    .duty-slots > div > div > div { min-width: 0; display: flex; flex-direction: column; height: 100%; justify-content: space-between; gap: 3px; }
+    .duty-slots > div > div > div > div:first-child { font-size: 11px !important; letter-spacing: .15px !important; }
+    #root .duty-slots > div > div > div > div:last-child { font-size: 19px !important; color: var(--ui-ink) !important; }
+    @media screen and (max-width: 600px) {
+      #root .call-today { padding: 12px !important; }
+      .call-today > div:first-child { font-size: 16px !important; }
+      #root .call-today > div:has(+ .duty-slots) > div { font-size: 13px !important; }
+      .duty-slots > div > div { flex-basis: 78px; padding: 7px !important; flex-direction: column; align-items: stretch !important; }
+      .duty-slots > div > div > span { display: none; } /* Decorative icons only. Role, date, hours and name remain. */
+      .duty-slots > div > div > div { flex: 1; }
+    }
+    /* Keep the month dense and type legible. Leave each person's color and each filter highlight intact. */
+    @media screen {
+      .month-head { background: var(--ui-paper); border: 1px solid var(--ui-line); border-radius: 12px 12px 0 0; }
+      #root .month-head > div { font-size: 12px !important; color: var(--ui-muted) !important; padding: 8px 0 !important; }
+      .month-days { background: var(--ui-line); font-variant-numeric: tabular-nums; }
+      .month-days > div { min-height: 98px !important; overflow-wrap: anywhere; }
+      .month-days > div:focus-visible { outline: 3px solid var(--ui-accent); outline-offset: -3px; z-index: 1; }
+      .month-days > div[data-cal-today] { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+      .month-days > div > div:first-of-type { min-height: 23px; flex-wrap: wrap !important; }
+      .month-days > div > div:first-of-type > span:first-child { font-size: 12px !important; }
+      .month-shifts > div { font-size: 13px !important; padding: 3px 5px !important; border-radius: 5px !important; margin-bottom: 3px !important; line-height: 1.3; }
+      .month-shifts span[style*="font-weight: 400"] { font-weight: 600 !important; }
+      .month-shifts span[style*="white-space: nowrap"] { font-size: 11px !important; }
+      #root .month-shifts span[style*="margin-right: 2px"] { color: var(--ui-warning) !important; font-size: 10px !important; }
+      .month-days .month-shifts ~ div { white-space: normal !important; }
+    }
+    @media screen and (max-width: 600px) {
+      .month-days > div { min-height: 88px !important; }
+      .month-days > div > div:first-of-type, .month-shifts { margin-inline: -2px; }
+      .month-days > div > div:first-of-type > span:not(:first-child) { padding-inline: 1px !important; letter-spacing: 0 !important; }
+      .month-days .cal-hol { font-size: 9px !important; }
+      .month-shifts > div { font-size: 11px !important; padding: 2px 0 !important; text-align: center; letter-spacing: -.15px; margin-bottom: 2px !important; }
+      .month-shifts span[style*="white-space: nowrap"] { display: block; font-size: 9px !important; letter-spacing: -.2px; }
+      .month-days .month-shifts ~ div { line-height: 1.25; }
+    }
+    @media screen and (max-width: 359px) {
+      .month-shifts > div { font-size: 10px !important; }
+      .month-shifts { margin-inline: -3px; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -108,7 +188,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.08a";
+    var APP_VERSION = "2026.12.15a";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -383,10 +463,33 @@ const CAL_DK = Object.freeze({
   })
 });
 const DK_SHEET = Object.freeze({
+  ui: Object.freeze({
+    paper: ["#ffffff", "#142537"],
+    page: ["#f1f5f9", "#0c1724"],
+    ink: ["#11283e", "#f1f7ff"],
+    muted: ["#465e74", "#b0c4d8"],
+    line: ["#d5e0ea", "#33495f"],
+    accent: ["#075487", "#92d4ff"],
+    action: ["#075487", "#075487"],
+    white: ["#ffffff", "#ffffff"],
+    service: ["#114f7d", "#b1dfff"],
+    serviceBg: ["#e4f3ff", "#173955"],
+    night: ["#543d91", "#dacbff"],
+    nightBg: ["#f1edff", "#332953"],
+    weekend: ["#774809", "#ffdb9c"],
+    weekendBg: ["#fff1d9", "#47361e"],
+    app: ["#08604f", "#99efd4"],
+    appBg: ["#e0f5ef", "#123f3a"],
+    warning: ["#893714", "#ffca9a"],
+    warningBg: ["#fff0df", "#462d20"],
+    live: ["#126049", "#95e9c9"],
+    liveBg: ["#e4f6ed", "#173b35"]
+  }),
   inks: Object.freeze([["#0b57d0", "#7ba5e8"], ["#0e6fa8", "#7ac0f0"], ["#167038", "#25bb5d"], ["#197b3d", "#90d8a8"], ["#1a2a3a", "#e0e0f0"], ["#1a2a4a", "#8aa4d6"], ["#1a4a9a", "#7ca4e8"], ["#1a5a32", "#35b967"], ["#1a5f8f", "#5caae1"], ["#1a6030", "#32ba5d"], ["#1a6e3c", "#2cba66"], ["#1a6fa8", "#5aafe8"], ["#1a8040", "#40c060"], ["#2488c8", "#58abe1"], ["#2868a8", "#9cc0ec"], ["#2a3040", "#d0d6e0"], ["#2a6a3a", "#4cb867"], ["#2a7a40", "#40b961"], ["#2b7296", "#62acd2"], ["#2c3e50", "#e0e0f0"], ["#2c4a68", "#83a7cb"], ["#2c5888", "#9cc0ec"], ["#2c5a80", "#77a8d0"], ["#306080", "#98d0e8"], ["#3a2060", "#b396dc"], ["#3a4a58", "#b0b8c8"], ["#3a4a6e", "#94a4c7"], ["#3a5a78", "#86a7c5"], ["#3a6a3a", "#72b272"], ["#3a7048", "#9cd0a8"], ["#3e4e5e", "#92a5b7"], ["#3e6e3e", "#75b175"], ["#3f7590", "#77aac3"], ["#487020", "#b8e098"], ["#4a3a60", "#ad9dc4"], ["#4a5868", "#96a4b5"], ["#4a5a68", "#b0b8c8"], ["#4a5a6a", "#95a5b5"], ["#4a7a4a", "#7db07d"], ["#4a8a4a", "#6fb26f"], ["#5030a0", "#ad98e0"], ["#566a89", "#95a5bd"], ["#5a3a90", "#af98d5"], ["#5a4a10", "#c29f22"], ["#5a4a30", "#b8a17a"], ["#5a4a90", "#c8b8f8"], ["#5a5030", "#b2a26f"], ["#5a6878", "#98a4b2"], ["#5a6a78", "#9aa0b8"], ["#5a8aa8", "#84a8be"], ["#5d6b78", "#9aa6b1"], ["#5f6e7b", "#9aa0b8"], ["#6030a0", "#b696e0"], ["#6030a8", "#c0a8f0"], ["#6080c0", "#8ca3d1"], ["#627280", "#98a5b0"], ["#677684", "#9aa5b0"], ["#6850a0", "#aa9bcd"], ["#6a4a90", "#b19bcb"], ["#6a4aa0", "#ae99d0"], ["#6a6030", "#b3a357"], ["#6e4a08", "#d59726"], ["#7030a8", "#bc93e0"], ["#776a42", "#b1a273"], ["#7a4010", "#e0904e"], ["#7a4a00", "#d9952a"], ["#7a4e00", "#d69726"], ["#7a5010", "#da952d"], ["#7a5a18", "#d19a29"], ["#7a5a40", "#d8b898"], ["#7a5c10", "#cc9c24"], ["#7a6030", "#c09e5f"], ["#7a6a50", "#b0a187"], ["#7a6a98", "#a99fbc"], ["#803030", "#d69292"], ["#804040", "#cb9696"], ["#806220", "#cb9c33"], ["#81680f", "#e0c860"], ["#83650f", "#c89d23"], ["#866710", "#e0c060"], ["#883868", "#e8a8d0"], ["#8a3030", "#d99191"], ["#8a4010", "#e28f59"], ["#8a4a00", "#dd933e"], ["#8a5020", "#d9945b"], ["#8a5a10", "#da952b"], ["#8a5a20", "#d5964a"], ["#8a6040", "#c39b7d"], ["#8a6410", "#cf9a24"], ["#8a6820", "#ce9b30"], ["#8a6a10", "#c0a040"], ["#8a7a60", "#aea18b"], ["#8a7aa8", "#ab9fc0"], ["#8a8a40", "#a8a84e"], ["#8a8aaa", "#a2a2bb"], ["#903030", "#da8f8f"], ["#904040", "#d09494"], ["#945143", "#f0a898"], ["#965a5a", "#c29999"], ["#965c2e", "#d19768"], ["#985020", "#e8a878"], ["#9a4a12", "#e19057"], ["#a02020", "#e78989"], ["#a04040", "#d49393"], ["#a04810", "#e28f5a"], ["#a04878", "#f0a0c8"], ["#a05010", "#e0904f"], ["#a05050", "#ca9696"], ["#a05a00", "#dc9437"], ["#a06020", "#db934b"], ["#a06060", "#c29999"], ["#a5501a", "#e28f5a"], ["#a5561f", "#f0b080"], ["#a82020", "#e88888"], ["#a82828", "#e38b8b"], ["#a8306a", "#f0a0c8"], ["#a83232", "#dd8e8e"], ["#a8342a", "#e18d85"], ["#aa3333", "#dd8d8d"], ["#b03030", "#e08c8c"], ["#b03434", "#de8e8e"], ["#b85020", "#e48d64"], ["#b9770e", "#d99529"], ["#c0392b", "#e38b82"], ["#c04040", "#da8f8f"], ["#c06060", "#d49393"]]),
   fills: Object.freeze([["#d8dce4", "#1f2a44", "#2e3c5e"], ["#dde8f4", "#1f2a44", "#2e3c5e"], ["#e0f0ff", "#1a2030", "#2a3a5e"], ["#e0f8e0", "#1a2a1a", "#2a4a2a"], ["#e4e7ec", "#16213e", "#2a3a5e"], ["#e4f0e0", "#1f2a44", "#2e3c5e"], ["#e6eef6", "#1a2030", "#2a3a5e"], ["#e8f0e8", "#16213e", "#2a3a5e"], ["#e8f0fa", "#1a2030", "#2a3a5e"], ["#e8f0fc", "#1a2030", "#2a3a5e"], ["#e8f4e8", "#1a2a1a", "#2a4a2a"], ["#e8f4f8", "#1f2a44", "#2e3c5e"], ["#e8f4fc", "#1f2a44", "#2e3c5e"], ["#e8f5ec", "#1a2a1a", "#2a4a2a"], ["#e8f6ec", "#1a2a1a", "#2a4a2a"], ["#e8f8e8", "#1a2a1a", "#2a4a2a"], ["#e8fce8", "#1f2a44", "#2e3c5e"], ["#eaf4fb", "#1a2030", "#2a3a5e"], ["#eaf7ee", "#1a2a1a", "#2a4a2a"], ["#eeeafa", "#1f2a44", "#2e3c5e"], ["#eef0f4", "#16213e", "#2a3a5e"], ["#eef1f4", "#16213e", "#2a3a5e"], ["#eef3f8", "#1a2030", "#2a3a5e"], ["#eef6fb", "#1a2030", "#2a3a5e"], ["#eef8ee", "#1a2a1a", "#2a4a2a"], ["#efe3c8", "#2a2820", "#4a4030"], ["#f0e4d4", "#1f2a44", "#2e3c5e"], ["#f0e8fc", "#1a1a2e", "#3a2a5e"], ["#f0f0f0", "#16213e", "#2a3a5e"], ["#f0f2f5", "#16213e", "#2a3a5e"], ["#f0f8e8", "#1f2a44", "#2e3c5e"], ["#f0f8f0", "#16213e", "#2a3a5e"], ["#f0f8ff", "#1a2030", "#2a3a5e"], ["#f0faf0", "#1a2a1a", "#2a4a2a"], ["#f3ecff", "#1a1a2e", "#3a2a5e"], ["#f3f6fd", "#1a2030", "#2a3a5e"], ["#f4f0fb", "#1a1a2e", "#3a2a5e"], ["#f4f4e8", "#2a2820", "#4a4030"], ["#f4f4f4", "#16213e", "#2a3a5e"], ["#f4f6f8", "#16213e", "#2a3a5e"], ["#f4f6f9", "#16213e", "#2a3a5e"], ["#f4f6fa", "#16213e", "#2a3a5e"], ["#f4faf4", "#16213e", "#2a3a5e"], ["#f6f9fc", "#16213e", "#2a3a5e"], ["#f8e8e8", "#2a1a1a", "#4a2a2a"], ["#f8e8f0", "#1f2a44", "#2e3c5e"], ["#f8f0e0", "#2a2820", "#4a4030"], ["#f8f0ff", "#1a1a2e", "#3a2a5e"], ["#f8f8f8", "#16213e", "#2a3a5e"], ["#f8f9fb", "#16213e", "#2a3a5e"], ["#f8faf8", "#16213e", "#2a3a5e"], ["#faeaea", "#2a1a1a", "#4a2a2a"], ["#faf0e4", "#1f2a44", "#2e3c5e"], ["#faf0f0", "#2a1a1a", "#4a2a2a"], ["#faf4e0", "#1f2a44", "#2e3c5e"], ["#faf8f0", "#2a2820", "#4a4030"], ["#fbfcfd", "#16213e", "#2a3a5e"], ["#fcdcd0", "#1f2a44", "#2e3c5e"], ["#fce0ec", "#1f2a44", "#2e3c5e"], ["#fce8e8", "#2a1a1a", "#4a2a2a"], ["#fce8f4", "#1f2a44", "#2e3c5e"], ["#fcecec", "#2a1a1a", "#4a2a2a"], ["#fcf0e8", "#1f2a44", "#2e3c5e"], ["#fcf3d0", "#1f2a44", "#2e3c5e"], ["#fcf4f0", "#2a2820", "#4a4030"], ["#fcf6e8", "#2a2820", "#4a4030"], ["#fcf9ef", "#2a2820", "#4a4030"], ["#fcf9ff", "#16213e", "#2a3a5e"], ["#fde8c4", "#2a2820", "#4a4030"], ["#fdeaea", "#2a1a1a", "#4a2a2a"], ["#fdecec", "#2a1a1a", "#4a2a2a"], ["#fdf0e0", "#2a2820", "#4a4030"], ["#fdf0e3", "#2a2820", "#4a4030"], ["#fdf0f0", "#2a1a1a", "#4a2a2a"], ["#fdf3e3", "#2a2820", "#4a4030"], ["#fdf3ec", "#2a2820", "#4a4030"], ["#fdf6e3", "#2a2820", "#4a4030"], ["#fef0e0", "#2a2820", "#4a4030"], ["#fef0e8", "#2a2820", "#4a4030"], ["#fef3e0", "#2a2820", "#4a4030"], ["#fef3e6", "#2a2820", "#4a4030"], ["#fef4d8", "#2a2820", "#4a4030"], ["#fef8e8", "#2a2820", "#4a4030"], ["#fef8f0", "#2a2820", "#4a4030"], ["#fefaf0", "#2a2820", "#4a4030"], ["#fff7e6", "#2a2820", "#4a4030"], ["#ffffff", "#16213e", "#2a3a5e"]]),
   grads: Object.freeze([["#e0ecf8", "#1a2030"], ["#eef3fc", "#1a2030"], ["#f0f8fd", "#1a2030"], ["#f3f7fb", "#16213e"], ["#f4f6f8", "#16213e"], ["#f5f5f5", "#16213e"], ["#f8f0ff", "#1a1a2e"], ["#f8f9fb", "#16213e"], ["#fef0f0", "#2a1a1a"], ["#fef8e8", "#2a2820"], ["#fff8e8", "#2a2820"], ["#fffaf3", "#2a2820"], ["#ffffff", "#16213e"]])
 });
+const UI_VARS = [0, 1].map(i => ":root{" + Object.entries(DK_SHEET.ui).map(([k, pair]) => "--ui-" + k + ":" + pair[i]).join(";") + "}");
 const dkRgb = hex => {
   const h = String(hex).replace("#", "");
   const x = h.length === 3 ? h.split("").map(c => c + c).join("") : h;
@@ -10278,7 +10381,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("link", {
     href: "https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap",
     rel: "stylesheet"
-  }), paintSheet && React.createElement(MonthPainterSheet, {
+  }), React.createElement("style", null, UI_VARS[darkMode ? 1 : 0]), paintSheet && React.createElement(MonthPainterSheet, {
     key: paintSheet,
     mode: paintSheet,
     css: css,
@@ -15798,7 +15901,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       padding: "14px 18px",
       marginBottom: 14,
       boxShadow: "0 2px 8px rgba(26,111,168,0.08)"
-    }
+    },
+    className: "call-today"
   }, callNowLine && React.createElement("div", {
     style: {
       fontSize: 13,
@@ -15837,6 +15941,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       fontSize: 13
     })
   }, copied ? "✓ Copied!" : "📤 Share today's call")), React.createElement("div", {
+    className: "duty-slots"
+  }, React.createElement("div", {
     style: {
       display: "flex",
       gap: 10,
@@ -16018,7 +16124,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         color: dk ? CAL_DK.banner.who : "#1a2a3a"
       }
     }, todayCall.app)));
-  })()), (todayCall.fierce || todayCall.fierceBkp) && React.createElement("div", {
+  })())), (todayCall.fierce || todayCall.fierceBkp) && React.createElement("div", {
     style: {
       marginTop: 8,
       fontSize: 12,
@@ -16026,11 +16132,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       color: dk ? todayCall.fierce ? CAL_DK.fierceP : CAL_DK.fierceB : todayCall.fierce ? "#8a6a10" : "#1a6fa8"
     }
   }, todayCall.fierce ? "⚡ Fierce Primary Week — Group is backup" : "🛡 Fierce Backup Week"))), React.createElement("div", {
+    className: "cal-tools-row",
     style: {
       display: "flex",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: 14,
+      marginBottom: 10,
       flexWrap: "wrap",
       gap: 8
     }
@@ -16097,6 +16204,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     return React.createElement("button", {
       "aria-label": "Go to today",
       title: "Back to today",
+      "data-active": away ? "1" : "0",
       onClick: () => {
         const n = new Date();
         setCalMonth(n.getMonth());
@@ -16113,7 +16221,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         padding: "7px 10px"
       })
     }, "Today");
-  })(), React.createElement("div", {
+  })(), React.createElement("button", {
+    className: "cal-filters-toggle",
+    "aria-expanded": calFiltersOpen,
+    "aria-controls": "cal-filters",
+    onClick: () => setCalFiltersOpen(o => !o),
+    "data-active": calFiltersSet ? "1" : "0",
+    style: _objectSpread(_objectSpread({}, css.btn(calFiltersSet > 0)), {}, {
+      alignItems: "center"
+    })
+  }, "Filters", calFiltersSet ? ` (${calFiltersSet})` : "", " ", React.createElement("span", {
+    "aria-hidden": "true"
+  }, calFiltersOpen ? "▴" : "▾")), React.createElement("div", {
     id: "cal-picks",
     className: "cal-picks" + (calPickOpen ? " cal-picks-open" : "")
   }, React.createElement("select", {
@@ -16177,21 +16296,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, "✕ Clear")))), searching && searching !== "more" && view === "calendar" && React.createElement(SearchProgress, {
     searchRef: searchRef,
     dk: dk
-  }), React.createElement("button", {
-    className: "cal-filters-toggle",
-    "aria-expanded": calFiltersOpen,
-    "aria-controls": "cal-filters",
-    onClick: () => setCalFiltersOpen(o => !o),
-    style: _objectSpread(_objectSpread({}, css.btn(calFiltersSet > 0)), {}, {
-      marginBottom: 10,
-      padding: "6px 12px",
-      fontSize: 12,
-      alignItems: "center",
-      gap: 6
-    })
-  }, "Filters", calFiltersSet ? ` (${calFiltersSet})` : "", " ", React.createElement("span", {
-    "aria-hidden": "true"
-  }, calFiltersOpen ? "▴" : "▾")), React.createElement("div", {
+  }), React.createElement("div", {
     id: "cal-filters",
     className: "cal-filters",
     "data-open": calFiltersOpen ? "1" : undefined,
@@ -16769,6 +16874,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       } : {})
     }, "Go to ", MO[goTo.m], " ", goTo.y));
   })(), React.createElement("div", {
+    className: "month-head",
     style: {
       display: "grid",
       gridTemplateColumns: "repeat(7,minmax(0,1fr))",
@@ -16786,6 +16892,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       letterSpacing: 1
     }
   }, d))), React.createElement("div", {
+    className: "month-days",
     style: {
       display: "grid",
       gridTemplateColumns: "repeat(7,minmax(0,1fr))",
@@ -16963,7 +17070,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           padding: "0 4px",
           letterSpacing: 0.5
         }
-      }, "F·BKP")), entries.filter(e => {
+      }, "F·BKP")), React.createElement("div", {
+        className: "month-shifts"
+      }, entries.filter(e => {
         var _sMap$e$surgeon9;
         if (e.type === "Fierce" || e.type === "FierceBkp" || e.type === "APP" || e.type === "Holiday" || e.type === "Silvis") return false;
         const isD = e.type.includes("Svc");
@@ -17095,7 +17204,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             color: dk ? ((_APP_PAL = APP_PAL[((_aMap$e$appId3 = aMap[e.appId]) === null || _aMap$e$appId3 === void 0 ? void 0 : _aMap$e$appId3.idx) % APP_PAL.length]) === null || _APP_PAL === void 0 ? void 0 : _APP_PAL.dk) || CAL_DK.name : ((_APP_PAL2 = APP_PAL[((_aMap$e$appId4 = aMap[e.appId]) === null || _aMap$e$appId4 === void 0 ? void 0 : _aMap$e$appId4.idx) % APP_PAL.length]) === null || _APP_PAL2 === void 0 ? void 0 : _APP_PAL2.tx) || "#5a6878"
           }
         }, ((_aMap$e$appId5 = aMap[e.appId]) === null || _aMap$e$appId5 === void 0 ? void 0 : _aMap$e$appId5.name) || "?"));
-      }), (() => {
+      })), (() => {
         const offNames = calAppOffNames(ds);
         return offNames.length ? React.createElement("div", {
           style: {
