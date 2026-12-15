@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-DbXjvx48hjKrkIqf2gy8efGkRUvlTqCY8e+3S5BsyTo=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-oZuP9HfdDnoS8KX8oB128x2UN2WS3k/b4MRhzoavSIw=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-tuT7tWcXnipfdyWxwNYbz+OauyjNjT+uysPg1gMviW8=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-msZZ9i7uGqjFxeO235+hr0A89zItsRtEko0NeW3Hh+4=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -219,6 +219,76 @@
       .mine-identity select { width: 146px !important; }
       .mine-calendar > button:last-of-type { flex-basis: 100%; }
     }
+    /* Decisions follow the assignment, consequences and any conflicts. */
+    #pending-trades > div:not(:first-child) { padding: 14px !important; border-radius: 14px !important; margin-top: 10px; }
+    #pending-trades > div > div:nth-child(2):not(:last-child) { font-size: 15px !important; line-height: 1.5 !important; padding: 10px !important; border-radius: 10px !important; }
+    #pending-trades > div > div:last-child > span:first-child { flex-basis: 100%; font-size: 12px !important; }
+    .request-group { border-radius: 12px !important; margin-bottom: 8px !important; }
+    #pending-trades button, .request-group button { min-height: 44px; border-radius: 10px !important; }
+    #pending-trades button, .request-group button:not([aria-expanded]) { font-size: 13px !important; padding-inline: 12px !important; }
+    #pending-trades button { flex: 1 1 auto; }
+    .request-body { padding-block: 12px !important; }
+    .request-coverage > div { font-size: 13px !important; line-height: 1.5; }
+    .request-body > div > div:has(> button + button) { max-width: 100%; flex-wrap: wrap; }
+    @media screen and (max-width: 600px) {
+      .request-body > div > div:has(> button + button) { flex-basis: 100%; }
+      .request-body > div > div > button { flex: 1 1 auto; }
+    }
+    /* On phones the tools stay by the title. The tabs have their own horizontal scroll area. */
+    .schedule-tabs, .schedule-tools { display: contents; }
+    @media screen and (max-width: 600px) {
+      .member-header { display: grid !important; grid-template-columns: minmax(0,1fr) auto; padding: 10px 12px 3px !important; gap: 3px 8px !important; }
+      .member-header > div:first-child { min-width: 0; gap: 8px !important; }
+      .member-header > div:nth-child(2) { display: contents !important; }
+      .member-header .schedule-identity h1 { font-size: 17px !important; line-height: 1.16; }
+      .schedule-tools { display: flex; grid-row: 1; grid-column: 2; align-items: flex-end; flex-direction: column; gap: 2px; }
+      .schedule-tools > button { min-height: 44px; min-width: 44px; padding: 4px 7px !important; border-radius: 12px !important; }
+      .schedule-tabs { display: flex; position: relative; grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: nowrap; gap: 3px; padding: 6px 5px 5px 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+      .schedule-tabs > button { flex: 1 0 auto; min-height: 44px; white-space: nowrap; border-radius: 10px !important; padding: 6px 9px !important; font-size: 13px !important; }
+      #root .schedule-tabs > button:not([aria-current]) { color: var(--ui-muted) !important; border-color: var(--ui-line) !important; }
+      #root .schedule-tabs > [aria-current] { background: var(--ui-action) !important; color: var(--ui-white) !important; border-color: var(--ui-action) !important; }
+    }
+    /* Keep the publish decision with the review, separate from search and discard. */
+    .preview-tools button, .preview-review label { min-height: 44px; }
+    .preview-tools button { font-size: 13px !important; border-radius: 10px !important; }
+    .preview-review { font-size: 14px !important; line-height: 1.45; padding: 14px !important; border-radius: 14px !important; }
+    .preview-review > div:first-child { font-size: 17px; }
+    .preview-review > div > div:first-child { opacity: 1 !important; }
+    .preview-review .gen-rank { font-size: 13px; }
+    .preview-review label { border-top: 1px solid currentColor; gap: 12px !important; padding-top: 8px; }
+    .preview-publish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; color: var(--ui-ink); }
+    .preview-publish > span { flex: 1 1 220px; font-size: 14px; line-height: 1.4; }
+    #root .preview-publish button { color: var(--ui-white) !important; background: var(--ui-action) !important; border: 1px solid var(--ui-action) !important; padding: 12px !important; border-radius: 12px !important; min-height: 46px; font-size: 15px !important; }
+    #root .preview-publish button:disabled { color: var(--ui-muted) !important; background: var(--ui-page) !important; border-color: var(--ui-line) !important; }
+    @media screen and (max-width: 600px) {
+      .preview-tools > div:last-child { width: 100%; }
+      .preview-tools button { flex: 1 1 120px; padding-inline: 6px !important; }
+      .preview-publish button { width: 100%; }
+    }
+    /* Keep row labels visible and each month with its own notes. Only tables scroll sideways. */
+    .stats-scroll { min-width: 0; max-width: 100%; overscroll-behavior-x: contain; }
+    .stats-scroll table { font-variant-numeric: tabular-nums; }
+    .stats-scroll tr { opacity: 1 !important; }
+    .stats-scroll :is(th,td):not(:first-child) { text-align: right !important; }
+    .stats-scroll :is(th,td):first-child { position: sticky; left: 0; z-index: 1; text-align: left; }
+    #root .stats-scroll td:first-child { background: var(--ui-paper) !important; }
+    #root .stats-scroll th { color: var(--ui-muted) !important; background: var(--ui-page) !important; }
+    #root .stats-scroll td:not(:first-child) { color: var(--ui-ink) !important; font-size: 13px !important; }
+    #root .billing-month td:nth-child(2), #root .stats-monthly td:last-child { color: var(--ui-live) !important; font-weight: 700; font-size: 14px !important; }
+    #root .stats-monthly .regular-label { color: var(--ui-service) !important; }
+    #root .stats-monthly .backup-label, #root .stats-monthly .backup-label + div td:last-child { color: var(--ui-weekend) !important; }
+    .stats-monthly .stats-scroll td { padding-block: 8px !important; }
+    .stats-monthly button { min-height: 44px; font-size: 13px !important; }
+    .billing-month { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; border-top: 1px solid var(--ui-line); padding-top: 14px; }
+    .billing-month > div:first-child { font-size: 17px !important; letter-spacing: 0 !important; text-transform: none !important; margin-bottom: 0 !important; }
+    .billing-month > span { font-size: 13px; font-weight: 600; color: var(--ui-muted); overflow-wrap: anywhere; }
+    .billing-month > .stats-scroll, .billing-month > .billing-notes { flex: 0 0 100%; }
+    #root .billing-notes { padding: 10px 12px; font-size: 13px !important; border-radius: 10px; color: var(--ui-ink) !important; background: var(--ui-page) !important; margin: 0 0 8px !important; overflow-wrap: anywhere; }
+    .billing-notes li + li { margin-top: 6px; }
+    .billing-summary > p, .billing-summary > div:last-child, .stats-monthly > div:last-child { font-size: 13px !important; }
+    @media screen and (max-width: 600px) {
+      .billing-summary, .stats-monthly { padding: 14px 10px !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -234,7 +304,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15b";
+    var APP_VERSION = "2026.12.15c";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -518,6 +588,7 @@ const DK_SHEET = Object.freeze({
     accent: ["#075487", "#92d4ff"],
     action: ["#075487", "#075487"],
     white: ["#ffffff", "#ffffff"],
+    badge: ["#b03030", "#b03030"],
     service: ["#114f7d", "#b1dfff"],
     serviceBg: ["#e4f3ff", "#173955"],
     night: ["#543d91", "#dacbff"],
@@ -790,6 +861,14 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     const r = e && e.reason;
     if (r && typeof crashFromApp === "function" && crashFromApp(dsgAppFolder, null, r.stack)) dsgReportCrash(r);
   });
+}
+function revealScheduleTab(button) {
+  if (!button) return;
+  const row = button.parentElement;
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const left = button.offsetLeft - 5,
+    right = button.offsetLeft + button.offsetWidth + 5;
+  if (left < row.scrollLeft) row.scrollLeft = Math.max(0, left);else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
 }
 function CallSchedule() {
   var _sMap$callNow$sid, _aMap$appNow$aid, _sMap$mineViewId, _find, _surgeons$find18;
@@ -11613,7 +11692,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     style: _objectSpread(_objectSpread({}, css.hdr), {}, {
       background: dkHdr,
       borderBottom: `1px solid ${dkCardBorder}`
-    })
+    }),
+    className: isPublicMode ? undefined : "member-header"
   }, React.createElement("div", {
     style: {
       display: "flex",
@@ -11925,6 +12005,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     }
   }, errorLog.length === 1 ? "1 error" : errorLog.length + " errors"))))), !isPublicMode && React.createElement("div", {
     style: css.nav
+  }, React.createElement("nav", {
+    className: "schedule-tabs",
+    "aria-label": "Schedule"
   }, (() => {
     const allTabs = [["calendar", "Calendar"], ["myschedule", "Mine"], ["requests", "Requests"], ["stats", "Stats"], ["totals", "Totals"], ["setup", "Setup"], ["generate", "Generate"], ["settings", "Settings"]];
     const isAdmin = (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin";
@@ -11940,16 +12023,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: _objectSpread(_objectSpread({}, css.tab(view === k)), {}, {
         position: "relative"
       }),
-      onClick: () => setView(k)
+      onClick: () => setView(k),
+      "aria-current": view === k ? "page" : undefined,
+      ref: view === k ? revealScheduleTab : null
     }, l, k === "requests" && myVacRequests.filter(r => r.status === "pending").length + myTradeRequests.filter(r => r.status === "pending").length > 0 && React.createElement("span", {
       style: {
         position: "absolute",
         top: -4,
         right: -4,
-        background: "#e04040",
-        color: "#fff",
+        background: "var(--ui-badge)",
+        color: "var(--ui-white)",
         borderRadius: 10,
-        fontSize: 9,
+        fontSize: 11,
         fontWeight: 700,
         minWidth: 16,
         height: 16,
@@ -11959,7 +12044,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         padding: "0 4px"
       }
     }, myVacRequests.filter(r => r.status === "pending").length + myTradeRequests.filter(r => r.status === "pending").length)));
-  })(), React.createElement("button", {
+  })()), React.createElement("div", {
+    className: "schedule-tools"
+  }, React.createElement("button", {
     onClick: () => {
       if (!showNotifs) {
         setNotifSeenAtOpen(notifLastSeen);
@@ -11981,10 +12068,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       position: "absolute",
       top: -4,
       right: -4,
-      background: "#e04040",
-      color: "#fff",
+      background: "var(--ui-badge)",
+      color: "var(--ui-white)",
       borderRadius: 10,
-      fontSize: 9,
+      fontSize: 11,
       fontWeight: 700,
       minWidth: 16,
       height: 16,
@@ -12006,7 +12093,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         color: "#8a6410"
       })
     }, "↩ Undo", w.kind ? " " + w.kind : "");
-  })())), React.createElement("div", {
+  })()))), React.createElement("div", {
     style: {
       maxWidth: 1020,
       margin: "0 auto",
@@ -14899,6 +14986,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         border: "2px solid #80c080"
       })
     }, React.createElement("div", {
+      className: "preview-tools",
       style: {
         display: "flex",
         justifyContent: "space-between",
@@ -14988,18 +15076,6 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         color: "#8a5020"
       })
     }, "🖨 Print Calendar"), React.createElement("button", {
-      onClick: acceptPreview,
-      disabled: publishing || searching === "publish" || previewNeedsOk.items.length > 0 && !previewAck,
-      title: previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items below first" : undefined,
-      style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
-        padding: "6px 14px",
-        fontSize: 12,
-        background: "linear-gradient(135deg,#1a8040,#30a060)",
-        borderColor: "#1a8040",
-        opacity: previewNeedsOk.items.length > 0 && !previewAck ? 0.45 : 1,
-        cursor: previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"
-      })
-    }, "✓ Accept & Publish"), React.createElement("button", {
       onClick: discardPreview,
       style: {
         background: "none",
@@ -15016,11 +15092,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       dk: dk
     }), searchStats && !searching && React.createElement("div", {
       style: {
-        fontSize: 11,
-        color: dk ? "#a0c8a0" : "#4a7a4a",
+        fontSize: 13,
+        color: "var(--ui-live)",
         margin: "-6px 0 10px"
       }
     }, searchStats.purpose === "more" ? `Search more ${searchStats.improved ? "found a better schedule" : "found nothing better — this one stays"}: ${searchStats.checked.toLocaleString()} more schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s` : `The best of ${searchStats.checked.toLocaleString()} schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s (${searchStats.starts.toLocaleString()} fresh start${searchStats.starts === 1 ? "" : "s"})`), previewNeedsOk.items.length > 0 && React.createElement("div", {
+      className: "preview-review",
       style: {
         background: dk ? "#3a2410" : "#fdf0e3",
         border: "1px solid #d09050",
@@ -15096,6 +15173,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         flexShrink: 0
       }
     }), "I've reviewed these ", previewNeedsOk.items.length, " item", previewNeedsOk.items.length === 1 ? "" : "s")), spacingNotes.length > 0 && React.createElement("div", {
+      className: "preview-review",
       style: {
         background: dk ? "#3a3010" : "#fdf6e3",
         border: "1px solid #d0b050",
@@ -15121,7 +15199,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         fontSize: 11,
         opacity: 0.85
       }
-    }, previewOrigin === "json" ? "These are in the loaded file. Accepting publishes them as shown — consider warning the surgeon." : "Fixed by the holiday cards, so Needs your OK doesn't count them as strain (the others are listed there). Accepting publishes them as shown — consider warning the surgeon.")), pm && React.createElement(React.Fragment, null, React.createElement("div", {
+    }, previewOrigin === "json" ? "These are in the loaded file. Accepting publishes them as shown — consider warning the surgeon." : "Fixed by the holiday cards, so Needs your OK doesn't count them as strain (the others are listed there). Accepting publishes them as shown — consider warning the surgeon.")), React.createElement("div", {
+      className: "preview-publish"
+    }, React.createElement("span", null, "Publishing saves this preview. You can notify everyone afterward from Calendar."), React.createElement("button", {
+      onClick: acceptPreview,
+      disabled: publishing || searching === "publish" || previewNeedsOk.items.length > 0 && !previewAck,
+      title: previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items above first" : undefined,
+      style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
+        padding: "6px 14px",
+        fontSize: 12,
+        cursor: previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"
+      })
+    }, "✓ Accept & Publish")), pm && React.createElement(React.Fragment, null, React.createElement("div", {
       style: {
         display: "flex",
         alignItems: "center",
@@ -18963,6 +19052,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     });
     const monthlyShown = surgeons.filter(s => isScheduler || !mySurgeon || mySurgeon === "admin" || s.id === mySurgeon);
     return React.createElement("div", {
+      className: "stats-monthly",
       style: css.card
     }, React.createElement("div", {
       style: {
@@ -18999,13 +19089,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         fontSize: 11
       })
     }, "⬇ Export CSV")), React.createElement("div", {
+      className: "regular-label",
       style: {
-        fontSize: 11,
+        fontSize: 15,
         fontWeight: 700,
         color: "#1a6fa8",
         marginBottom: 4
       }
     }, "1st Call (Regular)"), React.createElement("div", {
+      className: "stats-scroll",
+      role: "region",
+      tabIndex: 0,
+      "aria-label": "Monthly first call by surgeon",
       style: {
         overflowX: "auto",
         marginBottom: 14
@@ -19078,13 +19173,18 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         })
       }, total));
     })))), React.createElement("div", {
+      className: "backup-label",
       style: {
-        fontSize: 11,
+        fontSize: 15,
         fontWeight: 700,
         color: "#8a6a10",
         marginBottom: 4
       }
     }, "2nd Call (Backup)"), React.createElement("div", {
+      className: "stats-scroll",
+      role: "region",
+      tabIndex: 0,
+      "aria-label": "Monthly backup by surgeon",
       style: {
         overflowX: "auto"
       }
@@ -19257,6 +19357,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       caption: null
     };
     const billMonth = mk => {
+      var _billVisible$;
       const monthData = monthly[mk] || {};
       const billTh = _objectSpread(_objectSpread({}, thS2), {}, {
         color: "#5a6a78",
@@ -19268,6 +19369,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       });
       return React.createElement("div", {
         key: mk,
+        className: "billing-month",
         style: {
           marginBottom: 16
         }
@@ -19280,7 +19382,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           textTransform: "uppercase",
           letterSpacing: 0.8
         }
-      }, moLabel(mk)), React.createElement("div", {
+      }, moLabel(mk)), React.createElement("span", null, canSeeAllBilling ? "All surgeons" : ((_billVisible$ = billVisible[0]) === null || _billVisible$ === void 0 ? void 0 : _billVisible$.name) || "My shifts", " · 1st call"), React.createElement("div", {
+        className: "stats-scroll",
+        role: "region",
+        tabIndex: 0,
+        "aria-label": moLabel(mk) + " billing",
         style: {
           overflowX: "auto"
         }
@@ -19348,6 +19454,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       })))), (billNotes[mk] || []).length > 0 && billNoteList(billNotes[mk]));
     };
     const billNoteList = list => React.createElement("div", {
+      className: "billing-notes",
       style: {
         fontSize: 11,
         lineHeight: 1.5,
@@ -19367,6 +19474,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       key: i
     }, n.text))));
     return React.createElement("div", {
+      className: "billing-summary",
       style: css.card
     }, React.createElement("div", {
       style: css.cardT
@@ -20897,6 +21005,191 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         whiteSpace: "nowrap"
       })
     }, "Review ↓"));
+  })(), (() => {
+    const pendingTrades = myTradeRequests.filter(r => r.status === "pending");
+    const canAnswer = r => mySurgeon === r.to_surgeon_id || isScheduler;
+    const passedNote = r => `This trade's shift has passed — ${mySurgeon === r.from_surgeon_id ? "withdraw it." : canAnswer(r) ? "decline it." : "it can't be accepted."}`;
+    const knockOnNote = r => {
+      const n = tradeLegsNotStarted(r) ? detectCascadeChanges(schedule, r).length : 0;
+      return n ? `plus ${n} knock-on change${n === 1 ? "" : "s"} to other shifts ${canAnswer(r) ? "— listed when you accept" : `when ${r.to_surgeon_name} accepts`}` : null;
+    };
+    const knockOns = new Map(pendingTrades.map(r => [r.id, knockOnNote(r)]));
+    return React.createElement(React.Fragment, null, pendingTrades.length > 0 && React.createElement("div", {
+      id: "pending-trades",
+      style: _objectSpread(_objectSpread({}, css.card), {}, {
+        scrollMarginTop: "calc(env(safe-area-inset-top, 0px) + 12px)"
+      })
+    }, React.createElement("div", {
+      style: css.cardT
+    }, "⏳ Pending Trades ", React.createElement("span", {
+      style: {
+        fontWeight: 400,
+        fontSize: 12,
+        color: "#5f6e7b"
+      }
+    }, "— ", pendingTrades.length)), pendingTrades.map(r => React.createElement("div", {
+      key: r.id,
+      style: {
+        padding: "10px 12px",
+        marginBottom: 6,
+        background: "#f8f0ff",
+        border: "1px solid #d0c0e8",
+        borderRadius: 8,
+        flexWrap: "wrap"
+      }
+    }, React.createElement("div", {
+      style: {
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        marginBottom: 4,
+        flexWrap: "wrap"
+      }
+    }, React.createElement(Badge, {
+      id: r.from_surgeon_id
+    }), React.createElement("span", {
+      style: {
+        fontSize: 12,
+        color: "#6030a0",
+        fontWeight: 600
+      }
+    }, "→"), React.createElement(Badge, {
+      id: r.to_surgeon_id
+    }), React.createElement("span", {
+      style: {
+        fontFamily: mono,
+        fontSize: 12,
+        color: "#2c3e50"
+      }
+    }, slotLabel(r.week_monday, r.shift_key)), r.return_shift && r.return_week ? React.createElement("span", {
+      style: {
+        fontSize: 11,
+        color: "#5f6e7b"
+      }
+    }, "↔ ", slotLabel(r.return_week, r.return_shift)) : React.createElement("span", {
+      style: {
+        fontSize: 11,
+        color: "#806220"
+      }
+    }, "(one-way — no return shift)")), typeof tradeLegsFor === "function" && React.createElement("div", {
+      style: {
+        fontSize: 12.5,
+        fontWeight: 600,
+        lineHeight: 1.4,
+        color: "#3a2060",
+        background: "#fcf9ff",
+        border: "1px solid #e0d4f0",
+        borderRadius: 6,
+        padding: "5px 8px",
+        marginBottom: 6
+      }
+    }, tradeLegsNotStarted(r) ? tradeLegsFor(r, mySurgeon) : passedNote(r), knockOns.get(r.id) && React.createElement("div", {
+      style: {
+        fontSize: 11,
+        fontWeight: 500,
+        color: "#6a4a90",
+        marginTop: 2
+      }
+    }, knockOns.get(r.id))), React.createElement("div", {
+      style: {
+        display: "flex",
+        gap: 6,
+        alignItems: "center",
+        flexWrap: "wrap"
+      }
+    }, React.createElement("span", {
+      style: {
+        fontSize: 10,
+        color: "#5f6e7b"
+      }
+    }, "Proposed ", stampText(r.submitted_at)), silvisActive && (() => {
+      const hits = [];
+      const h1 = silvisBlock(r.to_surgeon_id, r.week_monday, r.shift_key, schedule[r.week_monday]);
+      if (h1) hits.push(h1);
+      if (r.return_week && r.return_shift) {
+        const h2 = silvisBlock(r.from_surgeon_id, r.return_week, r.return_shift, schedule[r.return_week]);
+        if (h2) hits.push(h2);
+      }
+      for (const ch of detectCascadeChanges(schedule, r)) {
+        const hc = silvisBlock(ch.to, ch.week, ch.shiftKey, schedule[ch.week]);
+        if (hc) hits.push("cascade: " + hc);
+      }
+      if (!hits.length) return null;
+      return React.createElement("span", {
+        title: hits.join("\n"),
+        style: {
+          fontSize: 10,
+          fontWeight: 700,
+          color: "#b03030",
+          background: "#fce8e8",
+          border: "1px solid #e0b0b0",
+          borderRadius: 5,
+          padding: "1px 6px"
+        }
+      }, "🔴 Silvis conflict — ", isScheduler || (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin" ? "scheduler override only" : "cannot be accepted");
+    })(), canAnswer(r) && React.createElement(React.Fragment, null, tradeLegsNotStarted(r) && React.createElement("button", {
+      onClick: () => acceptTradeRequest(r),
+      style: _objectSpread({
+        background: "#e8f8e8",
+        border: "1px solid #a0d8a0",
+        color: "#1a8040",
+        borderRadius: 6,
+        padding: "3px 10px",
+        fontSize: 11,
+        fontWeight: 600,
+        cursor: "pointer",
+        fontFamily: font
+      }, dk ? {
+        background: "#1b4d2c",
+        border: "1px solid #3a8a55",
+        color: "#d6f5e0"
+      } : {})
+    }, "✓ Accept"), React.createElement("button", {
+      onClick: () => declineTradeRequest(r),
+      style: _objectSpread({
+        background: "#fce8e8",
+        border: "1px solid #e0b0b0",
+        color: "#b03030",
+        borderRadius: 6,
+        padding: "3px 10px",
+        fontSize: 11,
+        fontWeight: 600,
+        cursor: "pointer",
+        fontFamily: font
+      }, dk ? {
+        background: "#5c1f1f",
+        border: "1px solid #a04848",
+        color: "#fadada"
+      } : {})
+    }, "✕ Decline")), mySurgeon === r.from_surgeon_id && !canAnswer(r) && tradeLegsNotStarted(r) && React.createElement("span", {
+      style: {
+        fontSize: 10,
+        color: "#8a6a10",
+        fontWeight: 600
+      }
+    }, "Waiting for ", r.to_surgeon_name, "'s answer"), mySurgeon === r.from_surgeon_id && React.createElement("button", {
+      onClick: () => deleteTradeRequest(r.id),
+      style: _objectSpread({
+        background: "none",
+        border: "1px solid #d0d8e0",
+        color: "#5f6e7b",
+        borderRadius: 5,
+        padding: "2px 8px",
+        fontSize: 10,
+        cursor: "pointer",
+        fontFamily: font
+      }, dk ? {
+        background: "#2a3448",
+        border: "1px solid #4a5670",
+        color: "#e0e6f0"
+      } : {})
+    }, "Withdraw"), mySurgeon !== r.to_surgeon_id && mySurgeon !== r.from_surgeon_id && !isScheduler && React.createElement("span", {
+      style: {
+        fontSize: 10,
+        color: "#8a6a10",
+        fontWeight: 600
+      }
+    }, "Awaiting ", r.to_surgeon_name, "'s response"))))));
   })(), vacationDeadline && (() => {
     const {
       nextPeriodStart,
@@ -21176,6 +21469,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       const belowFloor = reqs.some(r => pendingFloorBreach.has(r.id));
       return React.createElement("div", {
         key: pid,
+        className: "request-group",
         style: {
           marginBottom: 6,
           border: "1px solid #e8d8c0",
@@ -21215,10 +21509,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         id: pid
       }), React.createElement("span", {
         style: {
-          fontSize: 11,
-          color: "#c09030",
+          fontSize: 12,
+          color: "var(--ui-weekend)",
           fontWeight: 600,
-          background: "#fef3e0",
+          background: "var(--ui-weekendBg)",
           padding: "1px 8px",
           borderRadius: 10,
           border: "1px solid #e8d090"
@@ -21246,9 +21540,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         key: r.id,
         style: {
           fontFamily: mono,
-          fontSize: 11,
-          color: "#8a7a60",
-          background: "#f8f0e0",
+          fontSize: 12,
+          color: "var(--ui-weekend)",
+          background: "var(--ui-weekendBg)",
           padding: "1px 7px",
           borderRadius: 4,
           border: "1px solid #e8dcc0"
@@ -21258,245 +21552,251 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           borderTop: "1px solid #e8d8c0",
           padding: "4px 12px 8px"
         }
-      }, reqs.map(r => React.createElement("div", {
-        key: r.id,
-        style: {
-          padding: "8px 0",
-          borderBottom: "1px solid #f0e8d8"
-        }
-      }, (editingVacReq === null || editingVacReq === void 0 ? void 0 : editingVacReq.id) === r.id && canChangeVacRequest(r) ? React.createElement("div", {
-        style: {
-          display: "flex",
-          gap: 6,
-          alignItems: "end",
-          flexWrap: "wrap"
-        }
-      }, React.createElement("div", {
-        style: {
-          minWidth: 0,
-          maxWidth: "100%"
-        }
-      }, React.createElement("label", {
-        style: {
-          fontSize: 10,
-          color: "#5f6e7b",
-          display: "block"
-        }
-      }, "Dates"), React.createElement(DateRangeField, {
-        label: "Request dates",
-        compact: true,
-        editing: true,
-        start: editingVacReq.start_date,
-        end: editingVacReq.end_date,
-        min: isScheduler ? "" : fmt(new Date()),
-        onChange: (s, e) => setEditingVacReq(p => _objectSpread(_objectSpread({}, p), {}, {
-          start_date: s,
-          end_date: e
-        })),
-        dk: dk,
-        css: css,
-        bannerRef: updateBannerRef,
-        bannerOn: updateAvailable
-      })), React.createElement("div", null, React.createElement("label", {
-        style: {
-          fontSize: 10,
-          color: "#5f6e7b",
-          display: "block"
-        }
-      }, "Reason"), React.createElement("input", {
-        value: editingVacReq.reason || "",
-        onChange: e => setEditingVacReq(p => _objectSpread(_objectSpread({}, p), {}, {
-          reason: e.target.value
-        })),
-        style: _objectSpread(_objectSpread({}, css.inp), {}, {
-          width: 140,
-          fontSize: 12
-        })
-      })), React.createElement("button", {
-        onClick: saveVacRequestEdit,
-        style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
-          padding: "5px 12px",
-          fontSize: 11
-        })
-      }, "Save"), React.createElement("button", {
-        onClick: () => setEditingVacReq(null),
-        style: _objectSpread(_objectSpread({}, css.btn(false)), {}, {
-          padding: "5px 12px",
-          fontSize: 11
-        })
-      }, "Cancel")) : React.createElement("div", {
-        style: {
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          flexWrap: "wrap"
-        }
-      }, React.createElement("span", {
-        style: {
-          fontFamily: mono,
-          fontSize: 13,
-          color: "#2c3e50",
-          minWidth: 130
-        }
-      }, rangeText(r.start_date, r.end_date)), r.request_type === "nocall" ? React.createElement("span", {
-        style: {
-          fontSize: 10,
-          fontWeight: 700,
-          color: "#8a6a10",
-          background: "#fcf6e8",
-          padding: "1px 7px",
-          borderRadius: 10,
-          border: "1px solid #e8dcae",
-          whiteSpace: "nowrap"
-        }
-      }, "🚫 No-Call") : React.createElement("span", {
-        style: {
-          fontSize: 10,
-          fontWeight: 700,
-          color: "#5a8aa8",
-          background: "#eef6fb",
-          padding: "1px 7px",
-          borderRadius: 10,
-          border: "1px solid #cfe2ee",
-          whiteSpace: "nowrap"
-        }
-      }, "🏖 Vacation"), r.reason && React.createElement("span", {
-        style: {
-          fontSize: 12,
-          color: "#5f6e7b",
-          fontStyle: "italic"
-        }
-      }, "\"", r.reason, "\""), React.createElement("span", {
-        style: {
-          fontSize: 11,
-          color: "#5f6e7b"
-        }
-      }, "Submitted ", stampText(r.submitted_at)), (r.surgeon_id !== mySurgeon || isScheduler) && React.createElement("div", {
-        style: {
-          marginLeft: "auto",
-          display: "flex",
-          gap: 6
-        }
-      }, React.createElement("button", {
-        onClick: () => approveVacRequest(r),
-        style: _objectSpread({
-          background: "#e8f8e8",
-          border: "1px solid #a0d8a0",
-          color: "#1a8040",
-          borderRadius: 6,
-          padding: "4px 12px",
-          fontSize: 12,
-          fontWeight: 600,
-          cursor: "pointer",
-          fontFamily: font
-        }, dk ? {
-          background: "#1b4d2c",
-          border: "1px solid #3a8a55",
-          color: "#d6f5e0"
-        } : {}),
-        disabled: !!reqDeciding[r.id]
-      }, reqDeciding[r.id] === "approve" ? "Approving…" : "✓ Approve"), React.createElement("button", {
-        onClick: () => {
-          const note = prompt("Reason for denial (optional):");
-          if (note !== null) denyVacRequest(r, note);
-        },
-        style: _objectSpread({
-          background: "#fce8e8",
-          border: "1px solid #e0b0b0",
-          color: "#c04040",
-          borderRadius: 6,
-          padding: "4px 12px",
-          fontSize: 12,
-          fontWeight: 600,
-          cursor: "pointer",
-          fontFamily: font
-        }, dk ? {
-          background: "#5c1f1f",
-          border: "1px solid #a04848",
-          color: "#fadada"
-        } : {}),
-        disabled: !!reqDeciding[r.id]
-      }, reqDeciding[r.id] === "deny" ? "Denying…" : "✕ Deny")), r.surgeon_id === mySurgeon && !isScheduler && React.createElement("span", {
-        style: {
-          marginLeft: "auto",
-          fontSize: 11,
-          color: "#c09030",
-          fontWeight: 600,
-          background: "#fef8e8",
-          padding: "2px 8px",
-          borderRadius: 4,
-          border: "1px solid #e8d090"
-        }
-      }, "Pending review"), canChangeVacRequest(r) && React.createElement(React.Fragment, null, React.createElement("button", {
-        onClick: () => setEditingVacReq({
-          id: r.id,
-          start_date: r.start_date,
-          end_date: r.end_date,
-          reason: r.reason || ""
-        }),
-        style: {
-          background: "none",
-          border: "1px solid #d0d8e0",
-          color: "#5a6a78",
-          borderRadius: 5,
-          padding: "2px 8px",
-          fontSize: 10,
-          cursor: "pointer",
-          fontFamily: font
-        }
-      }, "✎ Edit"), React.createElement("button", {
-        onClick: () => deleteVacRequest(r.id),
-        style: {
-          background: "none",
-          border: "1px solid #e0c0c0",
-          color: "#904040",
-          borderRadius: 5,
-          padding: "2px 8px",
-          fontSize: 10,
-          cursor: "pointer",
-          fontFamily: font
-        }
-      }, "Withdraw"))), (() => {
-        const cov = vacRequestCoverage(r);
-        if (!cov || !cov.breach && cov.conflicts.length === 0 && cov.pendingOverlaps.length === 0) return null;
+      }, reqs.map(r => {
+        const coverage = (() => {
+          const cov = vacRequestCoverage(r);
+          if (!cov || !cov.breach && cov.conflicts.length === 0 && cov.pendingOverlaps.length === 0) return null;
+          return React.createElement("div", {
+            className: "request-coverage",
+            style: {
+              marginBlock: 3,
+              flexBasis: "100%"
+            }
+          }, cov.breach && React.createElement("div", {
+            style: {
+              fontSize: 11,
+              fontWeight: 700,
+              color: "#a02020",
+              background: "#fce8e8",
+              border: "1px solid #e0a8a8",
+              borderRadius: 6,
+              padding: "4px 9px",
+              marginBottom: 4
+            }
+          }, "⚠ Coverage below minimum — only ", cov.worst.available, " of ", surgeons.length, " surgeons available on ", dayText(cov.worst.date), " if approved (floor: ", MIN_AVAILABLE_SURGEONS, ")"), cov.conflicts.length > 0 && React.createElement("div", {
+            style: {
+              fontSize: 11,
+              color: "#8a6a10",
+              marginBottom: 2
+            }
+          }, "🏖 Also on vacation in this window:", " ", cov.conflicts.map((c, i) => {
+            var _sMap$c$id;
+            return React.createElement("span", {
+              key: c.id
+            }, i > 0 ? " · " : "", React.createElement("strong", null, ((_sMap$c$id = sMap[c.id]) === null || _sMap$c$id === void 0 ? void 0 : _sMap$c$id.name) || c.id), " (", c.ranges.map(([cs, ce]) => rangeText(cs, ce)).join(", "), ")");
+          })), cov.pendingOverlaps.length > 0 && React.createElement("div", {
+            style: {
+              fontSize: 11,
+              color: "#7a6a98"
+            }
+          }, "⏳ Overlapping pending requests:", " ", cov.pendingOverlaps.map((o, i) => {
+            var _sMap$o$surgeon_id;
+            return React.createElement("span", {
+              key: o.id
+            }, i > 0 ? " · " : "", React.createElement("strong", null, ((_sMap$o$surgeon_id = sMap[o.surgeon_id]) === null || _sMap$o$surgeon_id === void 0 ? void 0 : _sMap$o$surgeon_id.name) || o.surgeon_id), " (", rangeText(o.start_date, o.end_date), ")");
+          })));
+        })();
         return React.createElement("div", {
+          key: r.id,
+          className: "request-body",
           style: {
-            marginTop: 6
+            padding: "8px 0",
+            borderBottom: "1px solid #f0e8d8"
           }
-        }, cov.breach && React.createElement("div", {
+        }, (editingVacReq === null || editingVacReq === void 0 ? void 0 : editingVacReq.id) === r.id && canChangeVacRequest(r) ? React.createElement("div", {
           style: {
-            fontSize: 11,
+            display: "flex",
+            gap: 6,
+            alignItems: "end",
+            flexWrap: "wrap"
+          }
+        }, React.createElement("div", {
+          style: {
+            minWidth: 0,
+            maxWidth: "100%"
+          }
+        }, React.createElement("label", {
+          style: {
+            fontSize: 10,
+            color: "#5f6e7b",
+            display: "block"
+          }
+        }, "Dates"), React.createElement(DateRangeField, {
+          label: "Request dates",
+          compact: true,
+          editing: true,
+          start: editingVacReq.start_date,
+          end: editingVacReq.end_date,
+          min: isScheduler ? "" : fmt(new Date()),
+          onChange: (s, e) => setEditingVacReq(p => _objectSpread(_objectSpread({}, p), {}, {
+            start_date: s,
+            end_date: e
+          })),
+          dk: dk,
+          css: css,
+          bannerRef: updateBannerRef,
+          bannerOn: updateAvailable
+        })), React.createElement("div", null, React.createElement("label", {
+          style: {
+            fontSize: 10,
+            color: "#5f6e7b",
+            display: "block"
+          }
+        }, "Reason"), React.createElement("input", {
+          value: editingVacReq.reason || "",
+          onChange: e => setEditingVacReq(p => _objectSpread(_objectSpread({}, p), {}, {
+            reason: e.target.value
+          })),
+          style: _objectSpread(_objectSpread({}, css.inp), {}, {
+            width: 140,
+            fontSize: 12
+          })
+        })), React.createElement("button", {
+          onClick: saveVacRequestEdit,
+          style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
+            padding: "5px 12px",
+            fontSize: 11
+          })
+        }, "Save"), React.createElement("button", {
+          onClick: () => setEditingVacReq(null),
+          style: _objectSpread(_objectSpread({}, css.btn(false)), {}, {
+            padding: "5px 12px",
+            fontSize: 11
+          })
+        }, "Cancel"), coverage) : React.createElement("div", {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            flexWrap: "wrap"
+          }
+        }, React.createElement("span", {
+          style: {
+            fontFamily: mono,
+            fontSize: 13,
+            color: "#2c3e50",
+            minWidth: 130
+          }
+        }, rangeText(r.start_date, r.end_date)), r.request_type === "nocall" ? React.createElement("span", {
+          style: {
+            fontSize: 10,
             fontWeight: 700,
-            color: "#a02020",
-            background: "#fce8e8",
-            border: "1px solid #e0a8a8",
-            borderRadius: 6,
-            padding: "4px 9px",
-            marginBottom: 4
-          }
-        }, "⚠ Coverage below minimum — only ", cov.worst.available, " of ", surgeons.length, " surgeons available on ", dayText(cov.worst.date), " if approved (floor: ", MIN_AVAILABLE_SURGEONS, ")"), cov.conflicts.length > 0 && React.createElement("div", {
-          style: {
-            fontSize: 11,
             color: "#8a6a10",
-            marginBottom: 2
+            background: "#fcf6e8",
+            padding: "1px 7px",
+            borderRadius: 10,
+            border: "1px solid #e8dcae",
+            whiteSpace: "nowrap"
           }
-        }, "🏖 Also on vacation in this window:", " ", cov.conflicts.map((c, i) => {
-          var _sMap$c$id;
-          return React.createElement("span", {
-            key: c.id
-          }, i > 0 ? " · " : "", React.createElement("strong", null, ((_sMap$c$id = sMap[c.id]) === null || _sMap$c$id === void 0 ? void 0 : _sMap$c$id.name) || c.id), " (", c.ranges.map(([cs, ce]) => rangeText(cs, ce)).join(", "), ")");
-        })), cov.pendingOverlaps.length > 0 && React.createElement("div", {
+        }, "🚫 No-Call") : React.createElement("span", {
+          style: {
+            fontSize: 12,
+            fontWeight: 700,
+            color: "var(--ui-service)",
+            background: "var(--ui-serviceBg)",
+            padding: "1px 7px",
+            borderRadius: 10,
+            border: "1px solid #cfe2ee",
+            whiteSpace: "nowrap"
+          }
+        }, "🏖 Vacation"), r.reason && React.createElement("span", {
+          style: {
+            fontSize: 12,
+            color: "#5f6e7b",
+            fontStyle: "italic"
+          }
+        }, "\"", r.reason, "\""), React.createElement("span", {
           style: {
             fontSize: 11,
-            color: "#7a6a98"
+            color: "#5f6e7b"
           }
-        }, "⏳ Overlapping pending requests:", " ", cov.pendingOverlaps.map((o, i) => {
-          var _sMap$o$surgeon_id;
-          return React.createElement("span", {
-            key: o.id
-          }, i > 0 ? " · " : "", React.createElement("strong", null, ((_sMap$o$surgeon_id = sMap[o.surgeon_id]) === null || _sMap$o$surgeon_id === void 0 ? void 0 : _sMap$o$surgeon_id.name) || o.surgeon_id), " (", rangeText(o.start_date, o.end_date), ")");
-        })));
-      })()))));
+        }, "Submitted ", stampText(r.submitted_at)), coverage, (r.surgeon_id !== mySurgeon || isScheduler) && React.createElement("div", {
+          style: {
+            marginLeft: "auto",
+            display: "flex",
+            gap: 6
+          }
+        }, React.createElement("button", {
+          onClick: () => approveVacRequest(r),
+          style: _objectSpread({
+            background: "#e8f8e8",
+            border: "1px solid #a0d8a0",
+            color: "#1a8040",
+            borderRadius: 6,
+            padding: "4px 12px",
+            fontSize: 12,
+            fontWeight: 600,
+            cursor: "pointer",
+            fontFamily: font
+          }, dk ? {
+            background: "#1b4d2c",
+            border: "1px solid #3a8a55",
+            color: "#d6f5e0"
+          } : {}),
+          disabled: !!reqDeciding[r.id]
+        }, reqDeciding[r.id] === "approve" ? "Approving…" : "✓ Approve"), React.createElement("button", {
+          onClick: () => {
+            const note = prompt("Reason for denial (optional):");
+            if (note !== null) denyVacRequest(r, note);
+          },
+          style: _objectSpread({
+            background: "#fce8e8",
+            border: "1px solid #e0b0b0",
+            color: "#b03030",
+            borderRadius: 6,
+            padding: "4px 12px",
+            fontSize: 12,
+            fontWeight: 600,
+            cursor: "pointer",
+            fontFamily: font
+          }, dk ? {
+            background: "#5c1f1f",
+            border: "1px solid #a04848",
+            color: "#fadada"
+          } : {}),
+          disabled: !!reqDeciding[r.id]
+        }, reqDeciding[r.id] === "deny" ? "Denying…" : "✕ Deny")), r.surgeon_id === mySurgeon && !isScheduler && React.createElement("span", {
+          style: {
+            marginLeft: "auto",
+            fontSize: 12,
+            color: "var(--ui-weekend)",
+            fontWeight: 600,
+            background: "var(--ui-weekendBg)",
+            padding: "2px 8px",
+            borderRadius: 4,
+            border: "1px solid #e8d090"
+          }
+        }, "Pending review"), canChangeVacRequest(r) && React.createElement(React.Fragment, null, React.createElement("button", {
+          onClick: () => setEditingVacReq({
+            id: r.id,
+            start_date: r.start_date,
+            end_date: r.end_date,
+            reason: r.reason || ""
+          }),
+          style: {
+            background: "none",
+            border: "1px solid #d0d8e0",
+            color: "#5a6a78",
+            borderRadius: 5,
+            padding: "2px 8px",
+            fontSize: 10,
+            cursor: "pointer",
+            fontFamily: font
+          }
+        }, "✎ Edit"), React.createElement("button", {
+          onClick: () => deleteVacRequest(r.id),
+          style: {
+            background: "none",
+            border: "1px solid #e0c0c0",
+            color: "#904040",
+            borderRadius: 5,
+            padding: "2px 8px",
+            fontSize: 10,
+            cursor: "pointer",
+            fontFamily: font
+          }
+        }, "Withdraw"))));
+      })));
     }), pending.length > 0 && !isScheduler && React.createElement("p", {
       style: {
         fontSize: 12,
@@ -21541,6 +21841,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       const revokedCt = reqs.filter(r => r.status === "revoked").length;
       return React.createElement("div", {
         key: pid,
+        className: "request-group",
         style: {
           marginBottom: 5,
           border: "1px solid #d8e0d8",
@@ -21594,7 +21895,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         style: {
           fontSize: 10,
           fontWeight: 600,
-          color: "#8a8a40"
+          color: "var(--ui-weekend)"
         }
       }, "↩ ", revokedCt), React.createElement("span", {
         style: {
@@ -21607,9 +21908,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         key: r.id,
         style: {
           fontFamily: mono,
-          fontSize: 10,
-          color: r.status === "approved" ? "#4a8a4a" : r.status === "revoked" ? "#8a8a40" : "#a06060",
-          background: r.status === "approved" ? "#e8f4e8" : r.status === "revoked" ? "#f4f4e8" : "#f8e8e8",
+          fontSize: 12,
+          color: r.status === "approved" ? "var(--ui-live)" : r.status === "revoked" ? "var(--ui-weekend)" : "var(--ui-warning)",
+          background: r.status === "approved" ? "var(--ui-liveBg)" : r.status === "revoked" ? "var(--ui-weekendBg)" : "var(--ui-warningBg)",
           padding: "1px 6px",
           borderRadius: 4,
           border: `1px solid ${r.status === "approved" ? "#c0e0c0" : r.status === "revoked" ? "#d8d8c0" : "#e0c0c0"}`
@@ -21707,10 +22008,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }
       }, "🚫 No-Call") : React.createElement("span", {
         style: {
-          fontSize: 9,
+          fontSize: 12,
           fontWeight: 700,
-          color: "#5a8aa8",
-          background: "#eef6fb",
+          color: "var(--ui-service)",
+          background: "var(--ui-serviceBg)",
           padding: "1px 6px",
           borderRadius: 10,
           border: "1px solid #cfe2ee",
@@ -22182,191 +22483,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       lineHeight: 1.5
     }
   }, "Shift trades are for the surgeon call schedule. ", (userProfile === null || userProfile === void 0 ? void 0 : userProfile.can_assign_apps) === true ? "You assign APP shifts in Setup → APP Call Shifts." : "For an APP shift change, ask the scheduler.")), (() => {
-    const pendingTrades = myTradeRequests.filter(r => r.status === "pending");
     const reviewedTrades = myTradeRequests.filter(r => r.status !== "pending");
-    const canAnswer = r => mySurgeon === r.to_surgeon_id || isScheduler;
-    const passedNote = r => `This trade's shift has passed — ${mySurgeon === r.from_surgeon_id ? "withdraw it." : canAnswer(r) ? "decline it." : "it can't be accepted."}`;
-    const knockOnNote = r => {
-      const n = tradeLegsNotStarted(r) ? detectCascadeChanges(schedule, r).length : 0;
-      return n ? `plus ${n} knock-on change${n === 1 ? "" : "s"} to other shifts ${canAnswer(r) ? "— listed when you accept" : `when ${r.to_surgeon_name} accepts`}` : null;
-    };
-    const knockOns = new Map(pendingTrades.map(r => [r.id, knockOnNote(r)]));
-    return React.createElement(React.Fragment, null, pendingTrades.length > 0 && React.createElement("div", {
-      id: "pending-trades",
-      style: _objectSpread(_objectSpread({}, css.card), {}, {
-        scrollMarginTop: "calc(env(safe-area-inset-top, 0px) + 12px)"
-      })
-    }, React.createElement("div", {
-      style: css.cardT
-    }, "⏳ Pending Trades ", React.createElement("span", {
-      style: {
-        fontWeight: 400,
-        fontSize: 12,
-        color: "#5f6e7b"
-      }
-    }, "— ", pendingTrades.length)), pendingTrades.map(r => React.createElement("div", {
-      key: r.id,
-      style: {
-        padding: "10px 12px",
-        marginBottom: 6,
-        background: "#f8f0ff",
-        border: "1px solid #d0c0e8",
-        borderRadius: 8,
-        flexWrap: "wrap"
-      }
-    }, React.createElement("div", {
-      style: {
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        marginBottom: 4,
-        flexWrap: "wrap"
-      }
-    }, React.createElement(Badge, {
-      id: r.from_surgeon_id
-    }), React.createElement("span", {
-      style: {
-        fontSize: 12,
-        color: "#6030a0",
-        fontWeight: 600
-      }
-    }, "→"), React.createElement(Badge, {
-      id: r.to_surgeon_id
-    }), React.createElement("span", {
-      style: {
-        fontFamily: mono,
-        fontSize: 12,
-        color: "#2c3e50"
-      }
-    }, slotLabel(r.week_monday, r.shift_key)), r.return_shift && r.return_week ? React.createElement("span", {
-      style: {
-        fontSize: 11,
-        color: "#5f6e7b"
-      }
-    }, "↔ ", slotLabel(r.return_week, r.return_shift)) : React.createElement("span", {
-      style: {
-        fontSize: 11,
-        color: "#806220"
-      }
-    }, "(one-way — no return shift)")), typeof tradeLegsFor === "function" && React.createElement("div", {
-      style: {
-        fontSize: 12.5,
-        fontWeight: 600,
-        lineHeight: 1.4,
-        color: "#3a2060",
-        background: "#fcf9ff",
-        border: "1px solid #e0d4f0",
-        borderRadius: 6,
-        padding: "5px 8px",
-        marginBottom: 6
-      }
-    }, tradeLegsNotStarted(r) ? tradeLegsFor(r, mySurgeon) : passedNote(r), knockOns.get(r.id) && React.createElement("div", {
-      style: {
-        fontSize: 11,
-        fontWeight: 500,
-        color: "#6a4a90",
-        marginTop: 2
-      }
-    }, knockOns.get(r.id))), React.createElement("div", {
-      style: {
-        display: "flex",
-        gap: 6,
-        alignItems: "center",
-        flexWrap: "wrap"
-      }
-    }, React.createElement("span", {
-      style: {
-        fontSize: 10,
-        color: "#5f6e7b"
-      }
-    }, "Proposed ", stampText(r.submitted_at)), silvisActive && (() => {
-      const hits = [];
-      const h1 = silvisBlock(r.to_surgeon_id, r.week_monday, r.shift_key, schedule[r.week_monday]);
-      if (h1) hits.push(h1);
-      if (r.return_week && r.return_shift) {
-        const h2 = silvisBlock(r.from_surgeon_id, r.return_week, r.return_shift, schedule[r.return_week]);
-        if (h2) hits.push(h2);
-      }
-      for (const ch of detectCascadeChanges(schedule, r)) {
-        const hc = silvisBlock(ch.to, ch.week, ch.shiftKey, schedule[ch.week]);
-        if (hc) hits.push("cascade: " + hc);
-      }
-      if (!hits.length) return null;
-      return React.createElement("span", {
-        title: hits.join("\n"),
-        style: {
-          fontSize: 10,
-          fontWeight: 700,
-          color: "#c04040",
-          background: "#fce8e8",
-          border: "1px solid #e0b0b0",
-          borderRadius: 5,
-          padding: "1px 6px"
-        }
-      }, "🔴 Silvis conflict — ", isScheduler || (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin" ? "scheduler override only" : "cannot be accepted");
-    })(), canAnswer(r) && React.createElement(React.Fragment, null, tradeLegsNotStarted(r) && React.createElement("button", {
-      onClick: () => acceptTradeRequest(r),
-      style: _objectSpread({
-        background: "#e8f8e8",
-        border: "1px solid #a0d8a0",
-        color: "#1a8040",
-        borderRadius: 6,
-        padding: "3px 10px",
-        fontSize: 11,
-        fontWeight: 600,
-        cursor: "pointer",
-        fontFamily: font
-      }, dk ? {
-        background: "#1b4d2c",
-        border: "1px solid #3a8a55",
-        color: "#d6f5e0"
-      } : {})
-    }, "✓ Accept"), React.createElement("button", {
-      onClick: () => declineTradeRequest(r),
-      style: _objectSpread({
-        background: "#fce8e8",
-        border: "1px solid #e0b0b0",
-        color: "#c04040",
-        borderRadius: 6,
-        padding: "3px 10px",
-        fontSize: 11,
-        fontWeight: 600,
-        cursor: "pointer",
-        fontFamily: font
-      }, dk ? {
-        background: "#5c1f1f",
-        border: "1px solid #a04848",
-        color: "#fadada"
-      } : {})
-    }, "✕ Decline")), mySurgeon === r.from_surgeon_id && !canAnswer(r) && tradeLegsNotStarted(r) && React.createElement("span", {
-      style: {
-        fontSize: 10,
-        color: "#8a6a10",
-        fontWeight: 600
-      }
-    }, "Waiting for ", r.to_surgeon_name, "'s answer"), mySurgeon === r.from_surgeon_id && React.createElement("button", {
-      onClick: () => deleteTradeRequest(r.id),
-      style: _objectSpread({
-        background: "none",
-        border: "1px solid #d0d8e0",
-        color: "#5f6e7b",
-        borderRadius: 5,
-        padding: "2px 8px",
-        fontSize: 10,
-        cursor: "pointer",
-        fontFamily: font
-      }, dk ? {
-        background: "#2a3448",
-        border: "1px solid #4a5670",
-        color: "#e0e6f0"
-      } : {})
-    }, "Withdraw"), mySurgeon !== r.to_surgeon_id && mySurgeon !== r.from_surgeon_id && !isScheduler && React.createElement("span", {
-      style: {
-        fontSize: 10,
-        color: "#8a6a10",
-        fontWeight: 600
-      }
-    }, "Awaiting ", r.to_surgeon_name, "'s response"))))), reviewedTrades.length > 0 && React.createElement("div", {
+    return React.createElement(React.Fragment, null, reviewedTrades.length > 0 && React.createElement("div", {
       style: css.card
     }, React.createElement("div", {
       style: css.cardT
