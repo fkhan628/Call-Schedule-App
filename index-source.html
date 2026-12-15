@@ -219,6 +219,76 @@
       .mine-identity select { width: 146px !important; }
       .mine-calendar > button:last-of-type { flex-basis: 100%; }
     }
+    /* Decisions follow the assignment, consequences and any conflicts. */
+    #pending-trades > div:not(:first-child) { padding: 14px !important; border-radius: 14px !important; margin-top: 10px; }
+    #pending-trades > div > div:nth-child(2):not(:last-child) { font-size: 15px !important; line-height: 1.5 !important; padding: 10px !important; border-radius: 10px !important; }
+    #pending-trades > div > div:last-child > span:first-child { flex-basis: 100%; font-size: 12px !important; }
+    .request-group { border-radius: 12px !important; margin-bottom: 8px !important; }
+    #pending-trades button, .request-group button { min-height: 44px; border-radius: 10px !important; }
+    #pending-trades button, .request-group button:not([aria-expanded]) { font-size: 13px !important; padding-inline: 12px !important; }
+    #pending-trades button { flex: 1 1 auto; }
+    .request-body { padding-block: 12px !important; }
+    .request-coverage > div { font-size: 13px !important; line-height: 1.5; }
+    .request-body > div > div:has(> button + button) { max-width: 100%; flex-wrap: wrap; }
+    @media screen and (max-width: 600px) {
+      .request-body > div > div:has(> button + button) { flex-basis: 100%; }
+      .request-body > div > div > button { flex: 1 1 auto; }
+    }
+    /* On phones the tools stay by the title. The tabs have their own horizontal scroll area. */
+    .schedule-tabs, .schedule-tools { display: contents; }
+    @media screen and (max-width: 600px) {
+      .member-header { display: grid !important; grid-template-columns: minmax(0,1fr) auto; padding: 10px 12px 3px !important; gap: 3px 8px !important; }
+      .member-header > div:first-child { min-width: 0; gap: 8px !important; }
+      .member-header > div:nth-child(2) { display: contents !important; }
+      .member-header .schedule-identity h1 { font-size: 17px !important; line-height: 1.16; }
+      .schedule-tools { display: flex; grid-row: 1; grid-column: 2; align-items: flex-end; flex-direction: column; gap: 2px; }
+      .schedule-tools > button { min-height: 44px; min-width: 44px; padding: 4px 7px !important; border-radius: 12px !important; }
+      .schedule-tabs { display: flex; position: relative; grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: nowrap; gap: 3px; padding: 6px 5px 5px 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+      .schedule-tabs > button { flex: 1 0 auto; min-height: 44px; white-space: nowrap; border-radius: 10px !important; padding: 6px 9px !important; font-size: 13px !important; }
+      #root .schedule-tabs > button:not([aria-current]) { color: var(--ui-muted) !important; border-color: var(--ui-line) !important; }
+      #root .schedule-tabs > [aria-current] { background: var(--ui-action) !important; color: var(--ui-white) !important; border-color: var(--ui-action) !important; }
+    }
+    /* Keep the publish decision with the review, separate from search and discard. */
+    .preview-tools button, .preview-review label { min-height: 44px; }
+    .preview-tools button { font-size: 13px !important; border-radius: 10px !important; }
+    .preview-review { font-size: 14px !important; line-height: 1.45; padding: 14px !important; border-radius: 14px !important; }
+    .preview-review > div:first-child { font-size: 17px; }
+    .preview-review > div > div:first-child { opacity: 1 !important; }
+    .preview-review .gen-rank { font-size: 13px; }
+    .preview-review label { border-top: 1px solid currentColor; gap: 12px !important; padding-top: 8px; }
+    .preview-publish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; color: var(--ui-ink); }
+    .preview-publish > span { flex: 1 1 220px; font-size: 14px; line-height: 1.4; }
+    #root .preview-publish button { color: var(--ui-white) !important; background: var(--ui-action) !important; border: 1px solid var(--ui-action) !important; padding: 12px !important; border-radius: 12px !important; min-height: 46px; font-size: 15px !important; }
+    #root .preview-publish button:disabled { color: var(--ui-muted) !important; background: var(--ui-page) !important; border-color: var(--ui-line) !important; }
+    @media screen and (max-width: 600px) {
+      .preview-tools > div:last-child { width: 100%; }
+      .preview-tools button { flex: 1 1 120px; padding-inline: 6px !important; }
+      .preview-publish button { width: 100%; }
+    }
+    /* Keep row labels visible and each month with its own notes. Only tables scroll sideways. */
+    .stats-scroll { min-width: 0; max-width: 100%; overscroll-behavior-x: contain; }
+    .stats-scroll table { font-variant-numeric: tabular-nums; }
+    .stats-scroll tr { opacity: 1 !important; }
+    .stats-scroll :is(th,td):not(:first-child) { text-align: right !important; }
+    .stats-scroll :is(th,td):first-child { position: sticky; left: 0; z-index: 1; text-align: left; }
+    #root .stats-scroll td:first-child { background: var(--ui-paper) !important; }
+    #root .stats-scroll th { color: var(--ui-muted) !important; background: var(--ui-page) !important; }
+    #root .stats-scroll td:not(:first-child) { color: var(--ui-ink) !important; font-size: 13px !important; }
+    #root .billing-month td:nth-child(2), #root .stats-monthly td:last-child { color: var(--ui-live) !important; font-weight: 700; font-size: 14px !important; }
+    #root .stats-monthly .regular-label { color: var(--ui-service) !important; }
+    #root .stats-monthly .backup-label, #root .stats-monthly .backup-label + div td:last-child { color: var(--ui-weekend) !important; }
+    .stats-monthly .stats-scroll td { padding-block: 8px !important; }
+    .stats-monthly button { min-height: 44px; font-size: 13px !important; }
+    .billing-month { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; border-top: 1px solid var(--ui-line); padding-top: 14px; }
+    .billing-month > div:first-child { font-size: 17px !important; letter-spacing: 0 !important; text-transform: none !important; margin-bottom: 0 !important; }
+    .billing-month > span { font-size: 13px; font-weight: 600; color: var(--ui-muted); overflow-wrap: anywhere; }
+    .billing-month > .stats-scroll, .billing-month > .billing-notes { flex: 0 0 100%; }
+    #root .billing-notes { padding: 10px 12px; font-size: 13px !important; border-radius: 10px; color: var(--ui-ink) !important; background: var(--ui-page) !important; margin: 0 0 8px !important; overflow-wrap: anywhere; }
+    .billing-notes li + li { margin-top: 6px; }
+    .billing-summary > p, .billing-summary > div:last-child, .stats-monthly > div:last-child { font-size: 13px !important; }
+    @media screen and (max-width: 600px) {
+      .billing-summary, .stats-monthly { padding: 14px 10px !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -520,6 +590,7 @@ const DK_SHEET = Object.freeze({
   ui: Object.freeze({
     paper:["#ffffff","#142537"], page:["#f1f5f9","#0c1724"], ink:["#11283e","#f1f7ff"], muted:["#465e74","#b0c4d8"],
     line:["#d5e0ea","#33495f"], accent:["#075487","#92d4ff"], action:["#075487","#075487"], white:["#ffffff","#ffffff"],
+    badge:["#b03030","#b03030"],
     service:["#114f7d","#b1dfff"], serviceBg:["#e4f3ff","#173955"], night:["#543d91","#dacbff"], nightBg:["#f1edff","#332953"],
     weekend:["#774809","#ffdb9c"], weekendBg:["#fff1d9","#47361e"], app:["#08604f","#99efd4"], appBg:["#e0f5ef","#123f3a"],
     warning:["#893714","#ffca9a"], warningBg:["#fff0df","#462d20"], live:["#126049","#95e9c9"], liveBg:["#e4f6ed","#173b35"],
@@ -759,6 +830,16 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     const r = e && e.reason;
     if (r && typeof crashFromApp === "function" && crashFromApp(dsgAppFolder, null, r.stack)) dsgReportCrash(r);
   });
+}
+
+// Notifications and in-page links can switch tabs too. Reveal the active one without moving page focus or height.
+function revealScheduleTab(button) {
+  if (!button) return;
+  const row = button.parentElement;
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const left = button.offsetLeft - 5, right = button.offsetLeft + button.offsetWidth + 5;
+  if (left < row.scrollLeft) row.scrollLeft = Math.max(0, left);
+  else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
 }
 
 function CallSchedule() {
@@ -11108,7 +11189,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       ) : <>
 
       {/* ─── Header ─── */}
-      <div style={{...css.hdr,background:dkHdr,borderBottom:`1px solid ${dkCardBorder}`}}>
+      <div style={{...css.hdr,background:dkHdr,borderBottom:`1px solid ${dkCardBorder}`}} className={isPublicMode ? undefined : "member-header"}>
         <div style={{display:"flex",alignItems:"center",gap:12}}>
           <div style={{width:38,height:38,borderRadius:8,background:"linear-gradient(135deg,#1a6fa8,#2488c8)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"0 2px 6px rgba(26,111,168,0.25)"}}>
             <span style={{color:"#fff",fontSize:15,fontWeight:800,letterSpacing:-0.5,fontFamily:font}}>DSG</span>
@@ -11159,6 +11240,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           </div>
         </div>
         {!isPublicMode && <div style={css.nav}>
+          <nav className="schedule-tabs" aria-label="Schedule">
           {(() => {
             // Calendar is the first tab for everyone (owner decision 2026-10-20): it is what the app opens on and what
             // most people come for. Then Mine, Requests, Stats, Totals; the scheduler's Setup and Generate after those
@@ -11174,21 +11256,24 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             if (!isScheduler) tabs = tabs.filter(([k]) => k !== "totals");
             if (isAdmin) tabs = tabs.filter(([k]) => k !== "myschedule");
             return tabs.map(([k,l]) =>
-              <button key={k} style={{...css.tab(view===k),position:"relative"}} onClick={()=>setView(k)}>
+              <button key={k} style={{...css.tab(view===k),position:"relative"}} onClick={()=>setView(k)}
+                aria-current={view===k ? "page" : undefined} ref={view===k ? revealScheduleTab : null}>
                 {l}
                 {k==="requests" && (myVacRequests.filter(r=>r.status==="pending").length + myTradeRequests.filter(r=>r.status==="pending").length) > 0 && (
-                  <span style={{position:"absolute",top:-4,right:-4,background:"#e04040",color:"#fff",borderRadius:10,fontSize:9,fontWeight:700,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{myVacRequests.filter(r=>r.status==="pending").length + myTradeRequests.filter(r=>r.status==="pending").length}</span>
+                  <span style={{position:"absolute",top:-4,right:-4,background:"var(--ui-badge)",color:"var(--ui-white)",borderRadius:10,fontSize:11,fontWeight:700,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{myVacRequests.filter(r=>r.status==="pending").length + myTradeRequests.filter(r=>r.status==="pending").length}</span>
                 )}
               </button>
             );
           })()}
+          </nav>
+          <div className="schedule-tools">
           {/* Notification Bell */}
           <button onClick={()=>{ if (!showNotifs) { setNotifSeenAtOpen(notifLastSeen); markNotifsSeen(); } setShowNotifs(p=>!p); }}
             aria-label={myUnreadCount ? `Notifications, ${myUnreadCount} unread` : "Notifications"} aria-expanded={showNotifs} aria-haspopup="dialog" data-notif-bell="1"
             style={{...css.tab(showNotifs),position:"relative",fontSize:15,padding:"4px 10px"}}>
             🔔
             {myUnreadCount > 0 && (
-              <span style={{position:"absolute",top:-4,right:-4,background:"#e04040",color:"#fff",borderRadius:10,fontSize:9,fontWeight:700,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{myUnreadCount}</span>
+              <span style={{position:"absolute",top:-4,right:-4,background:"var(--ui-badge)",color:"var(--ui-white)",borderRadius:10,fontSize:11,fontWeight:700,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{myUnreadCount}</span>
             )}
           </button>
           {/* ↩ Undo says what it takes back (UX audit 2026-11-01, QW4): "↩ Undo publish", its spoken name and title "Undo the
@@ -11206,6 +11291,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               </button>
             );
           })()}
+          </div>
         </div>}
       </div>
 
@@ -12420,7 +12506,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
             return (
               <div data-gen-preview="1" style={{...css.card,marginTop:14,background:dk?"#1a2a1a":"#f0faf0",border:"2px solid #80c080"}}>
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,flexWrap:"wrap",gap:8}}>
+                <div className="preview-tools" style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,flexWrap:"wrap",gap:8}}>
                   <div style={css.cardT}>👁 Schedule Preview{previewOrigin === "json" && <span style={{marginLeft:8,fontSize:11,fontWeight:700,color:dk?"#f0c890":"#8a5020",background:dk?"#3a2a10":"#fef3e6",border:"1px solid #e8c89a",borderRadius:5,padding:"2px 7px"}}>Loaded from JSON — not generated</span>}</div>
                   <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                     <button onClick={()=>{setPreviewCalMonth(0);doGenerate(true);}} disabled={!!searching} style={{...css.btn(false),padding:"6px 14px",fontSize:12,opacity:searching?0.55:1}}>↻ Re-roll</button>
@@ -12453,13 +12539,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         wirePrintWindow(w); // (release E: under the CSP its toolbar's inline handlers don't run)
                       } catch(e) { alert("Print failed: " + (e?.message||e)); }
                     }} style={{...css.btn(false),padding:"6px 14px",fontSize:12,background:"#fef3e6",borderColor:"#e8c89a",color:"#8a5020"}}>🖨 Print Calendar</button>
-                    <button onClick={acceptPreview} disabled={publishing || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)} title={previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items below first" : undefined} style={{...css.btn(true),padding:"6px 14px",fontSize:12,background:"linear-gradient(135deg,#1a8040,#30a060)",borderColor:"#1a8040",opacity:previewNeedsOk.items.length > 0 && !previewAck ? 0.45 : 1,cursor:previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"}}>✓ Accept & Publish</button>
                     <button onClick={discardPreview} style={{background:"none",border:"1px solid #e0c0c0",color:"#904040",borderRadius:6,padding:"6px 14px",fontSize:12,cursor:"pointer",fontFamily:font}}>✕ Discard</button>
                   </div>
                 </div>
 
                 {searching === "more" && <SearchProgress searchRef={searchRef} dk={dk} />}
-                {searchStats && !searching && <div style={{fontSize:11,color:dk?"#a0c8a0":"#4a7a4a",margin:"-6px 0 10px"}}>
+                {searchStats && !searching && <div style={{fontSize:13,color:"var(--ui-live)",margin:"-6px 0 10px"}}>
                   {searchStats.purpose === "more"
                     ? `Search more ${searchStats.improved ? "found a better schedule" : "found nothing better — this one stays"}: ${searchStats.checked.toLocaleString()} more schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s`
                     : `The best of ${searchStats.checked.toLocaleString()} schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s (${searchStats.starts.toLocaleString()} fresh start${searchStats.starts === 1 ? "" : "s"})`}
@@ -12469,7 +12554,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     in plain words (generator.js listScheduleBends, the same
                     reading the search ranks by). Publishing waits for the checkbox. */}
                 {previewNeedsOk.items.length > 0 && (
-                  <div style={{background:dk?"#3a2410":"#fdf0e3",border:"1px solid #d09050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#f0c890":"#7a4010",overflowWrap:"anywhere"}}>
+                  <div className="preview-review" style={{background:dk?"#3a2410":"#fdf0e3",border:"1px solid #d09050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#f0c890":"#7a4010",overflowWrap:"anywhere"}}>
                     <div style={{fontWeight:700,marginBottom:2}}>⚠ Needs your OK — {previewNeedsOk.items.length} item{previewNeedsOk.items.length===1?"":"s"}</div>
                     {NEEDS_OK_GROUPS.map(g => { const its = previewNeedsOk.items.filter(it => g.kinds.includes(it.kind)); return its.length ? <div key={g.title} style={{marginTop:6}}>
                       <div style={{fontWeight:700,fontSize:11,textTransform:"uppercase",letterSpacing:0.4,opacity:0.8}}>{g.title}</div>
@@ -12493,12 +12578,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
                 {/* Spacing-exception disclosure — publish knowingly (see computation above) */}
                 {spacingNotes.length > 0 && (
-                  <div style={{background:dk?"#3a3010":"#fdf6e3",border:"1px solid #d0b050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#e8d080":"#7a5c10"}}>
+                  <div className="preview-review" style={{background:dk?"#3a3010":"#fdf6e3",border:"1px solid #d0b050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#e8d080":"#7a5c10"}}>
                     <div style={{fontWeight:700,marginBottom:2}}>⚠ Service-week spacing exception{spacingNotes.length===1?"":"s"}</div>
                     {spacingNotes.map((n,i)=><div key={i} style={{marginTop:3}}>• {n}</div>)}
                     <div style={{marginTop:5,fontSize:11,opacity:0.85}}>{previewOrigin === "json" ? "These are in the loaded file. Accepting publishes them as shown — consider warning the surgeon." : "Fixed by the holiday cards, so Needs your OK doesn't count them as strain (the others are listed there). Accepting publishes them as shown — consider warning the surgeon."}</div>
                   </div>
                 )}
+
+                <div className="preview-publish">
+                  <span>Publishing saves this preview. You can notify everyone afterward from Calendar.</span>
+                  <button onClick={acceptPreview} disabled={publishing || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)} title={previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items above first" : undefined} style={{...css.btn(true),padding:"6px 14px",fontSize:12,cursor:previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"}}>✓ Accept & Publish</button>
+                </div>
 
                 {/* Preview Calendar Grid */}
                 {pm && <>
@@ -14349,7 +14439,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const monthlyShown = surgeons.filter(s => isScheduler || !mySurgeon || mySurgeon === "admin" || s.id === mySurgeon);
 
             return (
-              <div style={css.card}>
+              <div className="stats-monthly" style={css.card}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,flexWrap:"wrap",gap:8}}>
                   <div style={css.cardT}>📊 Monthly Call Summary</div>
                   <button onClick={()=>{
@@ -14369,8 +14459,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
 
                 {/* 1st Call (Regular) */}
-                <div style={{fontSize:11,fontWeight:700,color:"#1a6fa8",marginBottom:4}}>1st Call (Regular)</div>
-                <div style={{overflowX:"auto",marginBottom:14}}>
+                <div className="regular-label" style={{fontSize:15,fontWeight:700,color:"#1a6fa8",marginBottom:4}}>1st Call (Regular)</div>
+                <div className="stats-scroll" role="region" tabIndex={0} aria-label="Monthly first call by surgeon" style={{overflowX:"auto",marginBottom:14}}>
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
                     <thead>
                       <tr style={{borderBottom:"2px solid #d0d8e0"}}>
@@ -14396,8 +14486,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </div>
 
                 {/* 2nd Call (Backup) */}
-                <div style={{fontSize:11,fontWeight:700,color:"#8a6a10",marginBottom:4}}>2nd Call (Backup)</div>
-                <div style={{overflowX:"auto"}}>
+                <div className="backup-label" style={{fontSize:15,fontWeight:700,color:"#8a6a10",marginBottom:4}}>2nd Call (Backup)</div>
+                <div className="stats-scroll" role="region" tabIndex={0} aria-label="Monthly backup by surgeon" style={{overflowX:"auto"}}>
                   <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
                     <thead>
                       <tr style={{borderBottom:"2px solid #d8c880"}}>
@@ -14540,9 +14630,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 const billTh = {...thS2,color:"#5a6a78",padding:"4px 4px",letterSpacing:0};
                 const billTd = {...tdS,padding:"7px 4px"};
                 return (
-                  <div key={mk} style={{marginBottom:16}}>
+                  <div key={mk} className="billing-month" style={{marginBottom:16}}>
                     <div style={{fontSize:12,fontWeight:700,color:dk?"#5aafe8":"#1a6fa8",marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>{moLabel(mk)}</div>
-                    <div style={{overflowX:"auto"}}>
+                    <span>{canSeeAllBilling ? "All surgeons" : billVisible[0]?.name || "My shifts"} · 1st call</span>
+                    <div className="stats-scroll" role="region" tabIndex={0} aria-label={moLabel(mk) + " billing"} style={{overflowX:"auto"}}>
                       <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                         <thead>
                           <tr style={{borderBottom:"1px solid #d0d8e0"}}>
@@ -14581,13 +14672,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // here is set). The status line's colours, 4.5:1+ on the card in both modes; in the "Last 12 months" box the
             // dark sheet's "details div" colour decides, as for the months' names.
             const billNoteList = (list) => (
-              <div style={{fontSize:11,lineHeight:1.5,color:dk?"#a8b8c8":"#3a4a58",marginTop:6}}>
+              <div className="billing-notes" style={{fontSize:11,lineHeight:1.5,color:dk?"#a8b8c8":"#3a4a58",marginTop:6}}>
                 <div style={{fontWeight:700}}>Notes</div>
                 <ul style={{margin:"2px 0 0",paddingLeft:16}}>{list.map((n, i) => <li key={i}>{n.text}</li>)}</ul>
               </div>
             );
             return (
-            <div style={css.card}>
+            <div className="billing-summary" style={css.card}>
               <div style={css.cardT}>💰 Billing Summary <span style={{fontWeight:400,fontSize:11,color:"#5f6e7b"}}>— Monthly, 1st Call Only</span></div>
               {billView.caption && (
                 /* What is open and why it ends there (owner 2026-10-20), from the real dates. 4.5:1+ on the card in both modes. */
@@ -15355,6 +15446,70 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               </div>
             );
           })()}
+          {/* Pending Trades */}
+          {(()=>{
+            const pendingTrades = myTradeRequests.filter(r => r.status === "pending");
+            // What each pending row says (UX review 2026-10-19). canAnswer is the row's Accept / Decline
+            // gate. A trade with a leg already started (Accept refuses it) asks to be declined or withdrawn
+            // instead of "You'd take …". A trade that moves other shifts says how many — the knock-on
+            // changes detectCascadeChanges finds and the Accept confirm lists — counted once per row.
+            const canAnswer = (r) => mySurgeon === r.to_surgeon_id || isScheduler;
+            const passedNote = (r) => `This trade's shift has passed — ${mySurgeon === r.from_surgeon_id ? "withdraw it." : canAnswer(r) ? "decline it." : "it can't be accepted."}`;
+            const knockOnNote = (r) => { const n = tradeLegsNotStarted(r) ? detectCascadeChanges(schedule, r).length : 0; return n ? `plus ${n} knock-on change${n === 1 ? "" : "s"} to other shifts ${canAnswer(r) ? "— listed when you accept" : `when ${r.to_surgeon_name} accepts`}` : null; };
+            const knockOns = new Map(pendingTrades.map(r => [r.id, knockOnNote(r)]));
+            return <>
+              {pendingTrades.length > 0 && (
+                <div id="pending-trades" style={{...css.card,scrollMarginTop:"calc(env(safe-area-inset-top, 0px) + 12px)"}}>
+                  <div style={css.cardT}>⏳ Pending Trades <span style={{fontWeight:400,fontSize:12,color:"#5f6e7b"}}>— {pendingTrades.length}</span></div>
+                  {pendingTrades.map(r => (
+                    <div key={r.id} style={{padding:"10px 12px",marginBottom:6,background:"#f8f0ff",border:"1px solid #d0c0e8",borderRadius:8,flexWrap:"wrap"}}>
+                      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4,flexWrap:"wrap"}}>
+                        <Badge id={r.from_surgeon_id}/>
+                        <span style={{fontSize:12,color:"#6030a0",fontWeight:600}}>→</span>
+                        <Badge id={r.to_surgeon_id}/>
+                        <span style={{fontFamily:mono,fontSize:12,color:"#2c3e50"}}>{slotLabel(r.week_monday, r.shift_key)}</span>
+                        {r.return_shift && r.return_week
+                          ? <span style={{fontSize:11,color:"#5f6e7b"}}>↔ {slotLabel(r.return_week, r.return_shift)}</span>
+                          : <span style={{fontSize:11,color:"#806220"}}>(one-way — no return shift)</span>}
+                      </div>
+                      {/* The legs in words for whoever reads the row: "You'd take …; you'd give …" (helpers.js tradeLegsFor), and
+                          its knock-on changes. The theme sheet pairs each fill with its ink. */}
+                      {typeof tradeLegsFor === "function" && (
+                        <div style={{fontSize:12.5,fontWeight:600,lineHeight:1.4,color:"#3a2060",background:"#fcf9ff",border:"1px solid #e0d4f0",borderRadius:6,padding:"5px 8px",marginBottom:6}}>
+                          {tradeLegsNotStarted(r) ? tradeLegsFor(r, mySurgeon) : passedNote(r)}
+                          {knockOns.get(r.id) && <div style={{fontSize:11,fontWeight:500,color:"#6a4a90",marginTop:2}}>{knockOns.get(r.id)}</div>}
+                        </div>
+                      )}
+                      <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+                        <span style={{fontSize:10,color:"#5f6e7b"}}>Proposed {stampText(r.submitted_at)}</span>
+                        {silvisActive && (()=>{
+                          // silvisBusy: a pending trade that cannot be accepted says so on the row, not only after the click
+                          const hits = [];
+                          const h1 = silvisBlock(r.to_surgeon_id, r.week_monday, r.shift_key, schedule[r.week_monday]); if (h1) hits.push(h1);
+                          if (r.return_week && r.return_shift) { const h2 = silvisBlock(r.from_surgeon_id, r.return_week, r.return_shift, schedule[r.return_week]); if (h2) hits.push(h2); }
+                          for (const ch of detectCascadeChanges(schedule, r)) { const hc = silvisBlock(ch.to, ch.week, ch.shiftKey, schedule[ch.week]); if (hc) hits.push("cascade: " + hc); }
+                          if (!hits.length) return null;
+                          return <span title={hits.join("\n")} style={{fontSize:10,fontWeight:700,color:"#b03030",background:"#fce8e8",border:"1px solid #e0b0b0",borderRadius:5,padding:"1px 6px"}}>🔴 Silvis conflict — {(isScheduler || userProfile?.role === "admin") ? "scheduler override only" : "cannot be accepted"}</span>;
+                        })()}
+                        {canAnswer(r) && (
+                          <>
+                            {tradeLegsNotStarted(r) && <button onClick={()=>acceptTradeRequest(r)} style={{background:"#e8f8e8",border:"1px solid #a0d8a0",color:"#1a8040",borderRadius:6,padding:"3px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#1b4d2c",border:"1px solid #3a8a55",color:"#d6f5e0"} : {})}}>✓ Accept</button>}
+                            <button onClick={()=>declineTradeRequest(r)} style={{background:"#fce8e8",border:"1px solid #e0b0b0",color:"#b03030",borderRadius:6,padding:"3px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#5c1f1f",border:"1px solid #a04848",color:"#fadada"} : {})}}>✕ Decline</button>
+                          </>
+                        )}
+                        {mySurgeon === r.from_surgeon_id && !canAnswer(r) && tradeLegsNotStarted(r) && <span style={{fontSize:10,color:"#8a6a10",fontWeight:600}}>Waiting for {r.to_surgeon_name}'s answer</span>}
+                        {mySurgeon === r.from_surgeon_id && <button onClick={()=>deleteTradeRequest(r.id)} style={{background:"none",border:"1px solid #d0d8e0",color:"#5f6e7b",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font,...(dk ? {background:"#2a3448",border:"1px solid #4a5670",color:"#e0e6f0"} : {})}}>Withdraw</button>}
+                        {mySurgeon !== r.to_surgeon_id && mySurgeon !== r.from_surgeon_id && !isScheduler && (
+                          <span style={{fontSize:10,color:"#8a6a10",fontWeight:600}}>Awaiting {r.to_surgeon_name}'s response</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>;
+          })()}
+
           {/* Vacation Request Deadline — auto-detected from latest schedule period */}
           {vacationDeadline && (() => {
             const { nextPeriodStart, nextPeriodEnd, periodWeeks, deadline, daysRemaining, isPast } = vacationDeadline;
@@ -15513,67 +15668,27 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   // Groups start closed and the "⚠ Coverage below minimum" warning is inside — flag it on the header too
                   // (pendingFloorBreach: the same breach flag, computed once per data change, not here on every render).
                   const belowFloor = reqs.some(r => pendingFloorBreach.has(r.id));
-                  return <div key={pid} style={{marginBottom:6,border:"1px solid #e8d8c0",borderRadius:8,overflow:"hidden",background:"#fef8f0"}}>
+                  return <div key={pid} className="request-group" style={{marginBottom:6,border:"1px solid #e8d8c0",borderRadius:8,overflow:"hidden",background:"#fef8f0"}}>
                     {/* A real button (UX audit 2026-11-01, QW8): it was a div with a tap handler, so VoiceOver and a keyboard
                         passed it by; it says whether its group is open. Transparent, so the group's own fill shows. */}
                     {/* Collapsed header row */}
                     <button type="button" aria-expanded={!!expanded} onClick={()=>toggleVacGroup("p_"+pid)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",cursor:"pointer",flexWrap:"wrap",width:"100%",background:"none",border:"none",textAlign:"left",font:"inherit",color:"inherit"}}>
                       <span aria-hidden="true" style={{fontSize:10,color:"#b0a080",transition:"transform 0.15s",transform:expanded?"rotate(90deg)":"rotate(0deg)"}}>▶</span>
                       {sMap[pid] ? <Badge id={pid}/> : <AppBadge id={pid}/>}
-                      <span style={{fontSize:11,color:"#c09030",fontWeight:600,background:"#fef3e0",padding:"1px 8px",borderRadius:10,border:"1px solid #e8d090"}}>{reqs.length} pending</span>
+                      <span style={{fontSize:12,color:"var(--ui-weekend)",fontWeight:600,background:"var(--ui-weekendBg)",padding:"1px 8px",borderRadius:10,border:"1px solid #e8d090"}}>{reqs.length} pending</span>
                       {belowFloor && <span title="Approving would leave fewer surgeons available than the minimum — open to see the day" style={{fontSize:11,color:"#8a4a00",fontWeight:700,background:"#fde8c4",padding:"1px 8px",borderRadius:10,border:"1px solid #e0a850",whiteSpace:"nowrap"}}>⚠ below floor</span>}
                       <span style={{display:"flex",gap:4,flexWrap:"wrap",marginLeft:"auto"}}>
-                        {reqs.map(r => <span key={r.id} style={{fontFamily:mono,fontSize:11,color:"#8a7a60",background:"#f8f0e0",padding:"1px 7px",borderRadius:4,border:"1px solid #e8dcc0"}}>{shortRange(r.start_date,r.end_date)}</span>)}
+                        {reqs.map(r => <span key={r.id} style={{fontFamily:mono,fontSize:12,color:"var(--ui-weekend)",background:"var(--ui-weekendBg)",padding:"1px 7px",borderRadius:4,border:"1px solid #e8dcc0"}}>{shortRange(r.start_date,r.end_date)}</span>)}
                       </span>
                     </button>
                     {/* Expanded detail rows */}
                     {expanded && <div style={{borderTop:"1px solid #e8d8c0",padding:"4px 12px 8px"}}>
-                      {reqs.map(r => <div key={r.id} style={{padding:"8px 0",borderBottom:"1px solid #f0e8d8"}}>
-                        {/* The editor, ✎ Edit and Withdraw: the requester's own row, or a scheduler's (owner decision 2026-10-20 — canChangeVacRequest);
-                            a colleague sees the row and its ✓ Approve / ✕ Deny only. */}
-                        {editingVacReq?.id === r.id && canChangeVacRequest(r) ? (
-                          <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap"}}>
-                            <div style={{minWidth:0,maxWidth:"100%"}}>
-                              <label style={{fontSize:10,color:"#5f6e7b",display:"block"}}>Dates</label>
-                              {/* One calendar (DateRangeField; editing: one tap moves one end): a member can't pick before today (saveVacRequestEdit is the real gate); the scheduler can. */}
-                              <DateRangeField label="Request dates" compact editing start={editingVacReq.start_date} end={editingVacReq.end_date} min={isScheduler ? "" : fmt(new Date())} onChange={(s, e) => setEditingVacReq(p => ({ ...p, start_date: s, end_date: e }))} dk={dk} css={css} bannerRef={updateBannerRef} bannerOn={updateAvailable}/>
-                            </div>
-                            <div>
-                              <label style={{fontSize:10,color:"#5f6e7b",display:"block"}}>Reason</label>
-                              <input value={editingVacReq.reason||""} onChange={e=>setEditingVacReq(p=>({...p,reason:e.target.value}))} style={{...css.inp,width:140,fontSize:12}}/>
-                            </div>
-                            <button onClick={saveVacRequestEdit} style={{...css.btn(true),padding:"5px 12px",fontSize:11}}>Save</button>
-                            <button onClick={()=>setEditingVacReq(null)} style={{...css.btn(false),padding:"5px 12px",fontSize:11}}>Cancel</button>
-                          </div>
-                        ) : (
-                          <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
-                            <span style={{fontFamily:mono,fontSize:13,color:"#2c3e50",minWidth:130}}>{rangeText(r.start_date, r.end_date)}</span>
-                            {r.request_type === "nocall"
-                              ? <span style={{fontSize:10,fontWeight:700,color:"#8a6a10",background:"#fcf6e8",padding:"1px 7px",borderRadius:10,border:"1px solid #e8dcae",whiteSpace:"nowrap"}}>🚫 No-Call</span>
-                              : <span style={{fontSize:10,fontWeight:700,color:"#5a8aa8",background:"#eef6fb",padding:"1px 7px",borderRadius:10,border:"1px solid #cfe2ee",whiteSpace:"nowrap"}}>🏖 Vacation</span>}
-                            {r.reason && <span style={{fontSize:12,color:"#5f6e7b",fontStyle:"italic"}}>"{r.reason}"</span>}
-                            <span style={{fontSize:11,color:"#5f6e7b"}}>Submitted {stampText(r.submitted_at)}</span>
-                            {(r.surgeon_id !== mySurgeon || isScheduler) && (
-                              <div style={{marginLeft:"auto",display:"flex",gap:6}}>
-                                <button onClick={()=>approveVacRequest(r)} style={{background:"#e8f8e8",border:"1px solid #a0d8a0",color:"#1a8040",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#1b4d2c",border:"1px solid #3a8a55",color:"#d6f5e0"} : {})}} disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "approve" ? "Approving…" : "✓ Approve"}</button>
-                                <button onClick={()=>{const note=prompt("Reason for denial (optional):"); if(note!==null) denyVacRequest(r,note);}} style={{background:"#fce8e8",border:"1px solid #e0b0b0",color:"#c04040",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#5c1f1f",border:"1px solid #a04848",color:"#fadada"} : {})}} disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "deny" ? "Denying…" : "✕ Deny"}</button>
-                                {/* Dark mode (review fix): the dark sheet forces every button's text to #c0c8d8, which read ~1.5:1 on
-                                    these two light fills — they get the same dark fills as the trade's Accept / Decline. */}
-                                {/* While one of them is out (review M78 / UI U15), both are disabled and the one tapped says so. */}
-                              </div>
-                            )}
-                            {r.surgeon_id === mySurgeon && !isScheduler && <span style={{marginLeft:"auto",fontSize:11,color:"#c09030",fontWeight:600,background:"#fef8e8",padding:"2px 8px",borderRadius:4,border:"1px solid #e8d090"}}>Pending review</span>}
-                            {canChangeVacRequest(r) && <>
-                              <button onClick={()=>setEditingVacReq({id:r.id,start_date:r.start_date,end_date:r.end_date,reason:r.reason||""})} style={{background:"none",border:"1px solid #d0d8e0",color:"#5a6a78",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>✎ Edit</button>
-                              <button onClick={()=>deleteVacRequest(r.id)} style={{background:"none",border:"1px solid #e0c0c0",color:"#904040",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>Withdraw</button>
-                            </>}
-                          </div>
-                        )}
-                        {/* Coverage-floor check + vacation-overlap context (per-day) */}
-                        {(() => {
+                      {reqs.map(r => {
+                        // Keep the same coverage context visible while editing and before any decision.
+                        const coverage = (() => {
                           const cov = vacRequestCoverage(r);
                           if (!cov || (!cov.breach && cov.conflicts.length === 0 && cov.pendingOverlaps.length === 0)) return null;
-                          return <div style={{marginTop:6}}>
+                          return <div className="request-coverage" style={{marginBlock:3,flexBasis:"100%"}}>
                             {cov.breach && (
                               <div style={{fontSize:11,fontWeight:700,color:"#a02020",background:"#fce8e8",border:"1px solid #e0a8a8",borderRadius:6,padding:"4px 9px",marginBottom:4}}>
                                 ⚠ Coverage below minimum — only {cov.worst.available} of {surgeons.length} surgeons available on {dayText(cov.worst.date)} if approved (floor: {MIN_AVAILABLE_SURGEONS})
@@ -15596,8 +15711,52 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                               </div>
                             )}
                           </div>;
-                        })()}
-                      </div>)}
+                        })();
+                        return <div key={r.id} className="request-body" style={{padding:"8px 0",borderBottom:"1px solid #f0e8d8"}}>
+                        {/* The editor, ✎ Edit and Withdraw: the requester's own row, or a scheduler's (owner decision 2026-10-20 — canChangeVacRequest);
+                            a colleague sees the row and its ✓ Approve / ✕ Deny only. */}
+                        {editingVacReq?.id === r.id && canChangeVacRequest(r) ? (
+                          <div style={{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap"}}>
+                            <div style={{minWidth:0,maxWidth:"100%"}}>
+                              <label style={{fontSize:10,color:"#5f6e7b",display:"block"}}>Dates</label>
+                              {/* One calendar (DateRangeField; editing: one tap moves one end): a member can't pick before today (saveVacRequestEdit is the real gate); the scheduler can. */}
+                              <DateRangeField label="Request dates" compact editing start={editingVacReq.start_date} end={editingVacReq.end_date} min={isScheduler ? "" : fmt(new Date())} onChange={(s, e) => setEditingVacReq(p => ({ ...p, start_date: s, end_date: e }))} dk={dk} css={css} bannerRef={updateBannerRef} bannerOn={updateAvailable}/>
+                            </div>
+                            <div>
+                              <label style={{fontSize:10,color:"#5f6e7b",display:"block"}}>Reason</label>
+                              <input value={editingVacReq.reason||""} onChange={e=>setEditingVacReq(p=>({...p,reason:e.target.value}))} style={{...css.inp,width:140,fontSize:12}}/>
+                            </div>
+                            <button onClick={saveVacRequestEdit} style={{...css.btn(true),padding:"5px 12px",fontSize:11}}>Save</button>
+                            <button onClick={()=>setEditingVacReq(null)} style={{...css.btn(false),padding:"5px 12px",fontSize:11}}>Cancel</button>
+                            {coverage}
+                          </div>
+                        ) : (
+                          <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+                            <span style={{fontFamily:mono,fontSize:13,color:"#2c3e50",minWidth:130}}>{rangeText(r.start_date, r.end_date)}</span>
+                            {r.request_type === "nocall"
+                              ? <span style={{fontSize:10,fontWeight:700,color:"#8a6a10",background:"#fcf6e8",padding:"1px 7px",borderRadius:10,border:"1px solid #e8dcae",whiteSpace:"nowrap"}}>🚫 No-Call</span>
+                              : <span style={{fontSize:12,fontWeight:700,color:"var(--ui-service)",background:"var(--ui-serviceBg)",padding:"1px 7px",borderRadius:10,border:"1px solid #cfe2ee",whiteSpace:"nowrap"}}>🏖 Vacation</span>}
+                            {r.reason && <span style={{fontSize:12,color:"#5f6e7b",fontStyle:"italic"}}>"{r.reason}"</span>}
+                            <span style={{fontSize:11,color:"#5f6e7b"}}>Submitted {stampText(r.submitted_at)}</span>
+                            {coverage}
+                            {(r.surgeon_id !== mySurgeon || isScheduler) && (
+                              <div style={{marginLeft:"auto",display:"flex",gap:6}}>
+                                <button onClick={()=>approveVacRequest(r)} style={{background:"#e8f8e8",border:"1px solid #a0d8a0",color:"#1a8040",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#1b4d2c",border:"1px solid #3a8a55",color:"#d6f5e0"} : {})}} disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "approve" ? "Approving…" : "✓ Approve"}</button>
+                                <button onClick={()=>{const note=prompt("Reason for denial (optional):"); if(note!==null) denyVacRequest(r,note);}} style={{background:"#fce8e8",border:"1px solid #e0b0b0",color:"#b03030",borderRadius:6,padding:"4px 12px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#5c1f1f",border:"1px solid #a04848",color:"#fadada"} : {})}} disabled={!!reqDeciding[r.id]}>{reqDeciding[r.id] === "deny" ? "Denying…" : "✕ Deny"}</button>
+                                {/* Dark mode (review fix): the dark sheet forces every button's text to #c0c8d8, which read ~1.5:1 on
+                                    these two light fills — they get the same dark fills as the trade's Accept / Decline. */}
+                                {/* While one of them is out (review M78 / UI U15), both are disabled and the one tapped says so. */}
+                              </div>
+                            )}
+                            {r.surgeon_id === mySurgeon && !isScheduler && <span style={{marginLeft:"auto",fontSize:12,color:"var(--ui-weekend)",fontWeight:600,background:"var(--ui-weekendBg)",padding:"2px 8px",borderRadius:4,border:"1px solid #e8d090"}}>Pending review</span>}
+                            {canChangeVacRequest(r) && <>
+                              <button onClick={()=>setEditingVacReq({id:r.id,start_date:r.start_date,end_date:r.end_date,reason:r.reason||""})} style={{background:"none",border:"1px solid #d0d8e0",color:"#5a6a78",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>✎ Edit</button>
+                              <button onClick={()=>deleteVacRequest(r.id)} style={{background:"none",border:"1px solid #e0c0c0",color:"#904040",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>Withdraw</button>
+                            </>}
+                          </div>
+                        )}
+                        </div>;
+                      })}
                     </div>}
                   </div>;
                 })}
@@ -15622,16 +15781,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     const approvedCt = reqs.filter(r=>r.status==="approved").length;
                     const deniedCt = reqs.filter(r=>r.status==="denied").length;
                     const revokedCt = reqs.filter(r=>r.status==="revoked").length;
-                    return <div key={pid} style={{marginBottom:5,border:"1px solid #d8e0d8",borderRadius:7,overflow:"hidden",background:"#f8faf8"}}>
+                    return <div key={pid} className="request-group" style={{marginBottom:5,border:"1px solid #d8e0d8",borderRadius:7,overflow:"hidden",background:"#f8faf8"}}>
                       {/* A real button, as the pending group's header (QW8) */}
                       <button type="button" aria-expanded={!!expanded} onClick={()=>toggleVacGroup("r_"+pid)} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",cursor:"pointer",flexWrap:"wrap",width:"100%",background:"none",border:"none",textAlign:"left",font:"inherit",color:"inherit"}}>
                         <span aria-hidden="true" style={{fontSize:10,color:"#a0b0a0",transition:"transform 0.15s",transform:expanded?"rotate(90deg)":"rotate(0deg)"}}>▶</span>
                         {sMap[pid] ? <Badge id={pid}/> : <AppBadge id={pid}/>}
                         {approvedCt > 0 && <span style={{fontSize:10,fontWeight:600,color:"#1a8040"}}>✓ {approvedCt}</span>}
                         {deniedCt > 0 && <span style={{fontSize:10,fontWeight:600,color:"#c04040"}}>✕ {deniedCt}</span>}
-                        {revokedCt > 0 && <span style={{fontSize:10,fontWeight:600,color:"#8a8a40"}}>↩ {revokedCt}</span>}
+                        {revokedCt > 0 && <span style={{fontSize:10,fontWeight:600,color:"var(--ui-weekend)"}}>↩ {revokedCt}</span>}
                         <span style={{display:"flex",gap:4,flexWrap:"wrap",marginLeft:"auto"}}>
-                          {reqs.slice(0,6).map(r => <span key={r.id} style={{fontFamily:mono,fontSize:10,color:r.status==="approved"?"#4a8a4a":r.status==="revoked"?"#8a8a40":"#a06060",background:r.status==="approved"?"#e8f4e8":r.status==="revoked"?"#f4f4e8":"#f8e8e8",padding:"1px 6px",borderRadius:4,border:`1px solid ${r.status==="approved"?"#c0e0c0":r.status==="revoked"?"#d8d8c0":"#e0c0c0"}`}}>{shortRange(r.start_date,r.end_date)}</span>)}
+                          {reqs.slice(0,6).map(r => <span key={r.id} style={{fontFamily:mono,fontSize:12,color:r.status==="approved"?"var(--ui-live)":r.status==="revoked"?"var(--ui-weekend)":"var(--ui-warning)",background:r.status==="approved"?"var(--ui-liveBg)":r.status==="revoked"?"var(--ui-weekendBg)":"var(--ui-warningBg)",padding:"1px 6px",borderRadius:4,border:`1px solid ${r.status==="approved"?"#c0e0c0":r.status==="revoked"?"#d8d8c0":"#e0c0c0"}`}}>{shortRange(r.start_date,r.end_date)}</span>)}
                           {reqs.length > 6 && <span style={{fontSize:10,color:"#5f6e7b"}}>+{reqs.length-6}</span>}
                         </span>
                       </button>
@@ -15654,7 +15813,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                               <span style={{fontFamily:mono,fontSize:12,color:"#2c3e50"}}>{rangeText(r.start_date, r.end_date)}</span>
                               {r.request_type === "nocall"
                                 ? <span style={{fontSize:9,fontWeight:700,color:"#8a6a10",background:"#fcf6e8",padding:"1px 6px",borderRadius:10,border:"1px solid #e8dcae",whiteSpace:"nowrap"}}>🚫 No-Call</span>
-                                : <span style={{fontSize:9,fontWeight:700,color:"#5a8aa8",background:"#eef6fb",padding:"1px 6px",borderRadius:10,border:"1px solid #cfe2ee",whiteSpace:"nowrap"}}>🏖 Vacation</span>}
+                                : <span style={{fontSize:12,fontWeight:700,color:"var(--ui-service)",background:"var(--ui-serviceBg)",padding:"1px 6px",borderRadius:10,border:"1px solid #cfe2ee",whiteSpace:"nowrap"}}>🏖 Vacation</span>}
                               {r.reason && <span style={{fontSize:11,color:"#5f6e7b"}}>"{r.reason}"</span>}
                               {r.review_note && <span style={{fontSize:11,color:"#c04040"}}>Note: {r.review_note}</span>}
                               {r.status==="revoked" && <span style={{fontSize:10,color:"#8a8a40",fontWeight:600}}>Revoked</span>}
@@ -15881,70 +16040,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           </div>
           )}
 
-          {/* Pending Trades */}
+          {/* Reviewed Trades */}
           {(()=>{
-            const pendingTrades = myTradeRequests.filter(r => r.status === "pending");
             const reviewedTrades = myTradeRequests.filter(r => r.status !== "pending");
-            // What each pending row says (UX review 2026-10-19). canAnswer is the row's Accept / Decline
-            // gate. A trade with a leg already started (Accept refuses it) asks to be declined or withdrawn
-            // instead of "You'd take …". A trade that moves other shifts says how many — the knock-on
-            // changes detectCascadeChanges finds and the Accept confirm lists — counted once per row.
-            const canAnswer = (r) => mySurgeon === r.to_surgeon_id || isScheduler;
-            const passedNote = (r) => `This trade's shift has passed — ${mySurgeon === r.from_surgeon_id ? "withdraw it." : canAnswer(r) ? "decline it." : "it can't be accepted."}`;
-            const knockOnNote = (r) => { const n = tradeLegsNotStarted(r) ? detectCascadeChanges(schedule, r).length : 0; return n ? `plus ${n} knock-on change${n === 1 ? "" : "s"} to other shifts ${canAnswer(r) ? "— listed when you accept" : `when ${r.to_surgeon_name} accepts`}` : null; };
-            const knockOns = new Map(pendingTrades.map(r => [r.id, knockOnNote(r)]));
             return <>
-              {pendingTrades.length > 0 && (
-                <div id="pending-trades" style={{...css.card,scrollMarginTop:"calc(env(safe-area-inset-top, 0px) + 12px)"}}>
-                  <div style={css.cardT}>⏳ Pending Trades <span style={{fontWeight:400,fontSize:12,color:"#5f6e7b"}}>— {pendingTrades.length}</span></div>
-                  {pendingTrades.map(r => (
-                    <div key={r.id} style={{padding:"10px 12px",marginBottom:6,background:"#f8f0ff",border:"1px solid #d0c0e8",borderRadius:8,flexWrap:"wrap"}}>
-                      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4,flexWrap:"wrap"}}>
-                        <Badge id={r.from_surgeon_id}/>
-                        <span style={{fontSize:12,color:"#6030a0",fontWeight:600}}>→</span>
-                        <Badge id={r.to_surgeon_id}/>
-                        <span style={{fontFamily:mono,fontSize:12,color:"#2c3e50"}}>{slotLabel(r.week_monday, r.shift_key)}</span>
-                        {r.return_shift && r.return_week
-                          ? <span style={{fontSize:11,color:"#5f6e7b"}}>↔ {slotLabel(r.return_week, r.return_shift)}</span>
-                          : <span style={{fontSize:11,color:"#806220"}}>(one-way — no return shift)</span>}
-                      </div>
-                      {/* The legs in words for whoever reads the row: "You'd take …; you'd give …" (helpers.js tradeLegsFor), and
-                          its knock-on changes. Light in both themes, like the row it sits in: the dark sheet's hex selectors
-                          never match React's rgb() styles, so this row stays light in dark mode (and not #ffffff, which they do). */}
-                      {typeof tradeLegsFor === "function" && (
-                        <div style={{fontSize:12.5,fontWeight:600,lineHeight:1.4,color:"#3a2060",background:"#fcf9ff",border:"1px solid #e0d4f0",borderRadius:6,padding:"5px 8px",marginBottom:6}}>
-                          {tradeLegsNotStarted(r) ? tradeLegsFor(r, mySurgeon) : passedNote(r)}
-                          {knockOns.get(r.id) && <div style={{fontSize:11,fontWeight:500,color:"#6a4a90",marginTop:2}}>{knockOns.get(r.id)}</div>}
-                        </div>
-                      )}
-                      <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-                        <span style={{fontSize:10,color:"#5f6e7b"}}>Proposed {stampText(r.submitted_at)}</span>
-                        {silvisActive && (()=>{
-                          // silvisBusy: a pending trade that cannot be accepted says so on the row, not only after the click
-                          const hits = [];
-                          const h1 = silvisBlock(r.to_surgeon_id, r.week_monday, r.shift_key, schedule[r.week_monday]); if (h1) hits.push(h1);
-                          if (r.return_week && r.return_shift) { const h2 = silvisBlock(r.from_surgeon_id, r.return_week, r.return_shift, schedule[r.return_week]); if (h2) hits.push(h2); }
-                          for (const ch of detectCascadeChanges(schedule, r)) { const hc = silvisBlock(ch.to, ch.week, ch.shiftKey, schedule[ch.week]); if (hc) hits.push("cascade: " + hc); }
-                          if (!hits.length) return null;
-                          return <span title={hits.join("\n")} style={{fontSize:10,fontWeight:700,color:"#c04040",background:"#fce8e8",border:"1px solid #e0b0b0",borderRadius:5,padding:"1px 6px"}}>🔴 Silvis conflict — {(isScheduler || userProfile?.role === "admin") ? "scheduler override only" : "cannot be accepted"}</span>;
-                        })()}
-                        {canAnswer(r) && (
-                          <>
-                            {tradeLegsNotStarted(r) && <button onClick={()=>acceptTradeRequest(r)} style={{background:"#e8f8e8",border:"1px solid #a0d8a0",color:"#1a8040",borderRadius:6,padding:"3px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#1b4d2c",border:"1px solid #3a8a55",color:"#d6f5e0"} : {})}}>✓ Accept</button>}
-                            <button onClick={()=>declineTradeRequest(r)} style={{background:"#fce8e8",border:"1px solid #e0b0b0",color:"#c04040",borderRadius:6,padding:"3px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:font,...(dk ? {background:"#5c1f1f",border:"1px solid #a04848",color:"#fadada"} : {})}}>✕ Decline</button>
-                          </>
-                        )}
-                        {mySurgeon === r.from_surgeon_id && !canAnswer(r) && tradeLegsNotStarted(r) && <span style={{fontSize:10,color:"#8a6a10",fontWeight:600}}>Waiting for {r.to_surgeon_name}'s answer</span>}
-                        {mySurgeon === r.from_surgeon_id && <button onClick={()=>deleteTradeRequest(r.id)} style={{background:"none",border:"1px solid #d0d8e0",color:"#5f6e7b",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font,...(dk ? {background:"#2a3448",border:"1px solid #4a5670",color:"#e0e6f0"} : {})}}>Withdraw</button>}
-                        {mySurgeon !== r.to_surgeon_id && mySurgeon !== r.from_surgeon_id && !isScheduler && (
-                          <span style={{fontSize:10,color:"#8a6a10",fontWeight:600}}>Awaiting {r.to_surgeon_name}'s response</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               {reviewedTrades.length > 0 && (
                 <div style={css.card}>
                   <div style={css.cardT}>📋 Completed Trades <span style={{fontWeight:400,fontSize:12,color:"#5f6e7b"}}>— {reviewedTrades.length}</span></div>

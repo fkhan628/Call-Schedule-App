@@ -1234,9 +1234,9 @@ check("prefs audit never logs the plaintext email (masked only)",
   const compIdx = src.indexOf("const spacingNotes = (() => {");
   const rendIdx = src.indexOf("spacingNotes.length > 0 && (");
   const acceptIdx = src.indexOf("<button onClick={acceptPreview}");
-  check("disclosure computed and rendered inside the preview modal, above the calendar grid",
-    compIdx !== -1 && rendIdx !== -1 && acceptIdx !== -1 && compIdx < acceptIdx && rendIdx > acceptIdx
-      && rendIdx < src.indexOf("{/* Preview Calendar Grid */}"),
+  check("disclosure computed and rendered inside the preview modal, before Accept and the calendar grid",
+    compIdx !== -1 && rendIdx !== -1 && acceptIdx !== -1 && compIdx < rendIdx && rendIdx < acceptIdx
+      && acceptIdx < src.indexOf("{/* Preview Calendar Grid */}"),
     `comp=${compIdx} accept=${acceptIdx} render=${rendIdx}`);
   check("disclosure failure path pushes a visible warning, never returns silence",
     /spacing check itself failed/.test(src));
@@ -10741,16 +10741,20 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const hiddenS = nodesS.filter((x) => x.props.hidden || x.props["aria-hidden"] || (x.props.style && (x.props.style.display === "none" || x.props.style.visibility === "hidden" || x.props.style.opacity === 0)));
     const sectionsS = nodesS.filter((n) => /^\d{4}-\d{2}$/.test(String(n.props.key || "")));
     const MONTHNAME = (mk) => `${vm.runInContext("MO", sandbox)[Number(mk.slice(5)) - 1]} ${mk.slice(0, 4)}`;
-    // (2026-12-04) a month with notes has a third part: "Notes" over a list, one item a note
+    // (2026-12-04) a month with notes has a part after its scope and table: "Notes" over a list, one item a note
     const notesBlockOk = (b) => !!b && b.tag === "div" && b.kids.length === 2 && b.kids[0].tag === "div" && textH(b.kids[0]) === "Notes" && b.kids[1].tag === "ul" && b.kids[1].kids.length > 0 && b.kids[1].kids.every((li) => li.tag === "li" && li.kids.every((t) => typeof t === "string"));
-    const shapeBad = sectionsS.filter((sec) => !((sec.kids.length === 2 || (sec.kids.length === 3 && notesBlockOk(sec.kids[2]))) && sec.kids[0].tag === "div" && textH(sec.kids[0]) === MONTHNAME(sec.props.key)
-      && sec.kids[1].tag === "div" && sec.kids[1].kids.length === 1 && sec.kids[1].kids[0].tag === "table")).map((sec) => sec.props.key);
-    const withNotes = sectionsS.filter((sec) => sec.kids.length === 3).map((sec) => sec.props.key);
+    const shapeBad = sectionsS.filter((sec) => !((sec.kids.length === 3 || (sec.kids.length === 4 && notesBlockOk(sec.kids[3]))) && sec.kids[0].tag === "div" && textH(sec.kids[0]) === MONTHNAME(sec.props.key)
+      && sec.kids[1].tag === "span" && textH(sec.kids[1]) === "All surgeons · 1st call"
+      && sec.kids[2].tag === "div" && sec.kids[2].kids.length === 1 && sec.kids[2].kids[0].tag === "table")).map((sec) => sec.props.key);
+    const withNotes = sectionsS.filter((sec) => sec.kids.length === 4).map((sec) => sec.props.key);
     const titleS = nodesS.filter((x) => x.tag === "div" && textH(x).startsWith("💰 Billing Summary")).sort((a, b) => textH(a).length - textH(b).length)[0]; // the innermost
-    check("DH12 what is drawn is all shown and nothing more: no node hidden (no hidden attribute, aria-hidden, display:none or visibility:hidden); each month is its name (\"November 2026\") over its one table — and, in November and May only, its notes; one paragraph (the explainer); the title reads \"💰 Billing Summary — Monthly, 1st Call Only\"",
+    check("DH12 what is drawn is all shown and nothing more: no node hidden (no hidden attribute, aria-hidden, display:none or visibility:hidden); each month is its name (\"November 2026\") and scope over its one table — and, in November and May only, its notes; one paragraph (the explainer); the title reads \"💰 Billing Summary — Monthly, 1st Call Only\"",
       nodesS.length > 100 && hiddenS.length === 0 && sectionsS.length === 15 && shapeBad.length === 0 && JH(withNotes) === JH(["2026-11", "2026-05"]) && nodesS.filter((x) => x.tag === "p").length === 1
         && !!titleS && textH(titleS) === "💰 Billing Summary — Monthly, 1st Call Only",
       JH({ hidden: hiddenS.map((x) => x.tag + JH(x.props.style || {})).slice(0, 3), shapeBad, withNotes, ps: nodesS.filter((x) => x.tag === "p").length, title: titleS && textH(titleS) }).slice(0, 500));
+    const memberMonths = member && !member.err ? allH(member).filter(n => n.props.className === "billing-month") : [];
+    check("DH12 a member's billing scope names only that member next to every month",
+      memberMonths.length === 14 && memberMonths.every(sec => textH(sec.kids[1]) === "RPC · 1st call"), JH(memberMonths.length));
     const mDark = monthsOf(draw({ dk: true }));
     check("DH12 dark mode draws the same months, rows and cells as light", !!mDark && !!mS && JH(mDark) === JH(mS), mDark ? "" : "no dark render");
     // The JSX text users read is the source's own: a // or /* */ written inside the explainer or the formula note is text there,
@@ -12536,7 +12540,7 @@ console.log("\nAQ. calendar says why a month is blank");
 //   AR1 the footnote says what the code allows: the Approve/Deny gate, sliced and EXECUTED (a colleague, or the scheduler)
 //   AR2 the trade form's gate, sliced and EXECUTED with the app's own sMap builder on the real roster: every
 //       surgeon and the scheduler get the form, no APP does, and no non-scheduler who gets it sees From "—"
-//   AR3 an APP's note is the gate's else branch, closing just before Pending Trades (still shown to everyone);
+//   AR3 an APP's note is the gate's else branch, closing just before Reviewed Trades (still shown to everyone);
 //       the form in the true branch keeps its one submit and its From line (L's slotLabel ledger unchanged)
 //   AR4 the deadline note's week count is config.js's VACATION_DEADLINE_WEEKS_BEFORE, EXECUTED; no hard-coded 6
 console.log("\nAR. Requests tab copy + the APP trade note");
@@ -12586,13 +12590,14 @@ console.log("\nAR. Requests tab copy + the APP trade note");
   // AR3 — the note is the gate's else branch; Pending Trades stays outside it
   const iGate = src.indexOf("(isScheduler || sMap[mySurgeon]) ? ("), iForm = src.indexOf("Propose a Shift Trade");
   // (DE, 2026-11-02, on purpose: the note's second sentence depends on who reads it — an APP lead (can_assign_apps, MS) is told "You assign APP shifts in Setup → APP Call Shifts.", any other APP still "ask the scheduler"; DE3 runs it)
-  const elseRe = /\n {10}\) : \(\n {10}<div style=\{css\.card\}>\n {12}<div style=\{css\.cardT\}>🔄 Shift Trades<\/div>\n {12}<p style=\{\{[^\n]*\}\}>Shift trades are for the surgeon call schedule\. \{userProfile\?\.can_assign_apps === true \? "You assign APP shifts in Setup → APP Call Shifts\." : "For an APP shift change, ask the scheduler\."\}<\/p>\n {10}<\/div>\n {10}\)\}\n\n {10}\{\/\* Pending Trades \*\/\}/;
-  const nGate = nsrcAR.indexOf("(isScheduler || sMap[mySurgeon]) ? ("), mElse = elseRe.exec(nsrcAR), nPending = nsrcAR.indexOf("{/* Pending Trades */}");
+  const elseRe = /\n {10}\) : \(\n {10}<div style=\{css\.card\}>\n {12}<div style=\{css\.cardT\}>🔄 Shift Trades<\/div>\n {12}<p style=\{\{[^\n]*\}\}>Shift trades are for the surgeon call schedule\. \{userProfile\?\.can_assign_apps === true \? "You assign APP shifts in Setup → APP Call Shifts\." : "For an APP shift change, ask the scheduler\."\}<\/p>\n {10}<\/div>\n {10}\)\}\n\n {10}\{\/\* Reviewed Trades \*\/\}/;
+  const nGate = nsrcAR.indexOf("(isScheduler || sMap[mySurgeon]) ? ("), mElse = elseRe.exec(nsrcAR), nPending = nsrcAR.indexOf("{/* Pending Trades */}"), nReviewed = nsrcAR.indexOf("{/* Reviewed Trades */}");
   const formBody = nGate >= 0 && mElse && mElse.index > nGate ? nsrcAR.slice(nGate, mElse.index) : "";
-  check("AR3 an APP sees a '🔄 Shift Trades' note instead: the gate's else branch, closing just before Pending Trades (outside the gate, so an APP still sees trades it is part of); the form in the true branch keeps its one Propose Trade submit and its From line; L's slotLabel ledger stays 23",
+  check("AR3 an APP sees a '🔄 Shift Trades' note instead: the gate's else branch, closing just before Reviewed Trades (outside the gate, so an APP still sees trades it is part of); the form in the true branch keeps its one Propose Trade submit and its From line; L's slotLabel ledger stays 23",
     count("(isScheduler || sMap[mySurgeon]) ? (") === 1 && count("Propose a Shift Trade") === 1 && iGate >= 0 && iForm > iGate && iForm - iGate <= 400
       && count("Shift trades are for the surgeon call schedule.") === 1 && !!mElse && formBody.length > 0
-      && count("{/* Pending Trades */}") === 1 && nPending === mElse.index + mElse[0].length - "{/* Pending Trades */}".length
+      && count("{/* Pending Trades */}") === 1 && nPending >= 0 && nPending < nGate
+      && count("{/* Reviewed Trades */}") === 1 && nReviewed === mElse.index + mElse[0].length - "{/* Reviewed Trades */}".length
       && !formBody.includes("\n          ) : (\n") && formBody.includes("onClick={submitTradeRequest}") && count("onClick={submitTradeRequest}") === 1
       && formBody.includes("{" + FROM_AR + "}") && count("{" + FROM_AR + "}") === 1 && count("slotLabel(") === 23,
     JSON.stringify({ gate: iGate, form: iForm, elseBranch: !!mElse, pending: nPending, slotLabel: count("slotLabel(") }));
@@ -12873,7 +12878,7 @@ console.log("\nAT. A trade waiting on your answer");
     `slotLabel( ×${count("slotLabel(")} · tradeLegsFor defined in the app ×${count("function tradeLegsFor")}`);
 
   // AT2 — the Pending Trades row
-  const iMap = nsrcAT.indexOf("{pendingTrades.map(r => ("), iRev = iMap < 0 ? -1 : nsrcAT.indexOf("{reviewedTrades.length > 0 && (", iMap);
+  const iMap = nsrcAT.indexOf("{pendingTrades.map(r => ("), iRev = iMap < 0 ? -1 : nsrcAT.indexOf("{/* Vacation Request Deadline", iMap);
   const row = iMap >= 0 && iRev > iMap ? nsrcAT.slice(iMap, iRev) : "";
   const BOX_TEXT = "{tradeLegsNotStarted(r) ? tradeLegsFor(r, mySurgeon) : passedNote(r)}";
   const KNOCK_LINE = "{knockOns.get(r.id) && <div style={{fontSize:11,fontWeight:500,color:\"#6a4a90\",marginTop:2}}>{knockOns.get(r.id)}</div>}";
@@ -12909,9 +12914,10 @@ console.log("\nAT. A trade waiting on your answer");
   const iCond = iReq < 0 ? -1 : nsrcAT.indexOf("const waitingOnMe = ", iReq);
   const iBan = iCond < 0 ? -1 : nsrcAT.lastIndexOf("{(() => {", iCond), iBanEnd = iCond < 0 ? -1 : nsrcAT.indexOf("})()}", iCond);
   const iDead = iReq < 0 ? -1 : nsrcAT.indexOf("{/* Vacation Request Deadline", iReq);
+  const iPendingAT = nsrcAT.indexOf("{/* Pending Trades */}", iReq);
   const banner = iBan > iReq && iBanEnd > iCond ? nsrcAT.slice(iBan, iBanEnd + 5) : "";
-  const placed = iReq >= 0 && iBan > iReq && iBanEnd > iBan && iDead > iBanEnd && iSet > iDead
-    && /^\n\s*\{\/\*[^\n]*\*\/\}\n\s*$/.test(nsrcAT.slice(iReq + OPEN.length, iBan)) && /^\s*$/.test(nsrcAT.slice(iBanEnd + 5, iDead));
+  const placed = iReq >= 0 && iBan > iReq && iBanEnd > iBan && iDead > iPendingAT && iPendingAT > iBanEnd && iSet > iDead
+    && /^\n\s*\{\/\*[^\n]*\*\/\}\n\s*$/.test(nsrcAT.slice(iReq + OPEN.length, iBan)) && /^\s*$/.test(nsrcAT.slice(iBanEnd + 5, iPendingAT));
   const condSrc = iCond < 0 ? null : (nsrcAT.slice(iCond).match(/^const waitingOnMe = ([^\n;]*);/) || [])[1];
   // the app's own "neither leg has started" rule (the CallSchedule body, after todayStr), sliced; todayStr is injected
   const nsExpr = (nsrcAT.match(/\n  const tradeLegsNotStarted = (\(r\) => [^;]*);\n/) || [])[1];
@@ -12962,7 +12968,7 @@ console.log("\nAT. A trade waiting on your answer");
   const PEND = '<div id="pending-trades" style={{...css.card,scrollMarginTop:"calc(env(safe-area-inset-top, 0px) + 12px)"}}>\n                  <div style={css.cardT}>⏳ Pending Trades';
   const iPend = nsrcAT.indexOf(PEND);
   check("AT4 #pending-trades is the Pending Trades card (once, after the banner, inside the Requests view; clears the iPhone status bar when scrolled to)",
-    count('id="pending-trades"') === 1 && iPend > iBanEnd && iPend < iSet && iPend < iMap,
+    count('id="pending-trades"') === 1 && iPend > iBanEnd && iPend < iSet && iPend < iMap && iMap < iDead,
     `id ×${count('id="pending-trades"')} · card at ${iPend} (banner ends ${iBanEnd}, rows ${iMap}, settings ${iSet})`);
   check("AT4 the banner is render-only (one button, no write, no notification, no handler) and fits a phone (wraps; the text shrinks, the button doesn't) in both themes",
     !!banner && (banner.match(/onClick=/g) || []).length === 1
@@ -19030,8 +19036,8 @@ await (async () => {
   // CA2 — the markup's gates
   const at = (s, from) => nsrcCA.indexOf(s, from || 0);
   const iPend = at("{/* Pending Requests — Grouped by Person */}"), iRev = at("📋 Reviewed <span", iPend), iTrades = at("{/* ─── Shift Trade Requests ─── */}", iRev);
-  const iPT = at("{/* Pending Trades */}", iTrades), iSet = at("{/* ════════════════ SETTINGS", iPT);
-  const pendCA = iPend >= 0 && iRev > iPend ? nsrcCA.slice(iPend, iRev) : "", revCA = iRev >= 0 && iTrades > iRev ? nsrcCA.slice(iRev, iTrades) : "", trCA = iPT >= 0 && iSet > iPT ? nsrcCA.slice(iPT, iSet) : "";
+  const iPT = at("{/* Pending Trades */}"), iHistory = at("{/* Reviewed Trades */}", iTrades), iSet = at("{/* ════════════════ SETTINGS", iPT);
+  const pendCA = iPend >= 0 && iRev > iPend ? nsrcCA.slice(iPend, iRev) : "", revCA = iRev >= 0 && iTrades > iRev ? nsrcCA.slice(iRev, iTrades) : "", trCA = iPT >= 0 && iPT < iPend && iHistory > iTrades && iSet > iHistory ? nsrcCA.slice(iPT, at("{/* Vacation Request Deadline", iPT)) + nsrcCA.slice(iHistory, iSet) : "";
   const EDITOR_RE = /\n[ ]*\{([^\n{}]*?) \? \(\n[ ]*<div style=\{\{display:"flex",gap:6,alignItems:"end",flexWrap:"wrap"\}\}>/;
   const CTRL_RE = /\n[ ]*\{([^\n]*?) && <>\n[ ]*<button onClick=\{\(\)=>setEditingVacReq\(\{id:r\.id,[^\n]*>✎ Edit<\/button>\n[ ]*<button onClick=\{\(\)=>deleteVacRequest\(r\.id\)\}[^\n]*>Withdraw<\/button>\n[ ]*<\/>\}/;
   const edM = pendCA.match(EDITOR_RE), ctM = pendCA.match(CTRL_RE), edRevM = revCA.match(EDITOR_RE);
@@ -20044,7 +20050,7 @@ await (async () => {
   check("BA3 …the session fence kept: a DELETE failing after a session change says nothing and changes nothing on the next session's screen",
     b3.length === 3 && b3.every(c => !c.missing && c.x.sets.length === 0 && c.x.toasts.length === 0), JSON.stringify(b3.map(c => c.missing ? c.name : [c.name, c.x.sets, c.x.toasts])));
   // BA4 — dark mode: the row's three buttons, their styles as the browser writes them, against the app's real dark sheet
-  const iMapBA = nsrcBA.indexOf("{pendingTrades.map(r => ("), iRevBA = iMapBA < 0 ? -1 : nsrcBA.indexOf("{reviewedTrades.length > 0 && (", iMapBA);
+  const iMapBA = nsrcBA.indexOf("{pendingTrades.map(r => ("), iRevBA = iMapBA < 0 ? -1 : nsrcBA.indexOf("{/* Vacation Request Deadline", iMapBA);
   const rowBA = iMapBA >= 0 && iRevBA > iMapBA ? nsrcBA.slice(iMapBA, iRevBA) : "";
   const darkCssBA = (nsrcBA.match(/\{darkMode && <style>\{`([\s\S]*?)`\}<\/style>\}/) || [])[1] || "";
   const rulesBA = [...darkCssBA.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sels: m[1].split(",").map(s => s.trim()), decl: m[2] }));
@@ -20077,7 +20083,7 @@ await (async () => {
   };
   const LIGHT_BA = {
     accept: { background: "#e8f8e8", border: "1px solid #a0d8a0", color: "#1a8040", borderRadius: 6, padding: "3px 10px", fontSize: 11, fontWeight: 600, cursor: "pointer", fontFamily: "F" },
-    decline: { background: "#fce8e8", border: "1px solid #e0b0b0", color: "#c04040", borderRadius: 6, padding: "3px 10px", fontSize: 11, fontWeight: 600, cursor: "pointer", fontFamily: "F" },
+    decline: { background: "#fce8e8", border: "1px solid #e0b0b0", color: "#b03030", borderRadius: 6, padding: "3px 10px", fontSize: 11, fontWeight: 600, cursor: "pointer", fontFamily: "F" },
     withdraw: { background: "none", border: "1px solid #d0d8e0", color: "#5f6e7b",   /* release I-b: #8a94a0 -> #5f6e7b */ borderRadius: 5, padding: "2px 8px", fontSize: 10, cursor: "pointer", fontFamily: "F" },
   };
   const readBA = (st) => { const e = onButtonBA(st), bg = hexBA(e.bg) ? e.bg : ROW_BG_BA; return { bg, text: e.color, by: e.by, cr: +crBA(e.color, bg).toFixed(2), inline: st.color, crInline: hexBA(st.color) ? +crBA(st.color, bg).toFixed(2) : 0 }; };
@@ -20087,7 +20093,7 @@ await (async () => {
     !!forcedBA && Object.values(ba4).every(v => !!v && v.by === "button" && v.text === declOfBA(forcedBA.decl, "color") && lumBA(v.bg) < 0.1 && v.cr >= 4.5 && v.crInline >= 4.5)
       && Object.keys(BTN_BA).every(k => !!BTN_BA[k] && hexBA(BTN_BA[k].dark.background)),
     JSON.stringify(ba4));
-  check("BA4 …light mode unchanged (the same styles as before, value for value); and the check bites: those light styles in dark mode (as shipped before) read below 4.5:1 with the forced text",
+  check("BA4 …light mode pinned with darker Decline ink; and the check bites: those light styles in dark mode (as shipped before) read below 4.5:1 with the forced text",
     Object.keys(LIGHT_BA).every(k => BTN_BA[k] && JSON.stringify(BTN_BA[k].light) === JSON.stringify(LIGHT_BA[k])) && Object.keys(LIGHT_BA).every(k => readBA(LIGHT_BA[k]).cr < 4.5),
     JSON.stringify(Object.fromEntries(Object.keys(BTN_BA).map(k => [k, BTN_BA[k] && BTN_BA[k].light]))));
 
@@ -20121,14 +20127,14 @@ await (async () => {
   };
   const VAC_LIGHT_BA = {
     approve: { background: "#e8f8e8", border: "1px solid #a0d8a0", color: "#1a8040", borderRadius: 6, padding: "4px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "F" },
-    deny: { background: "#fce8e8", border: "1px solid #e0b0b0", color: "#c04040", borderRadius: 6, padding: "4px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "F" },
+    deny: { background: "#fce8e8", border: "1px solid #e0b0b0", color: "#b03030", borderRadius: 6, padding: "4px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "F" },
   };
   const ba6 = Object.fromEntries(Object.keys(VAC_BA).map(k => [k, VAC_BA[k] ? readBA(VAC_BA[k].dark) : null]));
   check("BA6 dark mode: the vacation request's ✓ Approve and ✕ Deny read at ≥ 4.5:1 — the dark sheet's forced button text on each one's own dark fill (the trade's Accept / Decline fills), and the inline colour too (they read ~1.5:1)",
     !!forcedBA && count("approveVacRequest(r)}") === 1 && Object.values(ba6).every(v => !!v && v.by === "button" && v.text === declOfBA(forcedBA.decl, "color") && lumBA(v.bg) < 0.1 && v.cr >= 4.5 && v.crInline >= 4.5)
       && VAC_BA.approve.dark.background === BTN_BA.accept.dark.background && VAC_BA.deny.dark.background === BTN_BA.decline.dark.background,
     JSON.stringify(ba6));
-  check("BA6 …light mode unchanged, value for value; and the check bites: those light styles in dark mode (as shipped) read below 4.5:1 with the forced text",
+  check("BA6 …light mode pinned with darker Deny ink; and the check bites: those light styles in dark mode (as shipped) read below 4.5:1 with the forced text",
     Object.keys(VAC_LIGHT_BA).every(k => VAC_BA[k] && JSON.stringify(VAC_BA[k].light) === JSON.stringify(VAC_LIGHT_BA[k])) && Object.keys(VAC_LIGHT_BA).every(k => readBA(VAC_LIGHT_BA[k]).cr < 4.5),
     JSON.stringify(Object.fromEntries(Object.keys(VAC_BA).map(k => [k, VAC_BA[k] && VAC_BA[k].light]))));
 })().catch(ex => check("BA harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
@@ -20678,7 +20684,7 @@ await (async () => {
       !!above && above.ms && above.ms.tag === "#frag" && above.ms.kids.length === 0 && above.app.kids.length === 0 && !!above.sched && (above.sched.threw ? /is not defined|Cannot read/.test(above.sched.threw) : above.sched.kids.length > 0),
       J({ errs: viewErrD["de-setup-top.js"], ms: above && above.ms && (above.ms.threw || above.ms.kids), sched: above && above.sched && (above.sched.threw || above.sched.kids && above.sched.kids.length) }).slice(0, 600));
     // Requests: the APP trade note
-    const noteNew = (() => { const s = cutD("          ) : (\n          <div style={css.card}>\n            <div style={css.cardT}>🔄 Shift Trades</div>", "\n          )}\n\n          {/* Pending Trades */}", true); return s === null ? null : s.slice("          ) : (\n".length); })();
+    const noteNew = (() => { const s = cutD("          ) : (\n          <div style={css.card}>\n            <div style={css.cardT}>🔄 Shift Trades</div>", "\n          )}\n\n          {/* Reviewed Trades */}", true); return s === null ? null : s.slice("          ) : (\n".length); })();
     const vNoteNew = viewD("css, userProfile", noteNew, "de-tradenote.js"), vNoteOld = viewD("css, userProfile", OLD.tradeNote, "de-tradenote-main.js");
     const noteText = (v, who) => { const t = v ? v({ css: CSSD, userProfile: WHO[who].userProfile }) : null; return t && !t.threw ? textD(t) : t; };
     // (a sentence and an expression beside it are two text nodes where main had one: React draws them as one line, so they are joined before the two compare)
@@ -21540,7 +21546,7 @@ console.log("\nDB. Quick wins: the bell, Stats for APPs and members, \"This year
       has(pText, ["Mon 11/9 → Fri 11/13", "Submitted Mon 10/12", "surgeons available on Wed 11/11 if approved (floor: 3)", "RPC (Mon 11/9 → Fri 11/13, Fri 11/20)", "KJH (Mon 1/4/2027 → Tue 1/5/2027)"]) && !ISO.test(pText), String(pText).slice(0, 700));
     check("DB3 a reviewed request (the real JSX, rendered): \"Mon 10/26 → Fri 10/30\" with its review day \"Tue 10/20\", a one-day no-call \"Mon 1/4/2027\" with no day when none was recorded — no raw date, no \"Invalid Date\"",
       has(rText, ["Mon 10/26 → Fri 10/30", "Tue 10/20", "Mon 1/4/2027"]) && !ISO.test(rText) && !/Invalid|1970/.test(rText), String(rText).slice(0, 500));
-    const TRP = cutDB("{pendingTrades.map(r => (", "{reviewedTrades.length > 0 && (", false) || "";
+    const TRP = cutDB("{pendingTrades.map(r => (", "{/* Vacation Request Deadline", false) || "";
     const reqBlock = cutDB("{/* Pending Requests — Grouped by Person */}", "{/* ─── Shift Trade Requests ─── */}", true) || "";
     check("DB3 the Requests tab's request rows and the Pending Trades row read no raw date any more: no \"{r.start_date} → {r.end_date}\", no toLocaleDateString(), the trade's \"Proposed\" through stampText",
       !!reqBlock && !/\{r\.start_date\} → \{r\.end_date\}|start_date\}→|toLocaleDateString\(\)|\{cov\.worst\.date\}/.test(reqBlock) && !!TRP && TRP.includes("Proposed {stampText(r.submitted_at)}") && !/toLocaleDateString\(\)/.test(TRP),
@@ -23045,7 +23051,7 @@ await (async () => {
 //   CC2 who sees which tab, and its label: the same as the pre-10/20 list gives through the SAME real filters
 //   CC3 a restricted tab (the real redirect effect, executed) falls back to the role's first tab; a visible one stays
 //   CC4 every tab in the list is a real view (one {view==="k"} block each, no key twice); the bar maps the list in
-//       its order, by name; nothing indexes it; it still wraps (css.nav), so a phone fits it as before
+//       its order, by name; nothing indexes it; wraps by default (css.nav), scrolls in one row on phones
 // Review fixes (2026-10-20):
 //   CC5 the Calendar's scheduler button to Setup reads "Setup →" — Setup is now to the RIGHT of Calendar in the bar
 //       ("← Setup" pointed the other way — PH-9); it still opens Setup
@@ -23113,11 +23119,12 @@ await (async () => {
     // CC4 — the list is the bar's only source of truth, by name.
     const views = Array.isArray(allKeys) ? allKeys.map((k) => nsrcCC.split(`{view==="${k}"`).length - 1) : [];
     const styles = fs.readFileSync(path.join(ROOT, "app-styles.js"), "utf8");
-    check("CC4 every tab in the list is a real view (one {view===\"k\"} block each) and no tab is listed twice; the bar maps the list in its order — one button per tab, keyed, selected and wired by its name, the Requests badge by name — and nothing indexes it; ?public=1 has no bar; the bar still wraps (css.nav), so it fits a phone as before",
+    check("CC4 every tab in the list is a real view (one {view===\"k\"} block each) and no tab is listed twice; the bar maps the list in its order — one button per tab, keyed, selected and wired by its name, the Requests badge by name — and nothing indexes it; ?public=1 has no bar; desktop still wraps (css.nav), phones scroll in one row",
       Array.isArray(allKeys) && allKeys.length === 8 && new Set(allKeys).size === allKeys.length && views.every((n) => n === 1)
-        && count("return tabs.map(([k,l]) =>") === 1 && count('<button key={k} style={{...css.tab(view===k),position:"relative"}} onClick={()=>setView(k)}>') === 1
+        && count("return tabs.map(([k,l]) =>") === 1 && count('<button key={k} style={{...css.tab(view===k),position:"relative"}} onClick={()=>setView(k)}') === 1
         && count('{k==="requests" && (') === 1 && count("allTabs") === 3 && count("allTabs[") === 0 && !/[^A-Za-z]tabs\[/.test(nsrcCC)
-        && count("{!isPublicMode && <div style={css.nav}>") === 1 && styles.split('nav: { display:"flex", gap:3, flexWrap:"wrap" },').length === 2,
+        && count("{!isPublicMode && <div style={css.nav}>") === 1 && count('<nav className="schedule-tabs" aria-label="Schedule">') === 1
+        && styles.split('nav: { display:"flex", gap:3, flexWrap:"wrap" },').length === 2,
       JSON.stringify({ allKeys, views }));
 
     // CC5 (review fix 2026-10-20 — PH-9): the Calendar's button to Setup points the way Setup now sits in the bar
@@ -29544,7 +29551,7 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     && src.includes(".cal-tools-row .cal-picks { grid-column: 1 / -1; }") && src.includes(".cal-tools-row .cal-filters-toggle { grid-column: 3 / 5; }"));
   const ui = vm.runInNewContext(src.slice(src.indexOf("const DK_SHEET ="), src.indexOf("const dkRgb =")) + "\nDK_SHEET.ui");
   const lum = hex => hex.slice(1).match(/../g).map(x => parseInt(x,16)/255).map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4).reduce((s,x,i) => s + x*[.2126,.7152,.0722][i],0);
-  const pairs = ["ink paper","muted paper","ink page","muted page","accent paper","accent page","white action",
+  const pairs = ["ink paper","muted paper","ink page","muted page","accent paper","accent page","white action", "white badge",
     ...["service","night","weekend","app","warning","live"].flatMap(k => [k+" "+k+"Bg",k+" paper"])];
   check("C3 component palette has both themes and 4.5 to 1 text contrast", [0,1].every(i => pairs.every(p => {
     const [a,b] = p.split(" ").map(k => lum(ui[k][i]));
@@ -29592,6 +29599,45 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     mine.split('className="mine-next"').length === 3 && links > mine.lastIndexOf('className="mine-next"') &&
     links < mine.indexOf("{myVacsView.length") && mine.includes("(!mineId || Object.keys(schedule).length === 0) && calendarLinks") &&
     mine.includes("!mineViewId && sMap[mySurgeon]") && mine.includes('aria-label="Whose schedule"'));
+}
+
+{
+  const requests = src.slice(src.indexOf('{view==="requests"'),src.indexOf('{view==="settings"'));
+  const row = requests.slice(requests.indexOf('className="request-body"'),requests.indexOf('📋 Reviewed <span'));
+  check("C6 editing keeps coverage, and decisions follow the reason, timestamp and coverage on the open request",
+    row.split("{coverage}").length === 3 && row.indexOf("Submitted {stampText") > row.indexOf("{coverage}") &&
+    row.lastIndexOf("{coverage}") > row.indexOf("Submitted {stampText") &&
+    row.indexOf("approveVacRequest(r)") > row.lastIndexOf("{coverage}") && row.indexOf("denyVacRequest(r,note)") > row.lastIndexOf("{coverage}"));
+  check("C6 dates use matching foreground and fill pairs",
+    requests.includes('color:"var(--ui-weekend)",background:"var(--ui-weekendBg)"') &&
+    requests.includes('?"var(--ui-live)"') && requests.includes('?"var(--ui-liveBg)"'));
+}
+
+{
+  const reveal = vm.runInNewContext(src.slice(src.indexOf("function revealScheduleTab("),src.indexOf("function CallSchedule() {")) + "\nrevealScheduleTab");
+  const row = { scrollWidth: 520, clientWidth: 320, scrollLeft: 0 };
+  const visit = x => { reveal({ parentElement: row, offsetLeft: x, offsetWidth: 70 }); return row.scrollLeft; };
+  check("C10 the one phone row reveals either end and leaves visible tabs alone while the bell and Undo stay separate",
+    src.includes("grid-row: 2; min-width: 0; flex-wrap: nowrap;") && src.includes('className="schedule-tools"') &&
+    src.includes('aria-current={view===k ? "page" : undefined} ref={view===k ? revealScheduleTab : null}') &&
+    visit(445) === 200 && visit(260) === 200 && visit(2) === 0 && src.split('background:"var(--ui-badge)"').length === 3);
+}
+
+{
+  const preview = src.slice(src.indexOf('<div data-gen-preview="1"'),src.indexOf("{/* Preview Calendar Grid */}"));
+  const order = ["onClick={discardPreview}", "⚠ Needs your OK", "checked={previewAck}", "spacingNotes.length > 0", 'className="preview-publish"', "onClick={acceptPreview}"];
+  check("C8 preview tools, acknowledgment, spacing exceptions and the sole publish action remain in review order",
+    order.every((s,i) => preview.includes(s) && (!i || preview.indexOf(s) > preview.indexOf(order[i-1]))) &&
+    src.split("onClick={acceptPreview}").length === 2 && preview.includes("Review the Needs your OK items above first"));
+}
+
+{
+  const month = src.slice(src.indexOf('className="billing-month"'),src.indexOf("const billNoteList ="));
+  check("C9 each table scrolls locally, names stay in place, and notes follow the month's full table",
+    src.split('className="stats-scroll" role="region" tabIndex={0}').length === 4 &&
+    src.includes(".stats-scroll :is(th,td):first-child { position: sticky; left: 0;") &&
+    month.includes('canSeeAllBilling ? "All surgeons" : billVisible[0]?.name') &&
+    month.indexOf("</table>") > month.indexOf("{r.hol||") && month.indexOf("billNoteList(billNotes[mk])") > month.indexOf("</table>"));
 }
 
 // ─── Verdict ───
