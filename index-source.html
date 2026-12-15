@@ -15142,8 +15142,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
             // Build my shifts. Who holds each date comes from weekHolders (helpers.js), the
             // calendar's rule: a covered holiday or a single-day override takes that date from
-            // its regular holder. A service week or weekend that lost a day keeps its role with
-            // a note; a night on a covered date is not listed; the surgeon covering a holiday or
+            // its regular holder. Keep a service or weekend role only for dates still held.
+            // A covered night is omitted. The surgeon covering a holiday or
             // a single service day gets a role with a date (it ends that day, no swap).
             const myShifts = [];
             Object.entries(schedule).forEach(([mStr, wk]) => {
@@ -15156,8 +15156,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               if (wk.dayCall === myId) {
                 // A day this surgeon still holds as its holiday coverer was not given away: no note
                 const notes = svcDays.filter(d => svcOf(d) !== myId && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : svcOf(d), nameOf));
-                roles.push({type: "Service Week (incl. Sat)", icon: "🏥", detail: ["M–F 7a–5p + Sat 7a–Sun 7a", ...notes].join(" · "), color: "#1a6fa8", shiftKey: "dayCall",
-                  held: svcDays.filter(d => svcOf(d) === myId).map(d => d.ds)});
+                const held = svcDays.filter(d => svcOf(d) === myId).map(d => d.ds);
+                if (held.length) roles.push({type: "Service Week (incl. Sat)", icon: "🏥", detail: ["M–F 7a–5p + Sat 7a–Sun 7a", ...notes].join(" · "), color: "#1a6fa8", shiftKey: "dayCall", held});
               }
               NIGHT_KEYS.forEach((sk, i) => {
                 if (hw.days[i].night === myId) roles.push({type: SHIFT_LABELS[sk], icon: "🌙", detail: SHIFT_TIMES[sk], color: "#6030a0", shiftKey: sk});
@@ -15172,8 +15172,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 const mine = (d) => (d.i === 4 ? d.wkndFri : d.wkndSun) === myId;
                 const notes = legs.filter(d => !mine(d) && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : null, nameOf));
                 if (ho) notes.push(`${dayMonthLabel(hw.days[6].ds)} ${hoAt}–Mon 7a: ${nameOf(ho.to)}`);
-                roles.push({type: "Weekend", icon: "🌗", detail: [ho ? SHIFT_TIMES.wknd.replace(/–Mon 7a$/, `–${hoAt}`) : SHIFT_TIMES.wknd, ...notes].join(" · "), color: "#7a6030", shiftKey: "wknd",
-                  held: legs.filter(mine).map(d => d.ds)});
+                const held = legs.filter(mine).map(d => d.ds);
+                const hours = SHIFT_TIMES.wknd.split(" & ").filter((_,i) => mine(legs[i])).join(" & ");
+                if (held.length) roles.push({type: "Weekend", icon: "🌗", detail: [ho ? hours.replace(/–Mon 7a$/, `–${hoAt}`) : hours, ...notes].join(" · "), color: "#7a6030", shiftKey: "wknd", held});
               }
               svcDays.forEach(d => {
                 if (wk.dayCall === myId || svcOf(d) !== myId) return;
@@ -15195,8 +15196,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               }
             });
             // The My Shifts list shows only shifts not yet done, and offers Find Swap only before a
-            // shift starts (the helper owns both rules). The full list stays for the Next call card.
-            // The clock ("HH:MM") is for a service week whose Saturday 24h runs to Sun 7a (2026-10-25).
+            // shift starts (the helper owns both rules). Next call uses the same live roles.
+            // The clock handles a Friday-only weekend ending Sat 7a and service ending Sun 7a.
             const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));
             // An APP (UX audit 2026-10-19; two of the seven users) holds no surgeon shift: their Mine shows
             // their APP call days (appShifts, the Calendar's source) in place of the surgeon Next call card
@@ -15205,22 +15206,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const myAppDays = mineApp && typeof appUpcoming === "function" ? appUpcoming(appShifts, myId, myToday) : [];
 
             // ─── Next call at-a-glance ───
-            // Flatten each upcoming role to a concrete start date (a night lands on
-            // its weekday; the service week and the weekend start on the first day
-            // the surgeon actually holds; a dated role is that one day), drop
-            // anything fully past, sort soonest-first. OFF weeks aren't call, so
-            // they're excluded. The service week READS Mon–Sat (owner decision
-            // 2026-10-20: it showed "Mon, Nov 2 – Sun, Nov 8" beside the My Shifts
-            // chip's "Mon 11/2 – Sat 11/7"): it ends on the last day the surgeon
-            // holds, the Saturday with no held list. The weekend still reads to its
-            // Sunday, through which it stays listed, as My Shifts. A service week
-            // stays only while its held shifts last (review fix 2026-10-20): through
-            // its last held weekday (7a–5p), or to Sun 7a when that is the Saturday
-            // (its 24h) — "in progress" never outlasts the dates the card shows, and
-            // the real next call takes the top slot. A day someone else holds in it
-            // splits the line into runs, as the My Shifts chip ("Mon, Dec 21 – Wed,
-            // Dec 23 + Sat, Dec 26").
-            const _now = new Date();
+            // Use the dates still held for both ends. An earlier service or weekend
+            // handoff can make the role a single day. Keep the whole-slot defaults
+            // only for older roles without held dates. OFF is never a call.
             const _today0 = new Date(); _today0.setHours(0, 0, 0, 0);
             const _DAY = 86400000;
             const _startOff = { dayCall: 0, mon: 0, tue: 1, wed: 2, thu: 3, wknd: 4 };
@@ -15230,27 +15218,23 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // Keep the translucent badge fills and the dark sheet's existing inks. Only light text needs the deeper shades.
             const _whenTone = (d, tint = false) => d <= 0 ? (dk || tint ? "#1a8040" : "#1a6e3c") : d <= 2 ? "#c0392b" : d <= 7 ? (dk || tint ? "#b9770e" : "#806220") : "#5a6a78";
             const _nextUp = [];
-            myShifts.forEach(s => {
+            myShiftsView.forEach(s => {
               const mon = parse(s.mStr);
               s.roles.forEach(r => {
                 if (!r.shiftKey && !r.date) return; // OFF isn't a call shift
                 if (r.date) {
                   const day = parse(r.date);
-                  if (day < _today0) return;
                   _nextUp.push({ ...r, start: day, end: day, days: Math.round((day - _today0) / _DAY), span: false, isBackup: s.isBackup, isFierceBackup: s.isFierceBackup });
                   return;
                 }
-                const span = (r.shiftKey === "dayCall" || r.shiftKey === "wknd");
                 const start = r.held && r.held.length ? parse(r.held[0]) : addD(mon, _startOff[r.shiftKey] ?? 0);
-                const end = r.shiftKey === "dayCall" ? (r.held && r.held.length ? parse(r.held[r.held.length - 1]) : addD(mon, 5)) : span ? addD(mon, 6) : start;
-                if (r.shiftKey === "dayCall" ? (end.getDay() === 6 ? _now >= new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1, 7) : end < _today0)
-                  : (span ? addD(mon, 6) : start) < _today0) return; // over: a service week once its last held shift ended (a Saturday's at Sun 7a); the weekend after its Sunday
+                const end = r.held?.length ? parse(r.held[r.held.length - 1])
+                  : r.shiftKey === "dayCall" ? addD(mon, 5) : r.shiftKey === "wknd" ? addD(mon, 6) : start;
                 const days = Math.round((start - _today0) / _DAY);
                 // the held days as runs of consecutive days (roleDateLabel's rule): a day someone else holds splits the line
                 const runs = [];
                 if (r.shiftKey === "dayCall" && r.held) r.held.slice().sort().forEach(ds => { const last = runs[runs.length - 1]; if (last && ds <= fmt(last[1])) return; if (last && fmt(addD(last[1], 1)) === ds) last[1] = parse(ds); else runs.push([parse(ds), parse(ds)]); });
-                // A service week held on one day only reads as that day, not "Sat, Nov 7 – Sat, Nov 7"; the weekend as before
-                _nextUp.push({ ...r, start, end, runs, days, span: r.shiftKey === "wknd" || end > start, isBackup: s.isBackup, isFierceBackup: s.isFierceBackup });
+                _nextUp.push({ ...r, start, end, runs, days, span: end > start, isBackup: s.isBackup, isFierceBackup: s.isFierceBackup });
               });
             });
             _nextUp.sort((a, b) => a.start - b.start);
