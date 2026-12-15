@@ -29199,7 +29199,9 @@ await (async () => {
       ['<div style={{marginTop:8,fontSize:11,color:"#3e6e3e",lineHeight:1.5}}>', "#3e6e3e", ["#f0faf0"]],
       ['<p style={{fontSize:11,color:"#3e6e3e",marginTop:8}}>Click "Re-roll"', "#3e6e3e", ["#f0faf0"]],
       ['{i===0 && <span style={{fontSize:10,fontWeight:700,color:"#167038",background:"#e0f8e0",padding:"1px 6px",borderRadius:4}}>BEST</span>}', "#167038", ["#e0f8e0"]],
-      ['<span style={{fontSize:9,color:isEve?"#806220":"#5f6e7b",marginLeft:4}}>', "#806220", ["#fef8f0", "#ffffff"]],
+      // (re-pinned on purpose 2026-12-15, C13: the chip's "24h" branch #5f6e7b -> #4a5a68, 4.40 -> 5.96:1 on Surgeon B's
+      // lavender #f0e8f8, which this sweep never measured; the eve branch #806220 is unchanged)
+      ['<span style={{fontSize:9,color:isEve?"#806220":"#4a5a68",marginLeft:4}}>', "#806220", ["#fef8f0", "#ffffff"]],
     ];
     r.sites = SITES.map(([s, ink, fills]) => [cnt(IS, s), Math.min(...fills.map((f) => cr(ink, f)))]);
     const grad = (IS.match(/background:"linear-gradient\(135deg,(#[0-9a-f]{6}),(#[0-9a-f]{6})\)",borderColor:"#[0-9a-f]{6}"\}\}>\n\s*🖨 Open Printable View/i) || []);
