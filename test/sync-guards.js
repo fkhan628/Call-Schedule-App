@@ -2488,14 +2488,14 @@ ${chainSrc}
     // deps. Here every edit is the requester's own or the scheduler's, so the stand-in allows any request it is
     // handed; CA3 runs the real predicate, colleagues included.)
     const editMk = fnBE("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq",
-      afterBE("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest]);"));
+      afterBE("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);"));
     const edit = async (draft, o = {}) => {
       if (!editMk) return null;
       const ev = [], ep = { current: 0 };
       await editMk({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), editingVacReq: Object.assign({ id: 7, reason: "trip" }, draft), isScheduler: o.member ? false : true, canChangeVacRequest: (r) => !!r,
         showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m), vacRequests: [VREQ_BE("approved")], SUPABASE_URL: "https://x.test", console: quietBE,
         fetch: async () => { ev.push("request"); if (o.cross) ep.current++; return respBE(200, [{ id: 7 }]); },
-        setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: () => {}, setVacRequests: () => ev.push("list"), toEdit: () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") })();
+        setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: () => {}, setVacRequests: () => ev.push("list"), toEdit: () => () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") })();
       return ev;
     };
     const NEED = JSON.stringify(["toast error: Both dates are needed."]), INV = JSON.stringify(["toast error: The end date is before the start date."]);
@@ -2508,8 +2508,8 @@ ${chainSrc}
     check("BE4 the REAL saveVacRequestEdit (the scheduler's editor and a member's): an empty start or end, or an end before the start, is refused BEFORE anything is sent — zero requests, no time-off write, the editor left open — and says why",
       !!editMk && bad.every(([, , ev, want]) => JSON.stringify(ev) === want), JSON.stringify(bad));
     const ok = await edit({ start_date: "2099-03-09", end_date: "2099-03-13" }), gone = await edit({ start_date: "2099-03-09", end_date: "2099-03-13" }, { cross: true });
-    check("BE4 …a save that lands says so (\"Changes saved.\") after the list update and before the approved request's time off is moved; the session changing while it is out: nothing said (set back, as before)",
-      !!ok && JSON.stringify(ok) === JSON.stringify(["request", "list", "toast success: Changes saved.", "time off", "editor closed"]) && !!gone && JSON.stringify(gone) === JSON.stringify(["request", "set back"]),
+    check("BE4 …a save that lands says so (\"Changes saved.\") after the list update and after the approved request's time off is moved; the session changing while it is out: nothing said (set back, as before)",
+      !!ok && JSON.stringify(ok) === JSON.stringify(["request", "list", "time off", "toast success: Changes saved.", "editor closed"]) && !!gone && JSON.stringify(gone) === JSON.stringify(["request", "set back"]),
       JSON.stringify({ ok, gone }));
   }
 
@@ -17500,12 +17500,12 @@ await (async () => {
       // "member" here is the request's own requester, so the stand-in allows — CA3 runs the real predicate)
       saveVacRequestEdit: async (S, member) => { const w = [];
         const f = fnBK("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq",
-          (() => { const s = sliceBK("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest]);"); return s ? s.slice("  const saveVacRequestEdit = useCallback(".length, s.lastIndexOf(", [editingVacReq")) : null; })());
+          (() => { const s = sliceBK("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);"); return s ? s.slice("  const saveVacRequestEdit = useCallback(".length, s.lastIndexOf(", [editingVacReq")) : null; })());
         if (!f) return null;
         await f({ sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({}), editingVacReq: S.editingVacReq, isScheduler: !member, canChangeVacRequest: (r) => !!r, showToast: () => {}, SUPABASE_URL: "https://x.test", console: quietBK,
           vacRequests: [{ id: 7, surgeon_id: "s3", surgeon_name: "RPC", start_date: "2099-03-02", end_date: "2099-03-06", request_type: "vacation", reason: "trip", status: member ? "pending" : "approved" }],
           fetch: async (url, init) => { const b = JSON.parse(init.body); w.push(["PATCH", b.start_date, b.end_date]); return respBK(200, [{ id: 7 }]); },
-          setBackRequest: async () => true, logAudit: () => {}, setVacRequests: () => {}, toEdit: (...a) => w.push(["toEdit", ...a]), setEditingVacReq: () => {} })();
+          setBackRequest: async () => true, logAudit: () => {}, setVacRequests: () => {}, toEdit: (...a) => () => w.push(["toEdit", ...a]), setEditingVacReq: () => {} })();
         return w; },
     };
     const [P0, P1] = PICK;
@@ -19059,14 +19059,14 @@ await (async () => {
     J({ controls: ctM && ctM[1], editor: edM && edM[1], reviewedEditor: edRevM && edRevM[1], calls: count("canChangeVacRequest(r)") }));
 
   // CA3 — the REAL saveVacRequestEdit
-  const EDIT_CA = mkCA("saveVacRequestEdit", "sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq");
+  const EDIT_CA = mkCA("saveVacRequestEdit", "sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq, vacations, noCallDays");
   const editCA = async (who, draft, o = {}) => {
     if (!EDIT_CA || !PRED) return null;
     const ev = [], ep = { current: 0 };
     const { fn } = EDIT_CA({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer " + who }), editingVacReq: Object.assign({ id: 7, reason: "trip" }, draft),
       isScheduler: V_CA[who].isScheduler, canChangeVacRequest: predFor(who), showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m), vacRequests: [VR_CA(o.req)],
       SUPABASE_URL: "https://x.test", console: quietCA, fetch: async (url, init) => { ev.push(init.method + " " + init.headers.Authorization); (o.urls || []).push(String(url).replace(/^.*\/rest\/v1\//, "")); if (o.cross) ep.current++; return respCA(200, o.rows || [{ id: 7 }]); },
-      setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: (a) => ev.push("audit " + a), setVacRequests: () => ev.push("list"), toEdit: () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") });
+      setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: (a) => ev.push("audit " + a), setVacRequests: () => ev.push("list"), toEdit: () => () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") });
     return runCA(ev, () => fn());
   };
   const NEW_CA = { start_date: "2099-03-09", end_date: "2099-03-13" };
@@ -19080,7 +19080,7 @@ await (async () => {
     !!ca3 && ["colleague", "colleagueBadRange", "colleagueReviewed", "app", "signedOut"].every(k => J(ca3[k]) === "[]"), ca3 ? J(ca3) : NONE_CA);
   check("CA3 …the requester's own save (a surgeon's, an APP's) and the scheduler's (an approved one: its time off moves) land as before and say so; a member's past date is still refused with its message; the v2 fence kept — a session change during the PATCH sets it back, nothing said",
     !!ca3 && J(ca3.own) === J(["PATCH Bearer RPC", "list", "toast success: Changes saved.", "editor closed"]) && J(ca3.appOwn) === J(["PATCH Bearer MA", "list", "toast success: Changes saved.", "editor closed"])
-      && J(ca3.scheduler) === J(["PATCH Bearer FAK", "list", "toast success: Changes saved.", "time off", "editor closed"]) && ca3.ownPast.length === 1 && /^toast error: Requests are for upcoming time off/.test(ca3.ownPast[0])
+      && J(ca3.scheduler) === J(["PATCH Bearer FAK", "list", "time off", "toast success: Changes saved.", "editor closed"]) && ca3.ownPast.length === 1 && /^toast error: Requests are for upcoming time off/.test(ca3.ownPast[0])
       && J(ca3.ownCrossed) === J(["PATCH Bearer RPC", "set back"]), ca3 ? J({ own: ca3.own, appOwn: ca3.appOwn, scheduler: ca3.scheduler, ownPast: ca3.ownPast, ownCrossed: ca3.ownCrossed }) : NONE_CA);
   // (review fix 2026-10-20 — RQ-1) a member's save is of a request still PENDING: their list can be a minute behind a
   // scheduler's approval, and the id-only PATCH then rewrote the APPROVED request's dates under its unmoved time off
@@ -19090,8 +19090,8 @@ await (async () => {
     scheduler: await editCA("FAK", NEW_CA, { req: { status: "approved" }, urls: urlsS }),
     memberReviewed: await editCA("RPC", NEW_CA, { rows: [] }), schedulerGone: await editCA("FAK", NEW_CA, { rows: [] }),
   } : null;
-  check("CA3 (review fix — RQ-1) a member's save (a surgeon's, an APP's) asks for the request still pending (&status=eq.pending on its PATCH); a scheduler's correction stays id-only (pending or reviewed); a member's save the server finds already reviewed changes nothing and says so — \"This request was already reviewed or withdrawn — nothing was changed.\" (no list, no time off, the editor left open); a scheduler's on a deleted one keeps its words",
-    !!ca3p && J(urlsM) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsA) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsS) === J(["vacation_requests?id=eq.7"])
+  check("CA3 (review fix — RQ-1) a member's save (a surgeon's, an APP's) asks for the request still pending (&status=eq.pending on its PATCH); a scheduler's correction checks the approved dates it read; a member's save the server finds already reviewed changes nothing and says so — \"This request was already reviewed or withdrawn — nothing was changed.\" (no list, no time off, the editor left open); a scheduler's on a deleted one keeps its words",
+    !!ca3p && J(urlsM) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsA) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsS) === J(["vacation_requests?id=eq.7&status=eq.approved&start_date=eq.2099-03-02&end_date=eq.2099-03-06"])
       && J(ca3p.memberReviewed) === J(["PATCH Bearer RPC", "toast error: This request was already reviewed or withdrawn — nothing was changed."])
       && J(ca3p.schedulerGone) === J(["PATCH Bearer FAK", "toast error: This request no longer exists — nothing was changed."]),
     ca3p ? J({ urlsM, urlsA, urlsS, memberReviewed: ca3p.memberReviewed, schedulerGone: ca3p.schedulerGone }) : NONE_CA);
@@ -19593,7 +19593,7 @@ await (async () => {
     check("DD4 + Add (vacations, no-call) and + Assign (APP), rendered: dimmed (0.4), not tappable and titled \"Pick a person first\" / \"Pick an APP first\" until one is picked, then the primary button as before; + Assign stays off before the APP row has loaded (no hint then: the card's own line says why)",
       btnBad.length === 0, btnBad.join(" | "));
     // toAdd: the REAL one (today's and 3200f94's), its insert answered as asked
-    const TA = "sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded = () => {}"; // (+ setReauthNeeded 2026-12-05, review M65: a 401 says the sign-in expired)
+    const TA = "sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded = () => {}, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef = {current:{del:0}}, loadTimeOff = () => {}"; // (+ setReauthNeeded 2026-12-05, review M65: a 401 says the sign-in expired)
     const taN = compileD(TA, fnOf("async (personId, kind, start, end, said) => {", cutD("  const toAdd = async (personId, kind, start, end, said) => {", "\n  };")), "dd-toadd.js");
     const taO = compileD(TA, fnOf("async (personId, kind, start, end) => {", OLD.toAdd), "dd-toadd-old.js");
     if (!taN || !taO) check("DD4 toAdd (today's and 3200f94's) is extractable and compiles", false, JD({ now: !!taN, old: !!taO }));
@@ -19601,9 +19601,9 @@ await (async () => {
       const runTA = async (fn, args, o = {}) => {
         const r = { toasts: [], sets: [], audits: [], inserts: [], errors: [] }, ep = { current: 1 };
         try {
-          await fn({ sessionEpochRef: ep, showToast: (m, t) => r.toasts.push([String(m), t || "info"]), setterFor: () => (u) => r.sets.push(u({})), logAudit: (a, m, meta) => r.audits.push([a, m, meta]), nameOf: nameOfD,
+          await fn({ sessionEpochRef: ep, showToast: (m, t) => r.toasts.push([String(m), t || "info"]), setterFor: () => (u) => r.sets.push(u(r.sets.at(-1) || {})), logAudit: (a, m, meta) => r.audits.push([a, m, meta]), nameOf: nameOfD,
             USE_TIME_OFF: o.blob !== true, userProfile: { person_id: "s6" }, console: { error: (...a) => r.errors.push(a.map(String).join(" ")) },
-            db: { insert: async (t, row) => { r.inserts.push([t, row]); if (o.signOut) ep.current++; if (o.throws) throw new TypeError("Failed to fetch"); return { error: o.fails ? { message: "500" } : null }; } } })(...args);
+            db: { insert: async (t, row) => { r.inserts.push([t, row]); if (o.signOut) ep.current++; if (o.throws) throw new TypeError("Failed to fetch"); return { data:o.fails ? null : { ...row,id:42 }, error: o.fails ? { message: "500" } : null }; } } })(...args);
         } catch (ex) { r.threw = String(ex).slice(0, 160); }
         return r;
       };
@@ -19611,13 +19611,13 @@ await (async () => {
       const ok = await runTA(taN, [...ARGS, SAID]), okO = await runTA(taO, ARGS), plain = await runTA(taN, ARGS);
       const fail = await runTA(taN, [...ARGS, SAID], { fails: true }), threw = await runTA(taN, [...ARGS, SAID], { throws: true }), gone = await runTA(taN, [...ARGS, SAID], { signOut: true }), blob = await runTA(taN, [...ARGS, SAID], { blob: true });
       const failO = await runTA(taO, ARGS, { fails: true }), blobO = await runTA(taO, ARGS, { blob: true });
-      const same = (a, b) => JD([a.sets, a.audits, a.inserts, a.errors]) === JD([b.sets, b.audits, b.inserts, b.errors]);
-      check("DD4 toAdd (the real one) says the line it is handed once its insert has gone through — a success toast, after the optimistic entry and the audit line as 3200f94 writes them; with no line (a request's approval) it says nothing new — every effect exactly as 3200f94",
-        JD(ok.toasts) === JD([[SAID, "success"]]) && same(ok, okO) && okO.toasts.length === 0 && JD(plain) === JD(okO) && ok.inserts.length === 1 && !ok.threw,
+      const same = (a, b) => JD([a.sets.slice(0,1), a.audits, a.inserts, a.errors]) === JD([b.sets, b.audits, b.inserts, b.errors]);
+      check("DD4 toAdd (the real one) says the line it is handed once its insert has gone through — a success toast, after the optimistic entry and the audit line as 3200f94 writes them; with no line (a request's approval) it says nothing new — the confirmed entry now carries the returned ID",
+        JD(ok.toasts) === JD([[SAID, "success"]]) && same(ok, okO) && okO.toasts.length === 0 && same(plain,okO) && !plain.toasts.length && [ok,plain].every(x=>x.sets[1]?.s1[0]?.[2]===42) && ok.inserts.length === 1 && !ok.threw,
         JD({ ok: ok.toasts, plain: plain.toasts, same: same(ok, okO) }));
-      check("DD4 …a refused or failed insert says only 3200f94's \"Couldn't save that …\" (never the line); a session changed while it was out says nothing at all; time off kept in the blob (no time_off table) says the line at once — the rest exactly as 3200f94",
+      check("DD4 …a refused or failed insert says only 3200f94's \"Couldn't save that …\" (never the line); a session changed while it was out says nothing at all; time off kept in the blob (no time_off table) says the line at once — a failed optimistic entry is removed",
         JD(fail.toasts) === JD(failO.toasts) && JD(fail.toasts) === JD([["Couldn't save that — check your connection and try again.", "error"]]) && JD(threw.toasts) === JD(fail.toasts)
-          && gone.toasts.length === 0 && JD(blob.toasts) === JD([[SAID, "success"]]) && same(blob, blobO) && blob.inserts.length === 0 && same(fail, failO),
+          && gone.toasts.length === 0 && JD(blob.toasts) === JD([[SAID, "success"]]) && same(blob, blobO) && blob.inserts.length === 0 && same(fail, failO) && [fail,threw].every(x=>x.sets[1]?.s1.length===0),
         JD({ fail: fail.toasts, threw: threw.toasts, gone: gone.toasts, blob: blob.toasts }));
     }
     // addVac / addNoCall (the real ones, with the real addedLine and helpers.js rangeLabel): what they hand toAdd
@@ -22673,7 +22673,7 @@ await (async () => {
     const delDF = fnDF("sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console, setReauthNeeded = () => {}",
       afterDF("  const deleteTimeOff = ", ";\n\n  // ─── Write helpers (the ONLY paths that mutate time_off) ───"), sandbox);
     const RM_ENV = "sessionEpochRef, setterFor, logAudit, USE_TIME_OFF, deleteTimeOff, showToast, console, Date";
-    const rmNew = fnDF(RM_ENV, afterDF("  const toRemoveRequested = ", ";\n\n  const toEdit = async ("), sandbox);
+    const rmNew = fnDF(RM_ENV, afterDF("  const toRemoveRequested = ", ";\n\n  // Approved requests have no time_off foreign key"), sandbox);
     const Nov2R = class extends Date { constructor(...a) { if (a.length) super(...a); else super(2026, 10, 2, 12, 0, 0); } };
     // one removal over the REAL deleteTimeOff: what the DELETE asks, what the server answers (o.answer: the rows it removed;
     // 500; "throw" — unanswered; "text" — an unreadable body), what the screen drops (the setter's function applied to a
@@ -26313,8 +26313,8 @@ await (async () => {
   let mkDel = null, mkAdd = null, mkEdit = null;
   try {
     mkDel = dBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console, setReauthNeeded } = env; return (${dBody}); })`, sandbox, { filename: "sz-del.js" });
-    mkAdd = taBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded } = env; return async (personId, kind, start, end, said) => {${taBody}\n  }; })`, sandbox, { filename: "sz-add.js" });
-    mkEdit = teBody && vm.runInContext(`(function (env) { const { sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded } = env; return async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {${teBody}\n  }; })`, sandbox, { filename: "sz-edit.js" });
+    mkAdd = taBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef, loadTimeOff = () => {} } = env; return async (personId, kind, start, end, said) => {${taBody}\n  }; })`, sandbox, { filename: "sz-add.js" });
+    mkEdit = teBody && vm.runInContext(`(function (env) { const { sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef, loadTimeOff = () => {} } = env; return async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {${teBody}\n  }; })`, sandbox, { filename: "sz-edit.js" });
   } catch (ex) { mkDel = mkDel || null; }
   if (!mkDel || !mkAdd || !mkEdit) check("SZ4 deleteTimeOff, toAdd and toEdit are extractable", false, JSON.stringify({ del: !!mkDel, add: !!mkAdd, edit: !!mkEdit }));
   else {
@@ -26327,7 +26327,7 @@ await (async () => {
     const add401 = envW({ ins: { data: null, error: { code: "PGRST301", message: "JWT expired" }, status: 401 } }); await mkAdd(add401.env)("s2", "vacation", "2026-12-20", "2026-12-22");
     const addOld = envW({ ins: { data: null, error: { code: "PGRST301", message: "JWT expired" } } }); await mkAdd(addOld.env)("s2", "vacation", "2026-12-20", "2026-12-22");
     const add409 = envW({ ins: { data: null, error: { code: "23505", message: "duplicate" }, status: 409 } }); await mkAdd(add409.env)("s2", "vacation", "2026-12-20", "2026-12-22");
-    const edit401 = envW({ upd: { error: "{\"message\":\"JWT expired\"}", status: 401 } }); await mkEdit(edit401.env)("s2", "vacation", "2026-12-20", "2026-12-22", "2026-12-21", "2026-12-23");
+    const edit401 = envW({ res: { ok:false, error: "{\"message\":\"JWT expired\"}", status: 401 } }); await mkEdit(edit401.env)("s2", "vacation", "2026-12-20", "2026-12-22", "2026-12-21", "2026-12-23");
     const lapsed = (x) => JSON.stringify(x.w.toasts) === JSON.stringify([LAPSED]) && JSON.stringify(x.w.reauth) === "[true]";
     check("SZ4 (M65) a time-off write refused because the sign-in expired (401 / 'JWT expired') says so — '" + LAPSED + "' — and shows 'Sign in again': the delete, the add (also with an older config.js: no status, the message) and the change",
       lapsed(del401) && lapsed(add401) && lapsed(addOld) && lapsed(edit401), JSON.stringify({ del401: del401.w, add401: add401.w, addOld: addOld.w, edit401: edit401.w }));
@@ -29613,6 +29613,67 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     !(await run(true,[orig],past)).calls.length && !(await run(true,[orig],{denied:true})).calls.length &&
     (await run(true,[orig],{...past,scheduler:true})).audits===1);
 }
+
+// A3 regression: real insert/update wrappers, approved request callback and write helpers, synthetic responses only.
+{
+  const code=src.replace(/\r/g,""), cfg=fs.readFileSync(path.join(ROOT,"config.js"),"utf8").replace(/\r/g,"");
+  const methods=cfg.slice(cfg.indexOf("  async insert(table, row)"),cfg.indexOf("  async upsert(table, row)"));
+  const add=code.match(/  const toAdd = async [\s\S]*?\n  };/)[0], edit=code.match(/  const toEdit = async [\s\S]*?\n  };/)[0];
+  const save=code.match(/  const saveVacRequestEdit = useCallback\(([\s\S]*?)\n  }, \[editingVacReq,[^\n]+/);
+  const run=async (mode,kind="vacation")=>{
+    const start="2099-01-06",end="2099-01-08",next="2099-01-09", calls=[],toast=[],audit=[];
+    let stored=[], shown=[], reads=0,closed=0, patches=0;
+    const ctx=vm.createContext({userProfile:{person_id:"s1"},dbAuthHeaders:()=>({}),SUPABASE_URL:"",USE_TIME_OFF:true,
+      sessionEpochRef:{current:1},timeOffLoadSeqRef:{current:{del:0}},pendingTimeOffRef:{current:new WeakSet()},isScheduler:true,
+      logAudit:a=>audit.push(a),showToast:(m,t)=>toast.push(t),nameOf:x=>x,console:{error(){}},loadTimeOff:()=>reads++,
+      setterFor:()=>fn=>{shown=fn({s3:shown}).s3;},setVacRequests:()=>{},setEditingVacReq:()=>closed++,canChangeVacRequest:()=>true,
+      vacRequests:[{id:7,status:"approved",surgeon_id:"s3",request_type:kind,start_date:start,end_date:end}],editingVacReq:{id:7,start_date:start,end_date:next},
+      deleteTimeOff:async()=>{calls.push("DELETE");if(mode!=="delete fails")stored=[];return {ok:mode!=="delete fails"};},
+      fetch:async(url,o={})=>{
+        const reply=(rows,status=200)=>({ok:status<300,status,json:async()=>rows,text:async()=>JSON.stringify(rows)});
+        if(url.includes("/vacation_requests?")){patches++;return reply([{id:7}]);}
+        const m=o.method||"GET"; calls.push(m);
+        if(m==="POST"){
+          if(mode==="insert fails"||calls.length>1)return reply({message:"failure"},500);
+          const row={...JSON.parse(o.body),id:"b"};stored.push(row);return reply([row],201);
+        }
+        if(m==="GET")return reply(stored.slice());
+        const q=new URLSearchParams(url.split("?")[1]);
+        if(mode==="removed")stored=[];
+        if(mode==="lost")throw Error("offline");
+        if(mode==="refused")return reply({},500);
+        const matched=stored.filter(r=>["person_id","kind","id","start_date","end_date"].every(k=>q.get(k)==="eq."+r[k]));
+        matched.forEach(r=>Object.assign(r,JSON.parse(o.body)));
+        return reply(o.headers.Prefer==="return=representation"?matched:[]);
+      }});
+    const api=vm.runInContext("const db={"+methods+"};\n"+add+"\n"+edit+"\n({add:toAdd, save:"+save[1]+"\n}})",ctx);
+    await api.add("s3",kind,start,end,"added");
+    const id=shown[0]?.[2];
+    if(mode!=="insert fails"){
+      if(mode==="no id" || mode==="delete fails")shown=[[start,end]];
+      if(mode==="twins")stored.push({...stored[0],id:"other"});
+      if(mode==="replaced")stored[0].id="other";
+      ctx.vacations=ctx.noCallDays={s3:shown};toast.length=0;
+      await api.save(); for(let i=0;i<10;i++)await Promise.resolve();
+    }
+    return {id,calls,shown,stored:stored.map(r=>r.end_date),toast,patches,closed,reads,edits:audit.filter(a=>a.endsWith(".edit")).length};
+  };
+  for(const kind of ["vacation","nocall"]){
+    const ok=await run("ok",kind),fail=await run("insert fails",kind);
+    check("A3 "+kind+" reconciles only the pending add by its returned id and clears a refused add",
+      ok.id==="b" && !fail.shown.length && fail.toast.join()==="error" && fail.reads>0,JSON.stringify({ok,fail}));
+    const success=[ok,await run("no id",kind),await run("delete fails",kind)];
+    check("A3 "+kind+" immediate edits never delete or reinsert, including when DELETE would fail",
+      success.every(s=>s.calls.join()==="POST,GET,PATCH" && s.stored.join()==="2099-01-09" && s.shown[0][2]==="b" && s.toast.join()==="success" && s.closed===1 && s.edits===1),JSON.stringify(success));
+    const blocked=[await run("twins",kind),await run("replaced",kind)];
+    check("A3 "+kind+" duplicate or replaced rows stop both writes before an approved edit",
+      blocked.every(s=>s.calls.join()==="POST,GET"&&!s.patches&&!s.closed&&s.toast.join()==="error"),JSON.stringify(blocked));
+    const bad=await Promise.all(["refused","lost","removed"].map(m=>run(m,kind)));
+    check("A3 "+kind+" refused, unknown or zero-row updates never claim success or change displayed time off",
+      bad.every(s=>s.patches===1 && s.toast.join()==="error" && s.shown[0][1]==="2099-01-08" && s.reads && !s.edits),JSON.stringify(bad));
+  }
+}
+// End A3 regression
 
 // Visual checks for the calendar and signed-in views
 {
