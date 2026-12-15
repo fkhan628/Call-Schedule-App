@@ -4942,7 +4942,7 @@ const appHelpers = () => {
   g.globalThis = g;
   vm.createContext(g);
   for (const f of ["helpers.js", "config.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), g, { filename: f });
-  HELPERS = vm.runInContext("({ fmt, parse, addD, shiftStartDate, SHIFT_LABELS, swapMsg, cascadeMsg, tradeAcceptMsg, tradeDeclineMsg, MO, payloadLooksWiped, periodLabel })", g);
+  HELPERS = vm.runInContext("({ fmt, parse, addD, onVac, MIN_AVAILABLE_SURGEONS, shiftStartDate, SHIFT_LABELS, swapMsg, cascadeMsg, tradeAcceptMsg, tradeDeclineMsg, MO, payloadLooksWiped, periodLabel })", g);
   return HELPERS;
 };
 
@@ -7530,9 +7530,11 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
   // (g) toAdd's failure after a boundary: nothing said.
   await run("SE-X23", async () => {
     if (!gotG("SE-X23 22/n I4", ["boundary", "reauth", "commit", "autosave", "bundle", "delTO", "addNote", "pushNote", "email"])) return;
+    // A14: use the same inline roster check as the approval button, with the test roster and no absences.
+    const staffing = fnX("fmt, parse, addD, onVac", wrap("function vacationStaffing(", after("function vacationStaffing(", "\n}\n"), "\n}"))(HX);
     const V = {
       setBack: fnX("fetch, SUPABASE_URL, console, logAudit, dbAuthHeaders", decl("setBackRequest", "\n  };\n")),   // (22/n — none before it)
-      approve: fnX("sessionEpochRef, dbAuthHeaders, parse, fmt, addD, surgeons, onVac, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
+      approve: fnX("sessionEpochRef, dbAuthHeaders, parse, fmt, addD, surgeons, vacationStaffing, MIN_AVAILABLE_SURGEONS, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
         after("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);")),
       // (changed ON PURPOSE 2026-11-02 — sync-guards DF6: the revoke e-mails too and names who revoked it; its deps list
       // sendEmailNotif / userProfile / surgeons / mySurgeon, handed in below as approve's are; DF8: its removal is
@@ -7629,7 +7631,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
         addNotification: note, sendEmailNotif: email, setBackRequest, confirm: () => true };
       if (o.direct === "toEdit") { const apply = await toEdit("s3", "vacation", REQ.start_date, REQ.end_date, NEW.start_date, NEW.end_date); if (apply) { mark("prepared")(); await apply(); } }
       else if (o.direct === "toAdd") await toAdd("s3", "vacation", NEW.start_date, NEW.end_date);
-      else if (which === "approve") await V.approve(Object.assign({}, common, { parse: HX.parse, fmt: HX.fmt, addD: HX.addD, surgeons: S7, onVac: () => false, vacations: vac, noCallDays: {},
+      else if (which === "approve") await V.approve(Object.assign({}, common, { parse: HX.parse, fmt: HX.fmt, addD: HX.addD, surgeons: S7, vacationStaffing: staffing, MIN_AVAILABLE_SURGEONS: HX.MIN_AVAILABLE_SURGEONS, vacations: vac, noCallDays: {},
         userProfile: { person_id: "s1", display_name: "AAA" }, mySurgeon: "s1", toAdd }))(Object.assign({}, REQ));
       else if (which === "revoke") await V.revoke(Object.assign({}, common, { toRemoveRequested, userProfile: { person_id: "s1", display_name: "AAA" }, surgeons: S7, mySurgeon: "s1" }))(Object.assign({}, REQ));
       else await V.edit(Object.assign({}, common, { editingVacReq: Object.assign({ id: 7, reason: "trip, longer" }, NEW), isScheduler: true, canChangeVacRequest: (q) => !!q, fmt: HX.fmt, vacRequests: [Object.assign({}, REQ)], toEdit,
