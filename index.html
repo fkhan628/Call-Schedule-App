@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-tuT7tWcXnipfdyWxwNYbz+OauyjNjT+uysPg1gMviW8=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-msZZ9i7uGqjFxeO235+hr0A89zItsRtEko0NeW3Hh+4=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-gblkvgDqwamdSDetH1oT0n+M+z9L61tFpQUg1729uXI=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-Ss7Rnbcm9pQeAQEIE5FItLTrIzqg39eI9GFOyfOCK0g=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -304,7 +304,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15c";
+    var APP_VERSION = "2026.12.15d";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -20201,7 +20201,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       });
       const _range = e => e.runs && e.runs.length > 1 ? e.runs.map(([a, b]) => b > a ? `${_nice(a)} – ${_nice(b)}` : _nice(a)).join(" + ") : e.span ? `${_nice(e.start)} – ${_nice(e.end)}` : _nice(e.start);
       const _whenTxt = d => d > 1 ? `in ${d} days` : d === 1 ? "tomorrow" : d === 0 ? "today" : "in progress";
-      const _whenTone = d => d <= 0 ? "#1a8040" : d <= 2 ? "#c0392b" : d <= 7 ? "#b9770e" : "#5a6a78";
+      const _whenTone = (d, tint = false) => d <= 0 ? dk || tint ? "#1a8040" : "#1a6e3c" : d <= 2 ? "#c0392b" : d <= 7 ? dk || tint ? "#b9770e" : "#806220" : "#5a6a78";
       const _nextUp = [];
       myShifts.forEach(s => {
         const mon = parse(s.mStr);
@@ -20354,7 +20354,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             fontWeight: 800,
             padding: "2px 9px",
             borderRadius: 20,
-            background: _whenTone(inDays(nextA.ds)) + "1f",
+            background: _whenTone(inDays(nextA.ds), true) + "1f",
             color: _whenTone(inDays(nextA.ds))
           }
         }, _whenTxt(inDays(nextA.ds)))), React.createElement("div", {
@@ -20502,7 +20502,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             fontWeight: 800,
             padding: "2px 9px",
             borderRadius: 20,
-            background: _whenTone(e.days) + "1f",
+            background: _whenTone(e.days, true) + "1f",
             color: _whenTone(e.days)
           }
         }, _whenTxt(e.days))), React.createElement("div", {
@@ -20666,7 +20666,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }, "🏖 My Vacations ", React.createElement("span", {
           style: {
             fontWeight: 400,
-            color: "#b09860"
+            color: dk ? "#b09860" : "#806220"
           }
         }, "(", myVacsView.length, ")")), shown.map(({
           vs,
@@ -20779,7 +20779,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }, showAllMyVacs ? "Show less" : `Show all ${myVacsView.length} →`), canEditTimeOff && React.createElement("div", {
           style: {
             fontSize: 10,
-            color: "#a8946a",
+            color: dk ? "#a8946a" : "#806220",
             marginTop: 8,
             lineHeight: 1.4
           }
@@ -20802,7 +20802,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }, "🚫 My No-Call Days ", React.createElement("span", {
           style: {
             fontWeight: 400,
-            color: "#9a82c0"
+            color: dk ? "#9a82c0" : "#5a4a90"
           }
         }, "(", myNoCallView.length, ")")), shown.map(({
           ns,
@@ -20831,7 +20831,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }, showAllMyNoCall ? "Show less" : `Show all ${myNoCallView.length} →`), React.createElement("div", {
           style: {
             fontSize: 10,
-            color: "#8a7aa8",
+            color: dk ? "#8a7aa8" : "#5a4a90",
             marginTop: 6,
             lineHeight: 1.4
           }
@@ -20932,7 +20932,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           marginLeft: "auto",
           background: "#e8f5ec",
           border: "1px solid #b0d8bc",
-          color: "#1a8040",
+          color: dk ? "#1a8040" : "#1a6e3c",
           borderRadius: 5,
           padding: "2px 8px",
           fontSize: 10,
