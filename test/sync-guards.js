@@ -23047,7 +23047,7 @@ await (async () => {
 //   CC2 who sees which tab, and its label: the same as the pre-10/20 list gives through the SAME real filters
 //   CC3 a restricted tab (the real redirect effect, executed) falls back to the role's first tab; a visible one stays
 //   CC4 every tab in the list is a real view (one {view==="k"} block each, no key twice); the bar maps the list in
-//       its order, by name; nothing indexes it; it still wraps (css.nav), so a phone fits it as before
+//       its order, by name; nothing indexes it; wraps by default (css.nav), scrolls in one row on phones
 // Review fixes (2026-10-20):
 //   CC5 the Calendar's scheduler button to Setup reads "Setup →" — Setup is now to the RIGHT of Calendar in the bar
 //       ("← Setup" pointed the other way — PH-9); it still opens Setup
@@ -23115,11 +23115,12 @@ await (async () => {
     // CC4 — the list is the bar's only source of truth, by name.
     const views = Array.isArray(allKeys) ? allKeys.map((k) => nsrcCC.split(`{view==="${k}"`).length - 1) : [];
     const styles = fs.readFileSync(path.join(ROOT, "app-styles.js"), "utf8");
-    check("CC4 every tab in the list is a real view (one {view===\"k\"} block each) and no tab is listed twice; the bar maps the list in its order — one button per tab, keyed, selected and wired by its name, the Requests badge by name — and nothing indexes it; ?public=1 has no bar; the bar still wraps (css.nav), so it fits a phone as before",
+    check("CC4 every tab in the list is a real view (one {view===\"k\"} block each) and no tab is listed twice; the bar maps the list in its order — one button per tab, keyed, selected and wired by its name, the Requests badge by name — and nothing indexes it; ?public=1 has no bar; desktop still wraps (css.nav), phones scroll in one row",
       Array.isArray(allKeys) && allKeys.length === 8 && new Set(allKeys).size === allKeys.length && views.every((n) => n === 1)
-        && count("return tabs.map(([k,l]) =>") === 1 && count('<button key={k} style={{...css.tab(view===k),position:"relative"}} onClick={()=>setView(k)}>') === 1
+        && count("return tabs.map(([k,l]) =>") === 1 && count('<button key={k} style={{...css.tab(view===k),position:"relative"}} onClick={()=>setView(k)}') === 1
         && count('{k==="requests" && (') === 1 && count("allTabs") === 3 && count("allTabs[") === 0 && !/[^A-Za-z]tabs\[/.test(nsrcCC)
-        && count("{!isPublicMode && <div style={css.nav}>") === 1 && styles.split('nav: { display:"flex", gap:3, flexWrap:"wrap" },').length === 2,
+        && count("{!isPublicMode && <div style={css.nav}>") === 1 && count('<nav className="schedule-tabs" aria-label="Schedule">') === 1
+        && styles.split('nav: { display:"flex", gap:3, flexWrap:"wrap" },').length === 2,
       JSON.stringify({ allKeys, views }));
 
     // CC5 (review fix 2026-10-20 — PH-9): the Calendar's button to Setup points the way Setup now sits in the bar
@@ -29546,7 +29547,7 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     && src.includes(".cal-tools-row .cal-picks { grid-column: 1 / -1; }") && src.includes(".cal-tools-row .cal-filters-toggle { grid-column: 3 / 5; }"));
   const ui = vm.runInNewContext(src.slice(src.indexOf("const DK_SHEET ="), src.indexOf("const dkRgb =")) + "\nDK_SHEET.ui");
   const lum = hex => hex.slice(1).match(/../g).map(x => parseInt(x,16)/255).map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4).reduce((s,x,i) => s + x*[.2126,.7152,.0722][i],0);
-  const pairs = ["ink paper","muted paper","ink page","muted page","accent paper","accent page","white action",
+  const pairs = ["ink paper","muted paper","ink page","muted page","accent paper","accent page","white action", "white badge",
     ...["service","night","weekend","app","warning","live"].flatMap(k => [k+" "+k+"Bg",k+" paper"])];
   check("C3 component palette has both themes and 4.5 to 1 text contrast", [0,1].every(i => pairs.every(p => {
     const [a,b] = p.split(" ").map(k => lum(ui[k][i]));
@@ -29606,6 +29607,16 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
   check("C6 dates use matching foreground and fill pairs",
     requests.includes('color:"var(--ui-weekend)",background:"var(--ui-weekendBg)"') &&
     requests.includes('?"var(--ui-live)"') && requests.includes('?"var(--ui-liveBg)"'));
+}
+
+{
+  const reveal = vm.runInNewContext(src.slice(src.indexOf("function revealScheduleTab("),src.indexOf("function CallSchedule() {")) + "\nrevealScheduleTab");
+  const row = { scrollWidth: 520, clientWidth: 320, scrollLeft: 0 };
+  const visit = x => { reveal({ parentElement: row, offsetLeft: x, offsetWidth: 70 }); return row.scrollLeft; };
+  check("C10 the one phone row reveals either end and leaves visible tabs alone while the bell and Undo stay separate",
+    src.includes("grid-row: 2; min-width: 0; flex-wrap: nowrap;") && src.includes('className="schedule-tools"') &&
+    src.includes('aria-current={view===k ? "page" : undefined} ref={view===k ? revealScheduleTab : null}') &&
+    visit(445) === 200 && visit(260) === 200 && visit(2) === 0 && src.split('background:"var(--ui-badge)"').length === 3);
 }
 
 // ─── Verdict ───

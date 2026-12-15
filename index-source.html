@@ -234,6 +234,20 @@
       .request-body > div > div:has(> button + button) { flex-basis: 100%; }
       .request-body > div > div > button { flex: 1 1 auto; }
     }
+    /* On phones the tools stay by the title. The tabs have their own horizontal scroll area. */
+    .schedule-tabs, .schedule-tools { display: contents; }
+    @media screen and (max-width: 600px) {
+      .member-header { display: grid !important; grid-template-columns: minmax(0,1fr) auto; padding: 10px 12px 3px !important; gap: 3px 8px !important; }
+      .member-header > div:first-child { min-width: 0; gap: 8px !important; }
+      .member-header > div:nth-child(2) { display: contents !important; }
+      .member-header .schedule-identity h1 { font-size: 17px !important; line-height: 1.16; }
+      .schedule-tools { display: flex; grid-row: 1; grid-column: 2; align-items: flex-end; flex-direction: column; gap: 2px; }
+      .schedule-tools > button { min-height: 44px; min-width: 44px; padding: 4px 7px !important; border-radius: 12px !important; }
+      .schedule-tabs { display: flex; position: relative; grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: nowrap; gap: 3px; padding: 6px 5px 5px 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+      .schedule-tabs > button { flex: 1 0 auto; min-height: 44px; white-space: nowrap; border-radius: 10px !important; padding: 6px 9px !important; font-size: 13px !important; }
+      #root .schedule-tabs > button:not([aria-current]) { color: var(--ui-muted) !important; border-color: var(--ui-line) !important; }
+      #root .schedule-tabs > [aria-current] { background: var(--ui-action) !important; color: var(--ui-white) !important; border-color: var(--ui-action) !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -535,6 +549,7 @@ const DK_SHEET = Object.freeze({
   ui: Object.freeze({
     paper:["#ffffff","#142537"], page:["#f1f5f9","#0c1724"], ink:["#11283e","#f1f7ff"], muted:["#465e74","#b0c4d8"],
     line:["#d5e0ea","#33495f"], accent:["#075487","#92d4ff"], action:["#075487","#075487"], white:["#ffffff","#ffffff"],
+    badge:["#b03030","#b03030"],
     service:["#114f7d","#b1dfff"], serviceBg:["#e4f3ff","#173955"], night:["#543d91","#dacbff"], nightBg:["#f1edff","#332953"],
     weekend:["#774809","#ffdb9c"], weekendBg:["#fff1d9","#47361e"], app:["#08604f","#99efd4"], appBg:["#e0f5ef","#123f3a"],
     warning:["#893714","#ffca9a"], warningBg:["#fff0df","#462d20"], live:["#126049","#95e9c9"], liveBg:["#e4f6ed","#173b35"],
@@ -774,6 +789,16 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     const r = e && e.reason;
     if (r && typeof crashFromApp === "function" && crashFromApp(dsgAppFolder, null, r.stack)) dsgReportCrash(r);
   });
+}
+
+// Notifications and in-page links can switch tabs too. Reveal the active one without moving page focus or height.
+function revealScheduleTab(button) {
+  if (!button) return;
+  const row = button.parentElement;
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const left = button.offsetLeft - 5, right = button.offsetLeft + button.offsetWidth + 5;
+  if (left < row.scrollLeft) row.scrollLeft = Math.max(0, left);
+  else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
 }
 
 function CallSchedule() {
@@ -11123,7 +11148,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       ) : <>
 
       {/* ─── Header ─── */}
-      <div style={{...css.hdr,background:dkHdr,borderBottom:`1px solid ${dkCardBorder}`}}>
+      <div style={{...css.hdr,background:dkHdr,borderBottom:`1px solid ${dkCardBorder}`}} className={isPublicMode ? undefined : "member-header"}>
         <div style={{display:"flex",alignItems:"center",gap:12}}>
           <div style={{width:38,height:38,borderRadius:8,background:"linear-gradient(135deg,#1a6fa8,#2488c8)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"0 2px 6px rgba(26,111,168,0.25)"}}>
             <span style={{color:"#fff",fontSize:15,fontWeight:800,letterSpacing:-0.5,fontFamily:font}}>DSG</span>
@@ -11174,6 +11199,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           </div>
         </div>
         {!isPublicMode && <div style={css.nav}>
+          <nav className="schedule-tabs" aria-label="Schedule">
           {(() => {
             // Calendar is the first tab for everyone (owner decision 2026-10-20): it is what the app opens on and what
             // most people come for. Then Mine, Requests, Stats, Totals; the scheduler's Setup and Generate after those
@@ -11189,21 +11215,24 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             if (!isScheduler) tabs = tabs.filter(([k]) => k !== "totals");
             if (isAdmin) tabs = tabs.filter(([k]) => k !== "myschedule");
             return tabs.map(([k,l]) =>
-              <button key={k} style={{...css.tab(view===k),position:"relative"}} onClick={()=>setView(k)}>
+              <button key={k} style={{...css.tab(view===k),position:"relative"}} onClick={()=>setView(k)}
+                aria-current={view===k ? "page" : undefined} ref={view===k ? revealScheduleTab : null}>
                 {l}
                 {k==="requests" && (myVacRequests.filter(r=>r.status==="pending").length + myTradeRequests.filter(r=>r.status==="pending").length) > 0 && (
-                  <span style={{position:"absolute",top:-4,right:-4,background:"#e04040",color:"#fff",borderRadius:10,fontSize:9,fontWeight:700,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{myVacRequests.filter(r=>r.status==="pending").length + myTradeRequests.filter(r=>r.status==="pending").length}</span>
+                  <span style={{position:"absolute",top:-4,right:-4,background:"var(--ui-badge)",color:"var(--ui-white)",borderRadius:10,fontSize:11,fontWeight:700,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{myVacRequests.filter(r=>r.status==="pending").length + myTradeRequests.filter(r=>r.status==="pending").length}</span>
                 )}
               </button>
             );
           })()}
+          </nav>
+          <div className="schedule-tools">
           {/* Notification Bell */}
           <button onClick={()=>{ if (!showNotifs) { setNotifSeenAtOpen(notifLastSeen); markNotifsSeen(); } setShowNotifs(p=>!p); }}
             aria-label={myUnreadCount ? `Notifications, ${myUnreadCount} unread` : "Notifications"} aria-expanded={showNotifs} aria-haspopup="dialog" data-notif-bell="1"
             style={{...css.tab(showNotifs),position:"relative",fontSize:15,padding:"4px 10px"}}>
             🔔
             {myUnreadCount > 0 && (
-              <span style={{position:"absolute",top:-4,right:-4,background:"#e04040",color:"#fff",borderRadius:10,fontSize:9,fontWeight:700,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{myUnreadCount}</span>
+              <span style={{position:"absolute",top:-4,right:-4,background:"var(--ui-badge)",color:"var(--ui-white)",borderRadius:10,fontSize:11,fontWeight:700,minWidth:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{myUnreadCount}</span>
             )}
           </button>
           {/* ↩ Undo says what it takes back (UX audit 2026-11-01, QW4): "↩ Undo publish", its spoken name and title "Undo the
@@ -11221,6 +11250,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               </button>
             );
           })()}
+          </div>
         </div>}
       </div>
 
