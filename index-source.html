@@ -248,6 +248,23 @@
       #root .schedule-tabs > button:not([aria-current]) { color: var(--ui-muted) !important; border-color: var(--ui-line) !important; }
       #root .schedule-tabs > [aria-current] { background: var(--ui-action) !important; color: var(--ui-white) !important; border-color: var(--ui-action) !important; }
     }
+    /* Keep the publish decision with the review, separate from search and discard. */
+    .preview-tools button, .preview-review label { min-height: 44px; }
+    .preview-tools button { font-size: 13px !important; border-radius: 10px !important; }
+    .preview-review { font-size: 14px !important; line-height: 1.45; padding: 14px !important; border-radius: 14px !important; }
+    .preview-review > div:first-child { font-size: 17px; }
+    .preview-review > div > div:first-child { opacity: 1 !important; }
+    .preview-review .gen-rank { font-size: 13px; }
+    .preview-review label { border-top: 1px solid currentColor; gap: 12px !important; padding-top: 8px; }
+    .preview-publish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; color: var(--ui-ink); }
+    .preview-publish > span { flex: 1 1 220px; font-size: 14px; line-height: 1.4; }
+    #root .preview-publish button { color: var(--ui-white) !important; background: var(--ui-action) !important; border: 1px solid var(--ui-action) !important; padding: 12px !important; border-radius: 12px !important; min-height: 46px; font-size: 15px !important; }
+    #root .preview-publish button:disabled { color: var(--ui-muted) !important; background: var(--ui-page) !important; border-color: var(--ui-line) !important; }
+    @media screen and (max-width: 600px) {
+      .preview-tools > div:last-child { width: 100%; }
+      .preview-tools button { flex: 1 1 120px; padding-inline: 6px !important; }
+      .preview-publish button { width: 100%; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -12465,7 +12482,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
             return (
               <div data-gen-preview="1" style={{...css.card,marginTop:14,background:dk?"#1a2a1a":"#f0faf0",border:"2px solid #80c080"}}>
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,flexWrap:"wrap",gap:8}}>
+                <div className="preview-tools" style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,flexWrap:"wrap",gap:8}}>
                   <div style={css.cardT}>👁 Schedule Preview{previewOrigin === "json" && <span style={{marginLeft:8,fontSize:11,fontWeight:700,color:dk?"#f0c890":"#8a5020",background:dk?"#3a2a10":"#fef3e6",border:"1px solid #e8c89a",borderRadius:5,padding:"2px 7px"}}>Loaded from JSON — not generated</span>}</div>
                   <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                     <button onClick={()=>{setPreviewCalMonth(0);doGenerate(true);}} disabled={!!searching} style={{...css.btn(false),padding:"6px 14px",fontSize:12,opacity:searching?0.55:1}}>↻ Re-roll</button>
@@ -12498,13 +12515,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         wirePrintWindow(w); // (release E: under the CSP its toolbar's inline handlers don't run)
                       } catch(e) { alert("Print failed: " + (e?.message||e)); }
                     }} style={{...css.btn(false),padding:"6px 14px",fontSize:12,background:"#fef3e6",borderColor:"#e8c89a",color:"#8a5020"}}>🖨 Print Calendar</button>
-                    <button onClick={acceptPreview} disabled={publishing || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)} title={previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items below first" : undefined} style={{...css.btn(true),padding:"6px 14px",fontSize:12,background:"linear-gradient(135deg,#1a8040,#30a060)",borderColor:"#1a8040",opacity:previewNeedsOk.items.length > 0 && !previewAck ? 0.45 : 1,cursor:previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"}}>✓ Accept & Publish</button>
                     <button onClick={discardPreview} style={{background:"none",border:"1px solid #e0c0c0",color:"#904040",borderRadius:6,padding:"6px 14px",fontSize:12,cursor:"pointer",fontFamily:font}}>✕ Discard</button>
                   </div>
                 </div>
 
                 {searching === "more" && <SearchProgress searchRef={searchRef} dk={dk} />}
-                {searchStats && !searching && <div style={{fontSize:11,color:dk?"#a0c8a0":"#4a7a4a",margin:"-6px 0 10px"}}>
+                {searchStats && !searching && <div style={{fontSize:13,color:"var(--ui-live)",margin:"-6px 0 10px"}}>
                   {searchStats.purpose === "more"
                     ? `Search more ${searchStats.improved ? "found a better schedule" : "found nothing better — this one stays"}: ${searchStats.checked.toLocaleString()} more schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s`
                     : `The best of ${searchStats.checked.toLocaleString()} schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s (${searchStats.starts.toLocaleString()} fresh start${searchStats.starts === 1 ? "" : "s"})`}
@@ -12514,7 +12530,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     in plain words (generator.js listScheduleBends, the same
                     reading the search ranks by). Publishing waits for the checkbox. */}
                 {previewNeedsOk.items.length > 0 && (
-                  <div style={{background:dk?"#3a2410":"#fdf0e3",border:"1px solid #d09050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#f0c890":"#7a4010",overflowWrap:"anywhere"}}>
+                  <div className="preview-review" style={{background:dk?"#3a2410":"#fdf0e3",border:"1px solid #d09050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#f0c890":"#7a4010",overflowWrap:"anywhere"}}>
                     <div style={{fontWeight:700,marginBottom:2}}>⚠ Needs your OK — {previewNeedsOk.items.length} item{previewNeedsOk.items.length===1?"":"s"}</div>
                     {NEEDS_OK_GROUPS.map(g => { const its = previewNeedsOk.items.filter(it => g.kinds.includes(it.kind)); return its.length ? <div key={g.title} style={{marginTop:6}}>
                       <div style={{fontWeight:700,fontSize:11,textTransform:"uppercase",letterSpacing:0.4,opacity:0.8}}>{g.title}</div>
@@ -12538,12 +12554,17 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
                 {/* Spacing-exception disclosure — publish knowingly (see computation above) */}
                 {spacingNotes.length > 0 && (
-                  <div style={{background:dk?"#3a3010":"#fdf6e3",border:"1px solid #d0b050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#e8d080":"#7a5c10"}}>
+                  <div className="preview-review" style={{background:dk?"#3a3010":"#fdf6e3",border:"1px solid #d0b050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#e8d080":"#7a5c10"}}>
                     <div style={{fontWeight:700,marginBottom:2}}>⚠ Service-week spacing exception{spacingNotes.length===1?"":"s"}</div>
                     {spacingNotes.map((n,i)=><div key={i} style={{marginTop:3}}>• {n}</div>)}
                     <div style={{marginTop:5,fontSize:11,opacity:0.85}}>{previewOrigin === "json" ? "These are in the loaded file. Accepting publishes them as shown — consider warning the surgeon." : "Fixed by the holiday cards, so Needs your OK doesn't count them as strain (the others are listed there). Accepting publishes them as shown — consider warning the surgeon."}</div>
                   </div>
                 )}
+
+                <div className="preview-publish">
+                  <span>Publishing saves this preview. You can notify everyone afterward from Calendar.</span>
+                  <button onClick={acceptPreview} disabled={publishing || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)} title={previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items above first" : undefined} style={{...css.btn(true),padding:"6px 14px",fontSize:12,cursor:previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"}}>✓ Accept & Publish</button>
+                </div>
 
                 {/* Preview Calendar Grid */}
                 {pm && <>

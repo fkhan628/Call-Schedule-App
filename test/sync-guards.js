@@ -1234,9 +1234,9 @@ check("prefs audit never logs the plaintext email (masked only)",
   const compIdx = src.indexOf("const spacingNotes = (() => {");
   const rendIdx = src.indexOf("spacingNotes.length > 0 && (");
   const acceptIdx = src.indexOf("<button onClick={acceptPreview}");
-  check("disclosure computed and rendered inside the preview modal, above the calendar grid",
-    compIdx !== -1 && rendIdx !== -1 && acceptIdx !== -1 && compIdx < acceptIdx && rendIdx > acceptIdx
-      && rendIdx < src.indexOf("{/* Preview Calendar Grid */}"),
+  check("disclosure computed and rendered inside the preview modal, before Accept and the calendar grid",
+    compIdx !== -1 && rendIdx !== -1 && acceptIdx !== -1 && compIdx < rendIdx && rendIdx < acceptIdx
+      && acceptIdx < src.indexOf("{/* Preview Calendar Grid */}"),
     `comp=${compIdx} accept=${acceptIdx} render=${rendIdx}`);
   check("disclosure failure path pushes a visible warning, never returns silence",
     /spacing check itself failed/.test(src));
@@ -29617,6 +29617,14 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     src.includes("grid-row: 2; min-width: 0; flex-wrap: nowrap;") && src.includes('className="schedule-tools"') &&
     src.includes('aria-current={view===k ? "page" : undefined} ref={view===k ? revealScheduleTab : null}') &&
     visit(445) === 200 && visit(260) === 200 && visit(2) === 0 && src.split('background:"var(--ui-badge)"').length === 3);
+}
+
+{
+  const preview = src.slice(src.indexOf('<div data-gen-preview="1"'),src.indexOf("{/* Preview Calendar Grid */}"));
+  const order = ["onClick={discardPreview}", "⚠ Needs your OK", "checked={previewAck}", "spacingNotes.length > 0", 'className="preview-publish"', "onClick={acceptPreview}"];
+  check("C8 preview tools, acknowledgment, spacing exceptions and the sole publish action remain in review order",
+    order.every((s,i) => preview.includes(s) && (!i || preview.indexOf(s) > preview.indexOf(order[i-1]))) &&
+    src.split("onClick={acceptPreview}").length === 2 && preview.includes("Review the Needs your OK items above first"));
 }
 
 // ─── Verdict ───
