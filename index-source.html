@@ -1486,7 +1486,8 @@ function CallSchedule() {
   const [ncSurgeon, setNcSurgeon] = useState("");
   const [ncStart, setNcStart] = useState(() => fmt(new Date()));
   const [ncEnd, setNcEnd] = useState(() => fmt(new Date()));
-  const [editVac, setEditVac] = useState(null); // {sid, idx, start, end}
+  const [editVac, setEditVac] = useState(null);
+  const vacEditBusyRef = useRef(new Set());
   // Backup Monday defaults to the CURRENT week's Monday (same Bucket-B rule).
   const mondayOfToday = () => { const t = new Date(); return fmt(addD(t, t.getDay() === 0 ? -6 : 1 - t.getDay())); };
   const [bkMonday, setBkMonday] = useState(mondayOfToday);
@@ -2834,8 +2835,8 @@ function CallSchedule() {
   };
 
   // ─── Write helpers (the ONLY paths that mutate time_off) ───
-  // Each does an optimistic local update + the DB op when ON; when OFF it does
-  // the old local-only mutation (the blob autosave persists it, as before).
+  // Vacation editor saves wait for confirmation. Other row changes update optimistically.
+  // When OFF the blob autosave persists the local-only mutation, as before.
   const setterFor = (kind) => kind === "nocall" ? setNoCallDays : setVacations;
   // (review r5 fix-1) Each of these writes with the headers of its call (the
   // session at the tap — db.insert / db.update / deleteTimeOff build them
@@ -2958,6 +2959,72 @@ function CallSchedule() {
         }
       }
     } catch (e) { console.error("time_off edit ex", e); tell(); }
+  };
+
+  // A sorted list can change underneath an editor on any poll. Snapshot the original row at the tap.
+  const startVacationEdit = (sid, row, setDraft) => {
+    const [start, end, rowId] = row;
+    if (USE_TIME_OFF && !rowId) {
+      showToast("This vacation is still syncing. Wait for it to refresh, then reopen it.", "info");
+      loadTimeOff(true);
+      return;
+    }
+    setDraft({ sid, rowId, oldStart:start, oldEnd:end, start, end, source:row, epoch:sessionEpochRef.current });
+  };
+  const vacationMatches = (d, r) => (d.rowId ? r[2] === d.rowId : r === d.source) && r[0] === d.oldStart && r[1] === d.oldEnd;
+  const saveVacationDraft = async (d, setDraft, onSaved) => {
+    const { sid, rowId, oldStart, oldEnd, start, end, epoch } = d;
+    if (epoch !== sessionEpochRef.current || !start || !end || start > end) return;
+    const matches = r => vacationMatches(d, r);
+    const changed = "This vacation changed or was removed. Your draft is still here. Check the latest dates before editing again.";
+    if ((USE_TIME_OFF && !rowId) || !(vacations[sid] || []).some(matches)) {
+      showToast(changed, "error");
+      return;
+    }
+    if (USE_TIME_OFF) {
+      const busy = vacEditBusyRef.current;
+      if (busy.has(rowId)) return;
+      busy.add(rowId);
+      try {
+        // A concurrent edit or removal must match zero rows, even if another vacation has identical dates.
+        const filter = `id=eq.${encodeURIComponent(rowId)}&person_id=eq.${encodeURIComponent(sid)}&kind=eq.vacation&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`;
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/time_off?${filter}`, {
+          method:"PATCH", headers:{ ...dbAuthHeaders(), Prefer:"return=representation" },
+          body:JSON.stringify({ start_date:start, end_date:end }),
+        });
+        const rows = res.ok ? await res.json() : null;
+        if (epoch !== sessionEpochRef.current) return;
+        if (res.status === 401) {
+          setReauthNeeded(true);
+          showToast("Not saved — your sign-in has expired. Sign in again and check the vacation.", "error");
+          return;
+        }
+        const r = Array.isArray(rows) && rows.length === 1 && rows[0];
+        if (!r || r.id !== rowId || r.person_id !== sid || r.kind !== "vacation" || r.start_date !== start || r.end_date !== end) {
+          showToast(Array.isArray(rows) && rows.length === 0 ? changed : "Could not confirm the change. Check the refreshed dates before retrying.", "error");
+          loadTimeOff(true);
+          return;
+        }
+        // As for removals, a read sent before this answer may still carry the old dates.
+        timeOffLoadSeqRef.current.del++;
+      } catch (e) {
+        if (epoch === sessionEpochRef.current) {
+          showToast("Could not confirm the change. Check the refreshed dates before retrying.", "error");
+          loadTimeOff(true);
+        }
+        return;
+      } finally { busy.delete(rowId); }
+    }
+    setVacations(p => {
+      const rows = p[sid] || [], i = rows.findIndex(matches);
+      if (i < 0) return p;
+      const next = rows.slice();
+      next[i] = rowId == null ? [start,end] : [start,end,rowId];
+      return { ...p, [sid]:next };
+    });
+    setDraft(current => current === d ? null : current);
+    logAudit("vacation.edit", `Changed vacation for ${nameOf(sid)}: ${oldStart}→${oldEnd} to ${start}→${end}`, { person_id:sid, kind:"vacation", oldStart, oldEnd, newStart:start, newEnd:end });
+    if (onSaved) onSaved();
   };
 
   // Wipe time_off rows + clear local maps. kind omitted = both; else just that
@@ -6889,10 +6956,16 @@ function CallSchedule() {
   };
   const rmNoCall = (sid,idx) => { const r=(noCallDays[sid]||[])[idx]; if(!r) return; if(!confirm(`Remove ${nameOf(sid)}'s no-call ${r[0]===r[1]?"day":"days"} ${timeOffDates(r[0],r[1])}?`)) return; toRemove(sid,"nocall",r[0],r[1]); };
   const saveEditVac = () => {
-    if (!editVac || !editVac.start || !editVac.end) return;
-    const old = (vacations[editVac.sid] || [])[editVac.idx];
-    if (old) toEdit(editVac.sid, "vacation", old[0], old[1], editVac.start, editVac.end);
-    setEditVac(null);
+    if (editVac) return saveVacationDraft(editVac, setEditVac);
+  };
+  // Keep the proposed dates visible even when a refresh removed the last row in a group.
+  const vacationConflict = (d, setDraft) => {
+    if (!d || d.epoch !== sessionEpochRef.current || (vacations[d.sid] || []).some(r => vacationMatches(d,r))) return null;
+    return <div role="alert" style={{...css.card,background:"var(--ui-warningBg)",color:"var(--ui-warning)"}}>
+      {nameOf(d.sid)}’s vacation {timeOffDates(d.oldStart,d.oldEnd)} changed or was removed. Check the latest dates.
+      <div>Your draft: {timeOffDates(d.start,d.end)}</div>
+      <button onClick={()=>setDraft(null)} style={{...css.btn(false),minHeight:44}}>Discard draft</button>
+    </div>;
   };
   // A typed word, not a tap (UX audit 2026-10-19): this deletes every
   // vacation for everyone, and time off is in neither Undo nor a Restore.
@@ -11518,6 +11591,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 <button onClick={clearAllVacations} style={{background:"none",border:"1px solid #e0a0a0",color:"#904040",borderRadius:6,padding:"6px 12px",fontSize:11,cursor:"pointer",fontFamily:font}}>🗑 Clear All</button>
               )}
             </div>
+            {vacationConflict(editVac, setEditVac)}
             {(()=>{
               const allPeople = [...surgeons.map(s=>({...s,type:"s"})), ...apps.map(a=>({...a,type:"a"}))];
               const peopleWithVac = allPeople.filter(p=>(vacations[p.id]||[]).length>0);
@@ -11550,9 +11624,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const base = showPastVacations
                     ? all
                     : all.filter(([,ve]) => ve >= todayStr);
-                  // Sort a COPY by start date so display is chronological without
-                  // mutating the stored array (originalIdx is resolved by date match,
-                  // so reordering the display is safe for edit/remove).
+                  // Sorting a copy keeps the row references for the remove action.
                   const visible = [...base].sort((a,b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
                   return { ...p, all, visible };
                 })
@@ -11591,24 +11663,24 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       </div>
                     </div>
                     {expanded&&<div style={{borderTop:"1px solid #e0e4ea",padding:"6px 10px"}}>
-                      {v.map(([vs,ve],i)=>{
-                        // Look up the original index in the unfiltered list so edit/remove ops still work
-                        const originalIdx = (vacations[p.id]||[]).findIndex(([avs,ave]) => avs===vs && ave===ve);
+                      {v.map((row,i)=>{
+                        const [vs,ve] = row;
+                        const originalIdx = p.all.indexOf(row);
                         const isPast = ve < todayStr;
-                        return editVac && editVac.sid===p.id && editVac.idx===originalIdx ? (
+                        return editVac && editVac.sid===p.id && vacationMatches(editVac,row) ? (
                           // The edit row is pale in both themes, like the group box it sits in (whose background:"#f8f9fb" the
                           // dark stylesheet never matches — the browser writes it rgb(248, 249, 251) — so it stays pale in
                           // dark mode too; a navy row inside it looked broken). Save and Cancel keep their colors in their own
                           // spans: the dark stylesheet forces every button's text to #c0c8d8, unreadable on this pale row. They
                           // are words, finger-sized (UX audit 2026-11-01, QW15): a 9px ✓ and a ✕ that looked like the delete ✕.
-                          <div key={i} style={{display:"inline-flex",gap:4,alignItems:"center",flexWrap:"wrap",maxWidth:"100%",boxSizing:"border-box",background:"#f0f8ff",border:"1px solid #a0c0e0",borderRadius:5,padding:"3px 6px",marginBottom:4,marginRight:4}}>
+                          <div key={row[2] || i} style={{display:"inline-flex",gap:4,alignItems:"center",flexWrap:"wrap",maxWidth:"100%",boxSizing:"border-box",background:"#f0f8ff",border:"1px solid #a0c0e0",borderRadius:5,padding:"3px 6px",marginBottom:4,marginRight:4}}>
                             <DateRangeField label="Vacation dates" compact editing start={editVac.start} end={editVac.end} min="" onChange={(s, e) => setEditVac(pr => ({ ...pr, start: s, end: e }))} dk={dk} css={css} bannerRef={updateBannerRef} bannerOn={updateAvailable}/>
                             <button onClick={saveEditVac} style={{minHeight:44,minWidth:44,padding:"0 14px",background:"#1a7a3c",border:"none",borderRadius:6,cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:font}}><span style={{color:"#fff"}}>Save</span></button>
                             <button onClick={()=>setEditVac(null)} style={{minHeight:44,minWidth:44,padding:"0 12px",background:"#fff",border:"1px solid #d8b8b8",borderRadius:6,cursor:"pointer",fontSize:13,fontWeight:600,fontFamily:font}}><span style={{color:"#904040"}}>Cancel</span></button>
                           </div>
                         ) : (
-                          <span key={i} style={{display:"inline-flex",alignItems:"center",fontFamily:mono,fontSize:11,color:isPast?"#a8a8a8":"#5a6a78",cursor:"pointer",padding:"0 0 0 6px",borderRadius:4,border:`1px solid ${isPast?"#d8d8d8":"#e8ecf0"}`,background:isPast?"#f8f8f8":"#fff",marginBottom:4,marginRight:4,textDecoration:isPast?"line-through":"none"}}
-                            onClick={()=>setEditVac({sid:p.id,idx:originalIdx,start:vs,end:ve})}
+                          <span key={row[2] || i} style={{display:"inline-flex",alignItems:"center",fontFamily:mono,fontSize:11,color:isPast?"#a8a8a8":"#5a6a78",cursor:"pointer",padding:"0 0 0 6px",borderRadius:4,border:`1px solid ${isPast?"#d8d8d8":"#e8ecf0"}`,background:isPast?"#f8f8f8":"#fff",marginBottom:4,marginRight:4,textDecoration:isPast?"line-through":"none"}}
+                            onClick={()=>startVacationEdit(p.id,row,setEditVac)}
                             title={isPast?"Past vacation — click to edit":"Click to edit dates"}>
                             {vs} → {ve}
                             {/* finger-sized and named (QW15); its ✕ in its own span: the dark sheet's forced button text is unreadable on this white chip */}
@@ -14991,8 +15063,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const myVacs = vacations[myId] || [];
             const myNoCall = noCallDays[myId] || [];
             // Mine view hides completed vacations (end before today) and shows the
-            // rest in chronological order. Each row keeps its ORIGINAL array index
-            // so Edit/Remove still target the right entry after sort/filter.
+            // rest in chronological order. Use the original index only at the tap, never at save.
             const myToday = fmt(new Date());
             const myVacsView = myVacs
               .map((r, origIdx) => ({ vs: r[0], ve: r[1], origIdx }))
@@ -15006,10 +15077,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // Only the owner (or a scheduler) may adjust this person's time off.
             const canEditTimeOff = (userProfile && myId === userProfile.person_id) || isScheduler;
             const saveMyVacEdit = () => {
-              if (!myVacEdit) return;
-              const { idx, start, end } = myVacEdit;
+              if (!myVacEdit || !canEditTimeOff || myVacEdit.sid !== myId) return;
+              const { oldEnd, start, end } = myVacEdit;
               if (!start || !end || start > end) { alert("Please enter a valid date range (start on or before end)."); return; }
-              const old = myVacs[idx];
               // BOUNDED SELF-SERVE (owner ruling 2026-09-06): members may edit
               // their own entry only while it is ongoing or upcoming (original
               // end >= today) — trimming an ONGOING vacation, even to an end
@@ -15020,14 +15090,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               // saying otherwise would contradict that in the same release.
               // Schedulers keep full past access. The Mine list already hides
               // elapsed rows, so this is the belt to that suspender.
-              if (old && old[1] < fmt(new Date()) && !isScheduler) {
+              if (oldEnd < fmt(new Date()) && !isScheduler) {
                 showToast("This vacation has already ended — past records are corrected by the scheduler in Setup.", "error");
                 setMyVacEdit(null);
                 return;
               }
-              if (old) toEdit(myId, "vacation", old[0], old[1], start, end);
-              setMyVacEdit(null);
-              try { addNotification("vacation_revoked", "Vacation Adjusted", `${myName} adjusted a vacation to ${start} → ${end}.`, { surgeon_id: myId }, [...schedulerAdminIds]); } catch(e) { console.error("Vacation-adjust notification failed:", e); }
+              return saveVacationDraft(myVacEdit, setMyVacEdit, () => {
+                try { addNotification("vacation_revoked", "Vacation Adjusted", `${myName} adjusted a vacation to ${start} → ${end}.`, { surgeon_id: myId }, [...schedulerAdminIds]); } catch(e) { console.error("Vacation-adjust notification failed:", e); }
+              });
             };
             const removeMyVac = (idx) => {
               const r = myVacs[idx];
@@ -15039,7 +15109,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               }
               if (!confirm(`Remove your vacation ${r[0]} → ${r[1]}? This gives those days back.`)) return;
               toRemove(myId, "vacation", r[0], r[1]);
-              if (myVacEdit && myVacEdit.idx === idx) setMyVacEdit(null);
+              if (myVacEdit && (myVacEdit.rowId ? myVacEdit.rowId === r[2] : myVacEdit.source === r)) setMyVacEdit(null);
               try { addNotification("vacation_revoked", "Vacation Removed", `${myName} removed their vacation ${r[0]} → ${r[1]} (gave days back).`, { surgeon_id: myId }, [...schedulerAdminIds]); } catch(e) { console.error("Vacation-removal notification failed:", e); }
             };
 
@@ -15315,6 +15385,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 {calendarLinks}
 
                 {/* My Vacations — completed (past) ones hidden; shown in date order */}
+                {canEditTimeOff && myVacEdit?.sid === myId && vacationConflict(myVacEdit, setMyVacEdit)}
                 {myVacsView.length > 0 && (() => {
                   const VAC_LIMIT = 5;
                   const shown = showAllMyVacs ? myVacsView : myVacsView.slice(0, VAC_LIMIT);
@@ -15322,9 +15393,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <div style={{...css.card,background:"#fef8f0",border:"1px solid #e8d8c0"}}>
                     <div style={{fontSize:12,fontWeight:700,color:"#8a6a10",marginBottom:6}}>🏖 My Vacations <span style={{fontWeight:400,color:"#b09860"}}>({myVacsView.length})</span></div>
                     {shown.map(({vs,ve,origIdx},i) => {
-                      const editing = myVacEdit && myVacEdit.idx === origIdx;
+                      const editing = canEditTimeOff && myVacEdit?.sid === myId && vacationMatches(myVacEdit,myVacs[origIdx]);
                       return (
-                        <div key={origIdx} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"4px 0",borderBottom:i<shown.length-1?"1px solid #f0e4d0":"none"}}>
+                        <div key={myVacs[origIdx][2] || origIdx} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"4px 0",borderBottom:i<shown.length-1?"1px solid #f0e4d0":"none"}}>
                           {editing ? (
                             <>
                               {/* One calendar for start and end (DateRangeField); editing: one tap moves one end (a new last day
@@ -15338,7 +15409,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             <>
                               <span style={{fontSize:13,color:"#5a5030",fontFamily:mono,flex:1,minWidth:140}}>{mineDay(vs)} → {mineDay(ve)}</span>
                               {canEditTimeOff && <>
-                                <button onClick={()=>setMyVacEdit({idx:origIdx,start:vs,end:ve})} style={{background:"#e8f0fc",border:"1px solid #a8c8e0",color:"#1a6fa8",borderRadius:5,padding:"2px 10px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>✏️ Edit</button>
+                                <button onClick={()=>startVacationEdit(myId,myVacs[origIdx],setMyVacEdit)} style={{background:"#e8f0fc",border:"1px solid #a8c8e0",color:"#1a6fa8",borderRadius:5,padding:"2px 10px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>✏️ Edit</button>
                                 <button onClick={()=>removeMyVac(origIdx)} style={{background:"#fdecec",border:"1px solid #e8a0a0",color:"#a82828",borderRadius:5,padding:"2px 10px",fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:font}}>Remove</button>
                               </>}
                             </>
