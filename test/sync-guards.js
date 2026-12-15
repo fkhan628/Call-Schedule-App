@@ -30077,6 +30077,22 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
 }
 
 {
+  // C15 (2026-12-15): Stats → Fairness → Vacation Days Used drew each day count above zero in #60c0a0, 2.2:1 on the white
+  // card in light mode (six misses on the mock's This year view, on 15k and 15l alike). Both rows (surgeons, APPs) now
+  // take the component green, var(--ui-live), measured here from DK_SHEET.ui: >= 4.5:1 on white and the light paper, and
+  // in dark mode on the dark card (#16213e) and the dark paper. A zero stays #3e4e5e.
+  const vd = src.slice(src.indexOf("{/* Vacation Days — scoped to the made period"), src.indexOf("Fairness Check <span"));
+  const sheet = vm.runInNewContext(src.slice(src.indexOf("const DK_SHEET ="), src.indexOf("const dkRgb =")) + "\nDK_SHEET");
+  const lum = hex => hex.slice(1).match(/../g).map(v => parseInt(v,16)/255).map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4).reduce((s,v,i) => s + v*[.2126,.7152,.0722][i],0);
+  const ratio = (a,b) => (Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+  const [liveL, liveD] = sheet.ui.live, [paperL, paperD] = sheet.ui.paper;
+  check("C15 Vacation Days Used draws a day count in the component green for surgeons and APPs (>= 4.5:1 in both modes), and #60c0a0 is gone",
+    vd.length > 0 && vd.split('color:days>0?"var(--ui-live)":"#3e4e5e",fontSize:15}}>{days}</td>').length === 3 && !src.includes('"#60c0a0"') &&
+    ratio(liveL, "#ffffff") >= 4.5 && ratio(liveL, paperL) >= 4.5 && ratio(liveD, "#16213e") >= 4.5 && ratio(liveD, paperD) >= 4.5,
+    [ratio(liveL, "#ffffff"), ratio(liveD, "#16213e"), ratio(liveD, paperD)].map(r => r.toFixed(2)).join(" / "));
+}
+
+{
   const preview = src.slice(src.indexOf('<div data-gen-preview="1"'),src.indexOf("{/* Preview Calendar Grid */}"));
   const order = ["onClick={discardPreview}", "⚠ Needs your OK", "checked={previewAck}", "spacingNotes.length > 0", 'className="preview-publish"', "onClick={acceptPreview}"];
   check("C8 preview tools, acknowledgment, spacing exceptions and the sole publish action remain in review order",
