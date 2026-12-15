@@ -36,11 +36,8 @@ function shiftStartDate(mondayStr, shiftKey) {
 }
 
 // Last day of a shift, the partner of shiftStartDate (Mine tab, 2026-09-25):
-// a Mon–Thu night ends on its own date; the service week, the weekend and an
-// OFF week (null key) run to the week's Sunday. A role is DONE once this date
-// is before today. (A service week's real end is its last held day — Sun 7a
-// for a Saturday: the Next call card ends it there since 2026-10-20, and My
-// Shifts does in mineUpcoming since 2026-10-25, so neither uses this for it.)
+// a Mon–Thu night ends on its own date. Whole service, weekend and OFF
+// slots run through Sunday. Mine uses the actual held dates when available.
 function shiftLastDay(mondayStr, shiftKey) {
   return NIGHT_KEYS.includes(shiftKey) ? shiftStartDate(mondayStr, shiftKey) : fmt(addD(parse(mondayStr), 6));
 }
@@ -59,15 +56,22 @@ function shiftLastDay(mondayStr, shiftKey) {
 // ended. A Saturday's 24h runs to Sun 7a, so on that Sunday it stays until
 // 7:00 — nowTime ("HH:MM", the device's clock, passed in like todayStr) says
 // which side of it we are; without one (an old caller), all that Sunday.
+// A Friday-only weekend runs to Saturday 7a. A weekend with Sunday follows
+// the usual through-Sunday convention. An empty held list means no work,
+// whereas older roles with no list retain the whole-slot defaults.
 function mineUpcoming(myShifts, todayStr, nowTime) {
   const beforeSeven = typeof nowTime !== "string" || nowTime < "07:00";
   const keeps = (mStr, r) => {
     // A role with a date (a holiday 24h or a single service day, 2026-10-02)
     // ends on that date and never offers a swap.
     if (r.date) return r.date >= todayStr;
-    if (r.shiftKey !== "dayCall") return shiftLastDay(mStr, r.shiftKey) >= todayStr;
-    const last = r.held && r.held.length ? r.held[r.held.length - 1] : fmt(addD(parse(mStr), 5));
-    return last >= todayStr || (parse(last).getDay() === 6 && fmt(addD(parse(last), 1)) === todayStr && beforeSeven);
+    const weekend = r.shiftKey === "wknd";
+    if (!weekend && r.shiftKey !== "dayCall") return shiftLastDay(mStr, r.shiftKey) >= todayStr;
+    if (Array.isArray(r.held) && !r.held.length) return false;
+    const last = r.held?.length ? r.held[r.held.length - 1] : fmt(addD(parse(mStr), weekend ? 6 : 5));
+    if (last >= todayStr) return true;
+    const overnight = parse(last).getDay() === (weekend ? 5 : 6);
+    return overnight && beforeSeven && fmt(addD(parse(last), 1)) === todayStr;
   };
   return myShifts
     .map(w => ({

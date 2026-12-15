@@ -9493,8 +9493,8 @@ console.log("\nBI. Manual Adjustments weeks, dark mode title + secondary buttons
   check("U4 both empty states: nothing assigned vs nothing left",
     count("{myShifts.length === 0 && (") === 1 && count("No shifts assigned yet. Generate a schedule first.") === 1
     && count("{myShifts.length > 0 && myShiftsView.length === 0 && (") === 1 && count("No upcoming shifts in the current schedule.") === 1);
-  check("U4 the Next call card still reads the unfiltered list",
-    count("myShifts.forEach(s => {") === 1 && count("const myShiftsView = mineUpcoming(") === 1);
+  check("U4 the Next call card uses the same upcoming roles as My Shifts",
+    count("myShiftsView.forEach(s => {") === 1 && count("const myShiftsView = mineUpcoming(") === 1);
 
   // U5 — U1 and U2 again under TZ=America/Chicago. The named trap, new Date("YYYY-MM-DD"), parses as UTC
   // midnight, which is the PREVIOUS day in Central, so a UTC run (CI's) cannot see it. Like R7, a child
@@ -11796,9 +11796,8 @@ console.log("\nAO. On Call Today banner on a covered holiday");
 
   // X8 — the Next call card's own code (sliced verbatim), run on real roles
   const na = src.indexOf("            const _nextUp = [];"), nb = na < 0 ? -1 : src.indexOf("_nextUp.sort((a, b) => a.start - b.start);", na);
-  // (review fix 2026-10-20, on purpose: the builder reads the clock, _now — a service week's Saturday 24h ends Sun 7a,
-  // sync-guards CF7; run here at the day's midnight, as before)
-  const nextRun = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { ${src.slice(na, nb + "_nextUp.sort((a, b) => a.start - b.start);".length)}\n return _nextUp; })`, sandbox) : null;
+  // Give the real Mine filter the same local clock as the card. X8 runs at midnight.
+  const nextRun = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + "_nextUp.sort((a, b) => a.start - b.start);".length)}\n return _nextUp; })`, sandbox) : null;
   const P = (ds) => vm.runInContext(`parse("${ds}")`, sandbox);
   const nextOf = (sid, today, sched) => (nextRun && mineRun ? nextRun(mineRun(sched || LIVE, sid, nameOf, holidayEmoji, today).myShifts, P(today), 86400000, { dayCall: 0, mon: 0, tue: 1, wed: 2, thu: 3, wknd: 4 }, P(today))
     .map((e) => ({ type: e.type, start: vm.runInContext(`fmt`, sandbox)(e.start), end: vm.runInContext(`fmt`, sandbox)(e.end), span: e.span, days: e.days })) : []);
@@ -13237,6 +13236,50 @@ console.log("\nAT. A trade waiting on your answer");
   }
 }
 
+// A13 regression: exercise both real Mine lists, the displayed range, date chip and swap gate on one fixed local clock.
+{
+  const source=src.replace(/\r/g,""), read=f=>fs.readFileSync(path.join(ROOT,f),"utf8").replace(/\r/g,"");
+  const config=read("config.js"), m="2026-12-14", fri="2026-12-18", sat="2026-12-19", sun="2026-12-20";
+  const ctx=vm.createContext({aMap:{},nameOf:id=>id,holidayEmoji:()=>"H",dk:false});
+  vm.runInContext(config.slice(config.indexOf("const NIGHT_KEYS ="),config.indexOf("\n",config.indexOf("const MO =")))+"\n"+read("helpers.js"),ctx);
+  const mine=source.slice(source.indexOf("            const myShifts = [];"),source.indexOf("            // Mine dates (UX audit"));
+  const picker=source.match(/  const slotTradable = [^\n]+;/)[0];
+  const view=vm.runInContext("(function(schedule,myId,myToday,now){ const todayStr=myToday;\n"+picker+"\n"+mine.replaceAll("new Date()","new Date(now)")+
+    "\nreturn {raw:myShifts.flatMap(w=>w.roles),list:myShiftsView.flatMap(w=>w.roles),next:_upNext.map(r=>({...r,label:_range(r),single:_nice(r.start),ds:fmt(r.end)})),"+
+    "hidden:slotHidden('"+m+"',schedule['"+m+"'],'wknd'),trade:slotTradable('"+m+"','wknd'),chip:r=>roleDateLabel('"+m+"',r)};})",ctx);
+  const cover=(...dates)=>Object.fromEntries(dates.map(ds=>[ds,{surgeonId:ds===fri?"s4":"s3",type:"major",name:"Holiday",holiday:"Holiday"}]));
+  const show=(hc={},date=fri,time="12:00",id="s2",more={})=>view({[m]:{dayCall:"s1",nights:{wknd:"s2"},holidayCoverage:hc,...more}},id,date,date+"T"+time+":00");
+  const both=show(cover(fri,sun)),none=x=>!x.raw.length&&!x.list.length&&!x.next.length;
+  check("A13 CL1/SW1/SW8 no weekend or trade when both legs are covered",none(both)&&both.hidden&&!both.trade,JSON.stringify(both));
+  const friOnly=show(cover(sun)), early=show(cover(sun),sat,"06:59"), ended=show(cover(sun),sat,"07:00");
+  check("A13 CL1/AU2 Friday alone has one date, its own hours and the Sunday coverage note",
+    friOnly.next[0]?.label===friOnly.next[0]?.single && friOnly.next[0]?.ds===fri && friOnly.chip(friOnly.list[0])==="Fri 12/18" &&
+    friOnly.list[0].detail.startsWith("Fri 5p–Sat 7a · ") && friOnly.list[0].detail.includes("s3"),JSON.stringify(friOnly));
+  check("A13 CL1 Friday night stays through 06:59 Saturday and leaves both views at 07:00",
+    early.next.length===1&&early.list.length===1&&!early.list[0].canSwap&&!ended.next.length&&!ended.list.length,JSON.stringify(ended));
+  const sunday=show(cover(fri),sat), onFri=show(cover(fri),fri);
+  check("A13 AU2/SW8 Sunday alone reads once, retaining the Friday trade cutoff",
+    sunday.next[0]?.label===sunday.next[0]?.single && sunday.next[0]?.ds===sun && sunday.chip(sunday.list[0])==="Sun 12/20" &&
+    sunday.list[0].detail.startsWith("Sun 7a–Mon 7a · ") && sunday.list[0].detail.includes("s4") &&
+    !sunday.hidden && !sunday.trade && !sunday.list[0].canSwap && onFri.trade && onFri.list[0].canSwap,JSON.stringify(sunday));
+  const service=show(cover(m,"2026-12-15","2026-12-16","2026-12-17",fri,sat),m,"12:00","s1");
+  check("A13 CL1 no service week when every service date has a coverer",none(service),JSON.stringify(service));
+  const days=[show(cover(fri,sun),m,"12:00","s4"),show(cover(fri,sun),m,"12:00","s3")];
+  check("A13 both coverers keep their separate dated shifts",days.every((d,i)=>d.list.length===1 && d.list[0].date===[fri,sun][i] && !d.list[0].canSwap && d.next[0].date===d.list[0].date));
+  const night=show(cover(fri,sun),m,"12:00","s2",{nights:{wknd:"s2",thu:"s2"}});
+  const own=show({...cover(fri,sun),[fri]:{surgeonId:"s2",type:"major",name:"Holiday",holiday:"Holiday"}},m);
+  check("A13 hiding an empty weekend keeps a separate night or a holiday held by that surgeon",
+    night.list.length===1 && night.next.length===1 && night.list[0].shiftKey==="thu" &&
+    own.list.length===1 && own.next.length===1 && own.list[0].date===fri && own.next[0].date===fri);
+  const split={handoffs:{[sun]:{from:"s2",to:"s5",at:"17:00"}}}, give=show(cover(fri),m,"12:00","s2",split), take=show(cover(fri),m,"12:00","s5",split);
+  check("A13 Sunday alone retains both handoff descriptions",give.list[0].detail.startsWith("Sun 7a–5p · ") && give.list[0].detail.includes("5p–Mon 7a: s5") &&
+    take.list[0]?.type==="Weekend — from 5p" && take.next[0]?.date===sun,JSON.stringify(give.list));
+  const up=vm.runInContext("mineUpcoming",ctx), w=roles=>[{mStr:m,roles}];
+  for(const shiftKey of ["dayCall","wknd"]) check("A13 explicit empty "+shiftKey+" differs from older missing held data",
+    up(w([{shiftKey,held:[]}]),m).length===0 && up(w([{shiftKey}]),m).length===1);
+}
+// End A13 regression
+
 // ─── CF. The Next call card reads a service week Mon–Sat (owner decision 2026-10-20) ───
 // The card read a service week "Mon, Nov 2 – Sun, Nov 8" while the My Shifts
 // chip under it (roleDateLabel, helpers.js) read "Mon 11/2 – Sat 11/7". The
@@ -13259,9 +13302,8 @@ console.log("\nAT. A trade waiting on your answer");
 //   CF2 everything else is exactly as before: the card's code from main
 //       (0839440, frozen below) and the new code give the same entries in the
 //       same order, every field, on every day of the live weeks and synthetic
-//       weeks, but a service week's end and its range flag; worked examples:
-//       the weekend Fri → Sun, a weekend whose Friday is covered still a
-//       Sun → Sun range, a night and a dated role their one day
+//       weeks, except for the held service dates and single-leg weekends.
+//       A full weekend reads Fri → Sun. A Sunday alone reads once.
 //   CF3 the card's line, executed (the real _nice and the real expression,
 //       which the card writes twice): the service week reads "Mon, Nov 2 –
 //       Sat, Nov 7" in the device's words — never its Sunday; one day reads as
@@ -13297,8 +13339,8 @@ await (async () => {
   const tryRun = (f) => { try { return f(); } catch (ex) { return "threw: " + String((ex && ex.message) || ex).slice(0, 120); } };
   // The REAL Mine builder (sliced, as X3 / AU2 do); the REAL card builder and its _startOff, _nice, _range and
   // _whenTxt (sliced, as X8 does); the card's date line, as the page writes it (twice: {_range(e)} since the review
-  // fixes — the runs, PH-6). The builder now also reads the clock (_now: a Saturday's 24h ends Sun 7a — NC-1 / F3);
-  // `at` below is that clock, the day's midnight unless a check gives an hour.
+  // fixes — the runs, PH-6). Both views use the clock passed to mineUpcoming.
+  // 'at' below defaults to midnight.
   const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
   const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
@@ -13308,7 +13350,7 @@ await (async () => {
   const SO = lineOf("const _startOff = "), NI = lineOf("const _nice = "), WT = lineOf("const _whenTxt = "), RG = lineOf("const _range = ");
   const LINE = "{_range(e)}", OLD_LINE = "{e.span ? `${_nice(e.start)} – ${_nice(e.end)}` : _nice(e.start)}";
   const MINE_SRC = ma > 0 && mb > 0 ? `(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })` : null;
-  const CARD_SRC = na > 0 && nb > 0 ? `(function (myShifts, _today0, _DAY, _startOff, _now) { ${src.slice(na, nb + NB.length)}\n return _nextUp; })` : null;
+  const CARD_SRC = na > 0 && nb > 0 ? `(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + NB.length)}\n return _nextUp; })` : null;
   const HE_SRC = ha > 0 && hb > 0 ? `(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()` : null;
   // The card's builder as main had it (0839440), byte for byte but the indentation — CF2 holds the new one to it
   const OLD_CARD = [
@@ -13395,8 +13437,8 @@ await (async () => {
     for (const s of SURG) {
       const shifts = mineB(sched, s.id);
       for (let today = from; today <= to; today = nextDay(today)) {
-        // (review fix 2026-10-20, on purpose: main's entries for a service week that ended early — CF7 — are taken out first)
-        const a = raw(oldB, shifts, today).map(view).filter((x) => { const gone = x.key === "dayCall" && endedEarly(roleOf(shifts, x), today); if (gone) cb2N.endedEarly = (cb2N.endedEarly || 0) + 1; return !gone; }), b = raw(cardB, shifts, today).map(view);
+        // Compare the old card with its Sunday-only span corrected and expired service weeks omitted.
+        const a = raw(oldB, shifts, today).map(view).map(x => x.key === "wknd" && x.start === x.end ? { ...x, span:false } : x).filter((x) => { const gone = x.key === "dayCall" && endedEarly(roleOf(shifts, x), today); if (gone) cb2N.endedEarly = (cb2N.endedEarly || 0) + 1; return !gone; }), b = raw(cardB, shifts, today).map(view);
         if (a.length !== b.length) { cb2Bad.push(`${tag} ${s.name} ${today}: ${a.length} entries before, ${b.length} now`); continue; }
         a.forEach((x, i) => {
           const y = b[i], kind = x.key === "dayCall" ? "service week" : x.key === "wknd" ? "weekend" : /^\d{4}-/.test(x.key) ? "dated" : "night";
@@ -13407,7 +13449,7 @@ await (async () => {
       }
     }
   }
-  check(`CF2 everything else on the card is exactly as before: main's code and the new code give the same entries in the same order, every field, but a service week's end and range flag, and a service week that ended early (its last held day a weekday — CF7) — every surgeon, every day of the live weeks (8/24–11/17) and the synthetic weeks (${J(cb2N)})`,
+  check(`CF2 everything else on the card is exactly as before: main's code and the new code give the same entries in the same order, every field, except a Sunday-only range flag, a service week's end and range flag, and a service week that ended early (its last held day a weekday — CF7) — every surgeon, every day of the live weeks (8/24–11/17) and the synthetic weeks (${J(cb2N)})`,
     READY && cb2Bad.length === 0 && ["service week", "weekend", "night", "dated"].every((k) => (cb2N[k] || 0) >= 50) && (cb2N.endedEarly || 0) >= 2, NOT_READY || cb2Bad.slice(0, 3).join(" | ") || J(cb2N));
   const c2 = {
     weekend: se(pick(cardOf(SYN, "s6", "2026-10-20"), "wknd", "2026-11-06")),
@@ -13417,8 +13459,8 @@ await (async () => {
     holiday: se(pick(cardOf(SYN, "s1", "2026-10-20"), "2026-11-26", "2026-11-26")),
     noHeldWknd: READY ? se(raw(cardB, [{ mStr: "2026-11-02", roles: [{ type: "Weekend", shiftKey: "wknd" }] }], "2026-10-20").map(view)[0]) : null,
   };
-  check("CF2 worked examples: the weekend still reads Fri 11/6 → Sun 11/8 (and with no held list); a weekend whose Friday is covered is still its Sunday as a range, as before; a Mon night, a dated Service Day and a holiday 24h are their one day",
-    READY && J(c2) === J({ weekend: "2026-11-06..2026-11-08 range", sundayOnly: "2026-11-29..2026-11-29 range", monNight: "2026-11-02..2026-11-02 one day",
+  check("CF2 worked examples: the weekend still reads Fri 11/6 → Sun 11/8 (and with no held list); a weekend whose Friday is covered reads Sunday once; a Mon night, a dated Service Day and a holiday 24h are their one day",
+    READY && J(c2) === J({ weekend: "2026-11-06..2026-11-08 range", sundayOnly: "2026-11-29..2026-11-29 one day", monNight: "2026-11-02..2026-11-02 one day",
       serviceDay: "2026-11-14..2026-11-14 one day", holiday: "2026-11-26..2026-11-26 one day", noHeldWknd: "2026-11-06..2026-11-08 range" }),
     NOT_READY || J(c2));
 
@@ -21890,7 +21932,7 @@ await (async () => {
     const holidayEmoji = ha > 0 && hb > 0 ? vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sandbox) : null;
     const mineFn = ma > 0 && mb > 0 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })`, sandbox) : null;
     build = mineFn ? (sched, sid) => JSON.parse(J(mineFn(sched, sid, nameOf, holidayEmoji, "2016-01-01"))) : null;
-    card = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { ${src.slice(na, nb + NB.length)}\n return _nextUp; })`, sandbox) : null;
+    card = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + NB.length)}\n return _nextUp; })`, sandbox) : null;
     H = SO && NI && WT && RG ? vm.runInContext(`(function () { ${SO} ${NI} ${RG} ${WT} return { _startOff, _nice, _range, _whenTxt }; })()`, sandbox) : null;
     rowDateOf = dA > 0 && dB > dA ? vm.runInContext(`(function (env) { const { schedule, weekRangeLabel, roleDateLabel, publishedThrough, monthDayLabel } = env; ${src.slice(dA, dB)} return rowDate; })`, sandbox) : null;
   } catch (ex) { build = card = H = rowDateOf = null; }
