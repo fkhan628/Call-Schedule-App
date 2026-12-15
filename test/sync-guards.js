@@ -29764,6 +29764,32 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
 // End C12b phone fit
 
 {
+  // C14 (2026-12-15; Faraz: compare the docs across periods, then "Your choice" on the phone layout): Monthly on a phone
+  // is the same numbers turned on their side - a row per month, a column per surgeon, the totals last - in place of the
+  // surgeon-by-month table, which wider screens keep. Both read the same monthlyData / sortedMonths / monthlyShown.
+  const styles = src.slice(0, src.indexOf("</style>"));
+  const mo = src.slice(src.indexOf('{statsTabShown==="monthly" && Object.keys(schedule).length > 0 && (()=>{'),
+    src.indexOf('{statsTabShown==="billing" && Object.keys(schedule).length > 0 && (()=>{'));
+  const helper = mo.slice(mo.indexOf("const monthsDown = (key, label, line, extraClass) => {"), mo.indexOf("return (\n              <div className=\"stats-monthly\""));
+  const at = (s) => mo.indexOf(s);
+  check("C14 Monthly on a phone shows the months down and the surgeons across, from the same numbers, and wider screens keep the surgeon-by-month tables",
+    /\.mo-tall \{ display: none; \}\s*@media screen and \(max-width: 600px\) \{\s*\.stats-monthly \.stats-scroll:not\(\.mo-tall\) \{ display: none; \}\s*\.stats-monthly \.mo-tall \{ display: block; \}/.test(styles) &&
+    helper.includes("const cols = monthlyShown.map(s => {") && helper.includes("const vals = sortedMonths.map(m => monthlyData[m]?.[s.id]?.[key] || 0);") &&
+    helper.includes("return { s, vals, total: vals.reduce((a,b)=>a+b,0) };") && helper.includes("{sortedMonths.map((m,i)=>(") &&
+    helper.includes("{cols.map(({s,vals})=><td key={s.id} style={cell}>{vals[i]||\"–\"}</td>)}") &&
+    helper.includes("{cols.map(({s,total})=><td key={s.id} style={{...cell,fontWeight:700}}>{total}</td>)}") &&
+    helper.includes('<div className={"stats-scroll mo-tall" + extraClass} role="region" tabIndex={0} aria-label={label}') &&
+    at('aria-label="Monthly first call by surgeon"') < at('{monthsDown("total1st", "Monthly first call by month", "#d0d8e0", "")}') &&
+    at('{monthsDown("total1st", "Monthly first call by month", "#d0d8e0", "")}') < at('className="backup-label"') &&
+    at('aria-label="Monthly backup by surgeon"') < at('{monthsDown("total2nd", "Monthly backup by month", "#d8c880", " mo-backup")}') &&
+    mo.split("monthsDown(").length === 3);
+  check("C14 the turned table's last column is a surgeon, not a total: the wide table's Total-column ink stops at it, and its Total row carries the tier's ink",
+    styles.includes("#root .stats-monthly .mo-tall td:last-child { color: var(--ui-ink) !important; font-weight: 400; font-size: 13px !important; }") &&
+    styles.includes("#root .stats-monthly .mo-tall tbody tr:last-child td { color: var(--ui-live) !important; font-weight: 700; }") &&
+    styles.includes("#root .stats-monthly .mo-tall.mo-backup tbody tr:last-child td { color: var(--ui-weekend) !important; }"));
+}
+
+{
   // C13 (2026-12-15): two inks that missed 4.5:1 — Setup Issues' info line in dark mode (#506070 had no dark twin,
   // 2.5:1) and the holiday planner's "24h" tag on the lavender chip in light mode (#5f6e7b, 4.4:1). Both now use inks
   // the dark sheet repaints: #5a6a78 (5.4:1 on the light card, 6.1:1 as #9aa0b8) and #4a5a68 (6.0:1 on #f0e8f8).

@@ -318,6 +318,20 @@
       }
       .dayoff-grid [data-weekday]::before { content: attr(data-weekday) " "; }
     }
+    /* Monthly on a phone (C14; Faraz 2026-12-15: compare the docs across periods, 08:36 CT, and "Your choice", 09:32):
+       the same numbers turned on their side - the months down, every surgeon across - so each month compares all the
+       doctors in one row and the table fits the width. Wider screens keep the surgeon-by-month tables. */
+    .mo-tall { display: none; }
+    @media screen and (max-width: 600px) {
+      .stats-monthly .stats-scroll:not(.mo-tall) { display: none; }
+      .stats-monthly .mo-tall { display: block; }
+      .mo-tall :is(th,td):not(:first-child) { text-align: center !important; }
+      .mo-tall th > span { padding: 1px 3px !important; }
+      /* The wide table's last column is its Total; here the last column is a surgeon and the last ROW is the total. */
+      #root .stats-monthly .mo-tall td:last-child { color: var(--ui-ink) !important; font-weight: 400; font-size: 13px !important; }
+      #root .stats-monthly .mo-tall tbody tr:last-child td { color: var(--ui-live) !important; font-weight: 700; }
+      #root .stats-monthly .mo-tall.mo-backup tbody tr:last-child td { color: var(--ui-weekend) !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -14485,6 +14499,40 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // Whose rows: everyone's for the scheduler and the admin, a member's own — ONE list for both tables and the CSV
             // (owner Q9 2026-11-02: a member's file held all seven surgeons' rows while their screen showed only theirs)
             const monthlyShown = surgeons.filter(s => isScheduler || !mySurgeon || mySurgeon === "admin" || s.id === mySurgeon);
+            // C14 (2026-12-15): the phone's view of each table - the very numbers the table reads (the same monthlyData,
+            // sortedMonths and monthlyShown), turned on their side: a row per month, a column per surgeon, totals last.
+            // The CSS shows it at 600 px and below in place of the surgeon-by-month table.
+            const monthsDown = (key, label, line, extraClass) => {
+              const cols = monthlyShown.map(s => {
+                const vals = sortedMonths.map(m => monthlyData[m]?.[s.id]?.[key] || 0);
+                return { s, vals, total: vals.reduce((a,b)=>a+b,0) };
+              });
+              const cell = {...tdS,fontSize:12,padding:"4px 1px"};
+              return (
+                <div className={"stats-scroll mo-tall" + extraClass} role="region" tabIndex={0} aria-label={label} style={{overflowX:"auto",marginBottom:14}}>
+                  <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
+                    <thead>
+                      <tr style={{borderBottom:`2px solid ${line}`}}>
+                        <th style={{...thS2,padding:"4px 4px 4px 2px"}}>Month</th>
+                        {cols.map(({s})=><th key={s.id} style={{...thS2,padding:"4px 1px"}}><Badge id={s.id} small/></th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedMonths.map((m,i)=>(
+                        <tr key={m} style={{borderBottom:"1px solid #e8ecf0"}}>
+                          <td style={{padding:"4px 4px 4px 2px",fontSize:12,whiteSpace:"nowrap"}}>{moLabels[i]}</td>
+                          {cols.map(({s,vals})=><td key={s.id} style={cell}>{vals[i]||"–"}</td>)}
+                        </tr>
+                      ))}
+                      <tr style={{borderTop:`2px solid ${line}`}}>
+                        <td style={{padding:"4px 4px 4px 2px",fontSize:12,fontWeight:700}}>Total</td>
+                        {cols.map(({s,total})=><td key={s.id} style={{...cell,fontWeight:700}}>{total}</td>)}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              );
+            };
 
             return (
               <div className="stats-monthly" style={css.card}>
@@ -14532,6 +14580,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </tbody>
                   </table>
                 </div>
+                {monthsDown("total1st", "Monthly first call by month", "#d0d8e0", "")}
 
                 {/* 2nd Call (Backup) */}
                 <div className="backup-label" style={{fontSize:15,fontWeight:700,color:"#8a6a10",marginBottom:4}}>2nd Call (Backup)</div>
@@ -14559,6 +14608,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </tbody>
                   </table>
                 </div>
+                {monthsDown("total2nd", "Monthly backup by month", "#d8c880", " mo-backup")}
                 <div style={{fontSize:11,color:"#5f6e7b",lineHeight:1.5,marginTop:10}}>
                   <strong style={{color:"#2c5a80"}}>Formula:</strong> Service Week = 6 · Week Night = 1 · Weekend = 2. Multi-day shifts counted in the month they start.
                 </div>
