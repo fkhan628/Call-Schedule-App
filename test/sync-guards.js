@@ -29792,10 +29792,19 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
   const reveal = vm.runInNewContext(src.slice(src.indexOf("function revealScheduleTab("),src.indexOf("function CallSchedule() {")) + "\nrevealScheduleTab");
   const row = { scrollWidth: 520, clientWidth: 320, scrollLeft: 0 };
   const visit = x => { reveal({ parentElement: row, offsetLeft: x, offsetWidth: 70 }); return row.scrollLeft; };
-  check("C10 the one phone row reveals either end and leaves visible tabs alone while the bell and Undo stay separate",
-    src.includes("grid-row: 2; min-width: 0; flex-wrap: nowrap;") && src.includes('className="schedule-tools"') &&
+  check("C10 the phone tab row's reveal helper (a no-op now the row wraps) still reveals either end, and the bell and Undo stay separate",
+    src.includes("grid-row: 2; min-width: 0; flex-wrap: wrap;") && src.includes('className="schedule-tools"') &&
     src.includes('aria-current={view===k ? "page" : undefined} ref={view===k ? revealScheduleTab : null}') &&
     visit(445) === 200 && visit(260) === 200 && visit(2) === 0 && src.split('background:"var(--ui-badge)"').length === 3);
+}
+
+{
+  // Faraz, 2026-12-15: on a phone everything fits the screen's width whenever it can — the tabs wrap, never scroll.
+  const tabsCss = (src.match(/\.schedule-tabs \{[^}]*\}/g) || []).join("\n");
+  check("C12 the phone tabs wrap into rows and never scroll sideways: no overflow on the row, six or more tabs four to a row, tighter tabs at 360 px",
+    tabsCss.includes("flex-wrap: wrap;") && !/overflow-x|overscroll-behavior/.test(tabsCss) &&
+    src.includes(".schedule-tabs:has(> button:nth-child(6)) > button { flex: 1 1 calc(25% - 3px); }") &&
+    /@media screen and \(max-width: 360px\) \{\s*\.schedule-tabs > button \{ padding: 6px 5px !important; font-size: 12px !important; \}/.test(src));
 }
 
 {
