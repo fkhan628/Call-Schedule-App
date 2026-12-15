@@ -93,6 +93,86 @@
     @media (max-width: 600px) {
       .hdr-errors { min-height: 36px; min-width: 36px; margin-top: -13px; margin-bottom: -13px; }
     }
+    /* Month, navigation and filters share the first row when room permits. */
+    .cal-tools-row > div:first-child > button:not(.cal-title-btn) {
+      min-width: 44px; min-height: 44px; border-radius: 10px !important; font-size: 13px !important;
+      padding: 0 9px !important; color: var(--ui-accent) !important; background: var(--ui-paper) !important; border-color: var(--ui-line) !important;
+    }
+    .cal-tools-row > div:first-child > button[data-active="1"] { color: var(--ui-white) !important; background: var(--ui-action) !important; }
+    .cal-tools-row > div:first-child > button[aria-label$="month"] { background: transparent !important; border: 0 !important; }
+    .cal-tools-row > div:last-child:empty { display: none !important; }
+    .cal-tools-row [data-cal-month] { color: var(--ui-ink) !important; font-size: 17px !important; letter-spacing: -.3px; }
+    #cal-filters { border-radius: 12px !important; gap: 6px !important; }
+    #cal-filters .cal-filter-chip { border-radius: 8px !important; }
+    @media screen and (max-width: 600px) {
+      .cal-tools-row > div:first-child { display: grid !important; width: 100%; grid-template-columns: 44px minmax(0,1fr) 44px auto auto; gap: 4px !important; }
+      .cal-tools-row [data-cal-month] { min-width: 0 !important; font-size: 15px !important; overflow-wrap: anywhere; }
+      .cal-tools-row > div:first-child > button { padding: 0 7px !important; }
+      .cal-tools-row .cal-filters-toggle { gap: 3px !important; justify-content: center; }
+      .cal-tools-row .cal-picks { grid-column: 1 / -1; }
+      #cal-filters { padding: 10px !important; }
+      #cal-filters select, #cal-filters button { min-height: 44px; }
+    }
+    @media screen and (max-width: 369px) {
+      .cal-tools-row > div:first-child { grid-template-columns: 44px 1fr 1fr 44px; }
+      .cal-tools-row .cal-title { grid-column: 2 / 4; }
+      .cal-tools-row button[data-active]:not(.cal-filters-toggle) { grid-column: 1 / 3; }
+      .cal-tools-row .cal-filters-toggle { grid-column: 3 / 5; }
+    }
+    /* The current call is separate from today's list. A shift label always travels with its holder. */
+    #root .call-today {
+      background: var(--ui-paper) !important; border-color: var(--ui-line) !important; border-radius: 16px !important;
+      box-shadow: 0 2px 5px rgba(0,0,0,.05) !important; padding: 14px 16px !important; margin-bottom: 12px !important;
+      overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+    }
+    .call-today > div { line-height: 1.35; }
+    .call-today > div:first-child { font-size: 19px !important; letter-spacing: -.25px; }
+    #root .call-today > div:has(+ .duty-slots) { gap: 4px !important; margin-bottom: 8px !important; }
+    #root .call-today > div:has(+ .duty-slots):not(:first-child) { padding-top: 8px; border-top: 1px solid var(--ui-line); }
+    #root .call-today > div:has(+ .duty-slots) > div { color: var(--ui-ink) !important; }
+    #root .call-today > div > button { padding: 8px 10px !important; border-radius: 10px !important; background: var(--ui-action) !important; color: var(--ui-white) !important; }
+    .duty-slots > div { gap: 6px !important; }
+    .duty-slots > div > div { flex: 1 1 90px; min-width: 0; }
+    .duty-slots > div > div > div { min-width: 0; display: flex; flex-direction: column; height: 100%; justify-content: space-between; gap: 3px; }
+    .duty-slots > div > div > div > div:first-child { font-size: 11px !important; letter-spacing: .15px !important; }
+    #root .duty-slots > div > div > div > div:last-child { font-size: 19px !important; color: var(--ui-ink) !important; }
+    @media screen and (max-width: 600px) {
+      #root .call-today { padding: 12px !important; }
+      .call-today > div:first-child { font-size: 16px !important; }
+      #root .call-today > div:has(+ .duty-slots) > div { font-size: 13px !important; }
+      .duty-slots > div > div { flex-basis: 78px; padding: 7px !important; flex-direction: column; align-items: stretch !important; }
+      .duty-slots > div > div > span { display: none; } /* Decorative icons only. Role, date, hours and name remain. */
+      .duty-slots > div > div > div { flex: 1; }
+    }
+    /* Keep the month dense and type legible. Leave each person's color and each filter highlight intact. */
+    @media screen {
+      .month-head { background: var(--ui-paper); border: 1px solid var(--ui-line); border-radius: 12px 12px 0 0; }
+      #root .month-head > div { font-size: 12px !important; color: var(--ui-muted) !important; padding: 8px 0 !important; }
+      .month-days { background: var(--ui-line); font-variant-numeric: tabular-nums; }
+      .month-days > div { min-height: 98px !important; overflow-wrap: anywhere; }
+      .month-days > div:focus-visible { outline: 3px solid var(--ui-accent); outline-offset: -3px; z-index: 1; }
+      .month-days > div[data-cal-today] { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+      .month-days > div > div:first-of-type { min-height: 23px; flex-wrap: wrap !important; }
+      .month-days > div > div:first-of-type > span:first-child { font-size: 12px !important; }
+      .month-shifts > div { font-size: 13px !important; padding: 3px 5px !important; border-radius: 5px !important; margin-bottom: 3px !important; line-height: 1.3; }
+      .month-shifts span[style*="font-weight: 400"] { font-weight: 600 !important; }
+      .month-shifts span[style*="white-space: nowrap"] { font-size: 11px !important; }
+      #root .month-shifts span[style*="margin-right: 2px"] { color: var(--ui-warning) !important; font-size: 10px !important; }
+      .month-days .month-shifts ~ div { white-space: normal !important; }
+    }
+    @media screen and (max-width: 600px) {
+      .month-days > div { min-height: 88px !important; }
+      .month-days > div > div:first-of-type, .month-shifts { margin-inline: -2px; }
+      .month-days > div > div:first-of-type > span:not(:first-child) { padding-inline: 1px !important; letter-spacing: 0 !important; }
+      .month-days .cal-hol { font-size: 9px !important; }
+      .month-shifts > div { font-size: 11px !important; padding: 2px 0 !important; text-align: center; letter-spacing: -.15px; margin-bottom: 2px !important; }
+      .month-shifts span[style*="white-space: nowrap"] { display: block; font-size: 9px !important; letter-spacing: -.2px; }
+      .month-days .month-shifts ~ div { line-height: 1.25; }
+    }
+    @media screen and (max-width: 359px) {
+      .month-shifts > div { font-size: 10px !important; }
+      .month-shifts { margin-inline: -3px; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -390,6 +470,14 @@ const CAL_DK = Object.freeze({
 // light background or a dark ink is added without its pair here, and measures every pair. Light mode never sees any of
 // it: the sheet exists only in dark mode.
 const DK_SHEET = Object.freeze({
+  // Each component variable has a light and dark value. Keep them out of the legacy RGB remapping.
+  ui: Object.freeze({
+    paper:["#ffffff","#142537"], page:["#f1f5f9","#0c1724"], ink:["#11283e","#f1f7ff"], muted:["#465e74","#b0c4d8"],
+    line:["#d5e0ea","#33495f"], accent:["#075487","#92d4ff"], action:["#075487","#075487"], white:["#ffffff","#ffffff"],
+    service:["#114f7d","#b1dfff"], serviceBg:["#e4f3ff","#173955"], night:["#543d91","#dacbff"], nightBg:["#f1edff","#332953"],
+    weekend:["#774809","#ffdb9c"], weekendBg:["#fff1d9","#47361e"], app:["#08604f","#99efd4"], appBg:["#e0f5ef","#123f3a"],
+    warning:["#893714","#ffca9a"], warningBg:["#fff0df","#462d20"], live:["#126049","#95e9c9"], liveBg:["#e4f6ed","#173b35"],
+  }),
   inks: Object.freeze([
     ["#0b57d0", "#7ba5e8"], ["#0e6fa8", "#7ac0f0"], ["#167038", "#25bb5d"], ["#197b3d", "#90d8a8"], ["#1a2a3a", "#e0e0f0"], ["#1a2a4a", "#8aa4d6"],
     ["#1a4a9a", "#7ca4e8"], ["#1a5a32", "#35b967"], ["#1a5f8f", "#5caae1"], ["#1a6030", "#32ba5d"], ["#1a6e3c", "#2cba66"], ["#1a6fa8", "#5aafe8"],
@@ -443,6 +531,7 @@ const DK_SHEET = Object.freeze({
     ["#ffffff", "#16213e"],
   ]),
 });
+const UI_VARS = [0, 1].map(i => ":root{" + Object.entries(DK_SHEET.ui).map(([k, pair]) => "--ui-" + k + ":" + pair[i]).join(";") + "}");
 const dkRgb = (hex) => { const h = String(hex).replace("#", ""); const x = h.length === 3 ? h.split("").map((c) => c + c).join("") : h; return "rgb(" + [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)).join(", ") + ")"; };
 const DK_SHEET_CSS = (() => {
   const T = ":not(button):not(select):not(input):not(textarea)";
@@ -10559,6 +10648,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   return (
     <div style={{...css.root,background:dkBg,color:dkText}}>
       <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+      <style>{UI_VARS[darkMode ? 1 : 0]}</style>
       {/* Month painter — full-screen bulk-entry sheet (two mounts: APP call
           shifts from the APP card, time off from the Vacations card).
           Rendered OUTSIDE the view conditionals so a background state change
@@ -12726,7 +12816,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {/* Shown when today has call, or when someone is on call right now without it (review fix:
               the first morning past the published schedule) — then only the "now" line. */}
           {(hasCallToday || callNowLine) && (
-            <div style={{background:dk?CAL_DK.banner.bg:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:`1px solid ${dk?CAL_DK.banner.bd:"#b0d0f0"}`,borderRadius:12,padding:"14px 18px",marginBottom:14,boxShadow:"0 2px 8px rgba(26,111,168,0.08)"}}>
+            <div style={{background:dk?CAL_DK.banner.bg:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:`1px solid ${dk?CAL_DK.banner.bd:"#b0d0f0"}`,borderRadius:12,padding:"14px 18px",marginBottom:14,boxShadow:"0 2px 8px rgba(26,111,168,0.08)"}} className="call-today">
               {callNowLine && (
                 <div style={{fontSize:13,fontWeight:700,color:callNowLine.backup?(dk?CAL_DK.banner.nowB:"#8a6a10"):(dk?CAL_DK.banner.now:"#1a6e3c"),marginBottom:hasCallToday?8:0}}>
                   {callNowLine.text}
@@ -12752,6 +12842,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {copied ? "✓ Copied!" : "📤 Share today's call"}
                 </button>}
               </div>
+              <div className="duty-slots">
               <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                 {todayCall.holiday && (
                   <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:dk?CAL_DK.tile.hol[0]:"#fef0e8",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.hol[1]:"#e0a868"}`}}>
@@ -12817,6 +12908,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   );
                 })()}
               </div>
+              </div>
               {(todayCall.fierce || todayCall.fierceBkp) && (
                 <div style={{marginTop:8,fontSize:12,fontWeight:600,color:dk?(todayCall.fierce?CAL_DK.fierceP:CAL_DK.fierceB):(todayCall.fierce?"#8a6a10":"#1a6fa8")}}>
                   {todayCall.fierce ? "⚡ Fierce Primary Week — Group is backup" : "🛡 Fierce Backup Week"}
@@ -12826,9 +12918,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             </div>
           )}
 
-          {/* The month row wraps (review fix 2026-10-19): ◀ month ▶ Today was ~348px wide and scrolled a 320px phone
-              sideways; Today now drops below the arrows there, which keep their fixed places (the month's minWidth). */}
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}}>
+          {/* Keep both selectors on a new row when open on a phone. */}
+          <div className="cal-tools-row" style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,flexWrap:"wrap",gap:8}}>
             <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",minWidth:0,maxWidth:"100%"}}>
               <button aria-label="Previous month" onClick={()=>{if(calMonth===0){setCalMonth(11);setCalYear(y=>y-1);}else setCalMonth(m=>m-1);}} style={css.btn(false)}>◀</button>
               <span className="cal-title">
@@ -12840,10 +12931,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               {/* Back to today (owner 2026-10-14): today's month, then today's cell scrolled into view (a long grid on a phone).
                   Blue while another month is showing. */}
               {(() => { const now = new Date(), away = calMonth !== now.getMonth() || calYear !== now.getFullYear();
-                return <button aria-label="Go to today" title="Back to today" onClick={()=>{
+                return <button aria-label="Go to today" title="Back to today" data-active={away ? "1" : "0"} onClick={()=>{
                   const n = new Date(); setCalMonth(n.getMonth()); setCalYear(n.getFullYear());
                   setTimeout(() => { const el = document.querySelector("[data-cal-today=\"1\"]"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
                 }} style={{...css.btn(away),padding:"7px 10px"}}>Today</button>; })()}
+              <button className="cal-filters-toggle" aria-expanded={calFiltersOpen} aria-controls="cal-filters" onClick={()=>setCalFiltersOpen(o=>!o)}
+                data-active={calFiltersSet ? "1" : "0"} style={{...css.btn(calFiltersSet > 0),alignItems:"center"}}>
+                Filters{calFiltersSet ? ` (${calFiltersSet})` : ""} <span aria-hidden="true">{calFiltersOpen ? "▴" : "▾"}</span>
+              </button>
               <div id="cal-picks" className={"cal-picks" + (calPickOpen ? " cal-picks-open" : "")}>
                 <select aria-label="Month" value={calMonth} onChange={e=>setCalMonth(Number(e.target.value))} style={{...css.inp,fontSize:12,padding:"4px 6px"}}>
                   {MO.map((m,i) => <option key={m} value={i}>{m}</option>)}
@@ -12869,10 +12964,6 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               mid-word: there it folds behind one Filters button, which says how many settings differ from the defaults
               (calFiltersSet). The page CSS shows .cal-filters-toggle only at 600px and under, where .cal-filters shows only
               while open (data-open) and its menus take their own width. The desktop bar is as it was. */}
-          <button className="cal-filters-toggle" aria-expanded={calFiltersOpen} aria-controls="cal-filters" onClick={()=>setCalFiltersOpen(o=>!o)}
-            style={{...css.btn(calFiltersSet > 0),marginBottom:10,padding:"6px 12px",fontSize:12,alignItems:"center",gap:6}}>
-            Filters{calFiltersSet ? ` (${calFiltersSet})` : ""} <span aria-hidden="true">{calFiltersOpen ? "▴" : "▾"}</span>
-          </button>
           <div id="cal-filters" className="cal-filters" data-open={calFiltersOpen ? "1" : undefined} style={{display:"flex",gap:4,alignItems:"center",flexWrap:"wrap",marginBottom:10,padding:"8px 12px",background:dk?"#16213e":"#fff",border:`1px solid ${dkCardBorder}`,borderRadius:8}}>
             <span style={{fontSize:11,fontWeight:600,color:dk?dkSubtext:"#677684",marginRight:4}}>Show:</span>
             {[
@@ -13120,11 +13211,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             );
           })()}
 
-          <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1,marginBottom:1}}>
+          <div className="month-head" style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1,marginBottom:1}}>
             {DAY_HDR.map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:dk?"#8a94a0":"#5d6b78",padding:"5px 0",letterSpacing:1}}>{d}</div>)}
           </div>
 
-          <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1}}>
+          <div className="month-days" style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:1}}>
             {(()=>{
               const now = new Date();
               const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
@@ -13258,6 +13349,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     {calFilters.fierce && hasFierceBkp && !hasFierce && <span style={{fontSize:8,fontWeight:700,color:dk?CAL_DK.fbkp.ink:"#1a6fa8",background:dk?CAL_DK.fbkp.bg:"#e8f0fc",borderRadius:3,padding:"0 4px",letterSpacing:0.5}}>F·BKP</span>}
                   </div>
 
+                  <div className="month-shifts">
                   {/* DENY-LIST: any calData type not excluded here renders as a chip,
                       and anything that is not Svc/Wknd renders as a NIGHT ("N").
                       So only Davenport call types may ever be pushed into calData
@@ -13344,6 +13436,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     </div>
                   ))}
 
+                  </div>
                   {/* APP day-offs — display-only. NOT rendered in plain
                       ?public=1 (a deliberate gate: vacations are public by
                       design, day-offs are not) but DO render on the OR board

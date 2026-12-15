@@ -12435,7 +12435,7 @@ console.log("\nAQ. calendar says why a month is blank");
   const between = iClose >= 0 && iHdr > iClose ? src.slice(iClose + 5, iHdr) : "";
   check("AQ4 the line is in the Calendar view once, after the Schedule Warnings and right before the weekday header (nothing in between but the header's grid)",
     count("calMonthStatus(schedule, calYear, calMonth)") === 1 && count(HDR) === 1 && iCal >= 0 && iCal < iWarn && iWarn < iUse && iUse < iHdr && iHdr < iNext
-      && /^\s*<div style=\{\{display:"grid",gridTemplateColumns:"repeat\(7,minmax\(0,1fr\)\)",gap:1,marginBottom:1\}\}>\s*$/.test(between),
+      && /^\s*<div className="month-head" style=\{\{display:"grid",gridTemplateColumns:"repeat\(7,minmax\(0,1fr\)\)",gap:1,marginBottom:1\}\}>\s*$/.test(between),
     `${iCal} < ${iWarn} < ${iUse} < ${iHdr} < ${iNext}; between: ${JSON.stringify(between.slice(0, 120))}`);
   // (changed ON PURPOSE 2026-11-02, review of the quick wins: the line may READ the sync status's two load flags —
   // schedSync.seeded and schedSync.loadFailed, nothing else of it; schedSyncRef, the engine, stays out)
@@ -29534,6 +29534,40 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
   check(`LC7 every mutant turns its LC check red (${MUT.length}: the commit unchecked, an empty field clearing, Clear leaving end: null, the refusal silenced twice, Generate / Search more not asking, the map without the ends, Warnings blind or off by a day, no holiday-ended line, the planner keeping or not avoiding an ended partner)`,
     survived.length === 0, J(survived));
 })();
+
+// Visual checks for the calendar and signed-in views
+{
+  const row = src.slice(src.indexOf('className="cal-tools-row"'), src.indexOf('<div id="cal-filters"'));
+  const today = row.indexOf('aria-label="Go to today"'), filters = row.indexOf('className="cal-filters-toggle"');
+  check("C3 month controls keep Today and the counted filter toggle together, with space below for both pickers",
+    today > 0 && filters > today && row.indexOf('id="cal-picks"') > filters && row.indexOf('id="cal-picks"') < row.indexOf('onClick={doRegenerate}')
+    && src.includes(".cal-tools-row .cal-picks { grid-column: 1 / -1; }") && src.includes(".cal-tools-row .cal-filters-toggle { grid-column: 3 / 5; }"));
+  const ui = vm.runInNewContext(src.slice(src.indexOf("const DK_SHEET ="), src.indexOf("const dkRgb =")) + "\nDK_SHEET.ui");
+  const lum = hex => hex.slice(1).match(/../g).map(x => parseInt(x,16)/255).map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4).reduce((s,x,i) => s + x*[.2126,.7152,.0722][i],0);
+  const pairs = ["ink paper","muted paper","ink page","muted page","accent paper","accent page","white action",
+    ...["service","night","weekend","app","warning","live"].flatMap(k => [k+" "+k+"Bg",k+" paper"])];
+  check("C3 component palette has both themes and 4.5 to 1 text contrast", [0,1].every(i => pairs.every(p => {
+    const [a,b] = p.split(" ").map(k => lum(ui[k][i]));
+    return (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5;
+  })) && src.includes("<style>{UI_VARS[darkMode ? 1 : 0]}</style>"));
+}
+
+{
+  const card = src.slice(src.indexOf('className="call-today"'),src.indexOf('className="cal-tools-row"'));
+  const current = card.indexOf("{callNowLine.text}"), overnight = card.indexOf("{appUntil7a &&"), shifts = card.indexOf('className="duty-slots"');
+  check("C1 current holder, overnight APP and today's assignments retain their order and both handoff legs",
+    current > 0 && overnight > current && shifts > overnight && card.indexOf("todayCall.weekendHandoff") > shifts &&
+    card.includes("!isPublicMode && <button onClick={shareTonightMsg}") && src.includes(".duty-slots > div > div { flex-basis: 78px;"));
+}
+
+{
+  const grid = src.slice(src.indexOf('className="month-days"'),src.indexOf('{calDayOpen && (() => {'));
+  const chips = grid.slice(grid.indexOf('className="month-shifts"'),grid.indexOf("const offNames = calAppOffNames(ds)"));
+  check("C2 seven tracks retain handoff times and all assignment types before the separate absence rows",
+    grid.includes('repeat(7,minmax(0,1fr))') && grid.includes('openCalDay(ds, e.currentTarget)') &&
+    ["{hoHrs}", "holidayEmoji(e.holName)", "calSilvisChip(ds)", "aMap[e.appId]?.name"].every(s => chips.includes(s)) &&
+    grid.includes('className="cal-vac-count"') && src.includes('.month-shifts span[style*="white-space: nowrap"] { display: block;'));
+}
 
 // ─── Verdict ───
 verdictReached = true;
