@@ -416,10 +416,10 @@ const MUTANTS = [
     to: "      if (hid(targetMon, targetShift) || (returnMon && returnShift && hid(returnMon, returnShift))) {" },
   { id: "X4", app: true, what: "a one-way swap from suggestions without the expected-holder check (A13)",
     from: '    if (expectOldId !== undefined && (oldId || "") !== (expectOldId || "")) {', to: "    if (false) {" },
-  { id: "X5", app: true, what: "a trade accepted without the holder check before its status PATCH (A13)",
+  { id: "X5", app: true, what: "a trade accepted without the holder check before its trade RPC (A13)",
     from: "      if (!tradeHolds(cur, cascades)) {", to: "      if (false) {" },
-  { id: "X6", app: true, what: "a trade applied without the re-check at commit (a change adopted during the PATCH is overwritten — A13)",
-    from: "      if (!tradeHolds(curNow, cascades) || cascadeSig(cascadesNow) !== cascadeSig(cascades)) {", to: "      if (false) {" },
+  { id: "X6", app: true, what: "accept reports a rejected atomic transaction as successful",
+    from: "      if (!result.ok) {\n        const errors = {", to: "      if (false) {\n        const errors = {" },
   { id: "X7", app: true, what: "the editor's save passes no adoption epoch (never refused — §2.6)",
     from: "scheduleRef.current[mondayStr], editWeekModal.openEpoch || 0, schedSyncRef.current.epochOf(mondayStr),", to: "scheduleRef.current[mondayStr], editWeekModal.openEpoch || 0, 0," },
   { id: "X8", app: true, what: "Accept & Publish without the preview's epoch checks (publishes over someone else's change — A13)",
@@ -806,20 +806,20 @@ const MUTANTS = [
   { id: "H8b", what: "H8 (variant, R4M2): …the running job takes the screen over but the cancelled job's target is left on it (the cancelled restore's weeks written by the follow-up push)",
     from: "      if (changed) d.commit(next);\n      return true;\n", to: "      return true;\n" },
   // H2 (branch-2): a trade's accept / decline never acts in the next session — SE-X20 (a)–(f), (i).
-  { id: "H2a", app: true, what: "H2: the accept doesn't check the session after its status PATCH (A's trade applied in B's session, pushed as B, its notices from B — R4-TRADE)",
-    from: "      if (!live()) return abandon(acceptRows);\n", to: "" },
-  { id: "H2b", app: true, what: "H2 (variant): …it stops after a session change but never sets the trade back (left accepted with no swap)",
-    from: "      if (!Array.isArray(rows) || rows.length === 0) return; // this tap accepted nothing: nothing to set back", to: "      return; // this tap accepted nothing: nothing to set back" },
-  { id: "H2c", app: true, what: "H2 (variant): the set-back is sent with the headers of NOW (the next account's token, or anon), not the tap's",
-    from: "          headers: { ...tapH, \"Content-Type\": \"application/json\", Prefer: \"return=representation\" },\n          body: JSON.stringify({ status: \"pending\", reviewed_at: null }),", to: "          headers: { ...dbAuthHeaders(), \"Content-Type\": \"application/json\", Prefer: \"return=representation\" },\n          body: JSON.stringify({ status: \"pending\", reviewed_at: null })," },
-  { id: "H2d", app: true, what: "H2: a failed set-back's audit line is written under the next session's token (not as the account that tapped)",
-    from: "{ request_id: req.id, reverted: false }, tapH);", to: "{ request_id: req.id, reverted: false });" },
+  { id: "H2a", app: true, what: "accept crosses a session boundary after the transaction",
+    from: "      if (!live()) return; // the RPC belongs to the previous session", to: "      if (false) return;" },
+  { id: "H2b", app: true, what: "accept queues the RPC before cascade confirmation",
+    from: "      if (cascades.length > 0) {\n        const cascadeDesc", to: "      if (false) {\n        const cascadeDesc" },
+  { id: "H2c", app: true, what: "accept forgets the second leg",
+    from: "      if (hasReturn) assign(req.return_week, req.return_shift, req.from_surgeon_id);", to: "" },
+  { id: "H2d", app: true, what: "accept forgets the cascades",
+    from: "      for (const ch of cascades) assign(ch.week, ch.shiftKey, ch.to);", to: "" },
   { id: "H2e", app: true, what: "H2: the accept goes on after its first notice though the session changed (the cascade notices and every e-mail from the next session)",
     from: "      if (!live()) return; // another session now: no more notices or e-mails from it\n", to: "" },
   { id: "H2f", app: true, what: "H2: the accept's cascade loop doesn't check the session after each notice (the next cascade's notice and its e-mail from the next session)",
     from: "        if (!live()) return; // another session now\n        sendEmailNotif(\"schedule_changed\"", to: "        sendEmailNotif(\"schedule_changed\"" },
-  { id: "H2g", app: true, what: "H2: a trade not holding at commit, its set-back crossing a session change: 'This trade was not applied…' told on the next screen",
-    from: "        if (!here) return; // another session now: nothing said on its screen\n", to: "" },
+  { id: "H2g", app: true, what: "the new session gets an error from the previous one",
+    from: "      if (!live()) return; // the RPC belongs to the previous session", to: "      if (!live() && result.ok) return;" },
   { id: "H2h", app: true, what: "H2: the decline goes on after its status PATCH though the session changed (the list, the notice and the e-mail in the next session)",
     from: "      if (!live()) { if (Array.isArray(declineRows) && declineRows.length) declineAudit(tapH); return; }", to: "      if (false) { if (Array.isArray(declineRows) && declineRows.length) declineAudit(tapH); return; }" }, // (re-anchored: the session check now also audits the decline as the tap's account — sync-guards BA)
   { id: "H2i", app: true, what: "H2: the decline's e-mail goes out after its notice though the session changed",
@@ -895,12 +895,11 @@ const MUTANTS = [
   { id: "R4M3", what: "r4-fix-8 (G6): the heir's weeks aren't extended with the handed-over put-back's (a new local week pending from before the first tap lost when both are refused — R4-E3)",
     from: "      Object.keys(owner.before).forEach(k => { if (!(k in heir.startShown)) heir.startShown[k] = DEL; });", to: "      Object.keys(owner.before).forEach(k => { if (!(k in heir.startShown)) void 0; });" },
   // ── 22/n, the app half ──
-  // r5-fix-5 (review r5): H2's set-back believed on a 200 with no row, and a failed status PATCH told after a boundary —
-  // the reviewer's exact MU5 / MU6, killed by SE-X20 (j), (k).
-  { id: "MU5", app: true, what: "H2 (r5-fix-5): abandon() believes any 2xx set-back (a 200 with 0 rows — RLS / already changed — taken as set back: no console error, no audit line; the trade left accepted with no swap, unrecorded)",
-    from: "        if (Array.isArray(back) && back.length === 1) return;\n        why = b.ok", to: "        if (b.ok) return;\n        why = b.ok" },
-  { id: "MU6", app: true, what: "H2 (r5-fix-5): a failed accept status PATCH across a session change is still toasted (on the next session's screen)",
-    from: "        if (live()) showToast(\"Couldn't accept the trade — nothing was changed. Check your connection and try again.\", \"error\");", to: "        showToast(\"Couldn't accept the trade — nothing was changed. Check your connection and try again.\", \"error\");" },
+  // A1: the only success path starts after the transaction has been confirmed.
+  { id: "MU5", app: true, what: "accept writes a local decision after a refusal",
+    from: "        showToast(errors[result.reason]", to: "        setTradeRequests(prev => []); showToast(errors[result.reason]" },
+  { id: "MU6", app: true, what: "accept sends a notice across sessions on failure",
+    from: "      if (!live()) return; // the RPC belongs to the previous session", to: "      if (!live()) { await addNotification(\"trade_accepted\"); return; }" },
   // I4 (review r5 fix-1): a vacation request's approve / revoke / edit never acts in the next session — SE-X23.
   { id: "I4a", app: true, what: "I4: the approval doesn't check the session after its status PATCH (time_off written as B / refused as anon, its notice, push and e-mail from the next session — R5-VAC)",
     from: "      if (!live()) {\n        if (Array.isArray(approveRows) && approveRows.length) await setBackRequest(", to: "      if (false) {\n        if (Array.isArray(approveRows) && approveRows.length) await setBackRequest(" },
@@ -5000,7 +4999,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       wrap("", after("  const swapShift = ", "\n  };\n"), "\n  }")),
     swapTwo: fnX("fmt, shiftStartDate, swapMsg, SHIFT_LABELS, schedEditable, schedule, scheduleRef, showToast, silvisActive, silvisBlock, silvisRefuse, pushUndo, updateSchedule, surgeons, setEditShift, setEditingWeek, setSwapSuggestions, setSwapTarget, sMap, schedulerAdminIds, addNotification, sendEmailNotif",
       wrap("", after("  const executeTwoWaySwap = useCallback(", "\n  }, [surgeons, sMap, addNotification, sendEmailNotif, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);"), "\n  }")),
-    accept: sess(fnX("fmt, shiftStartDate, showToast, schedEditable, scheduleRef, detectCascadeChanges, surgeons, silvisActive, silvisBlock, silvisRefuse, confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, tradeAcceptMsg, logAudit, pushUndo, updateSchedule, addNotification, sendEmailNotif, SHIFT_LABELS, schedulerAdminIds, cascadeMsg, schedule, sessionEpochRef",
+    accept: sess(fnX("fmt, shiftStartDate, showToast, schedEditable, scheduleRef, schedSyncRef, detectCascadeChanges, surgeons, silvisActive, silvisBlock, silvisRefuse, confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, tradeAcceptMsg, logAudit, pushUndo, updateSchedule, addNotification, sendEmailNotif, SHIFT_LABELS, schedulerAdminIds, cascadeMsg, schedule, sessionEpochRef",
       wrap("async (req) => {", after("  const acceptTradeRequest = useCallback(async (req) => {", "\n  }, [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);"), "\n  }"))),
     cascades: fnX("surgeons, SHIFT_LABELS", wrap("(sched, req) => {", after("  const detectCascadeChanges = useCallback((sched, req) => {", "\n  }, [surgeons]);"), "\n  }")),
     openEditor: fnX("scheduleRef, parse, addD, fmt, appShifts, appShiftsLoaded, setEditWeekModal, schedSyncRef", wrap("(mondayStr) => {", after("  const openWeekEditor = useCallback((mondayStr) => {", "\n  }, [appShifts, appShiftsLoaded]);"), "\n  }")),
@@ -5364,34 +5363,25 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
 
   // SE-X5 — the REAL acceptTradeRequest + detectCascadeChanges on the real
   // engine (A13): the proposer lost the slot before the tap (adopted by a
-  // pull) → refused before any request, the trade untouched; a change to a
-  // confirmed cascade's slot adopted DURING the status PATCH → not applied
-  // (set back to pending), zero schedule writes; control: it lands by CAS.
+  // pull), a peer's newer second leg at the RPC, and a two-leg success.
   await run("SE-X5", async () => {
     const REQ = { id: 42, from_surgeon_id: "s1", to_surgeon_id: "s2", from_surgeon_name: "AAA", to_surgeon_name: "BBB", week_monday: X[0], shift_key: "dayCall", shift_label: "Service Week",
       return_week: X[1], return_shift: "dayCall", status: "pending" };
     const detect = F.cascades({ surgeons: S7, SHIFT_LABELS: HX.SHIFT_LABELS });
-    const resp = (status, json) => ({ ok: status >= 200 && status < 300, status, json: async () => json, text: async () => JSON.stringify(json) });
     const accept = async (o = {}) => {
       const { t, A, P } = await pair();
       if (o.before) { await P.eng.pull(); P.edit(o.before[0], o.before[1]); await P.eng.push(); await A.eng.pull(); }
       const rec = { reqs: [], confirms: [], audits: [], notes: [], emails: [], list: [Object.assign({}, REQ)] }, from = t.log.length;
-      await F.accept({ fmt: HX.fmt, shiftStartDate: HX.shiftStartDate, SHIFT_LABELS: HX.SHIFT_LABELS, tradeAcceptMsg: HX.tradeAcceptMsg, cascadeMsg: HX.cascadeMsg,
+      rec.reqs = require("./fake-trade.js")(t, REQ, {before: async () => {
+        if (o.during) { await P.eng.pull(); P.edit(o.during[0], o.during[1]); await P.eng.push(); }
+      }}).calls;
+      await F.accept({ schedSyncRef: A.schedSyncRef, fmt: HX.fmt, shiftStartDate: HX.shiftStartDate, SHIFT_LABELS: HX.SHIFT_LABELS, tradeAcceptMsg: HX.tradeAcceptMsg, cascadeMsg: HX.cascadeMsg,
         showToast: A.showToast, schedEditable: A.schedEditable, scheduleRef: A.ref, surgeons: S7, schedule: {}, detectCascadeChanges: detect,
         silvisActive: false, silvisBlock: () => null, silvisRefuse: () => false, confirm: (m) => { rec.confirms.push(String(m)); return true; },
         SUPABASE_URL: BASE, dbAuthHeaders: () => ({ apikey: "ANON", Authorization: "Bearer TOK_A" }), console: A.console,
         setTradeRequests: (f) => { rec.list = f(rec.list); }, logAudit: (action) => rec.audits.push(action), pushUndo: A.pushUndo, updateSchedule: A.updateSchedule,
         addNotification: async (type) => { rec.notes.push(type); }, sendEmailNotif: (type) => { rec.emails.push(type); }, schedulerAdminIds: ["s7"],
-        fetch: async (url, init) => {
-          const r = { url: String(url), method: (init && init.method) || "GET" };
-          rec.reqs.push(r);
-          if (/\/rest\/v1\/shift_trade_requests\?id=eq\.42&status=eq\.pending$/.test(r.url)) {
-            if (o.during) { await P.eng.pull(); P.edit(o.during[0], o.during[1]); await P.eng.push(); await A.eng.pull(); }
-            return resp(200, [Object.assign({}, REQ, { status: "accepted" })]);
-          }
-          if (/\/rest\/v1\/shift_trade_requests\?id=eq\.42&status=eq\.accepted$/.test(r.url)) return resp(200, [Object.assign({}, REQ, { status: "pending", reviewed_at: null })]);
-          throw new Error("unrouted request: " + r.method + " " + r.url);
-        } })(Object.assign({}, REQ));
+        fetch:t.fetch })(Object.assign({}, REQ));
       await A.eng.push();
       return { t, A, rec, w: writesOf(t, from, "TOK_A") };
     };
@@ -5401,12 +5391,13 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       pre.rec.reqs.length === 0 && pre.rec.confirms.length === 0 && pre.w.length === 0 && pre.rec.notes.length === 0 && pre.rec.list[0].status === "pending" && pre.A.history.length === 0
         && pre.A.toasts.length === 1 && /^This trade is out of date/.test(pre.A.toasts[0][0]) && pre.t.get(X[0]).data.dayCall === "s7", sh(pre));
     const mid = await accept({ during: [X[1], w => (w.nights.tue = "s7", w)] });
-    check("SE-X5 …a change to a confirmed cascade's slot (X1's Tue night) adopted DURING the status PATCH → not applied: the status set back (the compensating PATCH), zero schedule writes, no undo step or notice, their change stands",
-      mid.rec.reqs.length === 2 && /status=eq\.accepted$/.test(mid.rec.reqs[1].url) && mid.w.length === 0 && mid.A.history.length === 0 && mid.rec.notes.length === 0 && mid.rec.list[0].status === "pending"
-        && mid.rec.audits.join() === "trade.accept_unapplied" && mid.t.get(X[1]).data.nights.tue === "s7" && mid.A.toasts.length === 1 && /^This trade was not applied/.test(mid.A.toasts[0][0]), sh(mid));
+    check("SE-X5 a peer changes the cascade while the transaction is in flight. No decision, partial write, undo or notice",
+      mid.rec.reqs.length === 1 && mid.rec.reqs[0].method === "POST" && mid.w.length === 0 && mid.A.history.length === 0 &&
+      mid.rec.notes.length === 0 && mid.rec.list[0].status === "pending" && !mid.rec.audits.length && mid.t.get(X[0]).version===3 &&
+      mid.t.get(X[1]).data.nights.tue === "s7" && mid.A.toasts.length === 1 && /^This trade was not applied/.test(mid.A.toasts[0][0]), sh(mid));
     const ok = await accept();
-    check("SE-X5 …control: nothing changes → applied: one status PATCH, then both legs + both cascades land on the table by CAS (X0, X1 at v3 → 4), the notices and emails sent",
-      ok.rec.reqs.length === 1 && ok.w.length === 2 && ok.w.every(e => e.method === "PATCH" && /version=eq\.3/.test(e.url) && e.status === 200) && ok.rec.list[0].status === "accepted"
+    check("SE-X5 one transaction lands both legs and cascades at v4 before notices, no ordinary saves",
+      ok.rec.reqs.length === 1 && ok.rec.confirms.length===1 && !ok.w.length && ok.t.get(X[0]).version===4 && ok.t.get(X[1]).version===4 && ok.rec.list[0].status === "accepted"
         && ok.t.get(X[0]).data.dayCall === "s2" && ok.t.get(X[0]).data.nights.tue === "s1" && ok.t.get(X[1]).data.dayCall === "s1" && ok.t.get(X[1]).data.nights.tue === "s2"
         && ok.rec.notes.join() === "trade_accepted,schedule_changed,schedule_changed" && ok.rec.emails.length === 3
         // (UX 2026-10-19, sync-guards BE: an accept that lands says so — once, success, with the cascades it moved; it said nothing before)
@@ -6917,20 +6908,17 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
   // in the NEXT session. The REAL acceptTradeRequest and declineTradeRequest, the real sessionBoundary / handleSignOut
   // / reauthLanded, on the app's engine; the REAL addNotification, sendPushNotif and sendEmailNotif under the real
   // doGenerateAndNotify and swapShift. The session changes while a request is out — "Sign in again" lands on another
-  // account (B), or a sign-out: (a) during the accept's status PATCH, B's table already loaded — A's trade is NOT
-  // applied in B's session (no schedule write as B, no Undo step there, no notice or e-mail), its status set back to
-  // pending WITH THE TAP'S HEADERS (A's token), nothing said; (b) the same before B's table has loaded (no "This trade
-  // was not applied" on B's screen); (c) the set-back failing: logged, an audit line written AS A, still nothing said;
-  // (d) during its first notice: no more notices, no e-mail. (e) the control: in one session it all lands. (f) the
+  // account or signs out. A transaction already sent can land under the first account.
+  // The next session gets its own load, never its predecessor's UI, Undo or notices.
   // decline: nothing more after its status write. (g) Generate & Publish's notice: no device push, no e-mail, no toast
   // from the next session — the notice's insert held across the boundary (and failing after it); the push's and the
   // e-mail's own requests failing after a boundary: nothing said. (h) the swap tool's notices the same.
   await run("SE-X20", async () => {
     if (!gotG("SE-X20 21/n H2 / H7", ["boundary", "reauth", "commit", "autosave", "bundle", "decline", "addNote", "pushNote", "email", "notify"])) return;
+    const resp = (status, json) => ({ ok: status >= 200 && status < 300, status, json: async () => json, text: async () => JSON.stringify(json) });
     const REQ = { id: 42, from_surgeon_id: "s1", to_surgeon_id: "s2", from_surgeon_name: "AAA", to_surgeon_name: "BBB", week_monday: X[0], shift_key: "dayCall", shift_label: "Service Week",
       return_week: X[1], return_shift: "dayCall", status: "pending" };
     const detect = F.cascades({ surgeons: S7, SHIFT_LABELS: HX.SHIFT_LABELS });
-    const resp = (status, json) => ({ ok: status >= 200 && status < 300, status, json: async () => json, text: async () => JSON.stringify(json) });
     const spin = async (n) => { for (let j = 0; j < (n || 20); j++) await null; };
     const cross = async (A, c, how) => { if (how === "other") await otherAccount(A, c); else await G.boundary(bEnv(A, c)).handleSignOut(); };
     const ours = (ts) => ts.filter(m => !/^Signed in as a different account than before/.test(m)); // (the switch's own message, from reauthLanded — not the job's)
@@ -6941,7 +6929,16 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       const holdL = o.loadHeld ? t.control.pause({ method: "GET", count: 1 }) : null;   // (b): the next session's table read held
       const from = t.log.length;
       let crossed = null;
-      await F.accept({ fmt: HX.fmt, shiftStartDate: HX.shiftStartDate, SHIFT_LABELS: HX.SHIFT_LABELS, tradeAcceptMsg: HX.tradeAcceptMsg, cascadeMsg: HX.cascadeMsg,
+      const rpc = require("./fake-trade.js")(t, REQ, {
+        failed:o.statusFails, missing:o.missing,
+        before:async () => {
+          if (o.at === "status") {
+            await cross(A,c,o.how); await spin(6);
+            crossed = {epoch:A.sessionEpochRef.current,seeded:A.eng.isSeeded()};
+          }
+        }
+      });
+      await F.accept({ schedSyncRef:A.schedSyncRef, fmt: HX.fmt, shiftStartDate: HX.shiftStartDate, SHIFT_LABELS: HX.SHIFT_LABELS, tradeAcceptMsg: HX.tradeAcceptMsg, cascadeMsg: HX.cascadeMsg,
         showToast: A.showToast, schedEditable: A.schedEditable, scheduleRef: A.ref, surgeons: S7, schedule: {}, detectCascadeChanges: detect,
         silvisActive: false, silvisBlock: () => null, silvisRefuse: () => false, confirm: () => true,
         SUPABASE_URL: BASE, dbAuthHeaders: hdr(A), console: { error: (...x) => rec.errors.push(x.map(String).join(" ")), warn: noopX, log: noopX },
@@ -6949,48 +6946,28 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
         pushUndo: A.pushUndo, updateSchedule: A.updateSchedule, schedulerAdminIds: ["s7"], sessionEpochRef: A.sessionEpochRef,
         addNotification: async (type) => { rec.notes.push(type + "@" + (A.token || "ANON")); if (o.at === "notice" + rec.notes.length) { await cross(A, c, o.how); await spin(6); } },
         sendEmailNotif: (type) => { rec.emails.push(type + "@" + (A.token || "ANON")); },
-        fetch: async (url, init) => {
-          const u = String(url).replace(/^.*\/rest\/v1\//, "");
-          rec.reqs.push(((init && init.method) || "GET") + " " + u + " " + (init && init.headers && init.headers.Authorization));
-          if (/status=eq\.pending$/.test(u)) {
-            if (o.change) { await P.eng.pull(); P.edit(X[1], w => (w.nights.tue = "s7", w)); await P.eng.push(); await A.eng.pull(); } // someone changes a cascade slot meanwhile: the trade no longer holds
-            if (o.at === "status") { await cross(A, c, o.how); if (!o.loadHeld) await A.settle(); await spin(6); crossed = { epoch: A.sessionEpochRef.current, seeded: A.eng.isSeeded(), weeks: Object.keys(A.ref.current).length }; }
-            if (o.statusFails) return resp(500, { message: "upstream" });   // (22/n, r5-fix-5) the status PATCH itself fails
-            return resp(200, [Object.assign({}, REQ, { status: "accepted" })]);
-          }
-          if (/status=eq\.accepted$/.test(u)) {
-            if (o.at === "back") { await cross(A, c, o.how); await spin(6); }
-            if (o.backZero) return resp(200, []);                            // (22/n, r5-fix-5) the set-back answers 200 with no row (RLS refusing it, or the trade changed)
-            return o.backFails ? resp(500, { message: "upstream" }) : resp(200, [Object.assign({}, REQ, { status: "pending", reviewed_at: null })]);
-          }
-          throw new Error("unrouted: " + u);
-        } })(Object.assign({}, REQ));
+        fetch:t.fetch })(Object.assign({}, REQ));
+      rec.reqs = rpc.calls.map(r=>r.method+" "+r.url.split("/rest/v1/")[1]+" "+(r.headers?.Authorization||""));
       if (holdL) holdL.release();
       await A.eng.push(); await ticks(A, 2);
       return { crossed, reqs: rec.reqs, audits: rec.audits, notes: rec.notes, emails: rec.emails, list: rec.list.map(r => r.status), errors: rec.errors.length, toasts: ours(A.toasts.map(x => x[0])),
         undo: A.history.length, w: writesOf(t, from).length, wB: writesOf(t, from, "TOK_B").length, x0: t.get(X[0]).data.dayCall };
     };
-    const BACK_A = "PATCH shift_trade_requests?id=eq.42&status=eq.accepted Bearer TOK_A";
-    const abandoned = (x) => x.w === 0 && x.wB === 0 && x.undo === 0 && x.notes.length === 0 && x.emails.length === 0 && x.toasts.length === 0 && x.x0 === "s1"
-      && x.reqs[0] === "PATCH shift_trade_requests?id=eq.42&status=eq.pending Bearer TOK_A" && x.reqs[1] === BACK_A && x.reqs.length === 2;
-    const ao = await acceptRun({ at: "status", how: "other" }), as = await acceptRun({ at: "status", how: "signout" });
-    check("SE-X20 H2 (a) (R4-TRADE) the real acceptTradeRequest, the session changing during its status PATCH ('Sign in again' on another account, B's table loaded; or a sign-out): A's trade is NOT applied in the next session — no schedule write (none as B), no Undo step there, no notice or e-mail — and its status is set back to pending with the TAP's headers (A's token); nothing said on the next screen",
-      ao.crossed && ao.crossed.seeded && ao.crossed.weeks === 4 && abandoned(ao) && abandoned(as), JSON.stringify({ ao, as }));
-    const al = await acceptRun({ at: "status", how: "other", loadHeld: true });
-    check("SE-X20 H2 (b) …the same when B's table hasn't loaded yet (its screen empty, the trade not 'holding' there): set back with A's token by the abandoned tap — not by the 'not applied' path as B — and no 'This trade was not applied…' on B's screen",
-      al.crossed && al.crossed.seeded === false && abandoned(al) && al.audits.length === 0, JSON.stringify(al));
-    const af = await acceptRun({ at: "status", how: "other", backFails: true });
-    check("SE-X20 H2 (c) …the set-back FAILING: logged (console) and an audit line written AS A (the tap's headers — 'trade.accept_unapplied', for a manual fix), and still nothing said on the next screen",
-      af.w === 0 && af.notes.length === 0 && af.emails.length === 0 && af.toasts.length === 0 && af.reqs[1] === BACK_A && af.errors === 1 && af.audits.join() === "trade.accept_unapplied@Bearer TOK_A", JSON.stringify(af));
-    // (j), (k) 22/n — review r5 fix-5 (the reviewer's p-mu56 shapes): the set-back answering 200 with ZERO rows, and the
-    // status PATCH itself failing, each with the session changing while the status PATCH is out.
-    const bz = [await acceptRun({ at: "status", how: "other", backZero: true }), await acceptRun({ at: "status", how: "signout", backZero: true })];
-    check("SE-X20 H2 (j) (r5-fix-5) …the set-back answering 200 with ZERO rows (RLS refusing it, or the trade changed meanwhile: still accepted, no swap), after another account's 'Sign in again' or a sign-out during the status PATCH: logged (console) and an audit line written AS A ('trade.accept_unapplied', for a manual fix) — exactly as a failed one; nothing applied, nothing said",
-      bz.every(z => z.w === 0 && z.undo === 0 && z.notes.length === 0 && z.emails.length === 0 && z.toasts.length === 0 && z.reqs.length === 2 && z.reqs[1] === BACK_A && z.errors === 1 && z.audits.join() === "trade.accept_unapplied@Bearer TOK_A"), JSON.stringify(bz));
-    const sfx = [await acceptRun({ at: "status", how: "other", statusFails: true }), await acceptRun({ at: "status", how: "signout", statusFails: true })], sf0 = await acceptRun({ statusFails: true });
-    check("SE-X20 H2 (k) (r5-fix-5) …the status PATCH itself failing (500) after the session changed during it (another account; a sign-out): nothing said on the next session's screen (no 'Couldn't accept the trade…'), nothing applied, nothing set back; control — in one session that failure is said, once",
-      sfx.every(f => f.w === 0 && f.undo === 0 && f.toasts.length === 0 && f.notes.length === 0 && f.reqs.length === 1 && f.audits.length === 0)
-        && sf0.toasts.join("|") === "Couldn't accept the trade — nothing was changed. Check your connection and try again." && sf0.w === 0 && sf0.reqs.length === 1, JSON.stringify({ sfx, sf0 }));
+    const AS_A = "POST rpc/accept_shift_trade Bearer TOK_A";
+    const silent = x => !x.w && !x.wB && !x.undo && !x.notes.length && !x.emails.length && !x.toasts.length &&
+      x.list.join()==="pending" && !x.audits.length && !x.errors && x.reqs.join()===AS_A;
+    for(const how of ["other","signout"]) {
+      const a=await acceptRun({at:"status",how}), b=await acceptRun({at:"status",how,loadHeld:true});
+      check("SE-X20 H2 (a,b) a confirmed transaction as A reaches no UI, undo or notices after "+how+" even with the new load held",
+        [a,b].every(z=>z.crossed&&!z.crossed.seeded&&silent(z)&&z.x0==="s2"),JSON.stringify({a,b}));
+      const f=await acceptRun({at:"status",how,statusFails:true}),m=await acceptRun({at:"status",how,missing:true});
+      check("SE-X20 H2 (c,j,k) an unknown result or unavailable function is silent across "+how+" with no compensating request",
+        [f,m].every(z=>silent(z)&&z.x0==="s1"),JSON.stringify({f,m}));
+    }
+    const sf0=await acceptRun({statusFails:true}), missing=await acceptRun({missing:true});
+    check("SE-X20 H2 in one session an unknown result requests verification. A missing RPC refuses without a fallback",
+      sf0.toasts.length===1&&/confirm/.test(sf0.toasts[0])&&sf0.reqs.length===2&&sf0.reqs[1].startsWith("GET ")&&
+      missing.reqs.join()===AS_A&&/unavailable/.test(missing.toasts[0])&&[sf0,missing].every(z=>!z.w&&!z.undo&&!z.notes.length&&z.list[0]==="pending"),JSON.stringify({sf0,missing}));
     const an = await acceptRun({ at: "notice1", how: "other" }), an2 = await acceptRun({ at: "notice2", how: "other" });
     // (UX 2026-10-19, sync-guards BE3: an accept that lands says so in ITS session, before its first notice — so the one
     // toast here is that, said before the session changed; nothing is said after it.)
@@ -6998,13 +6975,10 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     check("SE-X20 H2 (d) …the session changing during the trade's FIRST notice (the trade applied in A's session): no more notices (no cascade notices) and no e-mail from the next session, nothing said; during the FIRST CASCADE's notice: that cascade's e-mail and the second cascade's notice never go out",
       an.notes.join() === "trade_accepted@TOK_A" && an.emails.length === 0 && an.toasts.join("|") === ACC_SAID && an.wB === 0
         && an2.notes.join() === "trade_accepted@TOK_A,schedule_changed@TOK_A" && an2.emails.join() === "trade_accepted@TOK_A" && an2.toasts.join("|") === ACC_SAID && an2.wB === 0, JSON.stringify({ an, an2 }));
-    const ab = await acceptRun({ change: true, at: "back", how: "other" });
-    check("SE-X20 H2 (i) …the trade NOT holding at commit (a cascade slot changed while its status PATCH was out), and the session changing while its set-back to pending is out: no 'This trade was not applied' on the next screen; its audit line written as A (the tap's headers)",
-      ab.reqs.length === 2 && /status=eq\.accepted Bearer TOK_A$/.test(ab.reqs[1]) && ab.toasts.length === 0 && ab.notes.length === 0 && ab.emails.length === 0 && ab.w === 1 && ab.x0 === "s1" && ab.audits.join() === "trade.accept_unapplied@Bearer TOK_A", JSON.stringify(ab)); // (w: the peer's own edit, nothing else)
     const ac = await acceptRun({});
     check("SE-X20 H2 (e) control: in one session the trade lands — its status accepted (sent as A), both weeks written as A, one Undo step, the trade notice and both cascade notices, three e-mails, no set-back",
-      ac.list.join() === "accepted" && ac.w === 2 && ac.wB === 0 && ac.x0 === "s2" && ac.undo === 1 && ac.notes.join() === "trade_accepted@TOK_A,schedule_changed@TOK_A,schedule_changed@TOK_A"
-        && ac.emails.length === 3 && !ac.reqs.includes(BACK_A) && ac.toasts.join("|") === ACC_SAID, JSON.stringify(ac)); // (UX 2026-10-19: it says so, once)
+      ac.list.join() === "accepted" && ac.w === 0 && ac.wB === 0 && ac.x0 === "s2" && ac.undo === 1 && ac.notes.join() === "trade_accepted@TOK_A,schedule_changed@TOK_A,schedule_changed@TOK_A"
+        && ac.emails.length === 3 && ac.reqs.join() === AS_A && ac.toasts.join("|") === ACC_SAID, JSON.stringify(ac)); // (UX 2026-10-19: it says so, once)
     // (f) the decline
     const declineRun = async (at) => {
       const { t, A } = await pair(); await ticks(A); const c = mkComp(A); c.render(); await c.fire(); A.toasts.length = 0;

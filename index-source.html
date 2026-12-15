@@ -2786,7 +2786,7 @@ function CallSchedule() {
   // Refuse-with-override. Returns true when the caller must STOP. Schedulers
   // and admins may override with the reason on screen (as for other hard
   // rules); a member is refused outright — zero writes.
-  const silvisRefuse = useCallback((reasons) => {
+  const silvisRefuse = useCallback((reasons, deferAudit) => {
     if (!reasons.length) return false;
     const canOverride = isScheduler || userProfile?.role === "admin";
     if (!canOverride) {
@@ -2796,7 +2796,10 @@ function CallSchedule() {
       return true;
     }
     const ok = confirm(`⚠️ Silvis conflict (rule silvisBusy)\n\n${reasons.map(r => "• " + r).join("\n")}\n\nThis is a HARD rule: a Silvis primary day (07:00 → 07:00) cannot hold Davenport call. Override anyway?`);
-    if (ok) logAudit("silvis.override", "Silvis conflict overridden: " + reasons.join("; "), { reasons });
+    if (ok) {
+      const record = () => logAudit("silvis.override", "Silvis conflict overridden: " + reasons.join("; "), { reasons });
+      if (deferAudit) deferAudit(record); else record();
+    }
     return !ok;
   }, [isScheduler, userProfile]);
 
@@ -3741,6 +3744,10 @@ function CallSchedule() {
     if (schedSyncRef.current.authBlocked()) {
       setReauthNeeded(true);
       showToast("Your sign-in has expired — nothing was changed. Tap \"Sign in again\" at the top, then redo this.", "error");
+      return false;
+    }
+    if (schedSyncRef.current.jobPending() === "trade") {
+      showToast("Wait for the trade to finish, then try again.", "error");
       return false;
     }
     if (job) {
@@ -5333,36 +5340,12 @@ function CallSchedule() {
 
   // ─── Shift Trade Request: Accept (with cascade) ───
   const acceptTradeRequest = useCallback(async (req) => {
-    // This session, at the tap (review r4 branch-2), and its headers: after
-    // EVERY await below, a session change meanwhile — a sign-out, or "Sign in
-    // again" landing on another account — stops the accept there, silently:
-    // no schedule write, no Undo step, no notice or e-mail, nothing said on
-    // the next session's screen. A trade this tap already marked accepted is
-    // set back to pending WITH THE TAP'S HEADERS (this account's token), so
-    // it is never left accepted with no swap; if that fails, it is logged
-    // (the console and an audit line, written as this account) for a manual
-    // fix — never toasted on the next screen.
-    const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
+    // The engine fences the transaction at reset. Fence UI and notices at every await too.
+    const ep = sessionEpochRef.current;
     const live = () => sessionEpochRef.current === ep;
     // Composed ONCE here and reused by every audit line, the notification and
     // the email below, matching the propose/decline siblings.
     const acceptMsg = tradeAcceptMsg(req);
-    const abandon = async (rows) => {
-      if (!Array.isArray(rows) || rows.length === 0) return; // this tap accepted nothing: nothing to set back
-      let why = "";
-      try {
-        const b = await fetch(`${SUPABASE_URL}/rest/v1/shift_trade_requests?id=eq.${req.id}&status=eq.accepted`, {
-          method: "PATCH",
-          headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
-          body: JSON.stringify({ status: "pending", reviewed_at: null }),
-        });
-        const back = b.ok ? await b.json().catch(() => null) : null;
-        if (Array.isArray(back) && back.length === 1) return;
-        why = b.ok ? `${Array.isArray(back) ? back.length : "no"} row(s) came back` : `HTTP ${b.status} ${await b.text().catch(() => "")}`;
-      } catch (e) { why = String(e && e.message || e); }
-      console.error("Trade accept abandoned (the session changed while it was being accepted), and the request could NOT be set back to pending:", req.id, why);
-      logAudit("trade.accept_unapplied", `${acceptMsg} — NOT applied: the session changed (a sign-out, or another account) while it was being accepted; still marked accepted (setting it back failed) — needs a manual fix`, { request_id: req.id, reverted: false }, tapH);
-    };
     try {
       // TIME-MOVED RE-VALIDATION (owner ruling 2026-09-06, item 4): a trade
       // can be accepted days after it was proposed — the pickers filter at
@@ -5385,8 +5368,7 @@ function CallSchedule() {
       // overwrite it. Everything is read from the mirror (scheduleRef), never
       // the render's `schedule` (it stays in the deps only to keep this
       // closure's logAudit current), so the cascades the confirm below lists
-      // are the schedule's own. Checked before the status PATCH (a refused
-      // trade stays pending) and again at commit, after its await.
+      // are the schedule's own. Check again when the trade reaches the head of the sync queue.
       const hasReturn = !!(req.return_week && req.return_shift);
       const holderIn = (cur, w, k) => (k === "dayCall" ? cur[w]?.dayCall : cur[w]?.nights?.[k]) || "";
       const holderAfterLegs = (cur, w, k) => (w === req.week_monday && k === req.shift_key) ? (req.to_surgeon_id || "")
@@ -5412,15 +5394,16 @@ function CallSchedule() {
       }
       const nameOf = (id) => surgeons.find(s => s.id === id)?.name || id;
       // silvisBusy: neither leg — nor any cascade reassignment — may land FAK
-      // on a Silvis primary day. Checked HERE, before the status PATCH: a
+      // on a Silvis primary day. Checked HERE, before the trade RPC: a
       // refused trade must stay 'pending', never 'accepted' with no swap
       // applied. Member → refused outright; scheduler/admin → confirm override.
+      let recordOverride = null;
       if (silvisActive) {
         const hits = [];
         const r1 = silvisBlock(req.to_surgeon_id, req.week_monday, req.shift_key, cur[req.week_monday]); if (r1) hits.push(r1);
         if (hasReturn) { const r2 = silvisBlock(req.from_surgeon_id, req.return_week, req.return_shift, cur[req.return_week]); if (r2) hits.push(r2); }
         for (const ch of cascades) { const rc = silvisBlock(ch.to, ch.week, ch.shiftKey, cur[ch.week]); if (rc) hits.push("cascade: " + rc); }
-        if (silvisRefuse(hits)) return;
+        if (silvisRefuse(hits, record => { recordOverride = record; })) return;
       }
 
       // If cascades exist, show confirmation with details
@@ -5435,110 +5418,45 @@ function CallSchedule() {
         if (!confirm(msg)) return;
       }
 
-      // Fail-closed status write with a status precondition. The old
-      // db.update call returned {error} on HTTP failure without throwing and
-      // was never checked — so a 401/5xx/RLS failure applied the swap while
-      // the row stayed "pending" (re-actionable ≤60s later; a later decline
-      // would leave the swap live with no record of it). The ?status=eq.pending
-      // filter + rows-affected check also no-op the two-device race (both
-      // parties accepting the same trade) and accept-after-withdraw, which
-      // return 200 with zero rows matched.
-      const acceptRes = await fetch(`${SUPABASE_URL}/rest/v1/shift_trade_requests?id=eq.${req.id}&status=eq.pending`, {
-        method: "PATCH",
-        headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
-        body: JSON.stringify({ status: "accepted", reviewed_at: new Date().toISOString() }),
+      // Fail-closed status write and schedule changes share one database transaction.
+      const target = {};
+      const assign = (week, shift, id) => {
+        const wk = target[week] || (target[week] = { ...cur[week], nights: { ...cur[week].nights } });
+        if (shift === "dayCall") wk.dayCall = id;
+        else wk.nights[shift] = id;
+      };
+      assign(req.week_monday, req.shift_key, req.to_surgeon_id);
+      if (hasReturn) assign(req.return_week, req.return_shift, req.from_surgeon_id);
+      for (const ch of cascades) assign(ch.week, ch.shiftKey, ch.to);
+      for (const wk of Object.values(target)) {
+        const assigned = new Set([wk.dayCall, ...Object.values(wk.nights)].filter(Boolean));
+        wk.off = surgeons.map(s => s.id).find(id => !assigned.has(id)) || null;
+      }
+      const valid = () => {
+        const now = scheduleRef.current;
+        return live() && tradeHolds(now, cascades) && cascadeSig(detectCascadeChanges(now, req)) === cascadeSig(cascades);
+      };
+      const result = await schedSyncRef.current.acceptTrade(req, cascades, target, valid, () => {
+        const undoStep = pushUndo(); if (undoStep) undoStep.what = "trade";
       });
-      if (!acceptRes.ok) {
-        console.error("Trade accept status write failed:", acceptRes.status, await acceptRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't accept the trade — nothing was changed. Check your connection and try again.", "error");
-        return; // fail closed: no swap, no cascades, no undo, no notifications
+      if (!live()) return; // the RPC belongs to the previous session
+      if (!result.ok) {
+        const errors = {
+          missing: "Trade acceptance is unavailable on this server. Nothing was changed. Please contact the scheduler.",
+          busy: "Wait for the schedule to finish saving, then try again. Nothing was changed.",
+          auth: "Sign in again to accept this trade. Nothing was changed.",
+          conflict: "This trade was not applied. The request or schedule changed, or access was refused. Refresh before trying again.",
+        };
+        showToast(errors[result.reason] || "Couldn't confirm this trade. Refresh and check the request and schedule before trying again.", "error");
+        return;
       }
-      const acceptRows = await acceptRes.json().catch(() => []);
-      // (review r4 branch-2) another session now — signed out, or "Sign in
-      // again" landed on another account, while the status PATCH was out:
-      // nothing of this trade is applied, sent or said in it (set back, above).
-      if (!live()) return abandon(acceptRows);
-      if (!Array.isArray(acceptRows) || acceptRows.length === 0) {
-        showToast("This trade was already handled or withdrawn — nothing was changed.", "error");
-        return; // realtime/60s poll will refresh the visible status
-      }
-      // (acceptMsg: composed once, at the tap — above.)
-      // RE-CHECKED AT COMMIT (A13). The status PATCH was awaited, and a pull
-      // can adopt someone else's change to these weeks meanwhile. Nothing
-      // awaits from here to updateSchedule, so what is checked is what is
-      // written: both legs and every confirmed cascade's `from` against the
-      // latest mirror, and the cascades re-computed from it must be exactly
-      // the set the user confirmed. Otherwise nothing is applied (no undo
-      // step, no schedule write, no notifications) and the request goes back
-      // to pending — only from the 'accepted' this click wrote
-      // (status=eq.accepted), and believed only when that one row comes back.
-      const curNow = scheduleRef.current;
-      const cascadesNow = detectCascadeChanges(curNow, req);
-      if (!tradeHolds(curNow, cascades) || cascadeSig(cascadesNow) !== cascadeSig(cascades)) {
-        let back = null, why = "";
-        try {
-          const backRes = await fetch(`${SUPABASE_URL}/rest/v1/shift_trade_requests?id=eq.${req.id}&status=eq.accepted`, {
-            method: "PATCH",
-            headers: { ...dbAuthHeaders(), "Content-Type": "application/json", Prefer: "return=representation" },
-            body: JSON.stringify({ status: "pending", reviewed_at: null }),
-          });
-          if (backRes.ok) back = await backRes.json().catch(() => null);
-          else why = `HTTP ${backRes.status} ${await backRes.text().catch(() => "")}`;
-        } catch (e) { why = String(e && e.message || e); }
-        const reverted = Array.isArray(back) && back.length === 1;
-        const here = live(); // (review r4 branch-2) still this session after the set-back's awaits?
-        if (reverted && here) setTradeRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: "pending" } : r));
-        else if (!reverted) console.error("Trade accept not applied (the schedule changed), and the request could NOT be set back to pending:", req.id, why || `${Array.isArray(back) ? back.length : "no"} row(s) came back`);
-        logAudit("trade.accept_unapplied", `${acceptMsg} — NOT applied: the schedule for those shifts changed while it was being accepted; ${reverted ? "set back to pending" : "still marked accepted (setting it back failed) — needs a manual fix"}`, { request_id: req.id, reverted }, here ? undefined : tapH);
-        if (!here) return; // another session now: nothing said on its screen
-        showToast(reverted
-          ? "This trade was not applied — the schedule for those shifts changed while it was being accepted. Nothing was changed, and the trade is pending again: look it over and accept it again if it still fits."
-          : "This trade was not applied — the schedule for those shifts changed while it was being accepted. The schedule was not changed, but the request is still marked accepted and needs a manual fix (it couldn't be set back to pending).", "error");
-        return; // no undo, no schedule write, no notifications
-      }
-      setTradeRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: "accepted" } : r));
-      // Said once it is accepted, before the swap is written and anyone is
-      // notified — a failure after this toasts last (sync-guards AA3's order).
+      if (recordOverride) recordOverride();
+      const cascadesNow = cascades;
+      setTradeRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: "accepted", reviewed_at: result.reviewed_at } : r));
+      // The decision and all weeks are confirmed before the first success message.
       showToast(`Trade accepted — the schedule is updated${cascadesNow.length ? ` (${cascadesNow.length} other shift${cascadesNow.length === 1 ? "" : "s"} moved too)` : ""}.`, "success");
       logAudit("trade.accept", `${acceptMsg}${cascadesNow.length ? ` (+${cascadesNow.length} cascade change${cascadesNow.length === 1 ? "" : "s"})` : ""}`, { request_id: req.id, cascades: cascadesNow.length });
-      const undoStep = pushUndo(); if (undoStep) undoStep.what = "trade"; // (↩ Undo names what it takes back — QW4)
-      updateSchedule(p => {
-        const n = { ...p };
-
-        // Apply the primary swap
-        const wk1 = { ...n[req.week_monday] };
-        if (req.shift_key === "dayCall") wk1.dayCall = req.to_surgeon_id;
-        else wk1.nights = { ...wk1.nights, [req.shift_key]: req.to_surgeon_id };
-        n[req.week_monday] = wk1;
-
-        // Apply the return swap
-        if (req.return_week && req.return_shift) {
-          const wk2 = { ...n[req.return_week] };
-          if (req.return_shift === "dayCall") wk2.dayCall = req.from_surgeon_id;
-          else wk2.nights = { ...wk2.nights, [req.return_shift]: req.from_surgeon_id };
-          n[req.return_week] = wk2;
-        }
-
-        // Apply all cascade changes (the set re-computed at commit)
-        for (const ch of cascadesNow) {
-          const wkC = { ...n[ch.week] };
-          wkC.nights = { ...wkC.nights, [ch.shiftKey]: ch.to };
-          // Recalculate off surgeon
-          const assigned = new Set([wkC.dayCall, ...Object.values(wkC.nights)].filter(Boolean));
-          wkC.off = surgeons.map(s => s.id).find(id => !assigned.has(id)) || null;
-          n[ch.week] = wkC;
-        }
-
-        // Recalculate off for primary swap weeks
-        [req.week_monday, req.return_week].filter(Boolean).forEach(mStr => {
-          const wk = { ...n[mStr] };
-          const assigned = new Set([wk.dayCall, ...Object.values(wk.nights)].filter(Boolean));
-          wk.off = surgeons.map(s => s.id).find(id => !assigned.has(id)) || null;
-          n[mStr] = wk;
-        });
-
-        return n;
-      });
+      if (result.moved?.length) showToast("The trade replaced an edit made while it was saving. Check the affected weeks.", "error");
 
       // Notify about the primary trade (the tap's session passed in: each
       // notice stops at a session change — review r4 branch-2 / fixes-3)
@@ -5565,7 +5483,7 @@ function CallSchedule() {
         if (!live()) return; // another session now
         sendEmailNotif("schedule_changed", { shift: SHIFT_LABELS[ch.shiftKey] || ch.shiftKey, week: ch.week, old_surgeon: fromName, new_surgeon: toName, detail: cascadeDetail }, cascadeTargets, ep);
       }
-    } catch(e) { console.error("Accept trade error:", e); if (live()) showToast("Couldn't accept the trade — check your connection and try again.", "error"); }
+    } catch(e) { console.error("Accept trade error:", e); if (live()) showToast("Trade processing was interrupted. Refresh and check the request and schedule before retrying.", "error"); }
   }, [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);
 
   // ─── Shift Trade Request: Decline ───
@@ -17537,7 +17455,7 @@ function createSchedSync(deps) {
     const fin = (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
     p.then(fin, (e) => fin({ ok: false, internal: String(e && e.message || e) }));
   });
-  const JOB_LABEL = { clear: "Clearing the schedule", reset: "Clearing the schedule", restore: "Restoring the snapshot", publish: "Publishing the new weeks" };
+  const JOB_LABEL = { trade: "Accepting the trade", clear: "Clearing the schedule", reset: "Clearing the schedule", restore: "Restoring the snapshot", publish: "Publishing the new weeks" };
   const jobLabel = (what) => JOB_LABEL[what] || "Saving the schedule";
   // One toast for a job that ended after its caller stopped waiting (A5f) —
   // with the job's own detail (its notice: which weeks, and why) in it.
@@ -18303,6 +18221,75 @@ function createSchedSync(deps) {
   const shownMap = (keys) => { const cur = d.getState() || {}; const m = {}; keys.forEach(k => { m[k] = k in cur ? canon(cur[k]) : DEL; }); return m; };
   const api = {
     canon,
+    // A trade has a single commit point. Never stage its weeks as ordinary pending edits.
+    acceptTrade(request, cascades, target, valid, beforeCommit) {
+      const g = gen, keys = Object.keys(target).sort(), token = tokenNow();
+      const stale = { ok: false, reason: "conflict" };
+      const unavailable = () => !seeded || !d.canWrite() || authState() !== "ok" || tokenNow() !== token;
+      const clean = () => {
+        const p = pendingKeys();
+        return keys.every(k => known[k] && !p.includes(k) && !inFlight.has(k));
+      };
+      if (headOwner() || unavailable() || !clean()) return Promise.resolve({ ok: false, reason: "busy" });
+      const weeks = keys.map(k => ({ week_monday: k, version: known[k].version, updated_at: known[k].updated_at, data: clone(target[k]) }));
+      const owner = { what: "trade", keys: new Set(keys), withKnown: false, state: { started: false, cancelled: false } };
+      owner.release = () => { if (owners.delete(owner)) authoritativeQueued--; };
+      owners.add(owner); authoritativeQueued++; report();
+      return enqueue(async () => {
+        if (owner.state.cancelled) return stale;
+        owner.state.started = true;
+        let locked = false;
+        try {
+          if (g !== gen || unavailable() || !clean() || !valid() ||
+              weeks.some(w => tokOf(known[w.week_monday]) !== tokOf(w))) return stale;
+          keys.forEach(k => inFlight.add(k)); locked = true;
+          // A single timestamp for this tap, including sub-millisecond precision. A lost
+          // response is confirmed by the decision AND every version, stamp and body.
+          const stamp = d.now().replace(/Z$/, String(100 + Math.floor(Math.random() * 900)) + "Z");
+          const millis = s => Date.parse(s.replace(/(\.\d{3})\d+/, "$1"));
+          const sameStamp = s => typeof s === "string" && millis(s) === millis(stamp) &&
+            ((s.split(".")[1] || "").match(/^\d+/)?.[0] || "").padEnd(6, "0") === stamp.slice(20, 26);
+          const body = JSON.stringify({ p_request: request, p_weeks: weeks, p_cascades: cascades, p_stamp: stamp });
+          const reply = await req(d.url + "/rest/v1/rpc/accept_shift_trade", { method: "POST", headers: wh(), body }, T.write);
+          if (g !== gen) return stale;
+          if (reply.status === 404 || reply.body?.code === "PGRST202") return { ok: false, reason: "missing" };
+          if (kindOf(reply) === "auth") { deadToken = token; return { ok: false, reason: "auth" }; }
+          if (!reply.ok && (reply.status === 409 || ["rejected", "refused"].includes(kindOf(reply)))) return stale;
+          const decided = r => r && r.id === request.id && r.status === "accepted" && sameStamp(r.reviewed_at);
+          const complete = rows => Array.isArray(rows) && rows.length === weeks.length && weeks.every(w =>
+            rows.some(r => r && r.week_monday === w.week_monday && r.version === w.version + 1 &&
+              sameStamp(r.updated_at) && canon(r.data) === canon(w.data)));
+          let rows = reply.body?.weeks;
+          if (!reply.ok || !decided(reply.body) || !complete(rows)) {
+            const read = await req(d.url + "/rest/v1/shift_trade_requests?id=eq." + request.id + "&select=id,status,reviewed_at",
+              { method: "GET", headers: wh() }, T.read);
+            if (g !== gen) return stale;
+            const unknown = { ok: false, reason: "unknown" };
+            if (!read.ok || !Array.isArray(read.body) || read.body.length !== 1 || !decided(read.body[0])) return unknown;
+            rows = await readSome(keys);
+            if (g !== gen || !complete(rows)) return unknown;
+          }
+          // Adopt only receipts for the complete transaction. Never push a partly
+          // applied schedule. A simultaneous local edit gets the usual conflict notice.
+          const next = Object.assign({}, d.getState()), moved = keys.filter(k => canon(next[k]) !== known[k].canon);
+          if (!moved.length) { try { beforeCommit(); } catch (e) { log("Trade undo unavailable", e); } }
+          for (const row of rows) {
+            const k = row.week_monday;
+            confirm(row.week_monday, row, true);
+            next[k] = clone(row.data);
+          }
+          if (moved.length) {
+            moved.forEach(k => { adoptEpoch[k] = ++epoch; conflicts = conflicts.filter(c => c.k !== k).concat([{ k, at: d.nowMs() }]); });
+          }
+          d.commit(next);
+          if (moved.length && d.onAdopted) { try { d.onAdopted(moved); } catch (e) { log("Trade adoption callback failed", e); } }
+          return { ok: true, reviewed_at: stamp, moved };
+        } finally {
+          if (locked && gen === g) keys.forEach(k => inFlight.delete(k));
+          owner.release(); report();
+        }
+      });
+    },
     // First load seeds; a later load (signing in again) is a pull — and then
     // sends what's pending.
     // (A5f: the caller has its answer by the deadline; a load still queued

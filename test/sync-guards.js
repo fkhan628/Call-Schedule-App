@@ -1263,7 +1263,7 @@ check("prefs audit never logs the plaintext email (masked only)",
     try {
       acceptFn = vm.runInContext(`(function (env) {
         const { schedule, surgeons, showToast, detectCascadeChanges, setTradeRequests, logAudit,
-                pushUndo, updateSchedule, scheduleRef, schedEditable, addNotification, sendEmailNotif, schedulerAdminIds, confirm,
+                pushUndo, updateSchedule, scheduleRef, schedSyncRef, schedEditable, addNotification, sendEmailNotif, schedulerAdminIds, confirm,
                 silvisActive, silvisBlock, silvisRefuse, sessionEpochRef } = env;
         return (async (req) => {${body}});
       })`, sandbox, { filename: "accept-trade-extract.js" });
@@ -1314,16 +1314,17 @@ check("prefs audit never logs the plaintext email (masked only)",
       check("stale trade (return leg elapsed) → refused with ZERO writes",
         fetchStub.calls.length === 0 && t.log.schedWrites === 0
         && t.log.toasts.length === 1 && /already passed/.test(t.log.toasts[0].msg));
-      // GREEN: valid future trade → status PATCH attempted and swap applied
+      // A future shift can reach the transaction. SE-K executes the complete engine.
       t = mkEnv();
       t.env.schedule = { [futureMon]: { dayCall: "s9", nights: { tue: "s1", wed: "s2" }, off: null } };
       t.env.scheduleRef = { current: t.env.schedule };
-      fetchStub = stubFetch([{ m: "PATCH", url: "shift_trade_requests", json: [{ id: 9 }] }]);
+      t.env.schedSyncRef = { current: { acceptTrade: async (r, cs, target, valid, before) => {
+        if (!valid() || target[futureMon].nights.tue !== "s2") return {ok:false};
+        before(); t.log.schedWrites++; return {ok:true};
+      } } };
       await acceptFn(t.env)(baseReq(futureMon));
-      check("valid future trade → status PATCH attempted and swap applied",
-        writesIn(fetchStub).length === 1 && t.log.schedWrites === 1 && t.log.undo === 1
-        && !t.log.toasts.some(x => /already passed/.test(x.msg)),
-        `writes=${writesIn(fetchStub).length} sched=${t.log.schedWrites} toasts=${JSON.stringify(t.log.toasts)}`);
+      check("valid future trade reaches the atomic acceptance with the assigned shift",
+        t.log.schedWrites === 1 && t.log.undo === 1 && !t.log.toasts.some(x => /already passed/.test(x.msg)), JSON.stringify(t.log));
       // RED (sync v2, stale intents): the proposer no longer holds the shift —
       // someone changed the week since the trade was proposed (v2's pull now
       // shows that here). Refused BEFORE the status PATCH: the trade stays
@@ -2410,7 +2411,7 @@ ${chainSrc}
         afterBE("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);")),
       deny: fnBE("sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
         afterBE("  const denyVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);")),
-      accept: fnBE("showToast, schedEditable, scheduleRef, surgeons, schedule, detectCascadeChanges, silvisActive, silvisBlock, silvisRefuse, confirm, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, logAudit, pushUndo, updateSchedule, schedulerAdminIds, sessionEpochRef, addNotification, sendEmailNotif, fetch",
+      accept: fnBE("showToast, schedEditable, scheduleRef, schedSyncRef, surgeons, schedule, detectCascadeChanges, silvisActive, silvisBlock, silvisRefuse, confirm, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, logAudit, pushUndo, updateSchedule, schedulerAdminIds, sessionEpochRef, addNotification, sendEmailNotif, fetch",
         afterBE("  const acceptTradeRequest = useCallback(", ", [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);")),
       decline: fnBE("SUPABASE_URL, dbAuthHeaders, console, showToast, setTradeRequests, logAudit, sessionEpochRef, sendEmailNotif, userProfile, surgeons, mySurgeon, addNotification, fetch",
         afterBE("  const declineTradeRequest = useCallback(", ", [addNotification, sendEmailNotif, userProfile, surgeons, mySurgeon]);")),
@@ -2440,6 +2441,10 @@ ${chainSrc}
         // the accept: the trade still holds (FAK holds the Tuesday), no cascades, nothing Silvis
         schedule: {}, scheduleRef: { current: { "2099-01-05": { dayCall: "s3", nights: { tue: "s6" }, off: null } } }, schedEditable: () => true, detectCascadeChanges: () => [],
         silvisActive: false, silvisBlock: () => null, silvisRefuse: () => false, pushUndo: () => {}, updateSchedule: () => ev.push("schedule write"),
+        schedSyncRef: {current:{acceptTrade:async (req,cs,target,valid,before)=>{
+          if (cross) ep.current++; else { before();ev.push("schedule write"); }
+          return {ok:true};
+        }}},
       };
       const fn = mk[which] ? mk[which](env) : null;
       if (!fn) return null;
@@ -2464,10 +2469,10 @@ ${chainSrc}
     const sameSession = Object.keys(SAID).every((w) => {
       const ev = out[w].one; if (!ev) return false;
       const t = ev.indexOf(SAID[w]), n = firstAt(ev, /^notice /), l = ev.indexOf("list"), wr = firstAt(ev, /^(time off|schedule write)$/);
-      return ev.filter((e) => e.startsWith("toast ")).length === 1 && l >= 0 && t > l && n > t && (w === "deny" || w === "decline" ? wr === -1 : wr > t);
+      return ev.filter((e) => e.startsWith("toast ")).length === 1 && l >= 0 && t > l && n > t && (w === "deny" || w === "decline" ? wr === -1 : w === "accept" ? wr >= 0 && wr < l : wr > t);
     });
     const crossed = Object.keys(SAID).every((w) => { const ev = out[w].crossed; return !!ev && !ev.some((e) => /^(toast|notice|email|list|time off|schedule write)/.test(e)); });
-    check("BE3 the REAL approve / deny / accept / decline / revoke, in one session: ONE success toast each, after the list update, before the time off / swap is written and before the first notice (AA3's order — a notice failure is the last word); the session changing while the status write is out: nothing said (no toast, notice, e-mail or list update)",
+    check("BE3 the REAL approve / deny / accept / decline / revoke, in one session: ONE success toast each, after the list update, after the trade commits or before the time off write and before the first notice (AA3's order — a notice failure is the last word); the session changing while the status write is out: nothing said (no toast, notice, e-mail or list update)",
       sameSession && crossed, JSON.stringify(out).slice(0, 2400));
     const rv = out.revoke.one || [];
     check("BE3 the revoke's notice names the surgeon (data.surgeon_id — the bell's member filter), as approve's and deny's do: the person whose vacation was revoked sees it",
@@ -2722,7 +2727,7 @@ ${chainSrc}
     return src.slice(s0 + START.length, e0);
   };
   const blockBody = cut("const silvisBlock = useCallback((id, mondayStr, slotKey, wk) => {", "}, [silvisActive, silvisFakId, silvisDays]);", "silvisBlock");
-  const refuseBody = cut("const silvisRefuse = useCallback((reasons) => {", "}, [isScheduler, userProfile]);", "silvisRefuse");
+  const refuseBody = cut("const silvisRefuse = useCallback((reasons, deferAudit) => {", "}, [isScheduler, userProfile]);", "silvisRefuse");
   const editorBody = cut("    // silvisBusy: any change that puts FAK on a Silvis primary day is refused", "    // Safety confirmation if many changes at once", "saveWeekEdits silvisBusy block");
   if (blockBody && refuseBody && editorBody) {
     let mk;
@@ -2730,7 +2735,7 @@ ${chainSrc}
       mk = vm.runInContext(`(function (env) {
         const { silvisActive, silvisFakId, silvisDays, nameOf, isScheduler, userProfile, showToast, confirm, alert, logAudit } = env;
         const silvisBlock = (id, mondayStr, slotKey, wk) => {${blockBody}};
-        const silvisRefuse = (reasons) => {${refuseBody}};
+        const silvisRefuse = (reasons, deferAudit) => {${refuseBody}};
         // (the block reads the week AS WRITTEN, the editor's merge "next", against the old week)
         return (next, oldWk, mondayStr) => {${editorBody}
           return "CONTINUED"; };
@@ -3027,9 +3032,9 @@ ${chainSrc}
     count("rule silvisBusy (internal views only)") === 1 && count("sign in to refresh") === 1);
   check("the warnings memo and the marker list are gated OFF public mode",
     count("if (!silvisActive || isPublicMode) return [];") === 2);
-  check("accept path: the silvisBusy check sits BEFORE the fail-closed status PATCH (a refused trade stays pending)", (() => {
+  check("accept path: the silvisBusy check sits BEFORE the trade transaction (a refused trade stays pending)", (() => {
     const i = src.indexOf("const acceptTradeRequest = useCallback(");
-    const a = src.indexOf("if (silvisRefuse(hits)) return;", i), b = src.indexOf("Fail-closed status write", i);
+    const a = src.indexOf("if (silvisRefuse(hits, record =>", i), b = src.indexOf("Fail-closed status write", i);
     return i !== -1 && a !== -1 && b !== -1 && a < b;
   })());
   check("propose path: refused BEFORE the shift_trade_requests insert; the card previews the conflict (legs + cascades); pending rows carry the badge",
@@ -24261,7 +24266,7 @@ await (async () => {
   const geSrc = after("  const schedEditable = ", "\n  };\n");
   const geFn = geSrc ? fnIn("schedSyncRef, showToast, setReauthNeeded, staleTokenWarn, jwtIsFresh", geSrc + "\n  }") : null;
   if (!geFn) { check("SE-A schedEditable is extractable", false, "anchor / compile"); return; }
-  const ge = (blocked) => { const r = { toasts: 0 }; r.ok = geFn({ schedSyncRef: { current: { isSeeded: () => true, authBlocked: () => blocked } }, showToast: () => { r.toasts++; }, setReauthNeeded: () => {}, staleTokenWarn: true, jwtIsFresh: () => false })(); return r; };
+  const ge = (blocked) => { const r = { toasts: 0 }; r.ok = geFn({ schedSyncRef: { current: { isSeeded: () => true, authBlocked: () => blocked, jobPending: () => null } }, showToast: () => { r.toasts++; }, setReauthNeeded: () => {}, staleTokenWarn: true, jwtIsFresh: () => false })(); return r; };
   check("SE-A A7(3) the soft warning is NOT an edit gate: with it set (the token stale by the clock) an edit is allowed; only the server's 401 (authBlocked) refuses",
     ge(false).ok === true && ge(false).toasts === 0 && ge(true).ok === false, JSON.stringify([ge(false), ge(true)]));
   check("SE-A A7(3) signing out (the session boundary, crossed before signing out) and a renewed sign-in both drop the soft warning",
@@ -24613,20 +24618,8 @@ await (async () => {
   check("SE-R A17(c) no unexpected error in any run: no console.error (the component's context, config.js's auth), no caught callback error in an engine", watchR.unexpected().length === 0, watchR.unexpected().slice(0, 3).join(" | "));
 })().catch(ex => check("SE-R harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
-// SE-K. Sync v2 trade accept, re-checked at commit (11/n, A13; A17(b)), EXECUTED.
-// The real acceptTradeRequest and the real detectCascadeChanges, sliced by
-// their anchors and run in a FRESH context (a free identifier throws instead
-// of resolving to a sandbox global), with helpers.js / config.js's real
-// fmt, shiftStartDate, SHIFT_LABELS and message composers. The status PATCH
-// is scripted: while it is in flight the mirror (scheduleRef) changes the way
-// a pull adopting someone else's week changes it — by value, from a stub, and
-// once from the REAL engine pulling the emulated table. The compensating
-// PATCH answers one row, zero rows, a 500, or throws. The render's `schedule`
-// handed in is deliberately STALE (it gives no cascades), so a read of it
-// shows as a wrong cascade set. Every request, confirm, toast, audit line,
-// console.error, trade-status setter, undo step, schedule write and notice
-// is recorded; console.error is expected only where a check names it.
-console.log("\nSE-K. sync v2 trade accept re-checked at commit (A13), executed");
+// SE-K. Atomic trade acceptance with the real handler, cascade planner and sync engine.
+console.log("\nSE-K. Atomic trade acceptance");
 await (async () => {
   const nsrcK = src.replace(/\r\n/g, "\n");
   const after = (start, end) => { const i = nsrcK.indexOf(start); if (i < 0 || nsrcK.indexOf(start, i + 1) !== -1) return null; const e = nsrcK.indexOf(end, i + start.length); return e < 0 ? null : nsrcK.slice(i + start.length, e); };
@@ -24637,7 +24630,7 @@ await (async () => {
   const { createFakeWeeksTable } = require("./fake-weeks-table.js");
   const accSrc = after("  const acceptTradeRequest = useCallback(async (req) => {", "\n  }, [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);");
   const dcSrc = after("  const detectCascadeChanges = useCallback((sched, req) => {", "\n  }, [surgeons]);");
-  const accFn = accSrc && fnK("fmt, shiftStartDate, showToast, schedEditable, scheduleRef, detectCascadeChanges, surgeons, silvisActive, silvisBlock, silvisRefuse, confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, tradeAcceptMsg, logAudit, pushUndo, updateSchedule, addNotification, sendEmailNotif, SHIFT_LABELS, schedulerAdminIds, cascadeMsg, schedule, sessionEpochRef", "async (req) => {" + accSrc + "\n  }");
+  const accFn = accSrc && fnK("fmt, shiftStartDate, showToast, schedEditable, scheduleRef, schedSyncRef, detectCascadeChanges, surgeons, silvisActive, silvisBlock, silvisRefuse, confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, tradeAcceptMsg, logAudit, pushUndo, updateSchedule, addNotification, sendEmailNotif, SHIFT_LABELS, schedulerAdminIds, cascadeMsg, schedule, sessionEpochRef", "async (req) => {" + accSrc + "\n  }");
   const dcFn = dcSrc && fnK("surgeons, SHIFT_LABELS", "(sched, req) => {" + dcSrc + "\n  }");
   if (!accFn || !dcFn) { check("SE-K acceptTradeRequest and detectCascadeChanges are extractable", false, JSON.stringify({ acc: !!accFn, dc: !!dcFn })); return; }
   const HK = vm.runInContext("({ fmt, shiftStartDate, SHIFT_LABELS, tradeAcceptMsg, cascadeMsg })", sandbox);
@@ -24655,168 +24648,105 @@ await (async () => {
     return_week: W2, return_shift: "dayCall", status: "pending" };
   const sig = (cs) => JSON.stringify(cs.map(c => [c.week, c.shiftKey, c.from, c.to]));
   const WANT = JSON.stringify([[W1, "tue", "s2", "s1"], [W2, "tue", "s1", "s2"]]);
-  const with1 = (base, k, row) => Object.assign({}, base, { [k]: row });
   check("SE-K setup: the real detectCascadeChanges gives this trade its two cascades on the mirror and NONE on the stale render copy (so reading the render shows up)",
     sig(detect(MIRROR(), REQ)) === WANT && detect(STALE(), REQ).length === 0, JSON.stringify([detect(MIRROR(), REQ), detect(STALE(), REQ)]));
 
-  const resp = (status, json) => ({ ok: status >= 200 && status < 300, status, json: async () => json, text: async () => JSON.stringify(json) });
-  // One component instance. o.during(ref): runs while the status PATCH is in
-  // flight. o.back: how the compensating PATCH answers (one row by default).
-  const world = (o = {}) => {
-    const w = { reqs: [], confirms: [], toasts: [], audits: [], errors: [], trades: [], undo: 0, writes: 0, notes: [], emails: [], silvis: [] };
-    const ref = o.ref || { current: MIRROR() };
-    let list = [Object.assign({}, REQ)];
-    w.ref = ref;
-    const env = {
-      fmt: HK.fmt, shiftStartDate: HK.shiftStartDate, SHIFT_LABELS: HK.SHIFT_LABELS, tradeAcceptMsg: HK.tradeAcceptMsg, cascadeMsg: HK.cascadeMsg,
-      showToast: (m, tone) => w.toasts.push([String(m), tone]), schedEditable: () => true, scheduleRef: ref, surgeons: SURG, schedule: STALE(), detectCascadeChanges: detect,
-      silvisActive: true, silvisBlock: (id, mon, sk, row) => { w.silvis.push(row === ref.current[mon] ? "mirror" : "other"); return null; }, silvisRefuse: (hits) => hits.length > 0,
-      confirm: (m) => { w.confirms.push(String(m)); return true; },
-      SUPABASE_URL: "https://x.supabase.co", dbAuthHeaders: () => ({ apikey: "ANON", Authorization: "Bearer TOK" }),
-      console: { error: (...a) => w.errors.push(a.map(String).join(" ")), warn: () => {}, log: () => {} },
-      setTradeRequests: (f) => { list = f(list); w.trades.push(list.find(r => r.id === REQ.id).status); },
-      logAudit: (action, summary, details) => w.audits.push({ action, summary, details }),
-      pushUndo: () => { w.undo++; },
-      updateSchedule: (fn) => { const cur = ref.current, next = fn(cur); if (next !== cur) { w.writes++; ref.current = next; } return next; }, // the real one's contract
-      addNotification: async (type, title, msg, data, targets) => { w.notes.push(type); },
-      sendEmailNotif: (type) => { w.emails.push(type); },
-      schedulerAdminIds: ["s9"],
-      sessionEpochRef: { current: 0 }, // (21/n: the accept's session at the tap — one session here; SE-X20 crosses one)
-      fetch: async (url, init) => {
-        const r = { url: String(url), method: (init && init.method) || "GET", headers: (init && init.headers) || {}, body: init && init.body ? JSON.parse(init.body) : null };
-        w.reqs.push(r);
-        if (/\/rest\/v1\/shift_trade_requests\?id=eq\.42&status=eq\.pending$/.test(r.url)) {
-          if (o.during) { await null; await o.during(ref); }
-          return resp(200, [Object.assign({}, REQ, { status: "accepted" })]);
-        }
-        if (/\/rest\/v1\/shift_trade_requests\?id=eq\.42&status=eq\.accepted$/.test(r.url)) {
-          if (o.back === "throw") throw new TypeError("Failed to fetch");
-          if (o.back === "http") return resp(500, { message: "upstream" });
-          return resp(200, o.back === "none" ? [] : [Object.assign({}, REQ, { status: "pending", reviewed_at: null })]);
-        }
-        throw new Error("unrouted request: " + r.method + " " + r.url);
-      },
-    };
-    w.run = async (req) => { await accFn(env)(Object.assign({}, req || REQ)); return w; };
+  const createSchedSyncK = se.compileEngine(se.extractEngine(src)), internalK = [];
+  const run = async (o = {}) => {
+    const data = o.data || MIRROR(), trade = o.trade || REQ, ref = { current: {} };
+    const t = createFakeWeeksTable({baseUrl:"https://x.supabase.co",anonKey:"ANON",users:{TOK:"user-a"},
+      rows:Object.keys(data).map(k=>({week_monday:k,data:data[k],version:2,updated_at:"2026-10-01T08:00:00.000Z"}))});
+    const w = {t, ref, notes:[], emails:[], toasts:[], audits:[], confirms:[], silvis:[], undo:0, status:"pending", errors:[]};
+    const refuse = fnK("isScheduler,userProfile,confirm,logAudit",after("  const silvisRefuse = useCallback(", ", [isScheduler, userProfile]);"));
+    const h = () => ({apikey:"ANON",Authorization:"Bearer TOK"});
+    const eng = w.eng = createSchedSyncK({getState:()=>ref.current,commit:n=>{ref.current=n;},fetch:(u,i)=>t.fetch(u,i),
+      url:"https://x.supabase.co",writeHeaders:h,readHeaders:h,anonHeaders:h,canWrite:()=>true,token:()=>"TOK",userId:()=>"s2",
+      now:()=>new Date().toISOString(),nowMs:()=>Date.now(),onStatus:()=>{},onToast:m=>w.toasts.push(m),onWipeBlocked:()=>{},
+      onInternalError:e=>internalK.push(String(e)),log:watchK.log});
+    await eng.load();
+    Object.assign(w, require("./fake-trade.js")(t,trade,{...o,
+      before:async d=>{if(o.before)await o.before(w,d);},after:async receipt=>{if(o.after)await o.after(w,receipt);}}));
+    if (o.loaded) o.loaded(w);
+    const accept = accFn({
+      fmt:HK.fmt,shiftStartDate:HK.shiftStartDate,SHIFT_LABELS:HK.SHIFT_LABELS,tradeAcceptMsg:HK.tradeAcceptMsg,cascadeMsg:HK.cascadeMsg,
+      showToast:m=>w.toasts.push(m),schedEditable:()=>true,scheduleRef:ref,schedSyncRef:{current:eng},surgeons:SURG,schedule:STALE(),
+      detectCascadeChanges:detect,silvisActive:true,silvisBlock:(id,m,k,row)=>{w.silvis.push(row===ref.current[m]);return o.override ? "Silvis conflict" : null;},
+      silvisRefuse:o.override ? refuse({isScheduler:true,confirm:()=>true,logAudit:a=>w.audits.push(a)}) : hits=>!!hits.length,
+      confirm:m=>{w.confirms.push(m);return !o.cancel;},SUPABASE_URL:"https://x.supabase.co",
+      dbAuthHeaders:h,fetch:t.fetch,console:{error:(...a)=>w.errors.push(a.join(" "))},sessionEpochRef:{current:0},
+      setTradeRequests:f=>{w.status=f([trade])[0].status;},logAudit:action=>w.audits.push(action),pushUndo:()=>{w.undo++;},
+      updateSchedule:fn=>{ref.current=fn(ref.current);},schedulerAdminIds:["s9"],
+      addNotification:async type=>w.notes.push(type),sendEmailNotif:type=>w.emails.push(type)
+    });
+    await accept({...trade});
+    if (!o.loaded) { await eng.push(); await eng.idle(); }
     return w;
   };
-  const isAccept = (r) => !!r && r.method === "PATCH" && /status=eq\.pending$/.test(r.url) && !!r.body && r.body.status === "accepted";
-  const isBack = (r) => !!r && r.method === "PATCH" && /\/shift_trade_requests\?id=eq\.42&status=eq\.accepted$/.test(r.url) && JSON.stringify(r.body) === '{"status":"pending","reviewed_at":null}'
-    && r.headers.Prefer === "return=representation" && /Bearer TOK/.test(r.headers.Authorization || "");
-  const applied = (w, extra) => w.reqs.length === 1 && isAccept(w.reqs[0]) && w.writes === 1 && w.undo === 1 && w.trades.join() === "accepted"
-    && w.audits.length === 1 && w.audits[0].action === "trade.accept" && / \(\+2 cascade changes\)$/.test(w.audits[0].summary) && w.audits[0].details.cascades === 2
-    && w.notes.join() === "trade_accepted,schedule_changed,schedule_changed" && w.emails.length === 3 && w.errors.length === 0
-    // (UX 2026-10-19, BE3: an accept that lands says so, once — with the cascades it moved; it said nothing before)
-    && w.toasts.length === 1 && w.toasts[0][0] === "Trade accepted — the schedule is updated (2 other shifts moved too)." && w.toasts[0][1] === "success"
-    && w.ref.current[W1].dayCall === "s2" && w.ref.current[W1].nights.tue === "s1" && w.ref.current[W2].dayCall === "s1" && w.ref.current[W2].nights.tue === "s2"
-    && w.ref.current[W1].off === "s7" && w.ref.current[W2].off === "s7" && (!extra || extra(w));
-  // Not applied: the status PATCH, then the compensating one; nothing else.
-  // (Compared canonically: a mirror the engine seeded holds jsonb key order.)
-  const canonK = (x) => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, kk) => { o[kk] = v[kk]; return o; }, {}) : v));
-  const unapplied = (w, adopted) => w.reqs.length === 2 && isAccept(w.reqs[0]) && isBack(w.reqs[1]) && w.writes === 0 && w.undo === 0 && w.notes.length === 0 && w.emails.length === 0
-    && canonK(w.ref.current) === canonK(adopted) && w.audits.length === 1 && w.audits[0].action === "trade.accept_unapplied" && w.toasts.length === 1
-    && /^This trade was not applied — the schedule for those shifts changed while it was being accepted\./.test(w.toasts[0][0]) && w.toasts[0][1] === "error";
-  const reverted = (w, adopted) => unapplied(w, adopted) && w.trades.join() === "pending" && w.audits[0].details.reverted === true && /set back to pending$/.test(w.audits[0].summary)
-    && /pending again/.test(w.toasts[0][0]) && !/still marked accepted/.test(w.toasts[0][0]) && w.errors.length === 0;
-  const show = (w) => JSON.stringify({ reqs: w.reqs.map(r => r.method + " " + r.url.replace(/^.*\/rest\/v1\//, "") + " " + JSON.stringify(r.body)), writes: w.writes, undo: w.undo, trades: w.trades,
-    audits: w.audits.map(a => a.action + ":" + (a.details && a.details.reverted)), notes: w.notes, toasts: w.toasts.map(t => t[0].slice(0, 90)), errors: w.errors, confirms: w.confirms.length, silvis: w.silvis });
-
-  // GREEN: nothing changes while the status PATCH is in flight.
-  const g1 = await world().run();
-  check("SE-K nothing changes during the status PATCH → applied: the two cascades the confirm listed come from the MIRROR (not the stale render), and land with both legs in ONE schedule write after ONE undo step; accepted locally, audited (+2 cascade changes), the trade notice + both cascade notices + 3 emails; one success toast (BE3), no error",
-    applied(g1, (w) => w.confirms.length === 1 && w.confirms[0].includes("BBB is now Service Week — Tue Night moves to AAA") && w.confirms[0].includes("AAA is now Service Week — Tue Night moves to BBB")
-      && w.silvis.length === 4 && w.silvis.every(x => x === "mirror")), show(g1));
-  const adoptW3 = with1(MIRROR(), W3, wk("s7", ["s1", "s2", "s3", "s4", "s6"], "s5"));
-  const g2 = await world({ during: (ref) => { ref.current = with1(ref.current, W3, adoptW3[W3]); } }).run();
-  check("SE-K a week the trade doesn't touch is adopted during the PATCH → still applied, onto the LATEST mirror: the adopted week survives the commit",
-    applied(g2, (w) => w.ref.current[W3].dayCall === "s7" && w.ref.current[W3].off === "s5"), show(g2));
-  // A cascade can move the very slot a leg fills: DDD (s4, who also has the
-  // Thu night) gives W1's Wed night to AAA, that week's service-week holder,
-  // and the cascade hands it on to the off surgeon EEE (s5). Its `from` is AAA
-  // once the leg lands, not DDD as the mirror shows it now.
-  const ONE = Object.assign({}, REQ, { from_surgeon_id: "s4", to_surgeon_id: "s1", from_surgeon_name: "DDD", to_surgeon_name: "AAA", shift_key: "wed", shift_label: "Wed Night", return_week: null, return_shift: null });
-  const g3w = world({ ref: { current: with1(MIRROR(), W1, wk("s1", ["s3", "s2", "s4", "s4", "s6"], "s5")) } }), g3 = await g3w.run(ONE);
-  check("SE-K a cascade that moves a slot the leg just filled (Wed night → the service-week holder → the off surgeon) is checked as it stands AFTER the legs → applied: one write, the Wed night is EEE's, one cascade notice; no refusal",
-    g3.reqs.length === 1 && isAccept(g3.reqs[0]) && g3.writes === 1 && g3.undo === 1 && g3.ref.current[W1].nights.wed === "s5" && g3.ref.current[W1].dayCall === "s1" && g3.ref.current[W1].off === "s7"
-      && g3.confirms.length === 1 && /Wed Night moves to EEE \(off surgeon\)/.test(g3.confirms[0]) && /EEE will be notified/.test(g3.confirms[0])
-      && g3.notes.join() === "trade_accepted,schedule_changed" && / \(\+1 cascade change\)$/.test(g3.audits[0].summary) && g3.errors.length === 0
-      && g3.toasts.length === 1 && g3.toasts[0][0] === "Trade accepted — the schedule is updated (1 other shift moved too).", show(g3)); // (UX 2026-10-19, BE3: it says so, once)
-
-  // RED: a pull adopts a change to what the trade needs while the PATCH is in flight.
-  const during = (k, row) => ({ adopted: with1(MIRROR(), k, row), during: (ref) => { ref.current = with1(ref.current, k, row); } });
-  const cases = [
-    ["the primary leg's holder (W1's service week is someone else's now)", during(W1, wk("s7", ["s3", "s2", "s4", "s5", "s6"], "s1"))],
-    ["the return leg's holder (W2's service week is someone else's now)", during(W2, wk("s7", ["s4", "s1", "s3", "s5", "s6"], "s2"))],
-    ["a confirmed cascade's `from` (W2's Tue night is someone else's now)", during(W2, wk("s2", ["s4", "s7", "s3", "s5", "s6"], "s1"))],
-    ["the cascade SET (W1's weekend is BBB's now: a third cascade, while both legs and every confirmed `from` still hold)", during(W1, wk("s1", ["s3", "s2", "s4", "s5", "s2"], "s6"))],
-  ];
-  check("SE-K setup: the last case really keeps both legs and both confirmed cascades' `from`, and only adds a cascade",
-    (() => { const a = cases[3][1].adopted, cs = detect(a, REQ); return a[W1].dayCall === "s1" && a[W2].dayCall === "s2" && a[W1].nights.tue === "s2" && a[W2].nights.tue === "s1" && cs.length === 3 && sig(cs) !== WANT; })(),
-    JSON.stringify(detect(cases[3][1].adopted, REQ)));
-  for (const [what, c] of cases) {
-    const r = await world({ during: c.during }).run();
-    check(`SE-K a pull adopts a change to ${what} during the status PATCH → NOT applied: no undo step, no schedule write (the screen keeps the adopted week), no notice or email; the request is PATCHed back to pending (?status=eq.accepted, return=representation) and, one row back, shown pending; one audit line, one toast`,
-      reverted(r, c.adopted), show(r));
+  const quiet = w => !w.undo && !w.notes.length && !w.emails.length && !w.audits.length && w.status === "pending" && !w.errors.length;
+  const summary = w => JSON.stringify([w.status,w.calls.map(r=>r.method),w.toasts,w.notes,w.errors,w.eng.pending()]);
+  const noSplit = w => w.t.log.every(r=>r.method==="GET") && w.calls.every(r=>r.method!=="PATCH");
+  const peer = (w,k) => { const row=w.t.get(k);row.data.nights.tue="s7";row.version++;w.t.put(row); };
+  const refused = await run({before:w=>peer(w,W2)});
+  check("SE-K A1 conflict after acceptance is tapped on leg two leaves leg one, both cascades and status untouched",
+    quiet(refused) && noSplit(refused) && refused.decision.status==="pending" && refused.calls.length===1 &&
+    refused.t.get(W1).version===2 && refused.t.get(W2).data.nights.tue==="s7" && /not applied/.test(refused.toasts[0]),summary(refused));
+  for (const kind of ["version","stamp","decision","deleted"]) {
+    const w = await run({before:(w,d)=>{
+      const r=w.t.get(W1);
+      if (kind==="decision") d.status="declined";
+      else if (kind==="deleted") w.t.del(W1);
+      else { if(kind==="stamp") r.updated_at="2026-10-02T01:00:00Z"; else r.version++;w.t.put(r); }
+    }});
+    check("SE-K A1 abort the entire transaction on changed "+kind,quiet(w)&&noSplit(w)&&w.calls.length===1&&w.t.get(W2).version===2,summary(w));
   }
-  // The compensating PATCH doesn't come back with the one row.
-  for (const [what, back] of [["zero rows", "none"], ["a 500", "http"], ["a thrown request (offline)", "throw"]]) {
-    const c = cases[0][1], r = await world({ during: c.during, back }).run();
-    check(`SE-K …and when setting it back answers ${what}: still NOT applied, the request is NOT shown pending (never accepted locally either), and the toast says it is still marked accepted and needs a manual fix; audited as not reverted; one console.error (expected), one toast (not the generic "Couldn't accept")`,
-      unapplied(r, c.adopted) && r.trades.length === 0 && r.audits[0].details.reverted === false && /still marked accepted/.test(r.audits[0].summary)
-        && /still marked accepted and needs a manual fix/.test(r.toasts[0][0]) && !/pending again/.test(r.toasts[0][0]) && r.errors.length === 1 && /could NOT be set back to pending/.test(r.errors[0]),
-      show(r));
+  for (const lost of [false,true]) {
+    const w=await run({lost,after:w=>check("SE-K A1 no notice, audit, undo or success before "+(lost?"read-back":"reply"),quiet(w)&&!w.toasts.length,summary(w))});
+    const first=w.calls[0];
+    check("SE-K A1 "+(lost?"lost response after commit confirmed by reading status and all weeks":"one serialized RPC commits two legs and cascades")+", no follow-up writes",
+      noSplit(w)&&w.calls.length===(lost?2:1)&&first.method==="POST"&&first.headers.Authorization==="Bearer TOK"&&
+      first.weeks.length===2&&sig(first.cascades)===WANT&&w.silvis.length===4&&w.silvis.every(Boolean)&&w.confirms.length===1&&
+      w.status==="accepted"&&w.undo===1&&w.notes.join()==="trade_accepted,schedule_changed,schedule_changed"&&w.emails.length===3&&
+      w.audits.join()==="trade.accept"&&w.eng.pending().length===0&&w.t.get(W3).version===2&&
+      w.ref.current[W1].dayCall==="s2"&&w.ref.current[W1].nights.tue==="s1"&&w.ref.current[W2].dayCall==="s1"&&
+      w.ref.current[W2].nights.tue==="s2"&&[W1,W2].every(k=>w.t.get(k).version===3&&w.eng.canon(w.t.get(k).data)===w.eng.canon(w.ref.current[k])),summary(w));
   }
-  // Nothing awaits between the re-check and the schedule write (a pause there
-  // could adopt a change after the check — no behaviour here can show that).
-  {
-    const b = accSrc, J = "await acceptRes.json()", iJ = b.indexOf(J), iNow = b.indexOf("const curNow = scheduleRef.current;"), iRet = b.indexOf("return; // no undo, no schedule write, no notifications"), iW = b.indexOf("updateSchedule(p =>");
-    check("SE-K the re-check reads the mirror right after the status PATCH's last await, and nothing awaits from the re-check to the schedule write except inside the not-applied branch (which returns)",
-      iJ > 0 && iNow > iJ && !/\bawait\b/.test(b.slice(iJ + J.length, iNow)) && iRet > iNow && iW > iRet && !/\bawait\b/.test(b.slice(iRet, iW)) && b.indexOf("await", iW) > iW,
-      JSON.stringify({ iJ, iNow, iRet, iW }));
+  const third = {...REQ,return_shift:"wknd"};
+  const three = () => {const d=MIRROR();d[W2].dayCall="s6";d[W2].nights.wknd="s2";d[W2].nights.tue="s7";return d;};
+  for(const conflict of [false,true]){
+    const w=await run({trade:third,data:three(),before:w=>{if(conflict)peer(w,W3);}});
+    check("SE-K A1 a third cascade week "+(conflict?"conflicts and rolls back both legs":"is committed with both legs"),
+      noSplit(w)&&w.calls[0]?.weeks?.length===3&&(conflict?quiet(w)&&w.t.get(W1).version===2&&w.t.get(W2).version===2:
+        w.status==="accepted"&&w.t.get(W3).data.nights.mon==="s7"&&[W1,W2,W3].every(k=>w.t.get(k).version===3)),summary(w));
   }
-
-  // The REAL engine on the emulated table: its pull adopts a peer's change
-  // while the status PATCH is in flight; and, the control, the accepted trade
-  // reaches the table by CAS.
-  let createSchedSyncK = null; try { createSchedSyncK = se.compileEngine(se.extractEngine(src)); } catch (ex) { createSchedSyncK = null; }
-  if (!createSchedSyncK) { check("SE-K the engine is extractable", false, "anchor / compile"); return; }
-  let msK = Date.UTC(2026, 9, 14, 12, 0, 0);
-  const clockK = () => new Date(msK += 1000).toISOString();
-  const internalK = [];
-  const live = async () => {
-    const t = createFakeWeeksTable({ baseUrl: "https://x.supabase.co", anonKey: "ANON", users: { TOK: "user-a", TOK_P: "user-p" }, clock: clockK,
-      rows: [W1, W2, W3].map(k => ({ week_monday: k, data: MIRROR()[k], version: 2, updated_by: "user-a", updated_at: "2026-10-01T08:00:00.000Z" })) });
-    const ref = { current: {} }, toasts = [];
-    const h = () => ({ apikey: "ANON", Authorization: "Bearer TOK" });
-    const eng = createSchedSyncK({ getState: () => ref.current, commit: (n) => { ref.current = n; }, fetch: (u, i) => t.fetch(u, i), url: "https://x.supabase.co",
-      writeHeaders: h, readHeaders: h, anonHeaders: () => ({ apikey: "ANON", Authorization: "Bearer ANON" }), canWrite: () => true, token: () => "TOK", userId: () => "s1", now: clockK, nowMs: () => msK,
-      onStatus: () => {}, onToast: (m) => toasts.push(String(m)), onWipeBlocked: () => {}, onInternalError: (e) => internalK.push(String(e && e.message || e)), log: watchK.log });
-    await eng.load();
-    return { t, ref, eng, toasts };
-  };
-  {
-    const L = await live(), peerTue = wk("s2", ["s4", "s7", "s3", "s5", "s6"], "s1");
-    const w = await world({ ref: L.ref, during: async () => {
-      const row = L.t.get(W2);
-      L.t.put(Object.assign({}, row, { data: peerTue, version: row.version + 1, updated_by: "user-p", updated_at: "2026-10-14T11:00:00+00:00" }));
-      await L.eng.pull();
-    } }).run();
-    const from = L.t.log.length; await L.eng.push(); await L.eng.idle();
-    check("SE-K the REAL engine: its pull adopts a peer's change to W2's Tue night while the status PATCH is in flight → the trade is NOT applied (set back to pending), the table keeps the peer's week and W1 as it was, nothing is pending, and a push sends nothing",
-      reverted(w, Object.assign({}, MIRROR(), { [W2]: L.ref.current[W2] })) && L.eng.canon(L.ref.current[W2]) === L.eng.canon(peerTue) && L.eng.canon(L.t.get(W2).data) === L.eng.canon(peerTue)
-        && L.t.get(W1).data.dayCall === "s1" && L.t.get(W1).version === 2 && L.eng.pending().length === 0 && L.t.log.slice(from).filter(e => e.method !== "GET").length === 0 && L.toasts.length === 0,
-      show(w) + " " + JSON.stringify({ pend: L.eng.pending(), tW2: L.t.get(W2).data.nights, toasts: L.toasts }));
-    const P = await live();
-    const wp = await world({ ref: P.ref }).run();
-    const pend = P.eng.pending().join();
-    await P.eng.push(); await P.eng.idle();
-    const pW = P.t.log.filter(e => e.method === "PATCH");
-    check("SE-K …control: with no change during the PATCH, the accepted trade (both legs + both cascades) is what the engine then sends — W1 and W2 land on the table by CAS (version=eq.2 → 3), W3 untouched",
-      applied(wp) && pend === [W1, W2].join() && pW.length === 2 && pW.every(e => /version=eq\.2/.test(e.url) && e.status === 200)
-        && P.t.get(W1).version === 3 && P.t.get(W2).version === 3 && P.t.get(W3).version === 2
-        && P.t.get(W1).data.dayCall === "s2" && P.t.get(W1).data.nights.tue === "s1" && P.t.get(W2).data.dayCall === "s1" && P.t.get(W2).data.nights.tue === "s2" && P.eng.pending().length === 0 && P.toasts.length === 0,
-      JSON.stringify({ pend, pW: pW.map(e => e.url.replace(/^.*\?/, "") + " " + e.status), v: [W1, W2, W3].map(k => P.t.get(k).version) }));
-  }
+  const missing=await run({missing:true});
+  const missingOverride=await run({missing:true,override:true}), acceptedOverride=await run({override:true});
+  check("SE-K A1 even the scheduler override audit waits for the trade commit",
+    quiet(missingOverride)&&noSplit(missingOverride)&&missingOverride.calls.length===1&&
+    acceptedOverride.audits.join()==="silvis.override,trade.accept",summary(missingOverride)+summary(acceptedOverride));
+  check("SE-K A1 missing function refuses clearly, never falls back",quiet(missing)&&noSplit(missing)&&missing.calls.length===1&&
+    /unavailable.*Nothing was changed/.test(missing.toasts[0])&&missing.t.get(W1).version===2,summary(missing));
+  const truncated=await run({after:(w,receipt)=>{receipt.weeks.pop();}});
+  check("SE-K A1 a partial 200 requires exact read-back before any notice",truncated.calls.length===2&&
+    truncated.calls[1].method==="GET"&&truncated.status==="accepted"&&truncated.notes.length===3&&noSplit(truncated),summary(truncated));
+  const different=await run({lost:true,after:w=>{const row=w.t.get(W2);row.updated_at="2026-10-01T08:00:00Z";w.t.put(row);}});
+  check("SE-K A1 matching bodies with another stamp cannot confirm this tap",quiet(different)&&noSplit(different)&&
+    /confirm/.test(different.toasts[0]),summary(different));
+  const single=await run({trade:{...REQ,return_week:null,return_shift:null}});
+  check("SE-K A1 one-way trade commits just the affected week",single.status==="accepted"&&single.calls[0]?.weeks?.length===1&&
+    single.t.get(W1).data.dayCall==="s2"&&single.t.get(W2).version===2&&noSplit(single),summary(single));
+  const unclear=await run({lost:true,after:w=>peer(w,W2)});
+  check("SE-K A1 accepted status alone cannot confirm a lost response if a peer has already advanced one week",
+    quiet(unclear)&&noSplit(unclear)&&unclear.t.get(W2).version===4&&/confirm/.test(unclear.toasts[0]),summary(unclear));
+  const dirty=await run({loaded:w=>{w.ref.current[W2].isBackup=true;}});
+  check("SE-K A1 an unsaved week is preserved without starting the RPC",quiet(dirty)&&!dirty.calls.length&&dirty.eng.pending().join()===W2,summary(dirty));
+  const cancel=await run({cancel:true});
+  check("SE-K A1 cancel keeps the request pending",quiet(cancel)&&!cancel.calls.length&&cancel.confirms.length===1,summary(cancel));
+  let queued, logAtQueue;
+  const serial=await run({before:async w=>{queued=w.eng.pull();await Promise.resolve();logAtQueue=w.t.log.length;}});
+  check("SE-K A1 a pull waits behind the trade and leaves no ordinary saves",serial.status==="accepted"&&!!queued&&logAtQueue===1&&noSplit(serial)&&!serial.eng.pending().length,summary(serial));
+  const same=await run({trade:{...REQ,return_week:W1,return_shift:"tue"}});
+  check("SE-K A1 two shifts on the same Monday advance it only once",same.status==="accepted"&&same.calls[0]?.weeks?.length===1&&
+    same.t.get(W1).version===3&&same.t.get(W1).data.nights.tue==="s1"&&noSplit(same),summary(same));
   check("SE-K no engine internal error in any run", internalK.length === 0, internalK.join(" | "));
   check("SE-K A17(c) no unexpected error outside the expected ones: nothing on the context's console, no caught callback error in an engine (the handed-in console's errors are asserted per run above)", watchK.unexpected().length === 0, watchK.unexpected().slice(0, 3).join(" | "));
 })().catch(ex => check("SE-K harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
@@ -26544,7 +26474,7 @@ ${fssSrc}
   // ── SW6 the REAL acceptTradeRequest refuses a hidden leg before its status PATCH (D8) ──
   {
     const accSrc = after("  const acceptTradeRequest = useCallback(async (req) => {", "\n  }, [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);");
-    const NAMES = "fmt, shiftStartDate, showToast, schedEditable, scheduleRef, detectCascadeChanges, surgeons, silvisActive, silvisBlock, silvisRefuse, confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, tradeAcceptMsg, logAudit, pushUndo, updateSchedule, addNotification, sendEmailNotif, SHIFT_LABELS, schedulerAdminIds, cascadeMsg, schedule, sessionEpochRef, Date";
+    const NAMES = "fmt, shiftStartDate, showToast, schedEditable, scheduleRef, schedSyncRef, detectCascadeChanges, surgeons, silvisActive, silvisBlock, silvisRefuse, confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, tradeAcceptMsg, logAudit, pushUndo, updateSchedule, addNotification, sendEmailNotif, SHIFT_LABELS, schedulerAdminIds, cascadeMsg, schedule, sessionEpochRef, Date";
     const mk = (ctx) => { try { return accSrc ? vm.runInContext(`(function (env) { const { ${NAMES} } = env; return (async (req) => {${accSrc}\n  }); })`, ctx, { filename: "sw-accept.js" }) : null; } catch (ex) { return null; } };
     const accNew = mk(NEW), accOld = mk(OLD);
     const REQ = (o) => Object.assign({ id: 7, from_surgeon_id: "s1", to_surgeon_id: "s5", from_surgeon_name: "S1", to_surgeon_name: "S5", week_monday: W3, shift_key: "tue", return_week: W2, return_shift: "thu", status: "pending" }, o || {});
@@ -26557,6 +26487,7 @@ ${fssSrc}
           fetch: async () => { w.fetches++; return { ok: true, status: 200, json: async () => [Object.assign({}, req, { status: "accepted" })], text: async () => "" }; },
           SUPABASE_URL: "https://x.supabase.co", dbAuthHeaders: () => ({ apikey: "ANON", Authorization: "Bearer TOK" }), console: quiet, setTradeRequests: () => {}, tradeAcceptMsg: H.tradeAcceptMsg,
           logAudit: () => {}, pushUndo: () => { w.undo++; return {}; }, updateSchedule: (f) => { w.writes++; return f(s); }, addNotification: async () => {}, sendEmailNotif: () => {}, SHIFT_LABELS: H.SHIFT_LABELS,
+          schedSyncRef: {current:{acceptTrade:async (r,cs,target,valid,before)=>{w.fetches++;if(!valid())return {ok:false};before();w.writes++;return {ok:true};}}},
           schedulerAdminIds: ["s6"], cascadeMsg: H.cascadeMsg, schedule: s, sessionEpochRef: { current: 0 }, Date: Dec5 })(req);
       } catch (ex) { w.threw = String(ex).slice(0, 200); }
       return w;
@@ -26564,9 +26495,9 @@ ${fssSrc}
     const a = accNew && await run(accNew, REQ()), b = accNew && await run(accNew, REQ({ from_surgeon_id: "s5", to_surgeon_id: "s1", from_surgeon_name: "S5", to_surgeon_name: "S1", week_monday: W2, shift_key: "thu", return_week: W3, return_shift: "tue" }));
     const o = accOld && await run(accOld, REQ()), ok = accNew && await run(accNew, REQ({ return_week: W1, return_shift: "mon" }));
     const TOLD = "This trade can't be accepted: a holiday 24h row holds that date, so the calendar shows its surgeon there, not this shift. Nothing was changed. Decline it and propose another.";
-    check("SW6 (D8) the real acceptTradeRequest refuses a trade with a hidden leg (the return leg, or the shift given) before its status PATCH: said, no request sent, no write, no Undo step (the trade stays pending)",
+    check("SW6 (D8) the real acceptTradeRequest refuses a trade with a hidden leg (the return leg, or the shift given) before its trade RPC: said, no request sent, no write, no Undo step (the trade stays pending)",
       !!a && !!b && J(a.toasts) === J([TOLD]) && J(b.toasts) === J([TOLD]) && a.fetches + b.fetches === 0 && a.writes + b.writes === 0 && a.undo + b.undo === 0, J({ a, b }));
-    check("SW6 …main accepted it (its status PATCH went out and the swap was written); a trade with real legs is still accepted",
+    check("SW6 …main accepted it (its trade RPC went out and the swap was written); a trade with real legs is still accepted",
       !!o && o.fetches === 1 && o.writes === 1 && !!ok && ok.fetches === 1 && ok.writes === 1 && ok.toasts.every((t) => !/can't be accepted/.test(t)), J({ o, ok }));
   }
 
@@ -27822,14 +27753,14 @@ await (async () => {
   {
     const cut = (a, b) => { const s0 = IS.indexOf(a), e0 = s0 < 0 ? -1 : IS.indexOf(b, s0); return s0 < 0 || e0 < 0 || IS.indexOf(a, s0 + 1) !== -1 ? null : IS.slice(s0 + a.length, e0); };
     const blockBody = cut("const silvisBlock = useCallback((id, mondayStr, slotKey, wk) => {", "}, [silvisActive, silvisFakId, silvisDays]);");
-    const refuseBody = cut("const silvisRefuse = useCallback((reasons) => {", "}, [isScheduler, userProfile]);");
+    const refuseBody = cut("const silvisRefuse = useCallback((reasons, deferAudit) => {", "}, [isScheduler, userProfile]);");
     const editorBody = cut("    // silvisBusy: any change that puts FAK on a Silvis primary day is refused", "    // Safety confirmation if many changes at once");
     let mk = null, err = null;
     try {
       mk = blockBody && refuseBody && editorBody ? vm.runInContext(`(function (env) {
         const { silvisActive, silvisFakId, silvisDays, nameOf, isScheduler, userProfile, showToast, confirm, alert, logAudit } = env;
         const silvisBlock = (id, mondayStr, slotKey, wk) => {${blockBody}};
-        const silvisRefuse = (reasons) => {${refuseBody}};
+        const silvisRefuse = (reasons, deferAudit) => {${refuseBody}};
         return (next, oldWk, mondayStr) => {${editorBody}
           return "CONTINUED"; };
       })`, sandbox, { filename: "dv-editor.js" }) : null;
