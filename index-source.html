@@ -173,6 +173,52 @@
       .month-shifts > div { font-size: 10px !important; }
       .month-shifts { margin-inline: -3px; }
     }
+    /* Day details keep each name opposite its own interval. */
+    .day-detail .shift-copy { display: grid; grid-template-columns: minmax(0,1fr) fit-content(44%); flex: 1; min-width: 0; gap: 3px 10px; overflow-wrap: anywhere; }
+    .day-detail .shift-copy > b { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 20px; text-align: right; }
+    .day-detail .shift-hours { grid-column: 1; font-size: 14px; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+    .day-detail .shift-note { grid-column: 1 / -1; font-size: 13px; color: var(--ui-muted); }
+    #root .day-detail > button { color: var(--ui-white) !important; background: var(--ui-action) !important; border-radius: 10px !important; }
+    #root .day-detail button[aria-label="Close"] { background: var(--ui-page) !important; color: var(--ui-accent) !important; border-radius: 12px; }
+    /* The header reserves its own line for actionable status. Keep the OR size and timestamps. */
+    .schedule-identity { min-width: 0; }
+    .schedule-identity > p { line-height: 1.45; text-transform: none !important; letter-spacing: .15px !important; font-size: 12px !important; }
+    .schedule-identity > p > [role="status"] { display: block; margin: 4px 0 0 !important; overflow-wrap: anywhere; }
+    .schedule-identity > p > [role="status"] > button { min-height: 36px; }
+    .schedule-identity .hdr-errors { min-height: 40px; min-width: 44px; margin-block: 0; font-size: 12px !important; }
+    .schedule-identity [data-testid="hdr-errors-pill"] { padding: 4px 9px !important; }
+    .warning-panel { padding: 12px !important; border-radius: 14px !important; }
+    .warning-panel [data-warn-line] { font-size: 13px !important; border-radius: 8px !important; line-height: 1.35; margin-bottom: 5px !important; }
+    .warning-panel [data-warn-line] > span:nth-child(2):not(:last-of-type) { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .warning-panel [data-warn-line] > button, .warning-panel [role="group"] > button { min-width: 44px !important; min-height: 44px !important; }
+    @media screen and (max-width: 600px) {
+      .warning-panel { padding: 10px !important; }
+      .warning-panel [data-warn-line] { display: grid !important; grid-template-columns: auto minmax(0,1fr) auto; gap: 2px 6px !important; padding: 6px 7px !important; }
+      .warning-panel [data-warn-line] > span:first-child { grid-column: 1; grid-row: 1; font-size: 10px; }
+      .warning-panel [data-warn-line] > span:not(:first-child) { grid-column: 2; }
+      .warning-panel [data-warn-line] > button { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+      .warning-panel [data-warn-line] > [role="group"] { grid-column: 1 / -1; }
+    }
+    /* Mine: identity, next assignment, then personal calendar actions. */
+    .mine-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
+    .mine-identity > div:first-child { font-size: 22px; font-weight: 700; color: var(--ui-ink); letter-spacing: -.5px; }
+    .mine-identity > p { order: 2; flex-basis: 100%; margin: 0 !important; color: var(--ui-muted) !important; }
+    .mine-identity select { min-height: 44px; max-width: 100%; border-radius: 10px !important; }
+    .mine-identity button { min-height: 44px; }
+    #root .mine-next, #root .mine-calendar { background: var(--ui-paper) !important; border-radius: 16px !important; border: 1px solid var(--ui-line) !important; }
+    #root .mine-next > div:first-child { color: var(--ui-service) !important; background: var(--ui-serviceBg) !important; font-size: 13px !important; }
+    .mine-next > div:nth-child(2) { font-variant-numeric: tabular-nums; line-height: 1.4; }
+    .mine-next button, .mine-week button { min-height: 44px; font-size: 13px !important; border-radius: 10px !important; }
+    .mine-calendar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; padding: 14px; margin-bottom: 14px; }
+    .mine-calendar > div:first-child { flex-basis: 100%; color: var(--ui-ink); font-size: 18px; font-weight: 700; }
+    .mine-calendar > a, .mine-calendar > button { display: inline-flex !important; justify-content: center; align-items: center; flex: 1 1 auto; min-height: 44px; font-size: 14px !important; border-radius: 10px !important; padding: 8px 10px !important; }
+    #root .mine-calendar > a, #root .mine-calendar > button:only-of-type { background: var(--ui-action) !important; color: var(--ui-white) !important; }
+    #root .mine-calendar > div:last-child { color: var(--ui-muted) !important; font-size: 13px !important; }
+    @media screen and (max-width: 600px) {
+      .mine-identity { justify-content: space-between; }
+      .mine-identity select { width: 146px !important; }
+      .mine-calendar > button:last-of-type { flex-basis: 100%; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -11067,7 +11113,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           <div style={{width:38,height:38,borderRadius:8,background:"linear-gradient(135deg,#1a6fa8,#2488c8)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"0 2px 6px rgba(26,111,168,0.25)"}}>
             <span style={{color:"#fff",fontSize:15,fontWeight:800,letterSpacing:-0.5,fontFamily:font}}>DSG</span>
           </div>
-          <div>
+          <div className="schedule-identity">
             <h1 style={dk ? {...css.h1, color:dkText} : css.h1}>{isPublicMode ? "DSG Call Schedule" : "Davenport Surgical Group"}</h1>
             <p style={{...css.sub, color: dk ? "#8a9ab0" : "#5d6b78"}}>
               {isPublicMode ? (
@@ -13135,7 +13181,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             ) : null;
             if (shownTotal === 0) return (phoneBar || dismissedBar) ? <div style={{marginBottom:10}}>{phoneBar}{dismissedBar}</div> : null;
             return (
-            <div style={{...css.card,marginBottom:14,background:dk?"#2a1a1a":"#fef8f0",border:"1px solid #e8c0a0"}}>
+            <div className="warning-panel" style={{...css.card,marginBottom:14,background:dk?"#2a1a1a":"#fef8f0",border:"1px solid #e8c0a0"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
                 <div style={{fontSize:13,fontWeight:700,color:"#a5501a"}}>⚠️ Schedule Warnings — {shownTotal}</div>
               </div>
@@ -13554,21 +13600,22 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // ✕, the backdrop and Escape put the focus back on the day cell (closeCalDay); Edit this week
             // closes without that — the week editor it opens is in front, not the cell behind it.
             const close = () => closeCalDay();
-            const row = {display:"flex",alignItems:"flex-start",gap:8,padding:"8px 0",borderTop:`1px solid ${dkCardBorder}`,fontSize:14,lineHeight:1.4,color:dkText};
-            const ico = {width:22,textAlign:"center",flexShrink:0};
+            const row = {display:"flex",alignItems:"center",gap:12,padding:"14px 0",borderTop:"1px solid var(--ui-line)",fontSize:15,lineHeight:1.35,color:"var(--ui-ink)"};
+            const ico = {width:32,height:32,display:"grid",placeItems:"center",borderRadius:10,background:"var(--ui-page)",flexShrink:0};
+            const roleTone = {svc:"service",sat:"service",night:"night",wkndFri:"weekend",wkndSun:"weekend",app:"app",cover:"warning"};
             // Lifted above the update banner by its measured height (calSheetLift; 0 with no banner): the
             // banner wraps to two rows on a 375px phone and used to cover the sheet's bottom lines.
             // data-toast-floor: toasts sit above the sheet, never on its "Edit this week" (toastLiftNow).
             // Tab stays inside it (sheetTabTrap, review fix 2026-10-19: it walked out onto the page behind).
             return (
               <div onClick={close} style={{position:"fixed",inset:0,zIndex:9000,background:"rgba(0,0,0,0.45)",display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
-                <div role="dialog" aria-modal="true" aria-label={`${title} — details`} data-toast-floor="1" onClick={e=>e.stopPropagation()} onKeyDown={sheetTabTrap} tabIndex={-1}
+                <div className="day-detail" role="dialog" aria-modal="true" aria-label={`${title} — details`} data-toast-floor="1" onClick={e=>e.stopPropagation()} onKeyDown={sheetTabTrap} tabIndex={-1}
                   style={{width:"100%",maxWidth:520,maxHeight:"70vh",overflowY:"auto",overscrollBehavior:"contain",WebkitOverflowScrolling:"touch",boxSizing:"border-box",outline:"none",
-                    background:dk?"#1a1f2a":"#fff",borderRadius:"14px 14px 0 0",boxShadow:"0 -6px 24px rgba(0,0,0,0.25)",padding:"10px 16px",
+                    background:"var(--ui-paper)",borderRadius:"22px 22px 0 0",boxShadow:"0 -6px 24px rgba(0,0,0,0.25)",padding:"14px 18px",
                     paddingBottom:"calc(env(safe-area-inset-bottom, 0px) + 16px)",marginBottom:calSheetLift,fontFamily:font}}>
                   <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
                     <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontSize:16,fontWeight:700,color:dk?"#e8e8f0":"#2c5a80"}}>{title}</div>
+                      <div style={{fontSize:20,fontWeight:700,color:"var(--ui-ink)",letterSpacing:-.4}}>{title}</div>
                       {holLabel && <div style={{fontSize:13,fontWeight:600,color:dk?"#f0a060":"#a5501a",marginTop:2}}>{holLabel.emoji} {holLabel.name}</div>}
                     </div>
                     <button autoFocus aria-label="Close" onClick={close}
@@ -13577,12 +13624,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {lines.length === 0 && <div style={{...row,color:dkSubtext}}>No call scheduled for this day.</div>}
                   {lines.map((l, i) => (
                     <div key={i} style={row}>
-                      <span style={ico}>{l.slot === "cover" ? holidayEmoji(l.holiday) : ICON[l.slot]}</span>
-                      <span style={{flex:1,minWidth:0,overflowWrap:"anywhere"}}>
-                        <span style={{color:TONE[l.slot],fontWeight:600}}>{l.label}</span>
-                        {l.who !== null && <>: <b>{l.who}</b></>}
-                        {l.hours && <span style={{color:dkSubtext,fontFamily:mono,fontSize:12,whiteSpace:"nowrap"}}> {l.hours}</span>}
-                        {l.note && <span style={{display:"block",fontSize:12,color:dkSubtext,marginTop:1}}>{l.note}</span>}
+                      <span style={roleTone[l.slot] ? {...ico,background:`var(--ui-${roleTone[l.slot]}Bg)`} : ico}>{l.slot === "cover" ? holidayEmoji(l.holiday) : ICON[l.slot]}</span>
+                      <span className="shift-copy">
+                        <span style={{color:roleTone[l.slot] ? `var(--ui-${roleTone[l.slot]})` : TONE[l.slot],fontWeight:600}}>{l.label}</span>
+                        {l.who !== null && <b> {l.who}</b>}
+                        {l.hours && <span className="shift-hours"> {l.hours}</span>}
+                        {l.note && <span className="shift-note">{l.note}</span>}
                       </span>
                     </div>
                   ))}
@@ -14799,8 +14846,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
         {/* ════════════════ MY SCHEDULE ════════════════ */}
         {view==="myschedule" && !isPublicMode && <>
-          <div style={css.card}>
-            <div style={css.cardT}>My Call Schedule</div>
+          <div className="mine-identity">
+            <div>My Call Schedule</div>
             <p style={{fontSize:13,color:"#5a6a78",margin:"0 0 12px",lineHeight:1.5}}>
               {mineViewId ? <>
                 {`Viewing ${sMap[mineViewId]?.name || mineViewId}'s schedule.`}
@@ -14810,21 +14857,24 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 {isScheduler && " As scheduler, you can view any surgeon's schedule."}
               </>}
             </p>
-            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:16}}>
-              <select value={mineId} onChange={e=>setMineViewId(e.target.value === mySurgeon ? "" : e.target.value)} style={{...css.inp,width:180,fontSize:14}}>
+            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",maxWidth:"100%"}}>
+              <select value={mineId} onChange={e=>setMineViewId(e.target.value === mySurgeon ? "" : e.target.value)} style={{...css.inp,width:180,fontSize:16}} aria-label="Whose schedule">
                 <option value="">Select your name…</option>
                 {surgeons.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
                 {/* A signed-in APP's own name, so their picker shows it instead of the placeholder (picking it = Back to mine) */}
                 {aMap[mySurgeon] && <option value={aMap[mySurgeon].id}>{aMap[mySurgeon].name}</option>}
               </select>
-              {(() => {
+            </div>
+          </div>
+          {(() => {
                 // Subscribe (UX audit 2026-10-19): a surgeon's OWN Mine offers the live calendar-sync feed, which keeps
                 // itself up to date; a downloaded .ics is a one-time copy (its random UIDs add every shift again on a
                 // re-import). Not while viewing a colleague (mineViewId), not for an APP or "admin" (calendar-sync
                 // matches surgeon codes only — an APP's link would 404).
                 const mineFeed = !mineViewId && sMap[mySurgeon] && typeof calendarFeedUrls === "function" ? calendarFeedUrls(SUPABASE_URL, sMap[mySurgeon].name) : null;
                 const dkBtn = dk ? {background:"#0f3460",color:"#e0e0f0",border:"1px solid #2a3a5e"} : {};
-                return <>
+                const calendarLinks = (mineId || mineFeed) && <div className="mine-calendar">
+                  <div>Calendar</div>
                   {mineFeed && <>
                     <a href={mineFeed.webcal} style={{...css.btn(true),padding:"8px 18px",textDecoration:"none",display:"inline-block"}}>📅 Subscribe in Calendar</a>
                     <button onClick={()=>copyText(mineFeed.https, "my")} style={{...css.btn(false),padding:"8px 14px",...dkBtn}}>{copiedUrl==="my" ? "✓ Copied" : "Copy link"}</button>
@@ -14839,10 +14889,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       Subscribed, your calendar updates itself when the schedule changes. On Android or in Google Calendar: Copy link, then Other calendars (+) → From URL. A downloaded copy never updates, and importing it again adds every shift twice.
                     </div>
                   )}
-                </>;
-              })()}
-            </div>
-          </div>
+                </div>;
+                return <>
 
           {mineId && Object.keys(schedule).length > 0 && (() => {
             const myId = mineId;
@@ -15046,7 +15094,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const appIcon = (d) => (d.weekend ? "🌗" : "🌙");
                   const appHours = (d) => (d.weekend ? "7a–7a (24h)" : "5p–7a");
                   return (
-                  <div style={{...css.card, padding:0, overflow:"hidden", marginBottom:16, border:"1px solid "+(dk?"#2a3a48":"#dfe6ec")}}>
+                  <div style={{...css.card, padding:0, overflow:"hidden", marginBottom:16, border:"1px solid "+(dk?"#2a3a48":"#dfe6ec")}} className="mine-next">
                     <div style={{background:dk?"linear-gradient(135deg,#16202c,#1b2735)":"linear-gradient(135deg,#f3f7fb,#e9f1f8)", padding:"9px 14px", borderBottom:"1px solid "+(dk?"#243240":"#e4ebf1"), fontSize:11, fontWeight:800, letterSpacing:0.6, color:dk?"#9fb4c8":"#3a5a78", textTransform:"uppercase"}}>
                       🗓 Next APP Call{myAppDays.length > 0 && <span style={{fontWeight:600}}> · {myAppDays.length} upcoming</span>}
                     </div>
@@ -15090,7 +15138,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
                 {/* Next call at-a-glance — pinned summary of upcoming assignments (a surgeon's; an APP has the card above) */}
                 {!mineApp && (
-                <div style={{...css.card, padding:0, overflow:"hidden", marginBottom:16, border:"1px solid "+(dk?"#2a3a48":"#dfe6ec")}}>
+                <div style={{...css.card, padding:0, overflow:"hidden", marginBottom:16, border:"1px solid "+(dk?"#2a3a48":"#dfe6ec")}} className="mine-next">
                   <div style={{background:dk?"linear-gradient(135deg,#16202c,#1b2735)":"linear-gradient(135deg,#f3f7fb,#e9f1f8)", padding:"9px 14px", borderBottom:"1px solid "+(dk?"#243240":"#e4ebf1"), fontSize:11, fontWeight:800, letterSpacing:0.6, color:dk?"#9fb4c8":"#3a5a78", textTransform:"uppercase"}}>
                     🗓 Next Call
                   </div>
@@ -15173,6 +15221,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     css={css} dk={dk} />
                 )}
 
+                {calendarLinks}
+
                 {/* My Vacations — completed (past) ones hidden; shown in date order */}
                 {myVacsView.length > 0 && (() => {
                   const VAC_LIMIT = 5;
@@ -15237,7 +15287,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
                 {/* My Shifts */}
                 {myShiftsView.map(wk => (
-                  <div key={wk.mStr} style={{...css.card,padding:12,marginBottom:8,border:wk.isBackup?"1px solid #e8d090":"1px solid #e0e4ea"}}>
+                  <div key={wk.mStr} style={{...css.card,padding:12,marginBottom:8,border:wk.isBackup?"1px solid #e8d090":"1px solid #e0e4ea"}} className="mine-week">
                     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,flexWrap:"wrap",gap:4}}>
                       <span style={{fontSize:13,color:wk.isBackup?"#8a6a10":"#1a6fa8",fontWeight:600}}>{weekHead(wk)}</span>
                       {wk.isBackup && <span style={css.backupBanner}>⚡ BACKUP</span>}
@@ -15274,6 +15324,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </>}
               </>
             );
+          })()}
+
+          {(!mineId || Object.keys(schedule).length === 0) && calendarLinks}
+                </>;
           })()}
 
           {/* No weeks to show (UX audit 2026-10-19): this used to leave the page blank. Say which —

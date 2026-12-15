@@ -29569,6 +29569,31 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     grid.includes('className="cal-vac-count"') && src.includes('.month-shifts span[style*="white-space: nowrap"] { display: block;'));
 }
 
+{
+  const detail = src.slice(src.indexOf('className="day-detail"'),src.indexOf("✏️ Edit this week"));
+  check("C4 a day row keeps the holder, hours and coverage note together and the footer stays above banners",
+    detail.includes("marginBottom:calSheetLift") && detail.includes("onKeyDown={sheetTabTrap}") &&
+    detail.includes('className="shift-copy"') && ["{l.label}","{l.who}","{l.hours}","{l.note}","{canEdit && ("].every(x => detail.includes(x)));
+}
+
+{
+  const warnings = src.slice(src.indexOf('className="warning-panel"'),src.indexOf('className="month-head"'));
+  check("C7 status and all three warning lists retain their controls and the choice gets its own phone row",
+    src.includes('className="schedule-identity"') && src.includes('data-testid="hdr-errors"') &&
+    warnings.split('data-warn-line="1"').length === 4 && warnings.split("{warnChoice(").length === 4 &&
+    src.includes('.warning-panel [data-warn-line] > [role="group"] { grid-column: 1 / -1; }'));
+}
+
+{
+  const mine = src.slice(src.indexOf('className="mine-identity"'),src.indexOf('{view==="requests"'));
+  const links = mine.indexOf("{calendarLinks}");
+  check("C5 the month links leave only whitespace before My Vacations", /\{calendarLinks\}\s*\{\/\* My Vacations/.test(mine));
+  check("C5 both next-call cards precede the calendar controls, retained too while no week has loaded",
+    mine.split('className="mine-next"').length === 3 && links > mine.lastIndexOf('className="mine-next"') &&
+    links < mine.indexOf("{myVacsView.length") && mine.includes("(!mineId || Object.keys(schedule).length === 0) && calendarLinks") &&
+    mine.includes("!mineViewId && sMap[mySurgeon]") && mine.includes('aria-label="Whose schedule"'));
+}
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);
