@@ -29738,6 +29738,33 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     /@media screen and \(max-width: 360px\) \{\s*\.schedule-tabs > button \{ padding: 6px 5px !important; font-size: 12px !important; \}/.test(src));
 }
 
+// C12b phone table regression
+{
+  const phone = src.slice(src.indexOf("/* Phone counts."), src.indexOf("\n    }",src.indexOf("/* Phone counts.")));
+  const grid = src.split('className="count-grid"').slice(1).map(s => s.split("</table>")[0]);
+  const totals = (src.split('className="totals-edit"')[1] || "").split("</table>")[0];
+  check("C12b both Totals tiers keep one labelled input per metric in the original edit order",
+    phone.includes("@media screen and (max-width: 600px)") && phone.includes("repeat(3, minmax(0,1fr))") &&
+    phone.includes("min-height: 44px") && totals.includes('aria-label={`${tier.label}, ${s.name}, ${label}`}') &&
+    totals.includes("onChange={e=>upd(field,e.target.value)}") &&
+    [...totals.matchAll(/ci\("([a-zA-Z]+)", "([12])/g)].map(m => m[1]+m[2]).join() === "dc1,nights1,wknd1,dcB2,nightsB2,wkndB2");
+  check("C12b Preview, Counts and Running Totals label all four metrics and only show a second line with backup cells",
+    grid.length === 3 && grid.every(t => t.includes("<thead>") && t.includes("showBackupStats &&") &&
+      ["Svc wk","Nights","Weekends","Off"].every(k => t.includes('data-metric="' + k + '"') ||
+        t.includes('data-metric={["Svc wk","Nights","Weekends","Off"][i]}'))) &&
+    phone.includes("content: attr(data-metric)") && phone.includes('content: "1st call"') &&
+    phone.includes('tr:has(> td:nth-child(7))::after { content: "2nd call"'));
+  check("C12b both monthly series wrap by month, leaving Billing independent",
+    src.split("data-metric={moLabels[i]}").length === 3 &&
+    phone.includes(".stats-monthly .stats-scroll tbody tr { grid-template-columns: repeat(4, minmax(0,1fr))") &&
+    !phone.includes(".billing-month"));
+  check("C12b the APP weekday rotation fits five days and keeps each roster button tied to its date, person and off state",
+    phone.includes(".dayoff-grid { grid-template-columns: repeat(5, minmax(0,1fr))") &&
+    src.includes('className="dayoff-grid"') && src.includes("aria-pressed={on}") &&
+    src.includes("onClick={()=>toggleAppDayOff(ds, a.id)} disabled={!appDayOffLoaded}"));
+}
+// End C12b phone table regression
+
 {
   const preview = src.slice(src.indexOf('<div data-gen-preview="1"'),src.indexOf("{/* Preview Calendar Grid */}"));
   const order = ["onClick={discardPreview}", "⚠ Needs your OK", "checked={previewAck}", "spacingNotes.length > 0", 'className="preview-publish"', "onClick={acceptPreview}"];
