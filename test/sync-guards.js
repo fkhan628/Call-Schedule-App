@@ -734,6 +734,8 @@ await (async () => {
 console.log("\nE. one-shot wipe authorization (source tripwires on index-source.html)");
 const src = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8");
 const count = (needle) => src.split(needle).length - 1;
+const staffingSource = (src.match(/^function vacationStaffing\([^]*?^\}/m) || [""])[0];
+vm.runInContext(staffingSource, sandbox); // A14: approve, coverage and period warnings share this inline function
 
 // The empty-save gate must guard BOTH blob save paths (debounced autosave +
 // the immediate flush path). Exactly 2 — a third path means a new save site
@@ -14147,6 +14149,65 @@ console.log("\nGT. The Generate tidy (2026-12-06)");
 //       scanned for the chip (a spy counts the calls), the 120-day one still is; the open group's own
 //       warning still checks every request as before
 console.log("\nAV. Pending requests: a collapsed group shows a coverage-floor breach");
+// A14 vacation coverage regression
+{
+  // Exercise the actual request row, group memo, warning producer and approval prompt.
+  // Decline every prompt. No request or time-off write may start.
+  const code = src.replace(/\r\n/g, "\n");
+  const part = (start, stop) => {
+    const i = code.indexOf(start), j = code.indexOf(stop, i);
+    if (i < 0 || j < i) throw Error("A14 missing " + start);
+    return code.slice(i, j);
+  };
+  const ctx = vm.createContext({ console, navigator: {}, window: {}, localStorage: { getItem: () => null } });
+  for (const file of ["helpers.js","config.js","generator.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT,file),"utf8"),ctx);
+  const run = vm.runInContext([
+    (code.match(/^function vacationStaffing\([^]*?^\}/m) || [""])[0],
+    "(async function({surgeons, req, vacations, noCallDays}) {",
+    "const vacRequests=[req], sMap=Object.fromEntries(surgeons.map(s=>[s.id,s])), useMemo=f=>f(), useCallback=f=>f;",
+    "const mondays=[parse('2027-01-04')], apps=[], holidayAssignments={}, silvisActive=false, silvisFakId=null, silvisDays=[];",
+    "const asked=[], confirm=m=>{asked.push(m);return false;}, sessionEpochRef={current:1}, reqDecidingRef={current:new Set()}, dbAuthHeaders=()=>({});",
+    "const addNotification=null, sendEmailNotif=null, schedulerAdminIds=[], userProfile=null, mySurgeon='s6';",
+    part("  const vacRequestCoverage = (req) => {", "\n  };") + "\n  };",
+    part("  const pendingFloorBreach = useMemo(", "\n  }, [") + "\n  });",
+    part("  const vacOverlapWarnings = useMemo(", "\n  }, [") + "\n  });",
+    part("  const approveVacRequest = useCallback(", "\n  }, [") + "\n  });",
+    "await approveVacRequest(req);",
+    "if(asked.length!==1 || reqDecidingRef.current.size) throw Error('A14 approval failed to stop at one confirmation');",
+    "return {card:vacRequestCoverage(req), chip:pendingFloorBreach.has(req.id), warning:asked[0], alerts:vacOverlapWarnings}; })"
+  ].join("\n"), ctx);
+  const dates = ["2027-01-04","2027-01-06"], [mon,wed] = dates, tue = "2027-01-05";
+  const req = {id:11,status:"pending",surgeon_id:"s1",surgeon_name:"ONE",request_type:"vacation",start_date:mon,end_date:wed};
+  const off = { s2:[dates], s3:[dates], s4:[dates] };
+  const trial = (ends, edits={}, vacations=off, noCallDays={}) => run({
+    surgeons:Array.from({length:7},(_,n)=>({id:"s"+(n+1),name:"DOC"+(n+1),end:ends["s"+(n+1)]})),
+    req:{...req,...edits},vacations,noCallDays
+  });
+  const mid = await trial({s7:mon}), before = await trial({s7:"2027-01-03"}), last = await trial({s7:wed});
+  check("A14 active roster on each day, including the last day. The closed chip and open card flag Tuesday at 2 of 6",
+    mid.chip && mid.card.breach && mid.card.worst.available===2 && mid.card.worst.active===6 && mid.card.worst.date===tue &&
+    before.chip && before.card.worst.date===mon && !last.chip && last.card.worst.available===3 && last.card.worst.active===7);
+  check("A14 the approval warning names the same day, active denominator and request. At three available it asks normally",
+    /Warning: Only 2 of 6 .*Tue 1\/5/.test(mid.warning) && mid.warning.includes("Approve ONE's vacation") &&
+    /^Approve ONE/.test(last.warning) && /^Warning: Only 2 of 6/.test(before.warning));
+  const four = {...off, s5:[dates]}, app = await trial({}, {surgeon_id:"a1"},four);
+  const ended = await trial({s1:"2027-01-03"}, {}, four), partial = await trial({s1:mon,s7:mon});
+  check("A14 APP and already-ended requesters cannot reduce coverage. A requester's own last day still counts",
+    !app.chip && !app.card && /^Approve /.test(app.warning) && !ended.chip && !ended.card.worst && /^Approve /.test(ended.warning) &&
+    !partial.chip && partial.card.worst.date===mon && partial.card.worst.available===3);
+  const once = await trial({s7:mon}, {}, {...off,s1:[dates],s7:[[tue,wed]]});
+  const nc = await trial({s7:mon}, {}, {s2:[dates],s3:[dates]}, {s4:[dates],s2:[dates]});
+  const ncReq = await trial({s7:mon},{request_type:"nocall"});
+  check("A14 an ended or already absent surgeon is never subtracted twice. Only the confirmation also counts no-call days",
+    once.card.worst.available===2 && once.card.worst.active===6 && once.card.conflicts.some(c=>c.id==="s7") &&
+    !nc.chip && nc.card.worst.available===3 && /^Warning: Only 2 of 6/.test(nc.warning) &&
+    !ncReq.chip && !ncReq.card.breach && ncReq.card.conflicts.length===3 && ncReq.warning.includes("Approve ONE's no-call days"));
+  const periods = await trial({s7:mon}, {}, {...four, s7:[[tue,wed]]});
+  check("A14 period warnings use active vacation holders and keep the date plus sorted IDs as the dismissal key",
+    periods.alerts.length===2 && periods.alerts[0].key==="surgeons-off|2027-01-05|s2+s3+s4+s5" &&
+    periods.alerts[0].message.includes("2 of 6") && periods.alerts[1].date===wed && nc.alerts.length===0);
+}
+// End A14 vacation coverage regression
 {
   const nsrcAV = src.replace(/\r\n/g, "\n");   // a Windows checkout is CRLF, CI's is LF
   const fnAV = (names, code) => { try { return vm.runInContext(`(function (env) { const { ${names} } = env; return (${code}); })`, sandbox); } catch (ex) { return null; } };
@@ -14222,8 +14283,8 @@ console.log("\nAV. Pending requests: a collapsed group shows a coverage-floor br
       && count('const toggleVacGroup = (id) => setExpandedVacGroups(prev => ({ ...prev, [id]: !prev[id] }));') === 1
       && count('{expanded && <div style={{borderTop:"1px solid #e8d8c0",padding:"4px 12px 8px"}}>') === 1
       && count("const cov = vacRequestCoverage(r);") === 1 && count("{cov.breach && (") === 1
-      // (changed on purpose 2026-11-02, section DB: the day is said in Mine's style, dayText — the line is otherwise the same)
-      && count("⚠ Coverage below minimum — only {cov.worst.available} of {surgeons.length} surgeons available on {dayText(cov.worst.date)} if approved (floor: {MIN_AVAILABLE_SURGEONS})") === 1
+      // (changed on purpose 2026-11-02, section DB: the day is said in Mine's style, dayText — A14 uses the active roster on that day)
+      && count("⚠ Coverage below minimum — only {cov.worst.available} of {cov.worst.active} surgeons available on {dayText(cov.worst.date)} if approved (floor: {MIN_AVAILABLE_SURGEONS})") === 1
       && nsrcAV.indexOf("const cov = vacRequestCoverage(r);") > iDetail && nsrcAV.indexOf("const cov = vacRequestCoverage(r);") < iRev,
     JSON.stringify({ toggles: count("setExpandedVacGroups("), iDetail, iRev }));
 
@@ -14259,8 +14320,9 @@ console.log("\nAV. Pending requests: a collapsed group shows a coverage-floor br
   // what vacRequestCoverage reads from the component is exactly the memo's deps: run in a BARE context (only those + helpers.js/config.js's own)
   let bareAV = null;
   try {
-    const G = vm.runInContext("({ parse, fmt, addD, MIN_AVAILABLE_SURGEONS })", sandbox);
+    const G = vm.runInContext("({ parse, fmt, addD, onVac, MIN_AVAILABLE_SURGEONS })", sandbox);
     const bare = vm.createContext(Object.assign({}, G));
+    vm.runInContext(staffingSource, bare);
     const covBare = covBody ? vm.runInContext(`(function (env) { const { sMap, surgeons, vacations, vacRequests } = env; return (${covBody}); })`, bare) : null;
     const memoBare = memoBody ? vm.runInContext(`(function (env) { const { vacRequests, vacRequestCoverage } = env; return (${memoBody}); })`, bare) : null;
     if (covBare && memoBare && sMapAV) {
@@ -14271,7 +14333,7 @@ console.log("\nAV. Pending requests: a collapsed group shows a coverage-floor br
     }
   } catch (ex) { bareAV = { threw: String(ex).slice(0, 160) }; }
   const iReqView = nsrcAV.indexOf('{view==="requests" && !isPublicMode && <>');
-  check("AV4 the memo is keyed on exactly what vacRequestCoverage reads — [vacRequests, vacations, surgeons, sMap]: both run in a bare context holding only those (and helpers.js / config.js's parse, fmt, addD, MIN_AVAILABLE_SURGEONS) with no ReferenceError and the same answer; it is declared after vacRequestCoverage and before the Requests view; the header reads only its Set (no vacRequestCoverage call on the header)",
+  check("AV4 the memo is keyed on exactly what vacRequestCoverage reads — [vacRequests, vacations, surgeons, sMap]: both run in a bare context holding only those (and vacationStaffing, parse, fmt, addD, onVac, MIN_AVAILABLE_SURGEONS) with no ReferenceError and the same answer; it is declared after vacRequestCoverage and before the Requests view; the header reads only its Set (no vacRequestCoverage call on the header)",
     !!bareAV && bareAV.same === true && bareAV.conflicts > 0 && bareAV.overlaps === 1 && JSON.stringify(bareAV.memo) === JSON.stringify([r5.id])
       && count("const pendingFloorBreach = useMemo(() => {") === 1 && iMemo > iCov && iMemo < iReqView && !!condAV && !/vacRequestCoverage/.test(condAV[1]) && /pendingFloorBreach\.has\(r\.id\)/.test(condAV[1]),
     JSON.stringify({ bareAV, iCov, iMemo, iReqView, cond: condAV && condAV[1] }));
@@ -21583,14 +21645,14 @@ console.log("\nDB. Quick wins: the bell, Stats for APPs and members, \"This year
       RD.slice(1) + "\n                      </div>", "db3-reviewed.js") : null;
     const SMAP3 = { s1: { name: "DJA" }, s3: { name: "RPC" }, s4: { name: "KJH" } };
     const PREQ = { id: 1, surgeon_id: "s1", start_date: "2026-11-09", end_date: "2026-11-13", request_type: "vacation", reason: "trip", submitted_at: noon(2026, 10, 12), status: "pending" };
-    const COV = { breach: true, worst: { available: 2, date: "2026-11-11" }, conflicts: [{ id: "s3", ranges: [["2026-11-09", "2026-11-13"], ["2026-11-20", "2026-11-20"]] }], pendingOverlaps: [{ id: 9, surgeon_id: "s4", start_date: "2027-01-04", end_date: "2027-01-05" }] };
+    const COV = { breach: true, worst: { available: 2, active: 6, date: "2026-11-11" }, conflicts: [{ id: "s3", ranges: [["2026-11-09", "2026-11-13"], ["2026-11-20", "2026-11-20"]] }], pendingOverlaps: [{ id: 9, surgeon_id: "s4", start_date: "2027-01-04", end_date: "2027-01-05" }] };
     const common3 = { h: hDB, expanded: true, editingVacReq: null, canChangeVacRequest: () => true, setEditingVacReq() {}, dk: false, css: { inp: {}, btn: () => ({}) }, updateBannerRef: {}, updateAvailable: null, saveVacRequestEdit() {}, mono: "M", font: "F", deleteVacRequest() {} };
     const pText = pendOf && W3 ? (() => { const t = tryDB(() => pendOf(Object.assign({}, common3, W3, { reqs: [PREQ], isScheduler: true, mySurgeon: "s6", approveVacRequest() {}, denyVacRequest() {}, prompt: () => null, vacRequestCoverage: () => COV, surgeons: [1, 2, 3, 4, 5, 6, 7], MIN_AVAILABLE_SURGEONS: 3, sMap: SMAP3 }))); return okTree(t) ? textDB(t) : t; })() : "not found";
     const RREQ = [{ id: 2, start_date: "2026-10-26", end_date: "2026-10-30", request_type: "vacation", status: "approved", reviewed_at: noon(2026, 10, 20) }, { id: 3, start_date: "2027-01-04", end_date: "2027-01-04", request_type: "nocall", status: "denied", review_note: "short", reviewed_at: null }];
     const rText = revOf && W3 ? (() => { const t = tryDB(() => revOf(Object.assign({}, common3, W3, { reqs: RREQ, isScheduler: true, revokeApprovedVac() {} }))); return okTree(t) ? textDB(t) : t; })() : "not found";
     const has = (t, parts) => typeof t === "string" && parts.every((p) => t.includes(p));
     check("DB3 a pending request opened (the real JSX, rendered): \"Mon 11/9 → Fri 11/13\", \"Submitted Mon 10/12\", \"…available on Wed 11/11 if approved\", \"RPC (Mon 11/9 → Fri 11/13, Fri 11/20)\", \"KJH (Mon 1/4/2027 → Tue 1/5/2027)\" — and no raw YYYY-MM-DD left in it",
-      has(pText, ["Mon 11/9 → Fri 11/13", "Submitted Mon 10/12", "surgeons available on Wed 11/11 if approved (floor: 3)", "RPC (Mon 11/9 → Fri 11/13, Fri 11/20)", "KJH (Mon 1/4/2027 → Tue 1/5/2027)"]) && !ISO.test(pText), String(pText).slice(0, 700));
+      has(pText, ["Mon 11/9 → Fri 11/13", "Submitted Mon 10/12", "2 of 6 surgeons available on Wed 11/11 if approved (floor: 3)", "RPC (Mon 11/9 → Fri 11/13, Fri 11/20)", "KJH (Mon 1/4/2027 → Tue 1/5/2027)"]) && !ISO.test(pText), String(pText).slice(0, 700));
     check("DB3 a reviewed request (the real JSX, rendered): \"Mon 10/26 → Fri 10/30\" with its review day \"Tue 10/20\", a one-day no-call \"Mon 1/4/2027\" with no day when none was recorded — no raw date, no \"Invalid Date\"",
       has(rText, ["Mon 10/26 → Fri 10/30", "Tue 10/20", "Mon 1/4/2027"]) && !ISO.test(rText) && !/Invalid|1970/.test(rText), String(rText).slice(0, 500));
     const TRP = cutDB("{pendingTrades.map(r => (", "{/* Vacation Request Deadline", false) || "";
@@ -22602,7 +22664,7 @@ await (async () => {
     const aprCode = afterDF("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);");
     const DENY_ENV = "sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, Date, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}";
     const denyCode = afterDF("  const denyVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);");
-    const MK = (ctx) => ({ submit: fnDF(SUB_ENV, subCode, ctx, wfrDF), approve: fnDF(APR_ENV, aprCode, ctx), deny: fnDF(DENY_ENV, denyCode, ctx) });
+    const MK = (ctx) => ({ submit: fnDF(SUB_ENV, subCode, ctx, wfrDF), approve: fnDF(APR_ENV, aprCode, ctx, staffingSource), deny: fnDF(DENY_ENV, denyCode, ctx) });
     const mkNew = MK(sandbox), mkOld = MK(OLD_DF);
     const rec0 = () => ({ notes: [], emails: [], toasts: [] });
     const senders = (rec) => ({ addNotification: async (type, title, msg, data, to) => { rec.notes.push([type, title, msg, data, to]); }, sendEmailNotif: (type, data, to) => { rec.emails.push([type, J(data), to]); },
@@ -27182,7 +27244,7 @@ await (async () => {
     const Q = /^Approve RPC's vacation Mon 3\/2\/2099 → Fri 3\/6\/2099\? It goes on the calendar, and RPC and the schedulers are told\.$/;
     check("UB5 (M78) the real approveVacRequest asks first, naming the person and the dates — \"Approve RPC's vacation Mon 3/2/2099 → Fri 3/6/2099? It goes on the calendar, and RPC and the schedulers are told.\" (no-call days: \"… RPC and the schedulers are told.\", as they aren't on the calendar) — and No sends nothing and marks nothing; over the limit (four others off) the warning alone is the question, asked once",
       !!a1 && a1.asked.length === 1 && Q.test(a1.asked[0]) && !!a2 && a2.asked.length === 1 && a2.calls.length === 0 && a2.marks.length === 0 && a2.after.busy === 0
-        && !!a3 && a3.asked.length === 1 && /^Warning: Approving this would put 5 surgeons off\/unavailable at the same time \(max 4\)\. Approve anyway\?$/.test(a3.asked[0])
+        && !!a3 && a3.asked.length === 1 && /^Warning: Only 2 of 7 surgeons would be available on Mon 3\/2\/2099 \(minimum 3\)\. No-call days count as unavailable\. Approve RPC's vacation Mon 3\/2\/2099 → Fri 3\/6\/2099 anyway\?$/.test(a3.asked[0])
         && J(wNC.asked) === J(["Approve RPC's no-call days Mon 3/2/2099 → Fri 3/6/2099? RPC and the schedulers are told."]), // (no-call days aren't on the calendar)
       J({ a1: a1 && a1.asked, a2: a2 && [a2.calls, a2.marks], a3: a3 && a3.asked, nc: wNC.asked }));
     check("UB5 (U15) while its status write is out, the row is marked {7: \"approve\"} (the ref holds 7); a second tap then asks nothing and sends nothing (one PATCH); when it lands the mark is cleared — after a success and after a failure (\"Couldn't approve…\") alike",
@@ -29553,6 +29615,7 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     fetch: () => { throw new Error("fetch"); }, navigator: { userAgent: "node-test" }, setTimeout, clearTimeout };
   resb.globalThis = resb; vm.createContext(resb);
   for (const f of ["helpers.js", "config.js", "generator.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), resb, { filename: f });
+  vm.runInContext(staffingSource, resb);
   const oldsb = { console: resb.console, window: {}, localStorage: resb.localStorage, navigator: resb.navigator, setTimeout, clearTimeout }; // a page whose generator.js predates P1
   oldsb.globalThis = oldsb; vm.createContext(oldsb);
   for (const f of ["helpers.js", "config.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), oldsb, { filename: f });
