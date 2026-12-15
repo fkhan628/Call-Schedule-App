@@ -294,6 +294,30 @@
     @media screen and (max-width: 600px) {
       .billing-summary, .stats-monthly { padding: 14px 10px !important; }
     }
+    /* Allow for the inset of the expanded Billing history on small phones. */
+    @media screen and (max-width: 360px) {
+      .billing-summary { padding-inline: 7px !important; }
+    }
+    /* Setup's APP weekday rotation on a phone: the five weekdays fit the width, the same roster stacked under each day.
+       (Faraz, 2026-12-15 08:36 CT: the tables that compare surgeons across periods - Totals, Counts, Monthly, the
+       Generate preview - stay tables on a phone, scrolling inside their own box; only this grid is re-laid.) */
+    @media screen and (max-width: 600px) {
+      .dayoff-grid { grid-template-columns: repeat(5, minmax(0,1fr)) !important; min-width: 0 !important; gap: 2px !important; }
+      .dayoff-grid > div:nth-child(-n+5) { display: none; }
+      .dayoff-grid > .weekday-cell { min-width: 0; padding: 3px 1px !important; background: var(--ui-paper) !important; border-color: var(--ui-line) !important; }
+      #root .dayoff-grid [data-weekday] {
+        color: var(--ui-ink) !important; text-align: center; font-size: 11px !important; line-height: 20px;
+      }
+      .dayoff-grid button {
+        width: 100%; min-width: 0; min-height: 44px; padding: 2px !important; font-size: 12px !important;
+        white-space: normal; overflow-wrap: anywhere; box-sizing: border-box;
+      }
+      #root .dayoff-grid button:enabled { opacity: 1 !important; color: var(--day-ink) !important; }
+      #root .dayoff-grid button[aria-pressed="true"] {
+        background: var(--day-ink) !important; color: var(--ui-paper) !important; text-decoration: underline;
+      }
+      .dayoff-grid [data-weekday]::before { content: attr(data-weekday) " "; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -11422,7 +11446,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
             if (issues.length === 0) return null;
 
-            const sevColor = (sev) => sev === "error" ? "#a82020" : sev === "warn" ? "#a05010" : "#506070";
+            // C13 (2026-12-15): the info ink is one the dark sheet repaints (#5a6a78 -> #9aa0b8, 6.1:1); #506070 had no
+            // dark twin and drew 2.5:1 on the dark card.
+            const sevColor = (sev) => sev === "error" ? "#a82020" : sev === "warn" ? "#a05010" : "#5a6a78";
             const sevIcon = (sev) => sev === "error" ? "❗" : sev === "warn" ? "🚩" : "ℹ️";
 
             return (
@@ -11834,7 +11860,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               <button onClick={()=>setDayOffMonth(p=>{ const m=p.m+1; return m>11?{y:p.y+1,m:0}:{y:p.y,m}; })} style={{...css.btn(false),padding:"3px 10px",fontSize:12}}>›</button>
             </div>
             <div style={{overflowX:"auto"}}>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(5, minmax(96px, 1fr))",gap:4,minWidth:500}}>
+              <div className="dayoff-grid" style={{display:"grid",gridTemplateColumns:"repeat(5, minmax(96px, 1fr))",gap:4,minWidth:500}}>
                 {["Mon","Tue","Wed","Thu","Fri"].map(h=>(
                   <div key={h} style={{fontSize:10,fontWeight:700,color:"#5f6e7b",textAlign:"center",textTransform:"uppercase",letterSpacing:0.5}}>{h}</div>
                 ))}
@@ -11858,16 +11884,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     const ds = fmt(d);
                     const offList = appDayOff[ds] || [];
                     return (
-                      <div key={ds} style={{border:"1px solid #e0e4ea",borderRadius:6,padding:"4px 5px",background:"#fbfcfd",minHeight:52}}>
-                        <div style={{fontSize:10,fontWeight:700,color:"#5f6e7b",marginBottom:3}}>{d.getDate()}</div>
+                      <div key={ds} className="weekday-cell" style={{border:"1px solid #e0e4ea",borderRadius:6,padding:"4px 5px",background:"#fbfcfd",minHeight:52}}>
+                        <div data-weekday={["Mon","Tue","Wed","Thu","Fri"][d.getDay()-1]} style={{fontSize:10,fontWeight:700,color:"#5f6e7b",marginBottom:3}}>{d.getDate()}</div>
                         <div style={{display:"flex",flexWrap:"wrap",gap:3}}>
                           {apps.map((a, ai) => {
                             const pal = APP_PAL[ai % APP_PAL.length];
                             const on = offList.some(x => dayOffId(x) === a.id);
                             return (
-                              <button key={a.id} onClick={()=>toggleAppDayOff(ds, a.id)} disabled={!appDayOffLoaded}
+                              <button key={a.id} aria-pressed={on} aria-label={`${a.name} off ${ds}`} onClick={()=>toggleAppDayOff(ds, a.id)} disabled={!appDayOffLoaded}
                                 title={appDayOffLoaded ? `${a.name} ${on ? "is" : "not"} off ${ds} — tap to toggle` : "Editing disabled until day-offs load"}
-                                style={{fontSize:9,fontWeight:700,padding:"1px 6px",borderRadius:4,cursor:appDayOffLoaded?"pointer":"not-allowed",fontFamily:font,
+                                style={{"--day-ink":dk?pal.dk:pal.tx,fontSize:9,fontWeight:700,padding:"1px 6px",borderRadius:4,cursor:appDayOffLoaded?"pointer":"not-allowed",fontFamily:font,
                                   background:on?pal.tx:"transparent",color:on?"#fff":pal.tx,
                                   border:`1px solid ${on?pal.tx:pal.bd}`,opacity:!appDayOffLoaded?0.35:on?1:0.6}}>
                                 {a.name}
@@ -12086,7 +12112,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         color:isEve?"#8a6820":isSurgA?"#1a6030":"#5030a0"}}>
                         <span style={{fontWeight:400,marginRight:4}}>{c.day}</span>
                         <Badge id={displaySurgeon} small/>
-                        <span style={{fontSize:9,color:isEve?"#806220":"#5f6e7b",marginLeft:4}}>{isEve ? "night before" : "24h"}</span>
+                        <span style={{fontSize:9,color:isEve?"#806220":"#4a5a68",marginLeft:4}}>{isEve ? "night before" : "24h"}</span>
                       </div>
                     )})}
                   </div>
@@ -12906,20 +12932,20 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           const v = parseInt(val)||0;
                           tier.setter(prev=>({...prev,[s.id]:{...(prev[s.id]||{}), [field]:v}}));
                         };
-                        const ci = (field) => (
-                          <input type="number" min="0" value={p[field]||0}
+                        const ci = (field, label) => (
+                          <input type="number" aria-label={`${tier.label}, ${s.name}, ${label}`} min="0" value={p[field]||0}
                             onChange={e=>upd(field,e.target.value)}
                             style={{...css.inp,width:46,padding:"2px 4px",textAlign:"center",fontFamily:mono,fontSize:12}}/>
                         );
                         return (
                           <tr key={s.id} style={{borderBottom:"1px solid #e8ecf0"}}>
                             <td style={{padding:"5px 6px"}}><Badge id={s.id} small/></td>
-                            <td style={{padding:"3px 4px"}}>{ci("dc")}</td>
-                            <td style={{padding:"3px 4px"}}>{ci("nights")}</td>
-                            <td style={{padding:"3px 4px"}}>{ci("wknd")}</td>
-                            <td style={{padding:"3px 4px",borderLeft:"1px solid #d8c880"}}>{ci("dcB")}</td>
-                            <td style={{padding:"3px 4px"}}>{ci("nightsB")}</td>
-                            <td style={{padding:"3px 4px"}}>{ci("wkndB")}</td>
+                            <td style={{padding:"3px 4px"}}>{ci("dc", "1st call service weeks")}</td>
+                            <td style={{padding:"3px 4px"}}>{ci("nights", "1st call nights")}</td>
+                            <td style={{padding:"3px 4px"}}>{ci("wknd", "1st call weekends")}</td>
+                            <td style={{padding:"3px 4px",borderLeft:"1px solid #d8c880"}}>{ci("dcB", "2nd call service weeks")}</td>
+                            <td style={{padding:"3px 4px"}}>{ci("nightsB", "2nd call nights")}</td>
+                            <td style={{padding:"3px 4px"}}>{ci("wkndB", "2nd call weekends")}</td>
                           </tr>
                         );
                       })}

@@ -29199,7 +29199,9 @@ await (async () => {
       ['<div style={{marginTop:8,fontSize:11,color:"#3e6e3e",lineHeight:1.5}}>', "#3e6e3e", ["#f0faf0"]],
       ['<p style={{fontSize:11,color:"#3e6e3e",marginTop:8}}>Click "Re-roll"', "#3e6e3e", ["#f0faf0"]],
       ['{i===0 && <span style={{fontSize:10,fontWeight:700,color:"#167038",background:"#e0f8e0",padding:"1px 6px",borderRadius:4}}>BEST</span>}', "#167038", ["#e0f8e0"]],
-      ['<span style={{fontSize:9,color:isEve?"#806220":"#5f6e7b",marginLeft:4}}>', "#806220", ["#fef8f0", "#ffffff"]],
+      // (re-pinned on purpose 2026-12-15, C13: the chip's "24h" branch #5f6e7b -> #4a5a68, 4.40 -> 5.96:1 on Surgeon B's
+      // lavender #f0e8f8, which this sweep never measured; the eve branch #806220 is unchanged)
+      ['<span style={{fontSize:9,color:isEve?"#806220":"#4a5a68",marginLeft:4}}>', "#806220", ["#fef8f0", "#ffffff"]],
     ];
     r.sites = SITES.map(([s, ink, fills]) => [cnt(IS, s), Math.min(...fills.map((f) => cr(ink, f)))]);
     const grad = (IS.match(/background:"linear-gradient\(135deg,(#[0-9a-f]{6}),(#[0-9a-f]{6})\)",borderColor:"#[0-9a-f]{6}"\}\}>\n\s*🖨 Open Printable View/i) || []);
@@ -29736,6 +29738,39 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     tabsCss.includes("flex-wrap: wrap;") && !/overflow-x|overscroll-behavior/.test(tabsCss) &&
     src.includes(".schedule-tabs:has(> button:nth-child(6)) > button { flex: 1 1 calc(25% - 3px); }") &&
     /@media screen and \(max-width: 360px\) \{\s*\.schedule-tabs > button \{ padding: 6px 5px !important; font-size: 12px !important; \}/.test(src));
+}
+
+// C12b phone fit (Astra's patch as trimmed on Faraz's call, 2026-12-15 08:36 CT: "Prefer the before layout because it
+// can be used to compare the docs across multiple time periods")
+{
+  const ROT = "/* Setup's APP weekday rotation on a phone:";
+  const phone = src.slice(src.indexOf(ROT), src.indexOf("\n    }\n", src.indexOf(ROT)));
+  const styles = src.slice(0, src.indexOf("</style>"));
+  const totals = src.slice(src.indexOf("const ci = (field, label) => ("), src.indexOf("</table>", src.indexOf("const ci = (field, label) => (")));
+  check("C12b the tables that compare surgeons across periods stay tables on a phone: no phone rule re-lays a table row, hides a header or wraps the months (Totals, Counts, Monthly, the Generate preview)",
+    src.indexOf(ROT) > 0 && !/\.(totals-edit|count-grid)\b/.test(src) && !/data-metric\b/.test(src) &&
+    !/tbody tr\s*\{[^}]*display:\s*grid/.test(styles) && !/thead\s*\{[^}]*position:\s*absolute/.test(styles) &&
+    !/\.stats-monthly \.stats-scroll[^{]*tbody tr\s*\{[^}]*grid-template-columns/.test(styles));
+  check("C12b Totals' inputs each carry an accessible name (tier, surgeon, metric) in the original edit order",
+    totals.includes('aria-label={`${tier.label}, ${s.name}, ${label}`}') && totals.includes("onChange={e=>upd(field,e.target.value)}") &&
+    [...totals.matchAll(/ci\("([a-zA-Z]+)", "([12])/g)].map(m => m[1]+m[2]).join() === "dc1,nights1,wknd1,dcB2,nightsB2,wkndB2");
+  check("C12b the APP weekday rotation fits five days on a phone and keeps each roster button tied to its date, person and off state",
+    phone.includes("@media screen and (max-width: 600px)") && phone.includes(".dayoff-grid { grid-template-columns: repeat(5, minmax(0,1fr))") &&
+    phone.includes("min-height: 44px") && src.includes('className="dayoff-grid"') && src.includes("aria-pressed={on}") &&
+    src.includes("onClick={()=>toggleAppDayOff(ds, a.id)} disabled={!appDayOffLoaded}"));
+  check("C12b the expanded Billing history keeps a 7 px inset at 360 px and below",
+    /@media screen and \(max-width: 360px\) \{\s*\.billing-summary \{ padding-inline: 7px !important; \}\s*\}/.test(styles));
+}
+// End C12b phone fit
+
+{
+  // C13 (2026-12-15): two inks that missed 4.5:1 — Setup Issues' info line in dark mode (#506070 had no dark twin,
+  // 2.5:1) and the holiday planner's "24h" tag on the lavender chip in light mode (#5f6e7b, 4.4:1). Both now use inks
+  // the dark sheet repaints: #5a6a78 (5.4:1 on the light card, 6.1:1 as #9aa0b8) and #4a5a68 (6.0:1 on #f0e8f8).
+  check("C13 Setup Issues' info ink and the holiday chip's 24h tag use inks with a dark twin and pass 4.5:1",
+    src.includes('const sevColor = (sev) => sev === "error" ? "#a82020" : sev === "warn" ? "#a05010" : "#5a6a78";') &&
+    src.includes('<span style={{fontSize:9,color:isEve?"#806220":"#4a5a68",marginLeft:4}}>{isEve ? "night before" : "24h"}</span>') &&
+    src.includes('["#5a6a78", "#9aa0b8"]') && src.includes('["#4a5a68", "#b0b8c8"]') && !src.includes('"#506070"'));
 }
 
 {
