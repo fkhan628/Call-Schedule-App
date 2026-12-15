@@ -15130,7 +15130,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             const _nice = (d) => d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
             const _range = (e) => e.runs && e.runs.length > 1 ? e.runs.map(([a, b]) => (b > a ? `${_nice(a)} – ${_nice(b)}` : _nice(a))).join(" + ") : e.span ? `${_nice(e.start)} – ${_nice(e.end)}` : _nice(e.start);
             const _whenTxt = (d) => d > 1 ? `in ${d} days` : d === 1 ? "tomorrow" : d === 0 ? "today" : "in progress";
-            const _whenTone = (d) => d <= 0 ? "#1a8040" : d <= 2 ? "#c0392b" : d <= 7 ? "#b9770e" : "#5a6a78";
+            // Keep the translucent badge fills and the dark sheet's existing inks. Only light text needs the deeper shades.
+            const _whenTone = (d, tint = false) => d <= 0 ? (dk || tint ? "#1a8040" : "#1a6e3c") : d <= 2 ? "#c0392b" : d <= 7 ? (dk || tint ? "#b9770e" : "#806220") : "#5a6a78";
             const _nextUp = [];
             myShifts.forEach(s => {
               const mon = parse(s.mStr);
@@ -15198,7 +15199,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           <div style={{flex:1, minWidth:0}}>
                             <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap"}}>
                               <span style={{fontSize:16, fontWeight:800, color:dk?"#dde6ef":"#1a2a3a"}}>APP Call</span>
-                              <span style={{fontSize:12, fontWeight:800, padding:"2px 9px", borderRadius:20, background:_whenTone(inDays(nextA.ds))+"1f", color:_whenTone(inDays(nextA.ds))}}>{_whenTxt(inDays(nextA.ds))}</span>
+                              <span style={{fontSize:12, fontWeight:800, padding:"2px 9px", borderRadius:20, background:_whenTone(inDays(nextA.ds), true)+"1f", color:_whenTone(inDays(nextA.ds))}}>{_whenTxt(inDays(nextA.ds))}</span>
                             </div>
                             <div style={{fontSize:13, color:dk?"#9aa8b6":"#4a5a68", marginTop:3}}>{mineDay(nextA.ds)}</div>
                             <div style={{fontSize:11, color:"#5f6e7b", marginTop:1}}>{appHours(nextA)}</div>
@@ -15246,7 +15247,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                               <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap"}}>
                                 <span style={{fontSize:16, fontWeight:800, color:dk?"#dde6ef":"#1a2a3a"}}>{e.type}</span>
                                 {e.isBackup && <span style={{fontSize:9, fontWeight:800, letterSpacing:0.5, padding:"2px 6px", borderRadius:4, background:"#efe3c8", color:"#8a6a10"}}>BACKUP</span>}
-                                <span style={{fontSize:12, fontWeight:800, padding:"2px 9px", borderRadius:20, background:_whenTone(e.days)+"1f", color:_whenTone(e.days)}}>{_whenTxt(e.days)}</span>
+                                <span style={{fontSize:12, fontWeight:800, padding:"2px 9px", borderRadius:20, background:_whenTone(e.days, true)+"1f", color:_whenTone(e.days)}}>{_whenTxt(e.days)}</span>
                               </div>
                               <div style={{fontSize:13, color:dk?"#9aa8b6":"#4a5a68", marginTop:3}}>{_range(e)}</div>
                               <div style={{fontSize:11, color:"#5f6e7b", marginTop:1}}>{e.detail}</div>
@@ -15320,7 +15321,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const shown = showAllMyVacs ? myVacsView : myVacsView.slice(0, VAC_LIMIT);
                   return (
                   <div style={{...css.card,background:"#fef8f0",border:"1px solid #e8d8c0"}}>
-                    <div style={{fontSize:12,fontWeight:700,color:"#8a6a10",marginBottom:6}}>🏖 My Vacations <span style={{fontWeight:400,color:"#b09860"}}>({myVacsView.length})</span></div>
+                    <div style={{fontSize:12,fontWeight:700,color:"#8a6a10",marginBottom:6}}>🏖 My Vacations <span style={{fontWeight:400,color:dk?"#b09860":"#806220"}}>({myVacsView.length})</span></div>
                     {shown.map(({vs,ve,origIdx},i) => {
                       const editing = myVacEdit && myVacEdit.idx === origIdx;
                       return (
@@ -15351,7 +15352,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         {showAllMyVacs ? "Show less" : `Show all ${myVacsView.length} →`}
                       </button>
                     )}
-                    {canEditTimeOff && <div style={{fontSize:10,color:"#a8946a",marginTop:8,lineHeight:1.4}}>Shorten or remove a vacation to give days back. The scheduler is notified; already-generated weeks aren't reassigned automatically. Past records are corrected by the scheduler in Setup.</div>}
+                    {canEditTimeOff && <div style={{fontSize:10,color:dk?"#a8946a":"#806220",marginTop:8,lineHeight:1.4}}>Shorten or remove a vacation to give days back. The scheduler is notified; already-generated weeks aren't reassigned automatically. Past records are corrected by the scheduler in Setup.</div>}
                   </div>
                   );
                 })()}
@@ -15362,7 +15363,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   const shown = showAllMyNoCall ? myNoCallView : myNoCallView.slice(0, NC_LIMIT);
                   return (
                   <div style={{...css.card,background:"#f4f0fb",border:"1px solid #d8cdec"}}>
-                    <div style={{fontSize:12,fontWeight:700,color:"#5a3a90",marginBottom:6}}>🚫 My No-Call Days <span style={{fontWeight:400,color:"#9a82c0"}}>({myNoCallView.length})</span></div>
+                    <div style={{fontSize:12,fontWeight:700,color:"#5a3a90",marginBottom:6}}>🚫 My No-Call Days <span style={{fontWeight:400,color:dk?"#9a82c0":"#5a4a90"}}>({myNoCallView.length})</span></div>
                     {shown.map(({ns,ne},i) => (
                       <div key={i} style={{fontSize:13,color:"#4a3a60",fontFamily:mono,marginBottom:3}}>{mineDay(ns)}{ns!==ne ? ` → ${mineDay(ne)}` : ""}</div>
                     ))}
@@ -15371,7 +15372,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         {showAllMyNoCall ? "Show less" : `Show all ${myNoCallView.length} →`}
                       </button>
                     )}
-                    <div style={{fontSize:10,color:"#8a7aa8",marginTop:6,lineHeight:1.4}}>Days you're working but won't be assigned call.</div>
+                    <div style={{fontSize:10,color:dk?"#8a7aa8":"#5a4a90",marginTop:6,lineHeight:1.4}}>Days you're working but won't be assigned call.</div>
                   </div>
                   );
                 })()}
@@ -15396,7 +15397,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             🔄 Find Swap
                           </button>
                         )) : r.shiftKey ? (
-                          <span style={{marginLeft:"auto",background:"#e8f5ec",border:"1px solid #b0d8bc",color:"#1a8040",borderRadius:5,padding:"2px 8px",fontSize:10,fontWeight:600,fontFamily:font}}>in progress</span>
+                          <span style={{marginLeft:"auto",background:"#e8f5ec",border:"1px solid #b0d8bc",color:dk?"#1a8040":"#1a6e3c",borderRadius:5,padding:"2px 8px",fontSize:10,fontWeight:600,fontFamily:font}}>in progress</span>
                         ) : null}
                       </div>
                     ))}

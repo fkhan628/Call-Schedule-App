@@ -13642,7 +13642,7 @@ await (async () => {
     const hm = new Date(2026, 10, 8, 6, 59).toTimeString().slice(0, 5), hm7 = new Date(2026, 10, 8, 7, 0).toTimeString().slice(0, 5);
     check("CL3 My Shifts is handed the device's clock: the REAL line passes toTimeString's first five characters (\"06:59\", \"07:00\" — zero-padded HH:MM, as mineUpcoming compares them); the rows still come from its output, the \"in progress\" tag on a started role",
       count(LINE_CL.trim()) === 1 && count("mineUpcoming(") === 1 && hm === "06:59" && hm7 === "07:00" && count("{myShiftsView.map(wk => (") === 1
-        && count(") : r.shiftKey ? (\r\n                          <span style={{marginLeft:\"auto\",background:\"#e8f5ec\",border:\"1px solid #b0d8bc\",color:\"#1a8040\",borderRadius:5,padding:\"2px 8px\",fontSize:10,fontWeight:600,fontFamily:font}}>in progress</span>") + count(") : r.shiftKey ? (\n                          <span style={{marginLeft:\"auto\",background:\"#e8f5ec\",border:\"1px solid #b0d8bc\",color:\"#1a8040\",borderRadius:5,padding:\"2px 8px\",fontSize:10,fontWeight:600,fontFamily:font}}>in progress</span>") === 1,
+        && count(") : r.shiftKey ? (\r\n                          <span style={{marginLeft:\"auto\",background:\"#e8f5ec\",border:\"1px solid #b0d8bc\",color:dk?\"#1a8040\":\"#1a6e3c\",borderRadius:5,padding:\"2px 8px\",fontSize:10,fontWeight:600,fontFamily:font}}>in progress</span>") + count(") : r.shiftKey ? (\n                          <span style={{marginLeft:\"auto\",background:\"#e8f5ec\",border:\"1px solid #b0d8bc\",color:dk?\"#1a8040\":\"#1a6e3c\",borderRadius:5,padding:\"2px 8px\",fontSize:10,fontWeight:600,fontFamily:font}}>in progress</span>") === 1,
       J({ line: count(LINE_CL.trim()), calls: count("mineUpcoming("), hm, hm7 }));
   }
 })().catch(ex => check("CF harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
@@ -29638,6 +29638,23 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     src.includes(".stats-scroll :is(th,td):first-child { position: sticky; left: 0;") &&
     month.includes('canSeeAllBilling ? "All surgeons" : billVisible[0]?.name') &&
     month.indexOf("</table>") > month.indexOf("{r.hol||") && month.indexOf("billNoteList(billNotes[mk])") > month.indexOf("</table>"));
+}
+
+{
+  const mine = src.slice(src.indexOf('{view==="myschedule"'), src.indexOf('{view==="requests"'));
+  const tone = (mine.match(/const _whenTone = ([^\n;]+);/) || [])[1];
+  const ink = dk => vm.runInNewContext(tone, { dk });
+  const sheet = vm.runInNewContext(src.slice(src.indexOf("const DK_SHEET ="),src.indexOf("const dkRgb =")) + "\nDK_SHEET");
+  const lum = hex => hex.slice(1).match(/../g).map(v => parseInt(v,16)/255).map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4).reduce((s,v,i) => s + v*[.2126,.7152,.0722][i],0);
+  const ratio = (a,b) => (Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+  const light = ink(false), dark = ink(true);
+  const pairs = [[light(0),"#e4f0e8"],[light(-1),"#e8f5ec"],[light(4),"#ffffff"],[light(4),"#f6efdf"],["#806220","#fef8f0"],["#5a4a90","#f4f0fb"]];
+  check("C11 Mine text clears 4.5 on each reported light background, using paired inks and unchanged badge tints",
+    pairs.every(([a,b]) => sheet.inks.some(([l,d]) => l===a && !!d) && ratio(a,b)>=4.5) &&
+    [-1,0,1,2,3,4,7,8].every(d => light(d,true) === dark(d) && dark(d) === (d<=0?"#1a8040":d<=2?"#c0392b":d<=7?"#b9770e":"#5a6a78")) &&
+    (mine.match(/, true\)\+"1f"/g)||[]).length===2 &&
+    ["#b09860","#a8946a","#9a82c0","#8a7aa8","#1a8040"].every((old,i) => mine.includes('color:dk?"'+old+'":"'+["#806220","#806220","#5a4a90","#5a4a90","#1a6e3c"][i]+'"')),
+    JSON.stringify(pairs.map(([a,b]) => ratio(a,b).toFixed(2))));
 }
 
 // ─── Verdict ───
