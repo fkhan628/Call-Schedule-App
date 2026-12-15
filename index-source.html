@@ -2599,14 +2599,15 @@ function CallSchedule() {
   // hands its schedule to the engine as an authoritative job.
 
   // ─── Audit log ───
-  // Append-only record of who changed what. Fire-and-forget + try/catch so it
-  // never blocks or breaks an action; if the table doesn't exist yet, the insert
-  // just fails quietly. Called from the mutation choke points below.
+  // Append-only record of who changed what. A failed audit never blocks the
+  // action. Report it once locally without the row, response body or headers.
   const nameOf = (id) => surgeons.find(s => s.id === id)?.name || apps.find(a => a.id === id)?.name || id || "?";
   // `hdrs` (review r4 branch-2): written with THOSE headers — the line of an
   // action whose session ended while it ran (a trade accept) is recorded as
   // the account that tapped it, never under the next one's token.
   const logAudit = (action, summary, details, hdrs) => {
+    const failed = status => console.error("audit log failed", action,
+      Number.isInteger(status) ? `HTTP ${status}` : "insert not confirmed");
     (async () => {
       try {
         const row = {
@@ -2618,9 +2619,14 @@ function CallSchedule() {
         };
         if (hdrs) {
           const res = await fetch(`${SUPABASE_URL}/rest/v1/audit_log`, { method: "POST", headers: { ...hdrs, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(row) });
-          if (!res.ok) throw new Error(`audit_log insert: HTTP ${res.status}`);
-        } else await db.insert("audit_log", row);
-      } catch (e) { console.error("audit log failed", e); }
+          if (!res.ok) failed(res.status);
+        } else {
+          // A18: db.insert resolves on HTTP errors. A JSON null body leaves
+          // error null even on failure, and older clients omit status.
+          const { error, status } = await db.insert("audit_log", row);
+          if (error != null || (status != null && (status < 200 || status >= 300))) failed(status);
+        }
+      } catch { failed(); }
     })();
   };
   // Latest-closure bridge for callbacks memoized with [] deps (saveNotifPref):

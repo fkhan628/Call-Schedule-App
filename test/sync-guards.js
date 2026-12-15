@@ -20188,6 +20188,48 @@ await (async () => {
   check("BA2 …a status PATCH that declined nothing (zero rows — handled elsewhere first) or failed (500), across a session change: no audit line, nothing done or said",
     !!b2z && !!b2f && [b2z, b2f].every(S => S.audits.length === 0 && S.lists === 0 && S.notes.length === 0 && S.emails.length === 0 && S.toasts.length === 0),
     b2z ? JSON.stringify([outBA(b2z), outBA(b2f)]) : NONE_BA);
+  // A18 audit regression. Exercise the real db.insert and both logAudit paths
+  // against a deferred transport. No real account, headers or network.
+  {
+    const insert = vm.runInContext("db.insert.toString()", sandbox);
+    const audit = logSrcBA && vm.runInContext(`(function (fetch, console) {
+      const SUPABASE_URL = "fixture", dbAuthHeaders = () => ({source:"current"});
+      const db = { ${insert} }, userProfile = {person_id:"s3",display_name:"RPC"};
+      ${logSrcBA}
+      return logAudit;
+    })`, sandbox);
+    const run = async (outcome, saved = false) => {
+      const calls = [], errors = [];
+      let finish;
+      const pending = new Promise(resolve => { finish = resolve; });
+      const transport = async (url, init) => {
+        calls.push([url, init.method, init.headers.source, init.headers.Prefer, JSON.parse(init.body).action]);
+        await pending;
+        if (outcome === "throw") throw new TypeError("private transport detail");
+        if (outcome === "legacy") return {ok:false, json:async () => ({message:"private server detail"})};
+        return respBA(outcome, outcome === 500 ? {message:"private server detail"} : outcome === 201 ? [{id:1}] : null);
+      };
+      const log = audit && audit(transport, {error: (...args) => errors.push(args.join(" "))});
+      const result = log && log("schedule.week_edit", "private summary", {note:"private note"}, saved ? {source:"saved"} : undefined);
+      const immediate = !!log && result === undefined && calls.length === 1 && !errors.length;
+      finish();
+      await spinBA();
+      const expected = ["fixture/rest/v1/audit_log", "POST", saved ? "saved" : "current",
+        saved ? "return=minimal" : "return=representation", "schedule.week_edit"];
+      return { once: immediate && JSON.stringify(calls) === JSON.stringify([expected]), errors };
+    };
+    const denied = await run(500), empty = await run(403), offline = await run("throw"), ok = await run(201);
+    const prior = await run(500, true), priorOK = await run(201, true), legacy = await run("legacy");
+    const reported = (r, status) => r.errors.length === 1 && r.errors[0].includes("audit log failed") &&
+      r.errors[0].includes("schedule.week_edit") && !r.errors[0].includes("private") && (!status || r.errors[0].includes("HTTP " + status));
+    check("A18 a resolved audit failure reports once, even with a null error body or missing status",
+      reported(denied, 500) && reported(empty, 403) && reported(legacy));
+    check("A18 a thrown audit request reports once without private details", reported(offline));
+    check("A18 the saved-header path reports once and both successful paths stay quiet", reported(prior, 500) && !ok.errors.length && !priorOK.errors.length);
+    check("A18 each audit returns immediately and issues one POST with the intended headers, with no retry or recursive audit",
+      [denied, empty, offline, ok, prior, priorOK, legacy].every(r => r.once));
+  }
+  // End A18 audit regression
   // BA3 — the three deletes, sliced whole (their useCallback) and run
   // (owner decision 2026-10-20, changed ON PURPOSE — CA: the two request deletes now find the request in their list and
   // ask who may withdraw it first — the trade's proposer or a scheduler; canChangeVacRequest for a time-off request. The
