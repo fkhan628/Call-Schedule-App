@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-gxdqrmJGfRjfv8vo6fGdzPrhB0/ZfL+AVTm5/v5Nc5o=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-RYPhq3bTdMMUvWEAwzYeCcOYt0y1aD8iBkgHOAL064Q=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-DbXjvx48hjKrkIqf2gy8efGkRUvlTqCY8e+3S5BsyTo=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-oZuP9HfdDnoS8KX8oB128x2UN2WS3k/b4MRhzoavSIw=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -173,6 +173,52 @@
       .month-shifts > div { font-size: 10px !important; }
       .month-shifts { margin-inline: -3px; }
     }
+    /* Day details keep each name opposite its own interval. */
+    .day-detail .shift-copy { display: grid; grid-template-columns: minmax(0,1fr) fit-content(44%); flex: 1; min-width: 0; gap: 3px 10px; overflow-wrap: anywhere; }
+    .day-detail .shift-copy > b { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 20px; text-align: right; }
+    .day-detail .shift-hours { grid-column: 1; font-size: 14px; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+    .day-detail .shift-note { grid-column: 1 / -1; font-size: 13px; color: var(--ui-muted); }
+    #root .day-detail > button { color: var(--ui-white) !important; background: var(--ui-action) !important; border-radius: 10px !important; }
+    #root .day-detail button[aria-label="Close"] { background: var(--ui-page) !important; color: var(--ui-accent) !important; border-radius: 12px; }
+    /* The header reserves its own line for actionable status. Keep the OR size and timestamps. */
+    .schedule-identity { min-width: 0; }
+    .schedule-identity > p { line-height: 1.45; text-transform: none !important; letter-spacing: .15px !important; font-size: 12px !important; }
+    .schedule-identity > p > [role="status"] { display: block; margin: 4px 0 0 !important; overflow-wrap: anywhere; }
+    .schedule-identity > p > [role="status"] > button { min-height: 36px; }
+    .schedule-identity .hdr-errors { min-height: 40px; min-width: 44px; margin-block: 0; font-size: 12px !important; }
+    .schedule-identity [data-testid="hdr-errors-pill"] { padding: 4px 9px !important; }
+    .warning-panel { padding: 12px !important; border-radius: 14px !important; }
+    .warning-panel [data-warn-line] { font-size: 13px !important; border-radius: 8px !important; line-height: 1.35; margin-bottom: 5px !important; }
+    .warning-panel [data-warn-line] > span:nth-child(2):not(:last-of-type) { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .warning-panel [data-warn-line] > button, .warning-panel [role="group"] > button { min-width: 44px !important; min-height: 44px !important; }
+    @media screen and (max-width: 600px) {
+      .warning-panel { padding: 10px !important; }
+      .warning-panel [data-warn-line] { display: grid !important; grid-template-columns: auto minmax(0,1fr) auto; gap: 2px 6px !important; padding: 6px 7px !important; }
+      .warning-panel [data-warn-line] > span:first-child { grid-column: 1; grid-row: 1; font-size: 10px; }
+      .warning-panel [data-warn-line] > span:not(:first-child) { grid-column: 2; }
+      .warning-panel [data-warn-line] > button { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+      .warning-panel [data-warn-line] > [role="group"] { grid-column: 1 / -1; }
+    }
+    /* Mine: identity, next assignment, then personal calendar actions. */
+    .mine-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
+    .mine-identity > div:first-child { font-size: 22px; font-weight: 700; color: var(--ui-ink); letter-spacing: -.5px; }
+    .mine-identity > p { order: 2; flex-basis: 100%; margin: 0 !important; color: var(--ui-muted) !important; }
+    .mine-identity select { min-height: 44px; max-width: 100%; border-radius: 10px !important; }
+    .mine-identity button { min-height: 44px; }
+    #root .mine-next, #root .mine-calendar { background: var(--ui-paper) !important; border-radius: 16px !important; border: 1px solid var(--ui-line) !important; }
+    #root .mine-next > div:first-child { color: var(--ui-service) !important; background: var(--ui-serviceBg) !important; font-size: 13px !important; }
+    .mine-next > div:nth-child(2) { font-variant-numeric: tabular-nums; line-height: 1.4; }
+    .mine-next button, .mine-week button { min-height: 44px; font-size: 13px !important; border-radius: 10px !important; }
+    .mine-calendar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; padding: 14px; margin-bottom: 14px; }
+    .mine-calendar > div:first-child { flex-basis: 100%; color: var(--ui-ink); font-size: 18px; font-weight: 700; }
+    .mine-calendar > a, .mine-calendar > button { display: inline-flex !important; justify-content: center; align-items: center; flex: 1 1 auto; min-height: 44px; font-size: 14px !important; border-radius: 10px !important; padding: 8px 10px !important; }
+    #root .mine-calendar > a, #root .mine-calendar > button:only-of-type { background: var(--ui-action) !important; color: var(--ui-white) !important; }
+    #root .mine-calendar > div:last-child { color: var(--ui-muted) !important; font-size: 13px !important; }
+    @media screen and (max-width: 600px) {
+      .mine-identity { justify-content: space-between; }
+      .mine-identity select { width: 146px !important; }
+      .mine-calendar > button:last-of-type { flex-basis: 100%; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -188,7 +234,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15a";
+    var APP_VERSION = "2026.12.15b";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -11594,7 +11640,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       letterSpacing: -0.5,
       fontFamily: font
     }
-  }, "DSG")), React.createElement("div", null, React.createElement("h1", {
+  }, "DSG")), React.createElement("div", {
+    className: "schedule-identity"
+  }, React.createElement("h1", {
     style: dk ? _objectSpread(_objectSpread({}, css.h1), {}, {
       color: dkText
     }) : css.h1
@@ -16701,6 +16749,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }, phoneBar, dismissedBar) : null;
     return React.createElement("div", {
+      className: "warning-panel",
       style: _objectSpread(_objectSpread({}, css.card), {}, {
         marginBottom: 14,
         background: dk ? "#2a1a1a" : "#fef8f0",
@@ -17318,18 +17367,31 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const close = () => closeCalDay();
     const row = {
       display: "flex",
-      alignItems: "flex-start",
-      gap: 8,
-      padding: "8px 0",
-      borderTop: `1px solid ${dkCardBorder}`,
-      fontSize: 14,
-      lineHeight: 1.4,
-      color: dkText
+      alignItems: "center",
+      gap: 12,
+      padding: "14px 0",
+      borderTop: "1px solid var(--ui-line)",
+      fontSize: 15,
+      lineHeight: 1.35,
+      color: "var(--ui-ink)"
     };
     const ico = {
-      width: 22,
-      textAlign: "center",
+      width: 32,
+      height: 32,
+      display: "grid",
+      placeItems: "center",
+      borderRadius: 10,
+      background: "var(--ui-page)",
       flexShrink: 0
+    };
+    const roleTone = {
+      svc: "service",
+      sat: "service",
+      night: "night",
+      wkndFri: "weekend",
+      wkndSun: "weekend",
+      app: "app",
+      cover: "warning"
     };
     return React.createElement("div", {
       onClick: close,
@@ -17343,6 +17405,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         justifyContent: "center"
       }
     }, React.createElement("div", {
+      className: "day-detail",
       role: "dialog",
       "aria-modal": "true",
       "aria-label": `${title} — details`,
@@ -17359,10 +17422,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         WebkitOverflowScrolling: "touch",
         boxSizing: "border-box",
         outline: "none",
-        background: dk ? "#1a1f2a" : "#fff",
-        borderRadius: "14px 14px 0 0",
+        background: "var(--ui-paper)",
+        borderRadius: "22px 22px 0 0",
         boxShadow: "0 -6px 24px rgba(0,0,0,0.25)",
-        padding: "10px 16px",
+        padding: "14px 18px",
         paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)",
         marginBottom: calSheetLift,
         fontFamily: font
@@ -17381,9 +17444,10 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       }
     }, React.createElement("div", {
       style: {
-        fontSize: 16,
+        fontSize: 20,
         fontWeight: 700,
-        color: dk ? "#e8e8f0" : "#2c5a80"
+        color: "var(--ui-ink)",
+        letterSpacing: -.4
       }
     }, title), holLabel && React.createElement("div", {
       style: {
@@ -17415,32 +17479,20 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       key: i,
       style: row
     }, React.createElement("span", {
-      style: ico
+      style: roleTone[l.slot] ? _objectSpread(_objectSpread({}, ico), {}, {
+        background: `var(--ui-${roleTone[l.slot]}Bg)`
+      }) : ico
     }, l.slot === "cover" ? holidayEmoji(l.holiday) : ICON[l.slot]), React.createElement("span", {
-      style: {
-        flex: 1,
-        minWidth: 0,
-        overflowWrap: "anywhere"
-      }
+      className: "shift-copy"
     }, React.createElement("span", {
       style: {
-        color: TONE[l.slot],
+        color: roleTone[l.slot] ? `var(--ui-${roleTone[l.slot]})` : TONE[l.slot],
         fontWeight: 600
       }
-    }, l.label), l.who !== null && React.createElement(React.Fragment, null, ": ", React.createElement("b", null, l.who)), l.hours && React.createElement("span", {
-      style: {
-        color: dkSubtext,
-        fontFamily: mono,
-        fontSize: 12,
-        whiteSpace: "nowrap"
-      }
+    }, l.label), l.who !== null && React.createElement("b", null, " ", l.who), l.hours && React.createElement("span", {
+      className: "shift-hours"
     }, " ", l.hours), l.note && React.createElement("span", {
-      style: {
-        display: "block",
-        fontSize: 12,
-        color: dkSubtext,
-        marginTop: 1
-      }
+      className: "shift-note"
     }, l.note)))), onVacNames.length > 0 && React.createElement("div", {
       style: row
     }, React.createElement("span", {
@@ -19790,10 +19842,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       color: "#2c5a80"
     }
   }, "Total"), " = 1st Call + 2nd Call. Service Week = 6, Week Night = 1, Weekend = 2."))))), view === "myschedule" && !isPublicMode && React.createElement(React.Fragment, null, React.createElement("div", {
-    style: css.card
-  }, React.createElement("div", {
-    style: css.cardT
-  }, "My Call Schedule"), React.createElement("p", {
+    className: "mine-identity"
+  }, React.createElement("div", null, "My Call Schedule"), React.createElement("p", {
     style: {
       fontSize: 13,
       color: "#5a6a78",
@@ -19817,15 +19867,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       gap: 8,
       alignItems: "center",
       flexWrap: "wrap",
-      marginBottom: 16
+      maxWidth: "100%"
     }
   }, React.createElement("select", {
     value: mineId,
     onChange: e => setMineViewId(e.target.value === mySurgeon ? "" : e.target.value),
     style: _objectSpread(_objectSpread({}, css.inp), {}, {
       width: 180,
-      fontSize: 14
-    })
+      fontSize: 16
+    }),
+    "aria-label": "Whose schedule"
   }, React.createElement("option", {
     value: ""
   }, "Select your name…"), surgeons.map(s => React.createElement("option", {
@@ -19833,14 +19884,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     value: s.id
   }, s.name)), aMap[mySurgeon] && React.createElement("option", {
     value: aMap[mySurgeon].id
-  }, aMap[mySurgeon].name)), (_sMap$mineViewId2 => {
+  }, aMap[mySurgeon].name)))), (_sMap$mineViewId2 => {
     const mineFeed = !mineViewId && sMap[mySurgeon] && typeof calendarFeedUrls === "function" ? calendarFeedUrls(SUPABASE_URL, sMap[mySurgeon].name) : null;
     const dkBtn = dk ? {
       background: "#0f3460",
       color: "#e0e0f0",
       border: "1px solid #2a3a5e"
     } : {};
-    return React.createElement(React.Fragment, null, mineFeed && React.createElement(React.Fragment, null, React.createElement("a", {
+    const calendarLinks = (mineId || mineFeed) && React.createElement("div", {
+      className: "mine-calendar"
+    }, React.createElement("div", null, "Calendar"), mineFeed && React.createElement(React.Fragment, null, React.createElement("a", {
       href: mineFeed.webcal,
       style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
         padding: "8px 18px",
@@ -19865,273 +19918,414 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         lineHeight: 1.5
       }
     }, "Subscribed, your calendar updates itself when the schedule changes. On Android or in Google Calendar: Copy link, then Other calendars (+) → From URL. A downloaded copy never updates, and importing it again adds every shift twice."));
-  })())), mineId && Object.keys(schedule).length > 0 && ((_sMap$myId, _aMap$myId) => {
-    const myId = mineId;
-    const myName = ((_sMap$myId = sMap[myId]) === null || _sMap$myId === void 0 ? void 0 : _sMap$myId.name) || ((_aMap$myId = aMap[myId]) === null || _aMap$myId === void 0 ? void 0 : _aMap$myId.name) || "?";
-    const myVacs = vacations[myId] || [];
-    const myNoCall = noCallDays[myId] || [];
-    const myToday = fmt(new Date());
-    const myVacsView = myVacs.map((r, origIdx) => ({
-      vs: r[0],
-      ve: r[1],
-      origIdx
-    })).filter(x => x.ve >= myToday).sort((a, b) => a.vs < b.vs ? -1 : a.vs > b.vs ? 1 : 0);
-    const myNoCallView = myNoCall.map(r => ({
-      ns: r[0],
-      ne: r[1]
-    })).filter(x => x.ne >= myToday).sort((a, b) => a.ns < b.ns ? -1 : a.ns > b.ns ? 1 : 0);
-    const canEditTimeOff = userProfile && myId === userProfile.person_id || isScheduler;
-    const saveMyVacEdit = () => {
-      if (!myVacEdit) return;
-      const {
-        idx,
-        start,
-        end
-      } = myVacEdit;
-      if (!start || !end || start > end) {
-        alert("Please enter a valid date range (start on or before end).");
-        return;
-      }
-      const old = myVacs[idx];
-      if (old && old[1] < fmt(new Date()) && !isScheduler) {
-        showToast("This vacation has already ended — past records are corrected by the scheduler in Setup.", "error");
+    return React.createElement(React.Fragment, null, mineId && Object.keys(schedule).length > 0 && ((_sMap$myId, _aMap$myId) => {
+      const myId = mineId;
+      const myName = ((_sMap$myId = sMap[myId]) === null || _sMap$myId === void 0 ? void 0 : _sMap$myId.name) || ((_aMap$myId = aMap[myId]) === null || _aMap$myId === void 0 ? void 0 : _aMap$myId.name) || "?";
+      const myVacs = vacations[myId] || [];
+      const myNoCall = noCallDays[myId] || [];
+      const myToday = fmt(new Date());
+      const myVacsView = myVacs.map((r, origIdx) => ({
+        vs: r[0],
+        ve: r[1],
+        origIdx
+      })).filter(x => x.ve >= myToday).sort((a, b) => a.vs < b.vs ? -1 : a.vs > b.vs ? 1 : 0);
+      const myNoCallView = myNoCall.map(r => ({
+        ns: r[0],
+        ne: r[1]
+      })).filter(x => x.ne >= myToday).sort((a, b) => a.ns < b.ns ? -1 : a.ns > b.ns ? 1 : 0);
+      const canEditTimeOff = userProfile && myId === userProfile.person_id || isScheduler;
+      const saveMyVacEdit = () => {
+        if (!myVacEdit) return;
+        const {
+          idx,
+          start,
+          end
+        } = myVacEdit;
+        if (!start || !end || start > end) {
+          alert("Please enter a valid date range (start on or before end).");
+          return;
+        }
+        const old = myVacs[idx];
+        if (old && old[1] < fmt(new Date()) && !isScheduler) {
+          showToast("This vacation has already ended — past records are corrected by the scheduler in Setup.", "error");
+          setMyVacEdit(null);
+          return;
+        }
+        if (old) toEdit(myId, "vacation", old[0], old[1], start, end);
         setMyVacEdit(null);
-        return;
-      }
-      if (old) toEdit(myId, "vacation", old[0], old[1], start, end);
-      setMyVacEdit(null);
-      try {
-        addNotification("vacation_revoked", "Vacation Adjusted", `${myName} adjusted a vacation to ${start} → ${end}.`, {
-          surgeon_id: myId
-        }, [...schedulerAdminIds]);
-      } catch (e) {
-        console.error("Vacation-adjust notification failed:", e);
-      }
-    };
-    const removeMyVac = idx => {
-      const r = myVacs[idx];
-      if (r && r[1] < fmt(new Date()) && !isScheduler) {
-        showToast("This vacation has already ended — past records are corrected by the scheduler in Setup.", "error");
-        return;
-      }
-      if (!confirm(`Remove your vacation ${r[0]} → ${r[1]}? This gives those days back.`)) return;
-      toRemove(myId, "vacation", r[0], r[1]);
-      if (myVacEdit && myVacEdit.idx === idx) setMyVacEdit(null);
-      try {
-        addNotification("vacation_revoked", "Vacation Removed", `${myName} removed their vacation ${r[0]} → ${r[1]} (gave days back).`, {
-          surgeon_id: myId
-        }, [...schedulerAdminIds]);
-      } catch (e) {
-        console.error("Vacation-removal notification failed:", e);
-      }
-    };
-    const myShifts = [];
-    Object.entries(schedule).forEach(([mStr, wk]) => {
-      var _wk$nights19;
-      const mon = parse(mStr);
-      const endStr = fmt(addD(mon, 6));
-      const hw = weekHolders(mStr, wk);
-      const svcOf = d => d.i <= 4 ? d.svc : d.sat;
-      const svcDays = hw.days.slice(0, 6);
-      const roles = [];
-      if (wk.dayCall === myId) {
-        const notes = svcDays.filter(d => svcOf(d) !== myId && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : svcOf(d), nameOf));
-        roles.push({
-          type: "Service Week (incl. Sat)",
-          icon: "🏥",
-          detail: ["M–F 7a–5p + Sat 7a–Sun 7a", ...notes].join(" · "),
-          color: "#1a6fa8",
-          shiftKey: "dayCall",
-          held: svcDays.filter(d => svcOf(d) === myId).map(d => d.ds)
+        try {
+          addNotification("vacation_revoked", "Vacation Adjusted", `${myName} adjusted a vacation to ${start} → ${end}.`, {
+            surgeon_id: myId
+          }, [...schedulerAdminIds]);
+        } catch (e) {
+          console.error("Vacation-adjust notification failed:", e);
+        }
+      };
+      const removeMyVac = idx => {
+        const r = myVacs[idx];
+        if (r && r[1] < fmt(new Date()) && !isScheduler) {
+          showToast("This vacation has already ended — past records are corrected by the scheduler in Setup.", "error");
+          return;
+        }
+        if (!confirm(`Remove your vacation ${r[0]} → ${r[1]}? This gives those days back.`)) return;
+        toRemove(myId, "vacation", r[0], r[1]);
+        if (myVacEdit && myVacEdit.idx === idx) setMyVacEdit(null);
+        try {
+          addNotification("vacation_revoked", "Vacation Removed", `${myName} removed their vacation ${r[0]} → ${r[1]} (gave days back).`, {
+            surgeon_id: myId
+          }, [...schedulerAdminIds]);
+        } catch (e) {
+          console.error("Vacation-removal notification failed:", e);
+        }
+      };
+      const myShifts = [];
+      Object.entries(schedule).forEach(([mStr, wk]) => {
+        var _wk$nights19;
+        const mon = parse(mStr);
+        const endStr = fmt(addD(mon, 6));
+        const hw = weekHolders(mStr, wk);
+        const svcOf = d => d.i <= 4 ? d.svc : d.sat;
+        const svcDays = hw.days.slice(0, 6);
+        const roles = [];
+        if (wk.dayCall === myId) {
+          const notes = svcDays.filter(d => svcOf(d) !== myId && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : svcOf(d), nameOf));
+          roles.push({
+            type: "Service Week (incl. Sat)",
+            icon: "🏥",
+            detail: ["M–F 7a–5p + Sat 7a–Sun 7a", ...notes].join(" · "),
+            color: "#1a6fa8",
+            shiftKey: "dayCall",
+            held: svcDays.filter(d => svcOf(d) === myId).map(d => d.ds)
+          });
+        }
+        NIGHT_KEYS.forEach((sk, i) => {
+          if (hw.days[i].night === myId) roles.push({
+            type: SHIFT_LABELS[sk],
+            icon: "🌙",
+            detail: SHIFT_TIMES[sk],
+            color: "#6030a0",
+            shiftKey: sk
+          });
         });
-      }
-      NIGHT_KEYS.forEach((sk, i) => {
-        if (hw.days[i].night === myId) roles.push({
-          type: SHIFT_LABELS[sk],
-          icon: "🌙",
-          detail: SHIFT_TIMES[sk],
-          color: "#6030a0",
-          shiftKey: sk
+        const ho = hw.days[6].handoff,
+          hoAt = ho ? hourLabel(ho.hour) : "";
+        if (((_wk$nights19 = wk.nights) === null || _wk$nights19 === void 0 ? void 0 : _wk$nights19.wknd) === myId) {
+          const legs = [hw.days[4], hw.days[6]];
+          const mine = d => (d.i === 4 ? d.wkndFri : d.wkndSun) === myId;
+          const notes = legs.filter(d => !mine(d) && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : null, nameOf));
+          if (ho) notes.push(`${dayMonthLabel(hw.days[6].ds)} ${hoAt}–Mon 7a: ${nameOf(ho.to)}`);
+          roles.push({
+            type: "Weekend",
+            icon: "🌗",
+            detail: [ho ? SHIFT_TIMES.wknd.replace(/–Mon 7a$/, `–${hoAt}`) : SHIFT_TIMES.wknd, ...notes].join(" · "),
+            color: "#7a6030",
+            shiftKey: "wknd",
+            held: legs.filter(mine).map(d => d.ds)
+          });
+        }
+        svcDays.forEach(d => {
+          if (wk.dayCall === myId || svcOf(d) !== myId) return;
+          roles.push({
+            type: "Service Day",
+            icon: "🏥",
+            detail: `${dayMonthLabel(d.ds)} · ${d.i === 5 ? "7a–7a" : "7a–5p"}`,
+            color: "#1a6fa8",
+            shiftKey: null,
+            date: d.ds
+          });
         });
-      });
-      const ho = hw.days[6].handoff,
-        hoAt = ho ? hourLabel(ho.hour) : "";
-      if (((_wk$nights19 = wk.nights) === null || _wk$nights19 === void 0 ? void 0 : _wk$nights19.wknd) === myId) {
-        const legs = [hw.days[4], hw.days[6]];
-        const mine = d => (d.i === 4 ? d.wkndFri : d.wkndSun) === myId;
-        const notes = legs.filter(d => !mine(d) && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : null, nameOf));
-        if (ho) notes.push(`${dayMonthLabel(hw.days[6].ds)} ${hoAt}–Mon 7a: ${nameOf(ho.to)}`);
-        roles.push({
-          type: "Weekend",
+        hw.covers.forEach(c => {
+          if (c.sid !== myId) return;
+          roles.push({
+            type: `${c.type === "swap" ? c.label || "Coverage" : holidayTitleName(c)} 24h`,
+            icon: holidayEmoji(c.holiday || c.label),
+            detail: `${dayMonthLabel(c.ds)} · 7a–7a`,
+            color: "#a5501a",
+            shiftKey: null,
+            date: c.ds
+          });
+        });
+        if (ho && ho.to === myId) roles.push({
+          type: `Weekend — from ${hoAt}`,
           icon: "🌗",
-          detail: [ho ? SHIFT_TIMES.wknd.replace(/–Mon 7a$/, `–${hoAt}`) : SHIFT_TIMES.wknd, ...notes].join(" · "),
+          detail: `${dayMonthLabel(hw.days[6].ds)} · ${hoAt}–Mon 7a · from ${nameOf(ho.from)}`,
           color: "#7a6030",
-          shiftKey: "wknd",
-          held: legs.filter(mine).map(d => d.ds)
-        });
-      }
-      svcDays.forEach(d => {
-        if (wk.dayCall === myId || svcOf(d) !== myId) return;
-        roles.push({
-          type: "Service Day",
-          icon: "🏥",
-          detail: `${dayMonthLabel(d.ds)} · ${d.i === 5 ? "7a–7a" : "7a–5p"}`,
-          color: "#1a6fa8",
           shiftKey: null,
-          date: d.ds
+          date: hw.days[6].ds,
+          handoff: true
         });
-      });
-      hw.covers.forEach(c => {
-        if (c.sid !== myId) return;
-        roles.push({
-          type: `${c.type === "swap" ? c.label || "Coverage" : holidayTitleName(c)} 24h`,
-          icon: holidayEmoji(c.holiday || c.label),
-          detail: `${dayMonthLabel(c.ds)} · 7a–7a`,
-          color: "#a5501a",
-          shiftKey: null,
-          date: c.ds
+        if (wk.off === myId && !roles.some(r => r.date)) roles.push({
+          type: "OFF",
+          icon: "✅",
+          detail: "No call this week",
+          color: "#2a7a40",
+          shiftKey: null
         });
+        if (roles.length > 0) {
+          myShifts.push({
+            mStr,
+            endStr,
+            roles,
+            isBackup: wk.isBackup,
+            isFierceBackup: wk.isFierceBackup
+          });
+        }
       });
-      if (ho && ho.to === myId) roles.push({
-        type: `Weekend — from ${hoAt}`,
-        icon: "🌗",
-        detail: `${dayMonthLabel(hw.days[6].ds)} · ${hoAt}–Mon 7a · from ${nameOf(ho.from)}`,
-        color: "#7a6030",
-        shiftKey: null,
-        date: hw.days[6].ds,
-        handoff: true
+      const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));
+      const mineApp = !!aMap[myId];
+      const myAppDays = mineApp && typeof appUpcoming === "function" ? appUpcoming(appShifts, myId, myToday) : [];
+      const _now = new Date();
+      const _today0 = new Date();
+      _today0.setHours(0, 0, 0, 0);
+      const _DAY = 86400000;
+      const _startOff = {
+        dayCall: 0,
+        mon: 0,
+        tue: 1,
+        wed: 2,
+        thu: 3,
+        wknd: 4
+      };
+      const _nice = d => d.toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric"
       });
-      if (wk.off === myId && !roles.some(r => r.date)) roles.push({
-        type: "OFF",
-        icon: "✅",
-        detail: "No call this week",
-        color: "#2a7a40",
-        shiftKey: null
-      });
-      if (roles.length > 0) {
-        myShifts.push({
-          mStr,
-          endStr,
-          roles,
-          isBackup: wk.isBackup,
-          isFierceBackup: wk.isFierceBackup
-        });
-      }
-    });
-    const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));
-    const mineApp = !!aMap[myId];
-    const myAppDays = mineApp && typeof appUpcoming === "function" ? appUpcoming(appShifts, myId, myToday) : [];
-    const _now = new Date();
-    const _today0 = new Date();
-    _today0.setHours(0, 0, 0, 0);
-    const _DAY = 86400000;
-    const _startOff = {
-      dayCall: 0,
-      mon: 0,
-      tue: 1,
-      wed: 2,
-      thu: 3,
-      wknd: 4
-    };
-    const _nice = d => d.toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric"
-    });
-    const _range = e => e.runs && e.runs.length > 1 ? e.runs.map(([a, b]) => b > a ? `${_nice(a)} – ${_nice(b)}` : _nice(a)).join(" + ") : e.span ? `${_nice(e.start)} – ${_nice(e.end)}` : _nice(e.start);
-    const _whenTxt = d => d > 1 ? `in ${d} days` : d === 1 ? "tomorrow" : d === 0 ? "today" : "in progress";
-    const _whenTone = d => d <= 0 ? "#1a8040" : d <= 2 ? "#c0392b" : d <= 7 ? "#b9770e" : "#5a6a78";
-    const _nextUp = [];
-    myShifts.forEach(s => {
-      const mon = parse(s.mStr);
-      s.roles.forEach(r => {
-        var _startOff$r$shiftKey;
-        if (!r.shiftKey && !r.date) return;
-        if (r.date) {
-          const day = parse(r.date);
-          if (day < _today0) return;
+      const _range = e => e.runs && e.runs.length > 1 ? e.runs.map(([a, b]) => b > a ? `${_nice(a)} – ${_nice(b)}` : _nice(a)).join(" + ") : e.span ? `${_nice(e.start)} – ${_nice(e.end)}` : _nice(e.start);
+      const _whenTxt = d => d > 1 ? `in ${d} days` : d === 1 ? "tomorrow" : d === 0 ? "today" : "in progress";
+      const _whenTone = d => d <= 0 ? "#1a8040" : d <= 2 ? "#c0392b" : d <= 7 ? "#b9770e" : "#5a6a78";
+      const _nextUp = [];
+      myShifts.forEach(s => {
+        const mon = parse(s.mStr);
+        s.roles.forEach(r => {
+          var _startOff$r$shiftKey;
+          if (!r.shiftKey && !r.date) return;
+          if (r.date) {
+            const day = parse(r.date);
+            if (day < _today0) return;
+            _nextUp.push(_objectSpread(_objectSpread({}, r), {}, {
+              start: day,
+              end: day,
+              days: Math.round((day - _today0) / _DAY),
+              span: false,
+              isBackup: s.isBackup,
+              isFierceBackup: s.isFierceBackup
+            }));
+            return;
+          }
+          const span = r.shiftKey === "dayCall" || r.shiftKey === "wknd";
+          const start = r.held && r.held.length ? parse(r.held[0]) : addD(mon, (_startOff$r$shiftKey = _startOff[r.shiftKey]) !== null && _startOff$r$shiftKey !== void 0 ? _startOff$r$shiftKey : 0);
+          const end = r.shiftKey === "dayCall" ? r.held && r.held.length ? parse(r.held[r.held.length - 1]) : addD(mon, 5) : span ? addD(mon, 6) : start;
+          if (r.shiftKey === "dayCall" ? end.getDay() === 6 ? _now >= new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1, 7) : end < _today0 : (span ? addD(mon, 6) : start) < _today0) return;
+          const days = Math.round((start - _today0) / _DAY);
+          const runs = [];
+          if (r.shiftKey === "dayCall" && r.held) r.held.slice().sort().forEach(ds => {
+            const last = runs[runs.length - 1];
+            if (last && ds <= fmt(last[1])) return;
+            if (last && fmt(addD(last[1], 1)) === ds) last[1] = parse(ds);else runs.push([parse(ds), parse(ds)]);
+          });
           _nextUp.push(_objectSpread(_objectSpread({}, r), {}, {
-            start: day,
-            end: day,
-            days: Math.round((day - _today0) / _DAY),
-            span: false,
+            start,
+            end,
+            runs,
+            days,
+            span: r.shiftKey === "wknd" || end > start,
             isBackup: s.isBackup,
             isFierceBackup: s.isFierceBackup
           }));
-          return;
-        }
-        const span = r.shiftKey === "dayCall" || r.shiftKey === "wknd";
-        const start = r.held && r.held.length ? parse(r.held[0]) : addD(mon, (_startOff$r$shiftKey = _startOff[r.shiftKey]) !== null && _startOff$r$shiftKey !== void 0 ? _startOff$r$shiftKey : 0);
-        const end = r.shiftKey === "dayCall" ? r.held && r.held.length ? parse(r.held[r.held.length - 1]) : addD(mon, 5) : span ? addD(mon, 6) : start;
-        if (r.shiftKey === "dayCall" ? end.getDay() === 6 ? _now >= new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1, 7) : end < _today0 : (span ? addD(mon, 6) : start) < _today0) return;
-        const days = Math.round((start - _today0) / _DAY);
-        const runs = [];
-        if (r.shiftKey === "dayCall" && r.held) r.held.slice().sort().forEach(ds => {
-          const last = runs[runs.length - 1];
-          if (last && ds <= fmt(last[1])) return;
-          if (last && fmt(addD(last[1], 1)) === ds) last[1] = parse(ds);else runs.push([parse(ds), parse(ds)]);
         });
-        _nextUp.push(_objectSpread(_objectSpread({}, r), {}, {
-          start,
-          end,
-          runs,
-          days,
-          span: r.shiftKey === "wknd" || end > start,
-          isBackup: s.isBackup,
-          isFierceBackup: s.isFierceBackup
-        }));
       });
-    });
-    _nextUp.sort((a, b) => a.start - b.start);
-    const _upNext = _nextUp.slice(0, 3);
-    const mineDates = typeof weekRangeLabel === "function" && typeof roleDateLabel === "function" && typeof publishedThrough === "function" && typeof monthDayLabel === "function";
-    const pubThrough = mineDates ? publishedThrough(schedule) : null;
-    const weekHead = w => mineDates ? weekRangeLabel(w.mStr) : `${w.mStr} → ${w.endStr}`;
-    const rowDate = (mStr, r) => mineDates ? roleDateLabel(mStr, r) : null;
-    const mineDateChip = {
-      fontSize: 11,
-      fontWeight: 600,
-      color: "#2c4a68",
-      background: "#e6eef6",
-      border: "1px solid #c8d8e8",
-      borderRadius: 4,
-      padding: "1px 6px",
-      whiteSpace: "nowrap"
-    };
-    const mineDay = ds => ds.slice(0, 4) === myToday.slice(0, 4) ? dayMonthLabel(ds) : `${dayMonthLabel(ds)}/${ds.slice(0, 4)}`;
-    return React.createElement(React.Fragment, null, React.createElement("div", {
-      style: {
-        fontSize: 15,
-        fontWeight: 700,
-        color: "#1a2a3a",
-        marginBottom: 12
-      }
-    }, mineApp ? React.createElement(AppBadge, {
-      id: myId
-    }) : React.createElement(React.Fragment, null, React.createElement(Badge, {
-      id: myId
-    }), " ", pubThrough && React.createElement("span", {
-      style: {
-        marginLeft: 8,
-        fontSize: 13,
+      _nextUp.sort((a, b) => a.start - b.start);
+      const _upNext = _nextUp.slice(0, 3);
+      const mineDates = typeof weekRangeLabel === "function" && typeof roleDateLabel === "function" && typeof publishedThrough === "function" && typeof monthDayLabel === "function";
+      const pubThrough = mineDates ? publishedThrough(schedule) : null;
+      const weekHead = w => mineDates ? weekRangeLabel(w.mStr) : `${w.mStr} → ${w.endStr}`;
+      const rowDate = (mStr, r) => mineDates ? roleDateLabel(mStr, r) : null;
+      const mineDateChip = {
+        fontSize: 11,
         fontWeight: 600,
-        color: dk ? "#9aa8b6" : "#5a6a78"
-      }
-    }, "Published through ", monthDayLabel(pubThrough, true)))), mineApp && (() => {
-      const APP_LIMIT = 5;
-      const nextA = myAppDays[0],
-        restA = myAppDays.slice(1);
-      const shownA = showAllMyApp ? restA : restA.slice(0, APP_LIMIT);
-      const inDays = ds => Math.round((parse(ds) - _today0) / _DAY);
-      const appIcon = d => d.weekend ? "🌗" : "🌙";
-      const appHours = d => d.weekend ? "7a–7a (24h)" : "5p–7a";
-      return React.createElement("div", {
+        color: "#2c4a68",
+        background: "#e6eef6",
+        border: "1px solid #c8d8e8",
+        borderRadius: 4,
+        padding: "1px 6px",
+        whiteSpace: "nowrap"
+      };
+      const mineDay = ds => ds.slice(0, 4) === myToday.slice(0, 4) ? dayMonthLabel(ds) : `${dayMonthLabel(ds)}/${ds.slice(0, 4)}`;
+      return React.createElement(React.Fragment, null, React.createElement("div", {
+        style: {
+          fontSize: 15,
+          fontWeight: 700,
+          color: "#1a2a3a",
+          marginBottom: 12
+        }
+      }, mineApp ? React.createElement(AppBadge, {
+        id: myId
+      }) : React.createElement(React.Fragment, null, React.createElement(Badge, {
+        id: myId
+      }), " ", pubThrough && React.createElement("span", {
+        style: {
+          marginLeft: 8,
+          fontSize: 13,
+          fontWeight: 600,
+          color: dk ? "#9aa8b6" : "#5a6a78"
+        }
+      }, "Published through ", monthDayLabel(pubThrough, true)))), mineApp && (() => {
+        const APP_LIMIT = 5;
+        const nextA = myAppDays[0],
+          restA = myAppDays.slice(1);
+        const shownA = showAllMyApp ? restA : restA.slice(0, APP_LIMIT);
+        const inDays = ds => Math.round((parse(ds) - _today0) / _DAY);
+        const appIcon = d => d.weekend ? "🌗" : "🌙";
+        const appHours = d => d.weekend ? "7a–7a (24h)" : "5p–7a";
+        return React.createElement("div", {
+          style: _objectSpread(_objectSpread({}, css.card), {}, {
+            padding: 0,
+            overflow: "hidden",
+            marginBottom: 16,
+            border: "1px solid " + (dk ? "#2a3a48" : "#dfe6ec")
+          }),
+          className: "mine-next"
+        }, React.createElement("div", {
+          style: {
+            background: dk ? "linear-gradient(135deg,#16202c,#1b2735)" : "linear-gradient(135deg,#f3f7fb,#e9f1f8)",
+            padding: "9px 14px",
+            borderBottom: "1px solid " + (dk ? "#243240" : "#e4ebf1"),
+            fontSize: 11,
+            fontWeight: 800,
+            letterSpacing: 0.6,
+            color: dk ? "#9fb4c8" : "#3a5a78",
+            textTransform: "uppercase"
+          }
+        }, "🗓 Next APP Call", myAppDays.length > 0 && React.createElement("span", {
+          style: {
+            fontWeight: 600
+          }
+        }, " · ", myAppDays.length, " upcoming")), !nextA ? React.createElement("div", {
+          style: {
+            padding: "16px 14px",
+            fontSize: 13,
+            color: "#5f6e7b"
+          }
+        }, "No upcoming APP call days in the current schedule.") : React.createElement("div", {
+          style: {
+            padding: "13px 14px"
+          }
+        }, React.createElement("div", {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: 12
+          }
+        }, React.createElement("div", {
+          style: {
+            fontSize: 30,
+            lineHeight: 1
+          }
+        }, appIcon(nextA)), React.createElement("div", {
+          style: {
+            flex: 1,
+            minWidth: 0
+          }
+        }, React.createElement("div", {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap"
+          }
+        }, React.createElement("span", {
+          style: {
+            fontSize: 16,
+            fontWeight: 800,
+            color: dk ? "#dde6ef" : "#1a2a3a"
+          }
+        }, "APP Call"), React.createElement("span", {
+          style: {
+            fontSize: 12,
+            fontWeight: 800,
+            padding: "2px 9px",
+            borderRadius: 20,
+            background: _whenTone(inDays(nextA.ds)) + "1f",
+            color: _whenTone(inDays(nextA.ds))
+          }
+        }, _whenTxt(inDays(nextA.ds)))), React.createElement("div", {
+          style: {
+            fontSize: 13,
+            color: dk ? "#9aa8b6" : "#4a5a68",
+            marginTop: 3
+          }
+        }, mineDay(nextA.ds)), React.createElement("div", {
+          style: {
+            fontSize: 11,
+            color: "#5f6e7b",
+            marginTop: 1
+          }
+        }, appHours(nextA)))), restA.length > 0 && React.createElement("div", {
+          style: {
+            marginTop: 12,
+            paddingTop: 10,
+            borderTop: "1px dashed " + (dk ? "#2a3a48" : "#e4ebf1"),
+            display: "flex",
+            flexDirection: "column",
+            gap: 9
+          }
+        }, shownA.map(d => React.createElement("div", {
+          key: d.ds,
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: 10
+          }
+        }, React.createElement("span", {
+          style: {
+            fontSize: 16
+          }
+        }, appIcon(d)), React.createElement("span", {
+          style: {
+            flex: 1,
+            minWidth: 0,
+            fontSize: 13,
+            fontWeight: 600,
+            color: dk ? "#c8d2dc" : "#3a4a58",
+            whiteSpace: "nowrap"
+          }
+        }, mineDay(d.ds)), React.createElement("span", {
+          style: {
+            fontSize: 12,
+            color: dk ? "#9aa8b6" : "#5a6a78",
+            whiteSpace: "nowrap"
+          }
+        }, appHours(d)), React.createElement("span", {
+          style: {
+            fontSize: 11,
+            fontWeight: 700,
+            color: _whenTone(inDays(d.ds)),
+            minWidth: 60,
+            textAlign: "right"
+          }
+        }, _whenTxt(inDays(d.ds))))), restA.length > APP_LIMIT && React.createElement("button", {
+          onClick: () => setShowAllMyApp(v => !v),
+          style: {
+            alignSelf: "flex-start",
+            background: "none",
+            border: "none",
+            color: "#1a6fa8",
+            fontSize: 11,
+            fontWeight: 600,
+            cursor: "pointer",
+            padding: "6px 0",
+            fontFamily: font
+          }
+        }, showAllMyApp ? "Show fewer" : `Show all ${myAppDays.length}`))));
+      })(), !mineApp && React.createElement("div", {
         style: _objectSpread(_objectSpread({}, css.card), {}, {
           padding: 0,
           overflow: "hidden",
           marginBottom: 16,
           border: "1px solid " + (dk ? "#2a3a48" : "#dfe6ec")
-        })
+        }),
+        className: "mine-next"
       }, React.createElement("div", {
         style: {
           background: dk ? "linear-gradient(135deg,#16202c,#1b2735)" : "linear-gradient(135deg,#f3f7fb,#e9f1f8)",
@@ -20143,71 +20337,80 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           color: dk ? "#9fb4c8" : "#3a5a78",
           textTransform: "uppercase"
         }
-      }, "🗓 Next APP Call", myAppDays.length > 0 && React.createElement("span", {
-        style: {
-          fontWeight: 600
-        }
-      }, " · ", myAppDays.length, " upcoming")), !nextA ? React.createElement("div", {
+      }, "🗓 Next Call"), _upNext.length === 0 ? React.createElement("div", {
         style: {
           padding: "16px 14px",
           fontSize: 13,
           color: "#5f6e7b"
         }
-      }, "No upcoming APP call days in the current schedule.") : React.createElement("div", {
+      }, "No upcoming call shifts in the current schedule.") : React.createElement("div", {
         style: {
           padding: "13px 14px"
         }
-      }, React.createElement("div", {
-        style: {
-          display: "flex",
-          alignItems: "center",
-          gap: 12
-        }
-      }, React.createElement("div", {
-        style: {
-          fontSize: 30,
-          lineHeight: 1
-        }
-      }, appIcon(nextA)), React.createElement("div", {
-        style: {
-          flex: 1,
-          minWidth: 0
-        }
-      }, React.createElement("div", {
-        style: {
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          flexWrap: "wrap"
-        }
-      }, React.createElement("span", {
-        style: {
-          fontSize: 16,
-          fontWeight: 800,
-          color: dk ? "#dde6ef" : "#1a2a3a"
-        }
-      }, "APP Call"), React.createElement("span", {
-        style: {
-          fontSize: 12,
-          fontWeight: 800,
-          padding: "2px 9px",
-          borderRadius: 20,
-          background: _whenTone(inDays(nextA.ds)) + "1f",
-          color: _whenTone(inDays(nextA.ds))
-        }
-      }, _whenTxt(inDays(nextA.ds)))), React.createElement("div", {
-        style: {
-          fontSize: 13,
-          color: dk ? "#9aa8b6" : "#4a5a68",
-          marginTop: 3
-        }
-      }, mineDay(nextA.ds)), React.createElement("div", {
-        style: {
-          fontSize: 11,
-          color: "#5f6e7b",
-          marginTop: 1
-        }
-      }, appHours(nextA)))), restA.length > 0 && React.createElement("div", {
+      }, (() => {
+        const e = _upNext[0];
+        return React.createElement("div", {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: 12
+          }
+        }, React.createElement("div", {
+          style: {
+            fontSize: 30,
+            lineHeight: 1
+          }
+        }, e.icon), React.createElement("div", {
+          style: {
+            flex: 1,
+            minWidth: 0
+          }
+        }, React.createElement("div", {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap"
+          }
+        }, React.createElement("span", {
+          style: {
+            fontSize: 16,
+            fontWeight: 800,
+            color: dk ? "#dde6ef" : "#1a2a3a"
+          }
+        }, e.type), e.isBackup && React.createElement("span", {
+          style: {
+            fontSize: 9,
+            fontWeight: 800,
+            letterSpacing: 0.5,
+            padding: "2px 6px",
+            borderRadius: 4,
+            background: "#efe3c8",
+            color: "#8a6a10"
+          }
+        }, "BACKUP"), React.createElement("span", {
+          style: {
+            fontSize: 12,
+            fontWeight: 800,
+            padding: "2px 9px",
+            borderRadius: 20,
+            background: _whenTone(e.days) + "1f",
+            color: _whenTone(e.days)
+          }
+        }, _whenTxt(e.days))), React.createElement("div", {
+          style: {
+            fontSize: 13,
+            color: dk ? "#9aa8b6" : "#4a5a68",
+            marginTop: 3
+          }
+        }, _range(e)), React.createElement("div", {
+          style: {
+            fontSize: 11,
+            color: "#5f6e7b",
+            marginTop: 1
+          }
+        }, e.detail)));
+      })(), _upNext.length > 1 && React.createElement("div", {
         style: {
           marginTop: 12,
           paddingTop: 10,
@@ -20216,578 +20419,432 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           flexDirection: "column",
           gap: 9
         }
-      }, shownA.map(d => React.createElement("div", {
-        key: d.ds,
-        style: {
+      }, _upNext.slice(1).map((e, i) => React.createElement("div", {
+        key: i,
+        style: _objectSpread({
           display: "flex",
           alignItems: "center",
           gap: 10
-        }
+        }, e.runs && e.runs.length > 1 || e.handoff ? {
+          flexWrap: "wrap",
+          rowGap: 2
+        } : null)
       }, React.createElement("span", {
         style: {
           fontSize: 16
         }
-      }, appIcon(d)), React.createElement("span", {
+      }, e.icon), React.createElement("span", {
         style: {
           flex: 1,
           minWidth: 0,
           fontSize: 13,
           fontWeight: 600,
           color: dk ? "#c8d2dc" : "#3a4a58",
-          whiteSpace: "nowrap"
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis"
         }
-      }, mineDay(d.ds)), React.createElement("span", {
+      }, e.type, e.isBackup && React.createElement("span", {
         style: {
+          fontSize: 9,
+          fontWeight: 700,
+          color: "#8a6a10",
+          marginLeft: 6
+        }
+      }, "· backup")), React.createElement("span", {
+        style: _objectSpread({
           fontSize: 12,
           color: dk ? "#9aa8b6" : "#5a6a78",
           whiteSpace: "nowrap"
-        }
-      }, appHours(d)), React.createElement("span", {
+        }, e.runs && e.runs.length > 1 || e.handoff ? {
+          order: 3,
+          flexBasis: "100%",
+          paddingLeft: 26,
+          whiteSpace: "normal"
+        } : null)
+      }, _range(e)), React.createElement("span", {
         style: {
           fontSize: 11,
           fontWeight: 700,
-          color: _whenTone(inDays(d.ds)),
+          color: _whenTone(e.days),
           minWidth: 60,
           textAlign: "right"
         }
-      }, _whenTxt(inDays(d.ds))))), restA.length > APP_LIMIT && React.createElement("button", {
-        onClick: () => setShowAllMyApp(v => !v),
-        style: {
-          alignSelf: "flex-start",
-          background: "none",
-          border: "none",
-          color: "#1a6fa8",
-          fontSize: 11,
-          fontWeight: 600,
-          cursor: "pointer",
-          padding: "6px 0",
-          fontFamily: font
-        }
-      }, showAllMyApp ? "Show fewer" : `Show all ${myAppDays.length}`))));
-    })(), !mineApp && React.createElement("div", {
-      style: _objectSpread(_objectSpread({}, css.card), {}, {
-        padding: 0,
-        overflow: "hidden",
-        marginBottom: 16,
-        border: "1px solid " + (dk ? "#2a3a48" : "#dfe6ec")
-      })
-    }, React.createElement("div", {
-      style: {
-        background: dk ? "linear-gradient(135deg,#16202c,#1b2735)" : "linear-gradient(135deg,#f3f7fb,#e9f1f8)",
-        padding: "9px 14px",
-        borderBottom: "1px solid " + (dk ? "#243240" : "#e4ebf1"),
-        fontSize: 11,
-        fontWeight: 800,
-        letterSpacing: 0.6,
-        color: dk ? "#9fb4c8" : "#3a5a78",
-        textTransform: "uppercase"
-      }
-    }, "🗓 Next Call"), _upNext.length === 0 ? React.createElement("div", {
-      style: {
-        padding: "16px 14px",
-        fontSize: 13,
-        color: "#5f6e7b"
-      }
-    }, "No upcoming call shifts in the current schedule.") : React.createElement("div", {
-      style: {
-        padding: "13px 14px"
-      }
-    }, (() => {
-      const e = _upNext[0];
-      return React.createElement("div", {
-        style: {
-          display: "flex",
-          alignItems: "center",
-          gap: 12
-        }
+      }, _whenTxt(e.days))))))), myId && silvisFakId && myId === silvisFakId && (() => {
+        const up = sfUpcoming(silvisDays, fmt(new Date()));
+        const note = sfNotice(silvisRows.length, silvisLoadError, silvisDays.fetchedAt);
+        const LIMIT = 5;
+        const shownS = showAllMySilvis ? up : up.slice(0, LIMIT);
+        return React.createElement("div", {
+          style: _objectSpread(_objectSpread({}, css.card), {}, {
+            background: dk ? "#16223a" : "#f3f6fd",
+            border: "1px solid " + (dk ? "#2a3a58" : "#c8d4ec")
+          })
+        }, React.createElement("div", {
+          style: {
+            fontSize: 12,
+            fontWeight: 700,
+            color: "#1a4a9a",
+            marginBottom: 6
+          }
+        }, "🚑 Silvis ", React.createElement("span", {
+          style: {
+            fontWeight: 400,
+            color: "#7a8aa8"
+          }
+        }, "(", up.length, " upcoming)")), silvisRows.length === 0 ? React.createElement("div", {
+          style: {
+            fontSize: 12,
+            color: "#c04040"
+          }
+        }, note ? note.text : "No Silvis days cached.", " Check Calendar → 🔧 Schedule Tools & Export.") : React.createElement(React.Fragment, null, note && React.createElement("div", {
+          style: {
+            fontSize: 11,
+            color: note.kind === "stale" ? "#a06020" : "#c04040",
+            marginBottom: 4
+          }
+        }, note.text), up.length === 0 && React.createElement("div", {
+          style: {
+            fontSize: 12,
+            color: "#5f6e7b"
+          }
+        }, "No upcoming Silvis days."), shownS.map(it => React.createElement("div", {
+          key: it.day,
+          style: {
+            fontSize: 12,
+            padding: "3px 0",
+            color: it.role !== "B" ? dk ? "#c8d8f0" : "#1a2a4a" : "#5f6e7b",
+            fontWeight: it.role !== "B" ? 600 : 400
+          }
+        }, sfRowLabel(it))), up.length > LIMIT && React.createElement("button", {
+          onClick: () => setShowAllMySilvis(v => !v),
+          style: {
+            marginTop: 4,
+            background: "none",
+            border: "none",
+            color: "#1a6fa8",
+            fontSize: 11,
+            cursor: "pointer",
+            padding: "6px 0",
+            fontFamily: font
+          }
+        }, showAllMySilvis ? "Show fewer" : `Show all ${up.length}`)));
+      })(), !isPublicMode && !!(userProfile !== null && userProfile !== void 0 && userProfile.person_id) && !!silvisFakId && userProfile.person_id === silvisFakId && myId === silvisFakId && React.createElement(CallTotalsCard, {
+        totals: typeof callTotalsFor === "function" ? callTotalsFor({
+          weeks: schedule,
+          roster: surgeons,
+          silvisRows,
+          code: silvisRule.code,
+          today: fmt(new Date())
+        }) : null,
+        silvisNote: sfNotice(silvisRows.length, silvisLoadError, silvisDays.fetchedAt),
+        css: css,
+        dk: dk
+      }), calendarLinks, myVacsView.length > 0 && (() => {
+        const VAC_LIMIT = 5;
+        const shown = showAllMyVacs ? myVacsView : myVacsView.slice(0, VAC_LIMIT);
+        return React.createElement("div", {
+          style: _objectSpread(_objectSpread({}, css.card), {}, {
+            background: "#fef8f0",
+            border: "1px solid #e8d8c0"
+          })
+        }, React.createElement("div", {
+          style: {
+            fontSize: 12,
+            fontWeight: 700,
+            color: "#8a6a10",
+            marginBottom: 6
+          }
+        }, "🏖 My Vacations ", React.createElement("span", {
+          style: {
+            fontWeight: 400,
+            color: "#b09860"
+          }
+        }, "(", myVacsView.length, ")")), shown.map(({
+          vs,
+          ve,
+          origIdx
+        }, i) => {
+          const editing = myVacEdit && myVacEdit.idx === origIdx;
+          return React.createElement("div", {
+            key: origIdx,
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+              padding: "4px 0",
+              borderBottom: i < shown.length - 1 ? "1px solid #f0e4d0" : "none"
+            }
+          }, editing ? React.createElement(React.Fragment, null, React.createElement(DateRangeField, {
+            label: "Vacation dates",
+            compact: true,
+            editing: true,
+            start: myVacEdit.start,
+            end: myVacEdit.end,
+            min: "",
+            onChange: (s, e) => setMyVacEdit(p => _objectSpread(_objectSpread({}, p), {}, {
+              start: s,
+              end: e
+            })),
+            dk: dk,
+            css: css,
+            bannerRef: updateBannerRef,
+            bannerOn: updateAvailable
+          }), React.createElement("button", {
+            onClick: saveMyVacEdit,
+            style: {
+              background: "#2a7a40",
+              color: "#fff",
+              border: "none",
+              borderRadius: 5,
+              padding: "3px 12px",
+              fontSize: 11,
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: font
+            }
+          }, "Save"), React.createElement("button", {
+            onClick: () => setMyVacEdit(null),
+            style: {
+              background: "#f0f0f0",
+              color: "#5a6a78",
+              border: "1px solid #d0d8e0",
+              borderRadius: 5,
+              padding: "3px 10px",
+              fontSize: 11,
+              cursor: "pointer",
+              fontFamily: font
+            }
+          }, "Cancel")) : React.createElement(React.Fragment, null, React.createElement("span", {
+            style: {
+              fontSize: 13,
+              color: "#5a5030",
+              fontFamily: mono,
+              flex: 1,
+              minWidth: 140
+            }
+          }, mineDay(vs), " → ", mineDay(ve)), canEditTimeOff && React.createElement(React.Fragment, null, React.createElement("button", {
+            onClick: () => setMyVacEdit({
+              idx: origIdx,
+              start: vs,
+              end: ve
+            }),
+            style: {
+              background: "#e8f0fc",
+              border: "1px solid #a8c8e0",
+              color: "#1a6fa8",
+              borderRadius: 5,
+              padding: "2px 10px",
+              fontSize: 10,
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: font
+            }
+          }, "✏️ Edit"), React.createElement("button", {
+            onClick: () => removeMyVac(origIdx),
+            style: {
+              background: "#fdecec",
+              border: "1px solid #e8a0a0",
+              color: "#a82828",
+              borderRadius: 5,
+              padding: "2px 10px",
+              fontSize: 10,
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: font
+            }
+          }, "Remove"))));
+        }), myVacsView.length > VAC_LIMIT && React.createElement("button", {
+          onClick: () => setShowAllMyVacs(v => !v),
+          style: {
+            background: "none",
+            border: "none",
+            color: "#1a6fa8",
+            fontSize: 11,
+            fontWeight: 600,
+            cursor: "pointer",
+            fontFamily: font,
+            padding: "6px 0 0",
+            textDecoration: "underline"
+          }
+        }, showAllMyVacs ? "Show less" : `Show all ${myVacsView.length} →`), canEditTimeOff && React.createElement("div", {
+          style: {
+            fontSize: 10,
+            color: "#a8946a",
+            marginTop: 8,
+            lineHeight: 1.4
+          }
+        }, "Shorten or remove a vacation to give days back. The scheduler is notified; already-generated weeks aren't reassigned automatically. Past records are corrected by the scheduler in Setup."));
+      })(), myNoCallView.length > 0 && (() => {
+        const NC_LIMIT = 5;
+        const shown = showAllMyNoCall ? myNoCallView : myNoCallView.slice(0, NC_LIMIT);
+        return React.createElement("div", {
+          style: _objectSpread(_objectSpread({}, css.card), {}, {
+            background: "#f4f0fb",
+            border: "1px solid #d8cdec"
+          })
+        }, React.createElement("div", {
+          style: {
+            fontSize: 12,
+            fontWeight: 700,
+            color: "#5a3a90",
+            marginBottom: 6
+          }
+        }, "🚫 My No-Call Days ", React.createElement("span", {
+          style: {
+            fontWeight: 400,
+            color: "#9a82c0"
+          }
+        }, "(", myNoCallView.length, ")")), shown.map(({
+          ns,
+          ne
+        }, i) => React.createElement("div", {
+          key: i,
+          style: {
+            fontSize: 13,
+            color: "#4a3a60",
+            fontFamily: mono,
+            marginBottom: 3
+          }
+        }, mineDay(ns), ns !== ne ? ` → ${mineDay(ne)}` : "")), myNoCallView.length > NC_LIMIT && React.createElement("button", {
+          onClick: () => setShowAllMyNoCall(v => !v),
+          style: {
+            background: "none",
+            border: "none",
+            color: "#6a4aa0",
+            fontSize: 11,
+            fontWeight: 600,
+            cursor: "pointer",
+            fontFamily: font,
+            padding: "4px 0 0",
+            textDecoration: "underline"
+          }
+        }, showAllMyNoCall ? "Show less" : `Show all ${myNoCallView.length} →`), React.createElement("div", {
+          style: {
+            fontSize: 10,
+            color: "#8a7aa8",
+            marginTop: 6,
+            lineHeight: 1.4
+          }
+        }, "Days you're working but won't be assigned call."));
+      })(), myShiftsView.map(wk => React.createElement("div", {
+        key: wk.mStr,
+        style: _objectSpread(_objectSpread({}, css.card), {}, {
+          padding: 12,
+          marginBottom: 8,
+          border: wk.isBackup ? "1px solid #e8d090" : "1px solid #e0e4ea"
+        }),
+        className: "mine-week"
       }, React.createElement("div", {
         style: {
-          fontSize: 30,
-          lineHeight: 1
-        }
-      }, e.icon), React.createElement("div", {
-        style: {
-          flex: 1,
-          minWidth: 0
-        }
-      }, React.createElement("div", {
-        style: {
           display: "flex",
+          justifyContent: "space-between",
           alignItems: "center",
-          gap: 8,
-          flexWrap: "wrap"
+          marginBottom: 6,
+          flexWrap: "wrap",
+          gap: 4
         }
       }, React.createElement("span", {
         style: {
-          fontSize: 16,
-          fontWeight: 800,
-          color: dk ? "#dde6ef" : "#1a2a3a"
+          fontSize: 13,
+          color: wk.isBackup ? "#8a6a10" : "#1a6fa8",
+          fontWeight: 600
         }
-      }, e.type), e.isBackup && React.createElement("span", {
+      }, weekHead(wk)), wk.isBackup && React.createElement("span", {
+        style: css.backupBanner
+      }, "⚡ BACKUP"), wk.isFierceBackup && React.createElement("span", {
         style: {
-          fontSize: 9,
-          fontWeight: 800,
-          letterSpacing: 0.5,
-          padding: "2px 6px",
-          borderRadius: 4,
-          background: "#efe3c8",
-          color: "#8a6a10"
+          fontSize: 11,
+          color: "#1a6fa8",
+          background: "#e8f0fc",
+          border: "1px solid #a8c8e0",
+          borderRadius: 6,
+          padding: "2px 8px",
+          fontWeight: 600
         }
-      }, "BACKUP"), React.createElement("span", {
+      }, "🛡 Fierce Backup")), wk.roles.map((r, i) => React.createElement("div", {
+        key: i,
         style: {
-          fontSize: 12,
-          fontWeight: 800,
-          padding: "2px 9px",
-          borderRadius: 20,
-          background: _whenTone(e.days) + "1f",
-          color: _whenTone(e.days)
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 8,
+          rowGap: 3,
+          padding: "5px 10px",
+          background: "#f8f9fb",
+          borderRadius: 5,
+          border: "1px solid #e8ecf0",
+          marginBottom: 3
         }
-      }, _whenTxt(e.days))), React.createElement("div", {
+      }, React.createElement("span", {
+        style: {
+          fontSize: 14
+        }
+      }, r.icon), React.createElement("span", {
         style: {
           fontSize: 13,
-          color: dk ? "#9aa8b6" : "#4a5a68",
-          marginTop: 3
+          fontWeight: 600,
+          color: r.color
         }
-      }, _range(e)), React.createElement("div", {
+      }, r.type), rowDate(wk.mStr, r) && React.createElement("span", {
+        style: mineDateChip
+      }, rowDate(wk.mStr, r)), React.createElement("span", {
         style: {
           fontSize: 11,
           color: "#5f6e7b",
-          marginTop: 1
+          fontFamily: mono
         }
-      }, e.detail)));
-    })(), _upNext.length > 1 && React.createElement("div", {
-      style: {
-        marginTop: 12,
-        paddingTop: 10,
-        borderTop: "1px dashed " + (dk ? "#2a3a48" : "#e4ebf1"),
-        display: "flex",
-        flexDirection: "column",
-        gap: 9
-      }
-    }, _upNext.slice(1).map((e, i) => React.createElement("div", {
-      key: i,
-      style: _objectSpread({
-        display: "flex",
-        alignItems: "center",
-        gap: 10
-      }, e.runs && e.runs.length > 1 || e.handoff ? {
-        flexWrap: "wrap",
-        rowGap: 2
-      } : null)
-    }, React.createElement("span", {
-      style: {
-        fontSize: 16
-      }
-    }, e.icon), React.createElement("span", {
-      style: {
-        flex: 1,
-        minWidth: 0,
-        fontSize: 13,
-        fontWeight: 600,
-        color: dk ? "#c8d2dc" : "#3a4a58",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis"
-      }
-    }, e.type, e.isBackup && React.createElement("span", {
-      style: {
-        fontSize: 9,
-        fontWeight: 700,
-        color: "#8a6a10",
-        marginLeft: 6
-      }
-    }, "· backup")), React.createElement("span", {
-      style: _objectSpread({
-        fontSize: 12,
-        color: dk ? "#9aa8b6" : "#5a6a78",
-        whiteSpace: "nowrap"
-      }, e.runs && e.runs.length > 1 || e.handoff ? {
-        order: 3,
-        flexBasis: "100%",
-        paddingLeft: 26,
-        whiteSpace: "normal"
-      } : null)
-    }, _range(e)), React.createElement("span", {
-      style: {
-        fontSize: 11,
-        fontWeight: 700,
-        color: _whenTone(e.days),
-        minWidth: 60,
-        textAlign: "right"
-      }
-    }, _whenTxt(e.days))))))), myId && silvisFakId && myId === silvisFakId && (() => {
-      const up = sfUpcoming(silvisDays, fmt(new Date()));
-      const note = sfNotice(silvisRows.length, silvisLoadError, silvisDays.fetchedAt);
-      const LIMIT = 5;
-      const shownS = showAllMySilvis ? up : up.slice(0, LIMIT);
-      return React.createElement("div", {
-        style: _objectSpread(_objectSpread({}, css.card), {}, {
-          background: dk ? "#16223a" : "#f3f6fd",
-          border: "1px solid " + (dk ? "#2a3a58" : "#c8d4ec")
-        })
-      }, React.createElement("div", {
+      }, r.detail), r.canSwap ? mineViewId && !isScheduler ? null : React.createElement("button", {
+        onClick: () => {
+          findSwapSuggestions(wk.mStr, r.shiftKey, myId);
+          setView("calendar");
+          setTimeout(() => {
+            const el = document.querySelector('[data-swap-tool="1"]');
+            if (el && el.scrollIntoView) el.scrollIntoView({
+              behavior: "smooth",
+              block: "start"
+            });
+          }, 60);
+        },
         style: {
-          fontSize: 12,
-          fontWeight: 700,
-          color: "#1a4a9a",
-          marginBottom: 6
-        }
-      }, "🚑 Silvis ", React.createElement("span", {
-        style: {
-          fontWeight: 400,
-          color: "#7a8aa8"
-        }
-      }, "(", up.length, " upcoming)")), silvisRows.length === 0 ? React.createElement("div", {
-        style: {
-          fontSize: 12,
-          color: "#c04040"
-        }
-      }, note ? note.text : "No Silvis days cached.", " Check Calendar → 🔧 Schedule Tools & Export.") : React.createElement(React.Fragment, null, note && React.createElement("div", {
-        style: {
-          fontSize: 11,
-          color: note.kind === "stale" ? "#a06020" : "#c04040",
-          marginBottom: 4
-        }
-      }, note.text), up.length === 0 && React.createElement("div", {
-        style: {
-          fontSize: 12,
-          color: "#5f6e7b"
-        }
-      }, "No upcoming Silvis days."), shownS.map(it => React.createElement("div", {
-        key: it.day,
-        style: {
-          fontSize: 12,
-          padding: "3px 0",
-          color: it.role !== "B" ? dk ? "#c8d8f0" : "#1a2a4a" : "#5f6e7b",
-          fontWeight: it.role !== "B" ? 600 : 400
-        }
-      }, sfRowLabel(it))), up.length > LIMIT && React.createElement("button", {
-        onClick: () => setShowAllMySilvis(v => !v),
-        style: {
-          marginTop: 4,
-          background: "none",
-          border: "none",
-          color: "#1a6fa8",
-          fontSize: 11,
+          marginLeft: "auto",
+          background: "#f0e8fc",
+          border: "1px solid #c8b0e0",
+          color: "#6030a0",
+          borderRadius: 5,
+          padding: "2px 10px",
+          fontSize: 10,
+          fontWeight: 600,
           cursor: "pointer",
-          padding: "6px 0",
           fontFamily: font
         }
-      }, showAllMySilvis ? "Show fewer" : `Show all ${up.length}`)));
-    })(), !isPublicMode && !!(userProfile !== null && userProfile !== void 0 && userProfile.person_id) && !!silvisFakId && userProfile.person_id === silvisFakId && myId === silvisFakId && React.createElement(CallTotalsCard, {
-      totals: typeof callTotalsFor === "function" ? callTotalsFor({
-        weeks: schedule,
-        roster: surgeons,
-        silvisRows,
-        code: silvisRule.code,
-        today: fmt(new Date())
-      }) : null,
-      silvisNote: sfNotice(silvisRows.length, silvisLoadError, silvisDays.fetchedAt),
-      css: css,
-      dk: dk
-    }), myVacsView.length > 0 && (() => {
-      const VAC_LIMIT = 5;
-      const shown = showAllMyVacs ? myVacsView : myVacsView.slice(0, VAC_LIMIT);
-      return React.createElement("div", {
-        style: _objectSpread(_objectSpread({}, css.card), {}, {
-          background: "#fef8f0",
-          border: "1px solid #e8d8c0"
-        })
-      }, React.createElement("div", {
+      }, "🔄 Find Swap") : r.shiftKey ? React.createElement("span", {
         style: {
-          fontSize: 12,
-          fontWeight: 700,
-          color: "#8a6a10",
-          marginBottom: 6
-        }
-      }, "🏖 My Vacations ", React.createElement("span", {
-        style: {
-          fontWeight: 400,
-          color: "#b09860"
-        }
-      }, "(", myVacsView.length, ")")), shown.map(({
-        vs,
-        ve,
-        origIdx
-      }, i) => {
-        const editing = myVacEdit && myVacEdit.idx === origIdx;
-        return React.createElement("div", {
-          key: origIdx,
-          style: {
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            flexWrap: "wrap",
-            padding: "4px 0",
-            borderBottom: i < shown.length - 1 ? "1px solid #f0e4d0" : "none"
-          }
-        }, editing ? React.createElement(React.Fragment, null, React.createElement(DateRangeField, {
-          label: "Vacation dates",
-          compact: true,
-          editing: true,
-          start: myVacEdit.start,
-          end: myVacEdit.end,
-          min: "",
-          onChange: (s, e) => setMyVacEdit(p => _objectSpread(_objectSpread({}, p), {}, {
-            start: s,
-            end: e
-          })),
-          dk: dk,
-          css: css,
-          bannerRef: updateBannerRef,
-          bannerOn: updateAvailable
-        }), React.createElement("button", {
-          onClick: saveMyVacEdit,
-          style: {
-            background: "#2a7a40",
-            color: "#fff",
-            border: "none",
-            borderRadius: 5,
-            padding: "3px 12px",
-            fontSize: 11,
-            fontWeight: 600,
-            cursor: "pointer",
-            fontFamily: font
-          }
-        }, "Save"), React.createElement("button", {
-          onClick: () => setMyVacEdit(null),
-          style: {
-            background: "#f0f0f0",
-            color: "#5a6a78",
-            border: "1px solid #d0d8e0",
-            borderRadius: 5,
-            padding: "3px 10px",
-            fontSize: 11,
-            cursor: "pointer",
-            fontFamily: font
-          }
-        }, "Cancel")) : React.createElement(React.Fragment, null, React.createElement("span", {
-          style: {
-            fontSize: 13,
-            color: "#5a5030",
-            fontFamily: mono,
-            flex: 1,
-            minWidth: 140
-          }
-        }, mineDay(vs), " → ", mineDay(ve)), canEditTimeOff && React.createElement(React.Fragment, null, React.createElement("button", {
-          onClick: () => setMyVacEdit({
-            idx: origIdx,
-            start: vs,
-            end: ve
-          }),
-          style: {
-            background: "#e8f0fc",
-            border: "1px solid #a8c8e0",
-            color: "#1a6fa8",
-            borderRadius: 5,
-            padding: "2px 10px",
-            fontSize: 10,
-            fontWeight: 600,
-            cursor: "pointer",
-            fontFamily: font
-          }
-        }, "✏️ Edit"), React.createElement("button", {
-          onClick: () => removeMyVac(origIdx),
-          style: {
-            background: "#fdecec",
-            border: "1px solid #e8a0a0",
-            color: "#a82828",
-            borderRadius: 5,
-            padding: "2px 10px",
-            fontSize: 10,
-            fontWeight: 600,
-            cursor: "pointer",
-            fontFamily: font
-          }
-        }, "Remove"))));
-      }), myVacsView.length > VAC_LIMIT && React.createElement("button", {
-        onClick: () => setShowAllMyVacs(v => !v),
-        style: {
-          background: "none",
-          border: "none",
-          color: "#1a6fa8",
-          fontSize: 11,
-          fontWeight: 600,
-          cursor: "pointer",
-          fontFamily: font,
-          padding: "6px 0 0",
-          textDecoration: "underline"
-        }
-      }, showAllMyVacs ? "Show less" : `Show all ${myVacsView.length} →`), canEditTimeOff && React.createElement("div", {
-        style: {
+          marginLeft: "auto",
+          background: "#e8f5ec",
+          border: "1px solid #b0d8bc",
+          color: "#1a8040",
+          borderRadius: 5,
+          padding: "2px 8px",
           fontSize: 10,
-          color: "#a8946a",
-          marginTop: 8,
-          lineHeight: 1.4
-        }
-      }, "Shorten or remove a vacation to give days back. The scheduler is notified; already-generated weeks aren't reassigned automatically. Past records are corrected by the scheduler in Setup."));
-    })(), myNoCallView.length > 0 && (() => {
-      const NC_LIMIT = 5;
-      const shown = showAllMyNoCall ? myNoCallView : myNoCallView.slice(0, NC_LIMIT);
-      return React.createElement("div", {
-        style: _objectSpread(_objectSpread({}, css.card), {}, {
-          background: "#f4f0fb",
-          border: "1px solid #d8cdec"
-        })
-      }, React.createElement("div", {
-        style: {
-          fontSize: 12,
-          fontWeight: 700,
-          color: "#5a3a90",
-          marginBottom: 6
-        }
-      }, "🚫 My No-Call Days ", React.createElement("span", {
-        style: {
-          fontWeight: 400,
-          color: "#9a82c0"
-        }
-      }, "(", myNoCallView.length, ")")), shown.map(({
-        ns,
-        ne
-      }, i) => React.createElement("div", {
-        key: i,
-        style: {
-          fontSize: 13,
-          color: "#4a3a60",
-          fontFamily: mono,
-          marginBottom: 3
-        }
-      }, mineDay(ns), ns !== ne ? ` → ${mineDay(ne)}` : "")), myNoCallView.length > NC_LIMIT && React.createElement("button", {
-        onClick: () => setShowAllMyNoCall(v => !v),
-        style: {
-          background: "none",
-          border: "none",
-          color: "#6a4aa0",
-          fontSize: 11,
           fontWeight: 600,
-          cursor: "pointer",
-          fontFamily: font,
-          padding: "4px 0 0",
-          textDecoration: "underline"
+          fontFamily: font
         }
-      }, showAllMyNoCall ? "Show less" : `Show all ${myNoCallView.length} →`), React.createElement("div", {
-        style: {
-          fontSize: 10,
-          color: "#8a7aa8",
-          marginTop: 6,
-          lineHeight: 1.4
-        }
-      }, "Days you're working but won't be assigned call."));
-    })(), myShiftsView.map(wk => React.createElement("div", {
-      key: wk.mStr,
-      style: _objectSpread(_objectSpread({}, css.card), {}, {
-        padding: 12,
-        marginBottom: 8,
-        border: wk.isBackup ? "1px solid #e8d090" : "1px solid #e0e4ea"
-      })
-    }, React.createElement("div", {
-      style: {
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 6,
-        flexWrap: "wrap",
-        gap: 4
-      }
-    }, React.createElement("span", {
-      style: {
-        fontSize: 13,
-        color: wk.isBackup ? "#8a6a10" : "#1a6fa8",
-        fontWeight: 600
-      }
-    }, weekHead(wk)), wk.isBackup && React.createElement("span", {
-      style: css.backupBanner
-    }, "⚡ BACKUP"), wk.isFierceBackup && React.createElement("span", {
-      style: {
-        fontSize: 11,
-        color: "#1a6fa8",
-        background: "#e8f0fc",
-        border: "1px solid #a8c8e0",
-        borderRadius: 6,
-        padding: "2px 8px",
-        fontWeight: 600
-      }
-    }, "🛡 Fierce Backup")), wk.roles.map((r, i) => React.createElement("div", {
-      key: i,
-      style: {
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: 8,
-        rowGap: 3,
-        padding: "5px 10px",
-        background: "#f8f9fb",
-        borderRadius: 5,
-        border: "1px solid #e8ecf0",
-        marginBottom: 3
-      }
-    }, React.createElement("span", {
-      style: {
-        fontSize: 14
-      }
-    }, r.icon), React.createElement("span", {
-      style: {
-        fontSize: 13,
-        fontWeight: 600,
-        color: r.color
-      }
-    }, r.type), rowDate(wk.mStr, r) && React.createElement("span", {
-      style: mineDateChip
-    }, rowDate(wk.mStr, r)), React.createElement("span", {
-      style: {
-        fontSize: 11,
-        color: "#5f6e7b",
-        fontFamily: mono
-      }
-    }, r.detail), r.canSwap ? mineViewId && !isScheduler ? null : React.createElement("button", {
-      onClick: () => {
-        findSwapSuggestions(wk.mStr, r.shiftKey, myId);
-        setView("calendar");
-        setTimeout(() => {
-          const el = document.querySelector('[data-swap-tool="1"]');
-          if (el && el.scrollIntoView) el.scrollIntoView({
-            behavior: "smooth",
-            block: "start"
-          });
-        }, 60);
-      },
-      style: {
-        marginLeft: "auto",
-        background: "#f0e8fc",
-        border: "1px solid #c8b0e0",
-        color: "#6030a0",
-        borderRadius: 5,
-        padding: "2px 10px",
-        fontSize: 10,
-        fontWeight: 600,
-        cursor: "pointer",
-        fontFamily: font
-      }
-    }, "🔄 Find Swap") : r.shiftKey ? React.createElement("span", {
-      style: {
-        marginLeft: "auto",
-        background: "#e8f5ec",
-        border: "1px solid #b0d8bc",
-        color: "#1a8040",
-        borderRadius: 5,
-        padding: "2px 8px",
-        fontSize: 10,
-        fontWeight: 600,
-        fontFamily: font
-      }
-    }, "in progress") : null)))), !mineApp && React.createElement(React.Fragment, null, myShifts.length === 0 && React.createElement("div", {
-      style: _objectSpread(_objectSpread({}, css.card), {}, {
-        textAlign: "center",
-        color: "#5f6e7b",
-        padding: 30
-      })
-    }, isScheduler ? "No shifts assigned yet. Generate a schedule first." : "No shifts assigned yet."), myShifts.length > 0 && myShiftsView.length === 0 && React.createElement("div", {
-      style: _objectSpread(_objectSpread({}, css.card), {}, {
-        textAlign: "center",
-        color: "#5f6e7b",
-        padding: 30
-      })
-    }, "No upcoming shifts in the current schedule.")));
+      }, "in progress") : null)))), !mineApp && React.createElement(React.Fragment, null, myShifts.length === 0 && React.createElement("div", {
+        style: _objectSpread(_objectSpread({}, css.card), {}, {
+          textAlign: "center",
+          color: "#5f6e7b",
+          padding: 30
+        })
+      }, isScheduler ? "No shifts assigned yet. Generate a schedule first." : "No shifts assigned yet."), myShifts.length > 0 && myShiftsView.length === 0 && React.createElement("div", {
+        style: _objectSpread(_objectSpread({}, css.card), {}, {
+          textAlign: "center",
+          color: "#5f6e7b",
+          padding: 30
+        })
+      }, "No upcoming shifts in the current schedule.")));
+    })(), (!mineId || Object.keys(schedule).length === 0) && calendarLinks);
   })(), mineId && Object.keys(schedule).length === 0 && React.createElement("div", {
     role: "status",
     style: _objectSpread(_objectSpread({}, css.card), {}, {
