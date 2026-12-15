@@ -14916,7 +14916,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {statsTabShown==="fairness" && (<>
           {/* Vacation Days — scoped to the made period (vacDaysPeriod: madeMondays, owner decision 2026-10-24) or the year.
               The scope has one name everywhere — This Period / This year (QW17, owner Q8 2026-11-02: it was "Period" /
-              "YTD" here and "Current Period" in the title) — and its dates read as the Counts title's do. */}
+              "YTD" here and "Current Period" in the title) — and its dates read as the Counts title's do.
+              A day count above zero takes the component green, var(--ui-live) (C15, 2026-12-15: #60c0a0 read 2.2:1 on
+              the white card in light mode; now 7.5:1, and 11:1 in dark mode). */}
           <div style={css.card}>
             <div style={css.cardT}>
               Vacation Days Used
@@ -14955,7 +14957,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       return (
                         <tr key={s.id} style={{borderBottom:"1px solid #e8ecf0"}}>
                           <td style={{padding:"7px 8px"}}><Badge id={s.id}/></td>
-                          <td style={{...tdS,fontWeight:700,color:days>0?"#60c0a0":"#3e4e5e",fontSize:15}}>{days}</td>
+                          <td style={{...tdS,fontWeight:700,color:days>0?"var(--ui-live)":"#3e4e5e",fontSize:15}}>{days}</td>
                           <td style={{padding:"7px 8px",fontSize:11,color:"#5a6a78",fontFamily:mono}}>
                             {ranges.map(([vs,ve],i)=>(
                               <span key={i}>{i>0?" · ":""}{rangeText(vs, ve)}</span>
@@ -14976,7 +14978,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       return (
                         <tr key={a.id} style={{borderBottom:"1px solid #e8ecf0"}}>
                           <td style={{padding:"7px 8px"}}><AppBadge id={a.id}/></td>
-                          <td style={{...tdS,fontWeight:700,color:days>0?"#60c0a0":"#3e4e5e",fontSize:15}}>{days}</td>
+                          <td style={{...tdS,fontWeight:700,color:days>0?"var(--ui-live)":"#3e4e5e",fontSize:15}}>{days}</td>
                           <td style={{padding:"7px 8px",fontSize:11,color:"#5a6a78",fontFamily:mono}}>
                             {ranges.map(([vs,ve],i)=>(
                               <span key={i}>{i>0?" · ":""}{rangeText(vs, ve)}</span>
