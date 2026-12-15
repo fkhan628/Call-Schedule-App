@@ -1096,6 +1096,7 @@ function CallSchedule() {
   const [showBackupStats, setShowBackupStats] = useState(false); // Toggle 2nd call columns in Stats
   const [statsScope, setStatsScope] = useState("period"); // "period" | "ytd" — shared by the Counts and Vacation Days cards
   const [statsTab, setStatsTab] = useState(null); // Stats view: the table picked (counts|fairness|monthly|billing|app); null until one is — statsTabShown
+  const [moAllMonths, setMoAllMonths] = useState(false); // Stats → Monthly: the made period's months (false) or every month (2026-12-15)
   const [auditEntries, setAuditEntries] = useState([]); // Activity log rows (scheduler/admin viewer)
   const [auditLoading, setAuditLoading] = useState(false);
   const [showAllMyVacs, setShowAllMyVacs] = useState(false); // Mine: expand vacation list beyond first few
@@ -14499,12 +14500,20 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             // Whose rows: everyone's for the scheduler and the admin, a member's own — ONE list for both tables and the CSV
             // (owner Q9 2026-11-02: a member's file held all seven surgeons' rows while their screen showed only theirs)
             const monthlyShown = surgeons.filter(s => isScheduler || !mySurgeon || mySurgeon === "admin" || s.id === mySurgeon);
+            // The schedule period's months first (Faraz, 2026-12-15 09:55 "showing less ... each month of the schedule
+            // period at a time ie (Nov - Feb)", 09:57 "hide/click to reveal for other months"): the months the made period
+            // touches (madeMondays - the period Counts' "This Period" shows); "Show all months" brings back every one.
+            // No made period, or nothing outside it: every month, as before. The CSV always holds every month.
+            const periodMos = new Set(madeMondays.flatMap(m => [0, 6].map(i => { const d = addD(parse(m), i); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; })));
+            const moHasOthers = sortedMonths.some(m => periodMos.has(m)) && sortedMonths.some(m => !periodMos.has(m));
+            const moFiltered = moHasOthers && !moAllMonths;
+            const moShown = sortedMonths.map((m, i) => i).filter(i => !moFiltered || periodMos.has(sortedMonths[i]));
             // C14 (2026-12-15): the phone's view of each table - the very numbers the table reads (the same monthlyData,
-            // sortedMonths and monthlyShown), turned on their side: a row per month, a column per surgeon, totals last.
+            // shown months and monthlyShown), turned on their side: a row per month, a column per surgeon, totals last.
             // The CSS shows it at 600 px and below in place of the surgeon-by-month table.
             const monthsDown = (key, label, line, extraClass) => {
               const cols = monthlyShown.map(s => {
-                const vals = sortedMonths.map(m => monthlyData[m]?.[s.id]?.[key] || 0);
+                const vals = moShown.map(i => monthlyData[sortedMonths[i]]?.[s.id]?.[key] || 0);
                 return { s, vals, total: vals.reduce((a,b)=>a+b,0) };
               });
               const cell = {...tdS,fontSize:12,padding:"4px 1px"};
@@ -14518,9 +14527,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       </tr>
                     </thead>
                     <tbody>
-                      {sortedMonths.map((m,i)=>(
-                        <tr key={m} style={{borderBottom:"1px solid #e8ecf0"}}>
-                          <td style={{padding:"4px 4px 4px 2px",fontSize:12,whiteSpace:"nowrap"}}>{moLabels[i]}</td>
+                      {moShown.map((mi,i)=>(
+                        <tr key={sortedMonths[mi]} style={{borderBottom:"1px solid #e8ecf0"}}>
+                          <td style={{padding:"4px 4px 4px 2px",fontSize:12,whiteSpace:"nowrap"}}>{moLabels[mi]}</td>
                           {cols.map(({s,vals})=><td key={s.id} style={cell}>{vals[i]||"–"}</td>)}
                         </tr>
                       ))}
@@ -14553,6 +14562,14 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     ⬇ Export CSV
                   </button>
                 </div>
+                {moHasOthers && (
+                  <div className="mo-range" style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,margin:"-4px 0 12px",fontSize:13,color:"#5f6e7b"}}>
+                    <span>{moFiltered ? `This period: ${moLabels[moShown[0]]}${moShown.length > 1 ? " – " + moLabels[moShown[moShown.length-1]] : ""} (totals are for these months)` : `All ${sortedMonths.length} months`}</span>
+                    <button onClick={()=>setMoAllMonths(v=>!v)} style={{...css.btn(false),padding:"6px 12px",fontSize:12}}>
+                      {moFiltered ? `Show all ${sortedMonths.length} months` : "Show this period only"}
+                    </button>
+                  </div>
+                )}
 
                 {/* 1st Call (Regular) */}
                 <div className="regular-label" style={{fontSize:15,fontWeight:700,color:"#1a6fa8",marginBottom:4}}>1st Call (Regular)</div>
@@ -14561,13 +14578,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     <thead>
                       <tr style={{borderBottom:"2px solid #d0d8e0"}}>
                         <th style={{...thS2,position:"sticky",left:0,background:dk?"#16213e":"#fff",zIndex:1}}>Surgeon</th>
-                        {moLabels.map(m=><th key={m} style={{...thS2,textAlign:"center",minWidth:40}}>{m}</th>)}
+                        {moShown.map(i=><th key={sortedMonths[i]} style={{...thS2,textAlign:"center",minWidth:40}}>{moLabels[i]}</th>)}
                         <th style={{...thS2,textAlign:"center",fontWeight:700,color:"#1a8040"}}>Total</th>
                       </tr>
                     </thead>
                     <tbody>
                       {monthlyShown.map(s=>{
-                        const vals = sortedMonths.map(m => monthlyData[m]?.[s.id]?.total1st || 0);
+                        const vals = moShown.map(i => monthlyData[sortedMonths[i]]?.[s.id]?.total1st || 0);
                         const total = vals.reduce((a,b)=>a+b,0);
                         return (
                           <tr key={s.id} style={{borderBottom:"1px solid #e8ecf0"}}>
@@ -14589,13 +14606,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                     <thead>
                       <tr style={{borderBottom:"2px solid #d8c880"}}>
                         <th style={{...thS2,position:"sticky",left:0,background:dk?"#16213e":"#fff",zIndex:1}}>Surgeon</th>
-                        {moLabels.map(m=><th key={m} style={{...thS2,textAlign:"center",minWidth:40}}>{m}</th>)}
+                        {moShown.map(i=><th key={sortedMonths[i]} style={{...thS2,textAlign:"center",minWidth:40}}>{moLabels[i]}</th>)}
                         <th style={{...thS2,textAlign:"center",fontWeight:700,color:"#8a6a10"}}>Total</th>
                       </tr>
                     </thead>
                     <tbody>
                       {monthlyShown.map(s=>{
-                        const vals = sortedMonths.map(m => monthlyData[m]?.[s.id]?.total2nd || 0);
+                        const vals = moShown.map(i => monthlyData[sortedMonths[i]]?.[s.id]?.total2nd || 0);
                         const total = vals.reduce((a,b)=>a+b,0);
                         return (
                           <tr key={s.id} style={{borderBottom:"1px solid #e8ecf0"}}>
