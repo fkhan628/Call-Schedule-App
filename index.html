@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-qG+/8snXeX7RCZXD/XhoAs3buSdSfpD1yXFlNblcyH0=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-MOD/NBvmSe4EA/CzhTJTIx6JElqRC+qDconpdYniu5g=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-M6E4FY6BhzARZwidwLr6KLBjwjI+WFbHaeJtYGc13d8=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-MOD/NBvmSe4EA/CzhTJTIx6JElqRC+qDconpdYniu5g=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -234,7 +234,8 @@
       .request-body > div > div:has(> button + button) { flex-basis: 100%; }
       .request-body > div > div > button { flex: 1 1 auto; }
     }
-    /* On phones the tools stay by the title. The tabs have their own horizontal scroll area. */
+    /* On phones the tools stay by the title. The tabs wrap into rows and never scroll sideways (Faraz, 2026-12-15:
+       fit the screen's width whenever possible): six or more tabs go four to a row, fewer share one row. */
     .schedule-tabs, .schedule-tools { display: contents; }
     @media screen and (max-width: 600px) {
       .member-header { display: grid !important; grid-template-columns: minmax(0,1fr) auto; padding: 10px 12px 3px !important; gap: 3px 8px !important; }
@@ -243,10 +244,14 @@
       .member-header .schedule-identity h1 { font-size: 17px !important; line-height: 1.16; }
       .schedule-tools { display: flex; grid-row: 1; grid-column: 2; align-items: flex-end; flex-direction: column; gap: 2px; }
       .schedule-tools > button { min-height: 44px; min-width: 44px; padding: 4px 7px !important; border-radius: 12px !important; }
-      .schedule-tabs { display: flex; position: relative; grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: nowrap; gap: 3px; padding: 6px 5px 5px 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
-      .schedule-tabs > button { flex: 1 0 auto; min-height: 44px; white-space: nowrap; border-radius: 10px !important; padding: 6px 9px !important; font-size: 13px !important; }
+      .schedule-tabs { display: flex; position: relative; grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: wrap; gap: 7px 3px; padding: 6px 5px 5px 2px; }
+      .schedule-tabs > button { flex: 1 1 auto; min-height: 44px; white-space: nowrap; border-radius: 10px !important; padding: 6px 9px !important; font-size: 13px !important; }
+      .schedule-tabs:has(> button:nth-child(6)) > button { flex: 1 1 calc(25% - 3px); }
       #root .schedule-tabs > button:not([aria-current]) { color: var(--ui-muted) !important; border-color: var(--ui-line) !important; }
       #root .schedule-tabs > [aria-current] { background: var(--ui-action) !important; color: var(--ui-white) !important; border-color: var(--ui-action) !important; }
+    }
+    @media screen and (max-width: 360px) {
+      .schedule-tabs > button { padding: 6px 5px !important; font-size: 12px !important; }
     }
     /* Keep the publish decision with the review, separate from search and discard. */
     .preview-tools button, .preview-review label { min-height: 44px; }
@@ -304,7 +309,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15e";
+    var APP_VERSION = "2026.12.15f";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
