@@ -180,6 +180,25 @@
     .day-detail .shift-note { grid-column: 1 / -1; font-size: 13px; color: var(--ui-muted); }
     #root .day-detail > button { color: var(--ui-white) !important; background: var(--ui-action) !important; border-radius: 10px !important; }
     #root .day-detail button[aria-label="Close"] { background: var(--ui-page) !important; color: var(--ui-accent) !important; border-radius: 12px; }
+    /* The header reserves its own line for actionable status. Keep the OR size and timestamps. */
+    .schedule-identity { min-width: 0; }
+    .schedule-identity > p { line-height: 1.45; text-transform: none !important; letter-spacing: .15px !important; font-size: 12px !important; }
+    .schedule-identity > p > [role="status"] { display: block; margin: 4px 0 0 !important; overflow-wrap: anywhere; }
+    .schedule-identity > p > [role="status"] > button { min-height: 36px; }
+    .schedule-identity .hdr-errors { min-height: 40px; min-width: 44px; margin-block: 0; font-size: 12px !important; }
+    .schedule-identity [data-testid="hdr-errors-pill"] { padding: 4px 9px !important; }
+    .warning-panel { padding: 12px !important; border-radius: 14px !important; }
+    .warning-panel [data-warn-line] { font-size: 13px !important; border-radius: 8px !important; line-height: 1.35; margin-bottom: 5px !important; }
+    .warning-panel [data-warn-line] > span:nth-child(2):not(:last-of-type) { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .warning-panel [data-warn-line] > button, .warning-panel [role="group"] > button { min-width: 44px !important; min-height: 44px !important; }
+    @media screen and (max-width: 600px) {
+      .warning-panel { padding: 10px !important; }
+      .warning-panel [data-warn-line] { display: grid !important; grid-template-columns: auto minmax(0,1fr) auto; gap: 2px 6px !important; padding: 6px 7px !important; }
+      .warning-panel [data-warn-line] > span:first-child { grid-column: 1; grid-row: 1; font-size: 10px; }
+      .warning-panel [data-warn-line] > span:not(:first-child) { grid-column: 2; }
+      .warning-panel [data-warn-line] > button { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+      .warning-panel [data-warn-line] > [role="group"] { grid-column: 1 / -1; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -11074,7 +11093,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           <div style={{width:38,height:38,borderRadius:8,background:"linear-gradient(135deg,#1a6fa8,#2488c8)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:"0 2px 6px rgba(26,111,168,0.25)"}}>
             <span style={{color:"#fff",fontSize:15,fontWeight:800,letterSpacing:-0.5,fontFamily:font}}>DSG</span>
           </div>
-          <div>
+          <div className="schedule-identity">
             <h1 style={dk ? {...css.h1, color:dkText} : css.h1}>{isPublicMode ? "DSG Call Schedule" : "Davenport Surgical Group"}</h1>
             <p style={{...css.sub, color: dk ? "#8a9ab0" : "#5d6b78"}}>
               {isPublicMode ? (
@@ -13142,7 +13161,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             ) : null;
             if (shownTotal === 0) return (phoneBar || dismissedBar) ? <div style={{marginBottom:10}}>{phoneBar}{dismissedBar}</div> : null;
             return (
-            <div style={{...css.card,marginBottom:14,background:dk?"#2a1a1a":"#fef8f0",border:"1px solid #e8c0a0"}}>
+            <div className="warning-panel" style={{...css.card,marginBottom:14,background:dk?"#2a1a1a":"#fef8f0",border:"1px solid #e8c0a0"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
                 <div style={{fontSize:13,fontWeight:700,color:"#a5501a"}}>⚠️ Schedule Warnings — {shownTotal}</div>
               </div>

@@ -29576,6 +29576,14 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     detail.includes('className="shift-copy"') && ["{l.label}","{l.who}","{l.hours}","{l.note}","{canEdit && ("].every(x => detail.includes(x)));
 }
 
+{
+  const warnings = src.slice(src.indexOf('className="warning-panel"'),src.indexOf('className="month-head"'));
+  check("C7 status and all three warning lists retain their controls and the choice gets its own phone row",
+    src.includes('className="schedule-identity"') && src.includes('data-testid="hdr-errors"') &&
+    warnings.split('data-warn-line="1"').length === 4 && warnings.split("{warnChoice(").length === 4 &&
+    src.includes('.warning-panel [data-warn-line] > [role="group"] { grid-column: 1 / -1; }'));
+}
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);
