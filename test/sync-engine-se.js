@@ -5005,7 +5005,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     openEditor: fnX("scheduleRef, parse, addD, fmt, appShifts, appShiftsLoaded, setEditWeekModal, schedSyncRef", wrap("(mondayStr) => {", after("  const openWeekEditor = useCallback((mondayStr) => {", "\n  }, [appShifts, appShiftsLoaded]);"), "\n  }")),
     saveEditor: fnX("editWeekModal, schedule, appShifts, appShiftsLoaded, openWeekEditor, setEditWeekModal, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse, sfSlotDays, confirm, pushUndo, updateSchedule, scheduleRef, schedEditable, schedSyncRef, mergeEditorEdits, SHIFT_LABELS, backupMondaySet, fierceBackupSet, surgeons, showToast, APP_SHIFTS_NOT_LOADED, setAppShifts, saveAppShifts, logAudit, nameOf, aMap, sMap, schedulerAdminIds, addNotification, sendEmailNotif, setTimeout",
       wrap("(openAfter) => {", after("  const saveWeekEdits = useCallback((openAfter) => {", "\n  }, [editWeekModal,"), "\n  }")),
-    acceptPreview: sess(fnX("publishSearchRunning, showToast, cancelSearch, previewSchedule, previewNeedsOk, previewAck, publishingRef, schedEditable, schedSyncRef, previewEpochRef, previewOrigin, startMonth, startYear, numWeeks, setPublishing, setSaveStatus, snapshots, previewSchedRef, publishWeeks, MO, runPublish, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setTimeout, publishNotLanded, sessionEpochRef, setJustPublished, previewMarksMoved, marksMovedText",
+    acceptPreview: sess(fnX("publishSearchRunning, showToast, cancelSearch, previewSchedule, previewNeedsOk, previewAck, reviewStillCurrent = () => true, requireTimeOff = () => true, publishingRef, schedEditable, schedSyncRef, previewEpochRef, previewOrigin, startMonth, startYear, numWeeks, setPublishing, setSaveStatus, snapshots, previewSchedRef, publishWeeks, MO, runPublish, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setTimeout, publishNotLanded, sessionEpochRef, setJustPublished, previewMarksMoved, marksMovedText",
       wrap("async () => {", after("  const acceptPreview = async () => {", "\n  };\n"), "\n  }"))),
     notLanded: fnX("showToast", wrap("(pr, what) => {", after("  const publishNotLanded = (pr, what) => {", "\n  };\n"), "\n  }")),
     // (2026-10-25: runPublish hands the engine a late() — the Calendar's 📣 banner for a publish that lands after its
@@ -5067,7 +5067,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     notify: sess(fnX("sessionEpochRef, doGenerate, addNotification, sendEmailNotif, MO, startMonth, endMoIdx, startYear, mondays, periodLabel, periodText, justPublished, notifiedRef, setJustPublished, generateAndPublishDone", decl("doGenerateAndNotify", "\n  };\n") && wrap("(() => { const notifyPublished = ", after("  const notifyPublished = ", "\n  };\n"), "\n  };\n  return " + decl("doGenerateAndNotify", "\n  };\n") + "; })()"))), // (mondays, periodLabel: the e-mail's period since sync-guards BD — UX audit 2026-10-19; periodText, the component's one guarded line for it, since the review fixes; 2026-10-20: + notifyPublished, the one sender it and Accept & Publish's banner share — sync-guards CD)
     setupSig: fnX("", after("  const setupSig = ", ";\n")),
     setupKeySigs: fnX("", after("  const setupKeySigs = ", ";\n")), // (2026-12-05, review D3: each key's own signature)
-    gen: fnX("searchRef, showToast, schedEditable, schedSyncRef, buildPrefs, USE_TIME_OFF, timeOffLoadSeqRef, rosterEndRefusal", decl("doGenerate", "\n  };\n")), // (only its first statements are reached here: the gates, then buildPrefs) (2026-12-05, ON PURPOSE: + USE_TIME_OFF and timeOffLoadSeqRef — Generate waits for time off, sync-guards SR3; handed in as loaded) (2026-12-07, ON PURPOSE: + rosterEndRefusal — P1's last-call-day gate, handed in with nothing to refuse)
+    gen: fnX("searchRef, showToast, schedEditable, schedSyncRef, buildPrefs, requireTimeOff, rosterEndRefusal", decl("doGenerate", "\n  };\n")), // (only its first statements are reached here: the gates, then buildPrefs) (2026-12-05, ON PURPOSE: + USE_TIME_OFF and timeOffLoadSeqRef — Generate waits for time off, sync-guards SR3; handed in as loaded) (2026-12-07, ON PURPOSE: + rosterEndRefusal — P1's last-call-day gate, handed in with nothing to refuse)
     // (21/n) the trade's decline, and the notice paths (addNotification, sendPushNotif, sendEmailNotif) — review r4 branch-2 / fixes-3
     decline: sess(fnX("fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, setTradeRequests, tradeDeclineMsg, logAudit, addNotification, sendEmailNotif, sessionEpochRef, userProfile, surgeons, mySurgeon",
       wrap("async (req) => {", after("  const declineTradeRequest = useCallback(async (req) => {", "\n  }, [addNotification, sendEmailNotif, userProfile, surgeons, mySurgeon]);"), "\n  }"))), // (its deps list what logAudit reads — sync-guards BA; it reads who declined from them too — BA5)
@@ -5679,7 +5679,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
         genCommitRef: { current: async () => { rec.published++; return { ok: true }; } }, previewEpochRef: { current: -1 }, schedEditable: A.schedEditable, schedSyncRef: A.schedSyncRef })(RES, false, "SIG0", [], A.eng.epochNow()),
       // Generate / Generate & Publish at the click (doGenerate) — up to its first step past the gates (buildPrefs, which stops it here)
       gen: (preview) => G.gen({ searchRef: { current: null }, showToast: A.showToast, schedEditable: A.schedEditable, schedSyncRef: A.schedSyncRef, buildPrefs: () => { rec.prefs++; throw new Error("STOP"); },
-        USE_TIME_OFF: true, timeOffLoadSeqRef: { current: { read: 1, del: 0, shown: 1 } }, rosterEndRefusal: () => null })(preview).catch(e => "stopped:" + (e && e.message)), // (time off loaded, no last call day to refuse: these runs are about the job gates)
+        requireTimeOff: () => true, rosterEndRefusal: () => null })(preview).catch(e => "stopped:" + (e && e.message)), // (time off loaded, no last call day to refuse: these runs are about the job gates)
     };
   };
 
@@ -7159,7 +7159,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     // bound on each clear); o.late: the poll's read, sent while o.late's request is out and served with the rows as they
     // were, answers only after the reset's final run (review r7 fix-2 — the time-off reads' sequence, shared with
     // deleteTimeOff as the component shares it).
-    const LT = { load: fnX("db, buildTimeOffMaps, setVacations, setNoCallDays, everHadRealDataRef, console, showToast, timeOffLoadSeqRef", decl("loadTimeOff", "\n  };\n")), maps: fnX("", decl("buildTimeOffMaps", "\n  };\n")) };
+    const LT = { load: fnX("db, buildTimeOffMaps, setVacations, setNoCallDays, everHadRealDataRef, console, showToast, timeOffLoadSeqRef, sessionEpochRef = {current:1}, setTimeOffReadEpoch = () => {}", decl("loadTimeOff", "\n  };\n")), maps: fnX("", decl("buildTimeOffMaps", "\n  };\n")) };
     const OLD_TO = () => [{ id: 1, person_id: "s2", kind: "vacation", start_date: "2030-01-08", end_date: "2030-01-10" }, { id: 2, person_id: "s3", kind: "nocall", start_date: "2030-01-09", end_date: "2030-01-09" }];
     const rearm = async (slow, o = {}) => {
       const { t, A } = await pair(); await ticks(A); A.toasts.length = 0;
@@ -8206,7 +8206,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
   // told once on a loud read, not on the poll's; (m6) a superseded answer never arms the empty-save guard; (m7) a DELETE
   // that landed and then threw (its answer lost) still counts.
   await run("SE-X26", async () => {
-    const T = { load: fnX("db, buildTimeOffMaps, setVacations, setNoCallDays, everHadRealDataRef, console, showToast, timeOffLoadSeqRef", decl("loadTimeOff", "\n  };\n")), maps: fnX("", decl("buildTimeOffMaps", "\n  };\n")),
+    const T = { load: fnX("db, buildTimeOffMaps, setVacations, setNoCallDays, everHadRealDataRef, console, showToast, timeOffLoadSeqRef, sessionEpochRef = {current:1}, setTimeOffReadEpoch = () => {}", decl("loadTimeOff", "\n  };\n")), maps: fnX("", decl("buildTimeOffMaps", "\n  };\n")),
       remove: fnX("noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, deleteTimeOff", decl("toRemove", "\n  };\n")),
       paint: fnX("USE_TIME_OFF, userProfile, db, logAudit, loadTimeOff, sessionEpochRef, dbAuthHeaders", decl("commitTimeOffPaint", "\n  };\n")) };
     const tMiss = Object.keys(T).filter(k => typeof T[k] !== "function").concat(typeof G.delTO === "function" ? [] : ["delTO"]);
