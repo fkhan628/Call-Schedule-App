@@ -29569,6 +29569,13 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     grid.includes('className="cal-vac-count"') && src.includes('.month-shifts span[style*="white-space: nowrap"] { display: block;'));
 }
 
+{
+  const detail = src.slice(src.indexOf('className="day-detail"'),src.indexOf("✏️ Edit this week"));
+  check("C4 a day row keeps the holder, hours and coverage note together and the footer stays above banners",
+    detail.includes("marginBottom:calSheetLift") && detail.includes("onKeyDown={sheetTabTrap}") &&
+    detail.includes('className="shift-copy"') && ["{l.label}","{l.who}","{l.hours}","{l.note}","{canEdit && ("].every(x => detail.includes(x)));
+}
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);
