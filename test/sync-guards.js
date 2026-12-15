@@ -7852,7 +7852,7 @@ ${nsrcX.slice(iM, eM)}
   const iPM = onceAt("  const previewMarksMoved = (weeks) => {"), ePM = endAt("\n  };", iPM), iMT = onceAt("  const marksMovedText = (ms, how) => {"), eMT = endAt("\n  };", iMT);
   const iAP = onceAt("  const acceptPreview = async () => {"), eAP = iAP < 0 ? -1 : nsrcX.indexOf("\n  };\n", iAP);
   const cx16 = iPM < 0 || iMT < 0 || iAP < 0 ? { threw: "previewMarksMoved / marksMovedText missing" } : await tryX(async () => {
-    const mk = vm.runInContext(`(function (env) { const { stateBundleRef, previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished } = env;
+    const mk = vm.runInContext(`(function (env) { const { stateBundleRef, previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, requireTimeOff = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished } = env;
 ${nsrcX.slice(iPM, ePM)}
 ${nsrcX.slice(iMT, eMT)}
 ${nsrcX.slice(iAP, eAP)}
@@ -14794,7 +14794,7 @@ await (async () => {
 
   // CD2 — the REAL acceptPreview (AE1's harness shape), every sender a spy
   const apBody = afterCD("  const acceptPreview = async () => {", "\n  };\n");
-  const AP_ENV = "previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished, addNotification, sendEmailNotif, sendPushNotif, notifyPublished, document, previewMarksMoved, marksMovedText";
+  const AP_ENV = "previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, requireTimeOff = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished, addNotification, sendEmailNotif, sendPushNotif, notifyPublished, document, previewMarksMoved, marksMovedText";
   const apCode = apBody === null ? null : "async () => {" + apBody + "\n  }";
   const apMk = fnCD(AP_ENV, apCode), apMkOld = fnCD(AP_ENV, apCode, OLD_SB);
   const PS = { "2026-11-16": { dayCall: "s1", nights: {} }, "2026-11-23": { dayCall: "s2", nights: {} } };
@@ -15184,7 +15184,7 @@ await (async () => {
   const body = i < 0 || e < 0 ? null : "async () => {" + nsrcAE.slice(i + A0.length, e) + "\n  }";
   // (+ setJustPublished, on purpose — 2026-10-20: a publish that lands raises the Calendar's "Nobody has been notified
   // yet" banner; a stub here, CD runs what it is handed)
-  const ENV = "previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished, previewMarksMoved, marksMovedText";
+  const ENV = "previewSchedule, previewSchedRef, previewNeedsOk, previewAck, reviewStillCurrent = () => true, requireTimeOff = () => true, previewOrigin, publishWeeks, runPublish, publishNotLanded, publishingRef, setPublishing, snapshots, showToast, schedEditable, schedSyncRef, previewEpochRef, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setSaveStatus, setTimeout, numWeeks, MO, startMonth, startYear, cancelSearch, publishSearchRunning, sessionEpochRef, setJustPublished, previewMarksMoved, marksMovedText";
   let mk = null; try { mk = body ? vm.runInContext(`(function (env) { const { ${ENV} } = env; return (${body}); })`, sandbox) : null; } catch (ex) { mk = null; }
   // o: busy (a publish in progress) · pubSearch (a Generate & Publish search running) · moved (a week of the preview adopted
   // since it was made) · movedAfter (…adopted during the snapshot's await) · gated (the edit gate refuses) · snapFail · landed:false
@@ -15257,7 +15257,7 @@ await (async () => {
       noticed.status.includes("Published — totals updated") && noticed.toasts.length === 1 && noticed.toasts[0] === NOTICE && clean.toasts.length === 0, JSON.stringify(noticed.toasts));
   } else check("AE1 acceptPreview extractable for execution", false, "anchors not found");
   check("AE2 ✓ Accept & Publish is disabled while the box has items and is unticked; the checkbox drives previewAck; a new preview resets it",
-    count('<button onClick={acceptPreview} disabled={publishing || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)}') === 1
+    count('<button onClick={acceptPreview} disabled={publishing || previewNeedsOk.pending || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)}') === 1
       && count("checked={previewAck} onChange={e=>setPreviewAck(e.target.checked)}") === 1
       && count("useEffect(() => { setReviewedPreview(null); }, [previewSchedule]);") === 1
       && count("{previewNeedsOk.items.length > 0 && (") === 1
@@ -15989,7 +15989,7 @@ await (async () => {
     const snapOk = body.indexOf("if (!snap.ok) {"), commit = body.indexOf("await genCommitRef.current(result, via);"), fin = body.indexOf("} finally { publishingRef.current = false; setPublishing(false); }"), pub = body.indexOf("publishWeeks(result, {");
     check("AG4 Generate & Publish: refused while a publish is in progress, armed BEFORE the snapshot's await, released in finally; the counts move only AFTER a good snapshot (a refused publish moves nothing), in commitGenerated — with the state as it is after the await",
       busy > 0 && arm > busy && iife > arm && snapOk > iife && commit > snapOk && fin > commit && pub > fin && body.indexOf("const commitGenerated = async (result, via) => {") > fin && body.indexOf("const commitGenerated = async (result, via) => {") < pub && count('return "busy";') === 2 // + a search already running (2026-10-12)
-        && count("disabled={publishing || !!searching}") === 1 && count("disabled={publishing || searching === \"publish\" || (previewNeedsOk.items.length > 0 && !previewAck)}") === 1,
+        && count("disabled={publishing || !!searching}") === 1 && count("disabled={publishing || previewNeedsOk.pending || searching === \"publish\" || (previewNeedsOk.items.length > 0 && !previewAck)}") === 1,
       JSON.stringify({ busy, arm, iife, snapOk, commit, fin, pub }));
   }
   check("AG4 the immediate save after Generate & Publish writes the counts AFTER the publish (not the render's)",
@@ -16644,7 +16644,7 @@ await (async () => {
     check("AH6 🔍 Search more starts FROM the preview (seed), replaces it only when strictly better, and drops a late result if the preview changed meanwhile",
       smb.indexOf("search.seed(base);") > 0 && smb.indexOf('const done = await runSearch(search, "more", SEARCH_MS);') > smb.indexOf("search.seed(base);")
         && smb.indexOf("if (!done || previewSchedRef.current !== base) return;") > 0 && smb.indexOf("if (st.improved) {") > smb.indexOf("previewSchedRef.current !== base")
-        && count("previewSchedRef.current = previewSchedule;") === 1 && count('<button onClick={searchMore} disabled={!!searching || publishing}') === 1
+        && count("previewSchedRef.current = previewSchedule;") === 1 && count('<button onClick={searchMore} disabled={!!searching || publishing || previewNeedsOk.pending}') === 1
         // the same floor and seam as Generate: vacations ∪ no-call ∪ Silvis as vac, the untouched vacations as vacationsOnly, the locks, the seed
         && count("createScheduleSearch(surgeons, ms, buildGenAvailability(), backupMondaySet, priorCounts, buildPrefs(), fierceBackupSet, holidayAssignments, pendingLocks, buildPrevWeekSeed(ms[0]), vacations, year1Counts, { silvisPrimary: buildSilvisPrimary() })") === 1
         && count("createScheduleSearch(") === 2);
@@ -21839,7 +21839,7 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
       useState: init => [value === undefined ? init : value, v => { value = v; }],
       useEffect: (fn, deps) => { if (deps.length > 1) fn(); }, useMemo: fn => fn(), useRef: () => ref,
       parse: s => Date.parse(s), fmt: t => new Date(t).toISOString().slice(0,10), addD: (t,n) => t+n*86400000,
-      onVac: (id,d,m) => (m[id] || []).includes(d), noCallDays:{}, timeOffLoadSeqRef:to, USE_TIME_OFF:true,
+      onVac: (id,d,m) => (m[id] || []).includes(d), noCallDays:{}, timeOffLoadSeqRef:to, USE_TIME_OFF:true, requireTimeOff:() => true,
       previewOrigin:"json", startMonth:11, startYear:2026, numWeeks:1, publishingRef:pub, sessionEpochRef:{current:1},
       schedEditable: () => true, previewEpochRef:{current:1}, previewMarksMoved: () => [],
       schedSyncRef:{current:{changedSince:() => [], knownSchedule:() => ({})}},
@@ -21887,6 +21887,71 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
     [same,newly,clear].every((r,i) => r.commits===1 && r.jobs===1 && r.count===[1,2,0][i]));
 }
 // End A5 preview regression
+
+// A6 preview regression
+{
+  const part = (start,end) => { const a=src.indexOf(start), b=src.indexOf(end,a); return a>=0 && b>a ? src.slice(a,b) : ""; };
+  const fn = name => part("  const "+name+" = ", "\n  };\n")+"\n  };\n";
+  const gate = part("  const timeOffReady = () =>", "  // End A6 gate");
+  const box = part("  const previewNeedsOk = useMemo", "  // A5: a review");
+  const code = "(()=>{\n"+gate+fn("buildTimeOffMaps")+fn("loadTimeOff")+fn("loadScheduleJson")+fn("searchMore")+
+    box+fn("acceptPreview")+"return {loadTimeOff,loadScheduleJson,searchMore,acceptPreview,previewNeedsOk};})()";
+  const week = {"2026-12-14":{dayCall:"s1",nights:{}}}, noop = () => {};
+  const run = async (mode) => {
+    const ep={current:1}, seq={current:{read:0,del:0,shown:0}}, pv={current:null}, busy={current:false};
+    let stamp=null, vac={}, nc={}, maps=0, scans=0, searches=0, snaps=0, writes=0, jobs=0, status="";
+    const notes=[], env={
+      sessionEpochRef:ep, timeOffLoadSeqRef:seq, USE_TIME_OFF:true, everHadRealDataRef:{current:false},
+      setTimeOffReadEpoch:n=>{stamp=n;}, setVacations:v=>{maps++;vac=v;}, setNoCallDays:v=>{nc=v;},
+      db:{query:async()=>{
+        if(mode==="error") throw Error("not loaded");
+        if(mode==="stale") ep.current++;
+        if(mode==="invalid") return null;
+        if(mode==="malformed") return [null];
+        return mode==="vacation"?[{kind:"vacation",person_id:"s1",start_date:"2026-12-14",end_date:"2026-12-15"}]:[];
+      }},
+      console:{error:noop}, showToast:m=>notes.push(m), useMemo:fn=>fn(), parse:x=>x,fmt:x=>x,
+      mondays:Object.keys(week), surgeons:[{id:"s1",name:"ONE"}], schedule:{}, holidayAssignments:{}, pendingLocks:[],
+      silvisActive:false, silvisFakId:null, silvisDays:[], buildGenAvailability:()=>vac,buildSilvisPrimary:noop,
+      buildPrevWeekSeed:noop, buildPrefs:noop, backupMondaySet:new Set(), fierceBackupSet:new Set(), priorCounts:{}, year1Counts:{},
+      previewSchedRef:pv, setPreviewSchedule:w=>{pv.current=w;}, previewEpochRef:{current:0}, previewOrigin:"json", previewAck:false,
+      setPreviewCalMonth:noop,setShowPreview:noop,setPreviewOrigin:noop,setSearchStats:noop,cancelSearch:noop,
+      validateScheduleJson:o=>({ok:true,weeks:o}),shapeScheduleWeeks:o=>o, searchRef:{current:null}, SEARCH_MS:1,
+      publishSearchRunning:()=>false,publishingRef:busy,rosterEndRefusal:()=>null,
+      createScheduleSearch:()=>{searches++;return {seed:noop};},runSearch:async()=>null,
+      listScheduleBends:(w,c)=>{scans++;return {cost:0,items:c.vac.s1?[{kind:"timeoff"}]:[]};},
+      schedEditable:()=>true, previewMarksMoved:()=>[], reviewStillCurrent:()=>true, setPublishing:noop, setSaveStatus:x=>{status=x;},
+      schedSyncRef:{current:{epochNow:()=>1,changedSince:()=>[],knownSchedule:()=>({})}},
+      snapshots:{capture:async()=>{snaps++;if(mode==="during")seq.current.shown=0;return {ok:true};}},
+      publishWeeks:()=>{writes++;},runPublish:async()=>{jobs++;return {ok:true};},setJustPublished:noop,setTimeout:noop,
+      setCalMonth:noop,setCalYear:noop,setView:noop,startMonth:11,startYear:2026,numWeeks:1
+    };
+    const render=()=>vm.runInNewContext(code,{...env,previewSchedule:pv.current,timeOffReadEpoch:stamp,vacations:vac,noCallDays:nc});
+    const opened=render().loadScheduleJson(JSON.stringify(week),"fixture.json");
+    const initial=render().previewNeedsOk;
+    if(mode!=="unloaded")await render().loadTimeOff(true);
+    if(mode==="boundary")ep.current++;
+    const live=render();
+    await live.searchMore();
+    await live.acceptPreview();
+    return {opened,initial,box:live.previewNeedsOk,maps,scans,searches,snaps,writes,jobs,
+      stopped:!!pv.current&&!busy.current&&!status&&!writes&&!jobs,notes};
+  };
+  const missing = await Promise.all(["unloaded","error","invalid","malformed","stale","boundary"].map(run));
+  check("A6 a file remains inspectable, with explicit pending review and disabled actions before time off loads",
+    missing.every(r=>r.opened && r.initial.pending && r.box.pending && !r.scans) &&
+    src.includes('Waiting for time off.') && src.includes('disabled={!!searching || publishing || previewNeedsOk.pending}') &&
+    src.includes('disabled={publishing || previewNeedsOk.pending || searching === "publish"'));
+  check("A6 missing, failed, unreadable or stale reads and a new session allow neither a search nor a publish",
+    missing.every((r,i)=>r.stopped && !r.searches && !r.snaps && r.maps===(i===5?1:0) && r.notes.filter(m=>/Time off hasn't loaded/.test(m)).length===2));
+  const late=await run("during"), ok=await run("empty"), away=await run("vacation");
+  check("A6 losing readiness while backing up leaves the file open and enqueues nothing",
+    late.snaps===1 && late.stopped && late.notes.some(m=>/Time off hasn't loaded/.test(m)));
+  check("A6 the first valid poll enables search, a genuine empty list allows publish and a vacation still needs review",
+    ok.initial.pending && !ok.box.pending && ok.searches===1 && ok.writes===1 && ok.jobs===1 &&
+    away.box.items.length===1 && !away.snaps && away.stopped && away.searches===1);
+}
+// End A6 preview regression
 
 // ─── BB. Setup: ✕ on time off asks first, Clear All wants DELETE typed, the backup pickers snap to Monday (UX audit 2026-10-19) ───
 // Time off (time_off rows) is in neither Undo nor a Restore. Setup's ✕ on a
@@ -25873,7 +25938,7 @@ await (async () => {
 
   // SR3 — Generate waits for time off
   const G0 = "  const doGenerate = async (preview, via) => {\n";
-  const GATE = "if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0) {";
+  const GATE = 'if (!requireTimeOff()) return "refused";';
   const g0 = IS.indexOf(G0), gl = IS.indexOf(GATE), gEnd = g0 < 0 ? -1 : IS.indexOf("\n  };\n", g0);
   const iOf = (needle) => IS.indexOf(needle, g0);
   const gateOk = g0 >= 0 && IS.indexOf(G0, g0 + 1) === -1 && gl > g0 && gl < gEnd && IS.indexOf(GATE, gl + 1) === -1
@@ -25881,11 +25946,12 @@ await (async () => {
     && gl < iOf("const genEpoch = schedSyncRef.current.epochNow();") && gl < iOf("createScheduleSearch(") && gl < iOf("runSearch(");
   check("SR3 doGenerate's time-off gate is in place once: after its busy and editable checks, before the engine epoch, the search and any confirm", gateOk,
     JSON.stringify({ g0, gl, gEnd }));
-  const genHead = gateOk ? IS.slice(g0, IS.indexOf("\n", gl)) + "\n    return \"past the gate\";\n  };" : null;
+  const shared = IS.slice(IS.indexOf("  const timeOffReady = () =>"), IS.indexOf("  // End A6 gate"));
+  const genHead = gateOk ? shared + IS.slice(g0, IS.indexOf("\n", gl)) + "\n    return \"past the gate\";\n  };" : null;
   const runGen = async (shown, preview) => {
     const toasts = [];
-    const f = new Function("searchRef", "schedEditable", "showToast", "USE_TIME_OFF", "timeOffLoadSeqRef", genHead + "\nreturn doGenerate;");
-    const out = await f({ current: null }, () => true, (m, k) => toasts.push([String(m), k]), true, { current: { read: 1, del: 0, shown } })(preview);
+    const f = new Function("searchRef", "schedEditable", "showToast", "USE_TIME_OFF", "timeOffLoadSeqRef", "timeOffReadEpoch", "sessionEpochRef", genHead + "\nreturn doGenerate;");
+    const out = await f({ current: null }, () => true, (m, k) => toasts.push([String(m), k]), true, { current: { read: 1, del: 0, shown } }, 2, {current:2})(preview);
     return { out, toasts };
   };
   let g = null;
@@ -29527,7 +29593,7 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
     // LC3
     { const dg = cutOnce(IS, "\n  const doGenerate = async (preview, via) => {", "\n  };\n") || "", sm = cutOnce(IS, "\n  const searchMore = async () => {", "\n  };\n") || "";
       const at = (s, n) => s.indexOf(n), GATE = "{ const why = rosterEndRefusal(); if (why) { showToast(why, \"error\"); return \"refused\"; } }";
-      r.re3 = at(dg, GATE) > at(dg, "if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0)") && at(dg, "if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0)") > 0
+      r.re3 = at(dg, GATE) > at(dg, "if (!requireTimeOff())") && at(dg, "if (!requireTimeOff())") > 0
         && at(dg, GATE) < at(dg, "const prefs = buildPrefs();") && at(dg, GATE) < at(dg, "createScheduleSearch(") && dg.split("rosterEndRefusal()").length === 2
         && at(sm, "{ const why = rosterEndRefusal(); if (why) { showToast(why, \"error\"); return; } }") > 0 && at(sm, "rosterEndRefusal()") < at(sm, "createScheduleSearch(") && sm.split("rosterEndRefusal()").length === 2;
     }

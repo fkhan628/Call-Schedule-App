@@ -1527,6 +1527,7 @@ function CallSchedule() {
   // separately from vacations; the generator treats them the same (block call).
   const [noCallDays, setNoCallDays] = useState({}); // { personId: [[start,end],...] }
   const timeOffLoadSeqRef = useRef({ read: 0, del: 0, shown: 0 }); // time-off reads sent, time_off DELETEs answered, the newest read shown: the newest read wins, and one a DELETE answered during is read again (review r7 fix-2 — loadTimeOff, deleteTimeOff)
+  const [timeOffReadEpoch, setTimeOffReadEpoch] = useState(null);
   const [ncSurgeon, setNcSurgeon] = useState("");
   const [ncStart, setNcStart] = useState(() => fmt(new Date()));
   const [ncEnd, setNcEnd] = useState(() => fmt(new Date()));
@@ -2710,20 +2711,25 @@ function CallSchedule() {
   // next poll "⚠ Save blocked"); a single removal's came back until the next
   // poll.
   const loadTimeOff = async function readTimeOff(quiet) {
+    const epoch = sessionEpochRef.current;
     const sq = timeOffLoadSeqRef.current, seq = ++sq.read, del = sq.del;
     try {
       const rows = await db.query("time_off", { select: "id,person_id,kind,start_date,end_date" });
+      if (sessionEpochRef.current !== epoch) return false;
       if (seq < sq.shown) return; // superseded — a newer read's answer is already shown
       if (del !== sq.del) { await readTimeOff(quiet); return; } // a DELETE answered meanwhile — read again
+      if (!Array.isArray(rows)) throw new Error("Expected a time-off list");
+      const { vac, nc } = buildTimeOffMaps(rows);
       sq.shown = seq;
-      const { vac, nc } = buildTimeOffMaps(rows || []);
       setVacations(vac);
       setNoCallDays(nc);
+      setTimeOffReadEpoch(epoch);
       // Real vacation data confirmed → arm the empty-save wipe guard (the
       // blob-mirror arming path is retired; the real source arms it now).
       if (Array.isArray(rows) && rows.length > 0) everHadRealDataRef.current = true;
       return true; // (the open keeps an offline copy only after this read landed — keepNudge)
     } catch (e) {
+      if (sessionEpochRef.current !== epoch) return false;
       console.error("time_off load failed", e);
       if (!quiet) showToast("Couldn't load vacations — data shown may be incomplete.", "error");
       return false;
@@ -7396,13 +7402,23 @@ function CallSchedule() {
   // via: who publishes, for the publish's audit line (finishGenerate → commitGenerated) — "Generate & Publish" when not
   // given; the Calendar's ↻ Regenerate names itself (review R3: the log couldn't tell a publish that told everyone
   // from one still waiting for 📣).
+  // A6: keep a loaded file available for inspection, but never count an
+  // unconfirmed empty map, or another session's map, as a completed review.
+  const timeOffReady = () => !USE_TIME_OFF ||
+    (timeOffReadEpoch === sessionEpochRef.current && timeOffLoadSeqRef.current.shown > 0);
+  const requireTimeOff = () => {
+    if (timeOffReady()) return true;
+    showToast("Time off hasn't loaded yet. Wait for vacations and no-call days to load, then try again. The app retries every minute.", "error");
+    return false;
+  };
+  // End A6 gate
   const doGenerate = async (preview, via) => {
     if (searchRef.current) { showToast("A schedule search is already running — wait for it to finish.", "error"); return "busy"; }
     if (!schedEditable(preview ? null : "job")) return "refused"; // Generate & Publish: no clear / reset / restore / publish queued or running either (P7)
     // Time off must have loaded in this session (security review 2026-12-05): until a time_off read is
     // shown, vacations and no-call days are EMPTY here, and the search would plan as if nobody were away
     // ("Needs your OK" reads the same empty lists, so it could not flag it). Refused before any search.
-    if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0) { showToast("Time off hasn't loaded yet, so Generate would plan as if nobody were on vacation or no-call. Try again in a minute (it is re-read every minute).", "error"); return "refused"; }
+    if (!requireTimeOff()) return "refused";
     { const why = rosterEndRefusal(); if (why) { showToast(why, "error"); return "refused"; } } // P1: a last call day the generator can't read
     // The engine epoch this result is computed from — the CLICK (the search
     // then runs SEARCH_MS of active time, minutes in a hidden tab): a preview
@@ -8176,6 +8192,7 @@ function CallSchedule() {
   // checkbox, and the publish audit entry records the count.
   const previewNeedsOk = useMemo(() => {
     if (!previewSchedule) return { cost: 0, items: [] };
+    if (!timeOffReady()) return { cost: 0, items: [], pending: true };
     try {
       const keys = Object.keys(previewSchedule).sort();
       return listScheduleBends(previewSchedule, {
@@ -8190,7 +8207,7 @@ function CallSchedule() {
       console.error("Needs-your-OK list failed:", e);
       return { cost: 0, items: [{ kind: "error", key: "error", cost: 0, text: "⚠ The bend check itself failed (" + ((e && e.message) || e) + ") — review the calendar by hand before publishing." }] };
     }
-  }, [previewSchedule, schedule, surgeons, vacations, noCallDays, holidayAssignments, silvisActive, silvisFakId, silvisDays, pendingLocks]);
+  }, [previewSchedule, schedule, surgeons, vacations, noCallDays, holidayAssignments, silvisActive, silvisFakId, silvisDays, pendingLocks, timeOffReadEpoch]);
   // A5: a review belongs to this preview and this exact list, not to a count.
   // A service-week warning can have identical text for different days off.
   // Compare the days themselves (including the night-before vacation boundary),
@@ -8247,6 +8264,7 @@ function CallSchedule() {
     // The checkbox is the gate (the button is disabled too; this is the backstop).
     if (previewSchedule && previewNeedsOk.items.length > 0 && !previewAck) { showToast("Tick \"I've reviewed these items\" first.", "error"); return; }
     if (previewSchedule) {
+      if (!requireTimeOff()) return;
       if (publishingRef.current) { showToast("A publish is already in progress — wait for it to finish.", "error"); return; }
       if (!schedEditable("job")) return; // (and no other clear / reset / restore / publish queued or running — P7)
       // A preview can sit for minutes: if someone else changed one of its
@@ -8276,7 +8294,7 @@ function CallSchedule() {
         if (moved2.length) { showToast(`The week${moved2.length === 1 ? "" : "s"} of ${moved2.join(", ")} changed since this preview was generated — nothing was published. Generate the preview again.`, "error"); setSaveStatus(""); return; }
         const marksMoved2 = previewMarksMoved(weeks); // (a mark changed during the snapshot's await, too)
         if (marksMoved2.length) { showToast(marksMovedText(marksMoved2, origin), "error"); setSaveStatus(""); return; }
-        if (!reviewStillCurrent()) { setSaveStatus(""); return; }
+        if (!requireTimeOff() || !reviewStillCurrent()) { setSaveStatus(""); return; }
         // Weeks already published get their counts replaced, not added again;
         // the published period merges into the existing schedule so prior
         // periods are preserved.
@@ -8383,6 +8401,7 @@ function CallSchedule() {
   const searchMore = async () => {
     const base = previewSchedRef.current;
     if (!base || searchRef.current || publishingRef.current) return;
+    if (!requireTimeOff()) return;
     const keys = Object.keys(base).sort();
     if (!keys.length) return;
     { const why = rosterEndRefusal(); if (why) { showToast(why, "error"); return; } } // P1: a last call day the generator can't read
@@ -12605,7 +12624,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   <div style={css.cardT}>👁 Schedule Preview{previewOrigin === "json" && <span style={{marginLeft:8,fontSize:11,fontWeight:700,color:dk?"#f0c890":"#8a5020",background:dk?"#3a2a10":"#fef3e6",border:"1px solid #e8c89a",borderRadius:5,padding:"2px 7px"}}>Loaded from JSON — not generated</span>}</div>
                   <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                     <button onClick={()=>{setPreviewCalMonth(0);doGenerate(true);}} disabled={!!searching} style={{...css.btn(false),padding:"6px 14px",fontSize:12,opacity:searching?0.55:1}}>↻ Re-roll</button>
-                    <button onClick={searchMore} disabled={!!searching || publishing} title="Keep searching from this schedule — it is replaced only by a better one" style={{...css.btn(false),padding:"6px 14px",fontSize:12,opacity:searching||publishing?0.55:1}}>{searching === "more" ? "🔍 Searching…" : "🔍 Search more"}</button>
+                    <button onClick={searchMore} disabled={!!searching || publishing || previewNeedsOk.pending} title="Keep searching from this schedule — it is replaced only by a better one" style={{...css.btn(false),padding:"6px 14px",fontSize:12,opacity:searching||publishing?0.55:1}}>{searching === "more" ? "🔍 Searching…" : "🔍 Search more"}</button>
                     <button onClick={()=>{
                       try {
                         // Compute month range from preview schedule
@@ -12648,6 +12667,11 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 {/* Needs your OK (2026-10-11; grouped 2026-10-12) — every item
                     in plain words (generator.js listScheduleBends, the same
                     reading the search ranks by). Publishing waits for the checkbox. */}
+                {previewNeedsOk.pending && (
+                  <p role="status" style={{color:"var(--ui-ink)"}}>
+                    <strong>Waiting for time off.</strong> You can inspect the schedule now. Review, search and publishing will be available once vacations and no-call days load.
+                  </p>
+                )}
                 {previewNeedsOk.items.length > 0 && (
                   <div className="preview-review" style={{background:dk?"#3a2410":"#fdf0e3",border:"1px solid #d09050",borderRadius:8,padding:"8px 12px",marginBottom:12,fontSize:12,color:dk?"#f0c890":"#7a4010",overflowWrap:"anywhere"}}>
                     <div style={{fontWeight:700,marginBottom:2}}>⚠ Needs your OK — {previewNeedsOk.items.length} item{previewNeedsOk.items.length===1?"":"s"}</div>
@@ -12682,7 +12706,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
                 <div className="preview-publish">
                   <span>Publishing saves this preview. You can notify everyone afterward from Calendar.</span>
-                  <button onClick={acceptPreview} disabled={publishing || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)} title={previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items above first" : undefined} style={{...css.btn(true),padding:"6px 14px",fontSize:12,cursor:previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"}}>✓ Accept & Publish</button>
+                  <button onClick={acceptPreview} disabled={publishing || previewNeedsOk.pending || searching === "publish" || (previewNeedsOk.items.length > 0 && !previewAck)} title={previewNeedsOk.pending ? "Waiting for time off" : previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items above first" : undefined} style={{...css.btn(true),padding:"6px 14px",fontSize:12,cursor:previewNeedsOk.items.length > 0 && !previewAck ? "not-allowed" : "pointer"}}>✓ Accept & Publish</button>
                 </div>
 
                 {/* Preview Calendar Grid */}
