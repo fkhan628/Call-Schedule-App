@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-Fi66J4VElQnsEn5bRcyLpT7NE6stdPF/Spi/ZpVtINQ=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-Qc4DTx+RKW3SCml8/f/TnzJzXEEyEDYPOIiPVdGbiLs=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-YMbZEZQDKKxP0VedQ9kDNCIEjELCUHYDEgQ4eQe4wnM=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-u6IZfdn6dnjBaFbFHfSWAy8NVjwPguQ8ZydL3ilG4sQ=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -318,6 +318,20 @@
       }
       .dayoff-grid [data-weekday]::before { content: attr(data-weekday) " "; }
     }
+    /* Monthly on a phone (C14; Faraz 2026-12-15: compare the docs across periods, 08:36 CT, and "Your choice", 09:32):
+       the same numbers turned on their side - the months down, every surgeon across - so each month compares all the
+       doctors in one row and the table fits the width. Wider screens keep the surgeon-by-month tables. */
+    .mo-tall { display: none; }
+    @media screen and (max-width: 600px) {
+      .stats-monthly .stats-scroll:not(.mo-tall) { display: none; }
+      .stats-monthly .mo-tall { display: block; }
+      .mo-tall :is(th,td):not(:first-child) { text-align: center !important; }
+      .mo-tall th > span { padding: 1px 3px !important; }
+      /* The wide table's last column is its Total; here the last column is a surgeon and the last ROW is the total. */
+      #root .stats-monthly .mo-tall td:last-child { color: var(--ui-ink) !important; font-weight: 400; font-size: 13px !important; }
+      #root .stats-monthly .mo-tall tbody tr:last-child td { color: var(--ui-live) !important; font-weight: 700; }
+      #root .stats-monthly .mo-tall.mo-backup tbody tr:last-child td { color: var(--ui-weekend) !important; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -333,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15h";
+    var APP_VERSION = "2026.12.15i";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -1006,6 +1020,7 @@ function CallSchedule() {
   const [showBackupStats, setShowBackupStats] = useState(false);
   const [statsScope, setStatsScope] = useState("period");
   const [statsTab, setStatsTab] = useState(null);
+  const [moAllMonths, setMoAllMonths] = useState(false);
   const [auditEntries, setAuditEntries] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [showAllMyVacs, setShowAllMyVacs] = useState(false);
@@ -19142,6 +19157,99 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       return MO[parseInt(mo) - 1].slice(0, 3) + " " + y.slice(2);
     });
     const monthlyShown = surgeons.filter(s => isScheduler || !mySurgeon || mySurgeon === "admin" || s.id === mySurgeon);
+    const periodMos = new Set(madeMondays.flatMap(m => [0, 6].map(i => {
+      const d = addD(parse(m), i);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    })));
+    const moHasOthers = sortedMonths.some(m => periodMos.has(m)) && sortedMonths.some(m => !periodMos.has(m));
+    const moFiltered = moHasOthers && !moAllMonths;
+    const moShown = sortedMonths.map((m, i) => i).filter(i => !moFiltered || periodMos.has(sortedMonths[i]));
+    const monthsDown = (key, label, line, extraClass) => {
+      const cols = monthlyShown.map(s => {
+        const vals = moShown.map(i => {
+          var _monthlyData$sortedMo;
+          return ((_monthlyData$sortedMo = monthlyData[sortedMonths[i]]) === null || _monthlyData$sortedMo === void 0 || (_monthlyData$sortedMo = _monthlyData$sortedMo[s.id]) === null || _monthlyData$sortedMo === void 0 ? void 0 : _monthlyData$sortedMo[key]) || 0;
+        });
+        return {
+          s,
+          vals,
+          total: vals.reduce((a, b) => a + b, 0)
+        };
+      });
+      const cell = _objectSpread(_objectSpread({}, tdS), {}, {
+        fontSize: 12,
+        padding: "4px 1px"
+      });
+      return React.createElement("div", {
+        className: "stats-scroll mo-tall" + extraClass,
+        role: "region",
+        tabIndex: 0,
+        "aria-label": label,
+        style: {
+          overflowX: "auto",
+          marginBottom: 14
+        }
+      }, React.createElement("table", {
+        style: {
+          width: "100%",
+          borderCollapse: "collapse",
+          fontSize: 11
+        }
+      }, React.createElement("thead", null, React.createElement("tr", {
+        style: {
+          borderBottom: `2px solid ${line}`
+        }
+      }, React.createElement("th", {
+        style: _objectSpread(_objectSpread({}, thS2), {}, {
+          padding: "4px 4px 4px 2px"
+        })
+      }, "Month"), cols.map(({
+        s
+      }) => React.createElement("th", {
+        key: s.id,
+        style: _objectSpread(_objectSpread({}, thS2), {}, {
+          padding: "4px 1px"
+        })
+      }, React.createElement(Badge, {
+        id: s.id,
+        small: true
+      }))))), React.createElement("tbody", null, moShown.map((mi, i) => React.createElement("tr", {
+        key: sortedMonths[mi],
+        style: {
+          borderBottom: "1px solid #e8ecf0"
+        }
+      }, React.createElement("td", {
+        style: {
+          padding: "4px 4px 4px 2px",
+          fontSize: 12,
+          whiteSpace: "nowrap"
+        }
+      }, moLabels[mi]), cols.map(({
+        s,
+        vals
+      }) => React.createElement("td", {
+        key: s.id,
+        style: cell
+      }, vals[i] || "–")))), React.createElement("tr", {
+        style: {
+          borderTop: `2px solid ${line}`
+        }
+      }, React.createElement("td", {
+        style: {
+          padding: "4px 4px 4px 2px",
+          fontSize: 12,
+          fontWeight: 700
+        }
+      }, "Total"), cols.map(({
+        s,
+        total
+      }) => React.createElement("td", {
+        key: s.id,
+        style: _objectSpread(_objectSpread({}, cell), {}, {
+          fontWeight: 700
+        })
+      }, total))))));
+    };
     return React.createElement("div", {
       className: "stats-monthly",
       style: css.card
@@ -19179,7 +19287,25 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         padding: "5px 14px",
         fontSize: 11
       })
-    }, "⬇ Export CSV")), React.createElement("div", {
+    }, "⬇ Export CSV")), moHasOthers && React.createElement("div", {
+      className: "mo-range",
+      style: {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 8,
+        margin: "-4px 0 12px",
+        fontSize: 13,
+        color: "#5f6e7b"
+      }
+    }, React.createElement("span", null, moFiltered ? `This period: ${moLabels[moShown[0]]}${moShown.length > 1 ? " – " + moLabels[moShown[moShown.length - 1]] : ""} (totals are for these months)` : `All ${sortedMonths.length} months`), React.createElement("button", {
+      onClick: () => setMoAllMonths(v => !v),
+      style: _objectSpread(_objectSpread({}, css.btn(false)), {}, {
+        padding: "6px 12px",
+        fontSize: 12
+      })
+    }, moFiltered ? `Show all ${sortedMonths.length} months` : "Show this period only")), React.createElement("div", {
       className: "regular-label",
       style: {
         fontSize: 15,
@@ -19213,22 +19339,22 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         background: dk ? "#16213e" : "#fff",
         zIndex: 1
       })
-    }, "Surgeon"), moLabels.map(m => React.createElement("th", {
-      key: m,
+    }, "Surgeon"), moShown.map(i => React.createElement("th", {
+      key: sortedMonths[i],
       style: _objectSpread(_objectSpread({}, thS2), {}, {
         textAlign: "center",
         minWidth: 40
       })
-    }, m)), React.createElement("th", {
+    }, moLabels[i])), React.createElement("th", {
       style: _objectSpread(_objectSpread({}, thS2), {}, {
         textAlign: "center",
         fontWeight: 700,
         color: "#1a8040"
       })
     }, "Total"))), React.createElement("tbody", null, monthlyShown.map(s => {
-      const vals = sortedMonths.map(m => {
-        var _monthlyData$m3;
-        return ((_monthlyData$m3 = monthlyData[m]) === null || _monthlyData$m3 === void 0 || (_monthlyData$m3 = _monthlyData$m3[s.id]) === null || _monthlyData$m3 === void 0 ? void 0 : _monthlyData$m3.total1st) || 0;
+      const vals = moShown.map(i => {
+        var _monthlyData$sortedMo2;
+        return ((_monthlyData$sortedMo2 = monthlyData[sortedMonths[i]]) === null || _monthlyData$sortedMo2 === void 0 || (_monthlyData$sortedMo2 = _monthlyData$sortedMo2[s.id]) === null || _monthlyData$sortedMo2 === void 0 ? void 0 : _monthlyData$sortedMo2.total1st) || 0;
       });
       const total = vals.reduce((a, b) => a + b, 0);
       return React.createElement("tr", {
@@ -19263,7 +19389,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           color: "#1a8040"
         })
       }, total));
-    })))), React.createElement("div", {
+    })))), monthsDown("total1st", "Monthly first call by month", "#d0d8e0", ""), React.createElement("div", {
       className: "backup-label",
       style: {
         fontSize: 15,
@@ -19296,22 +19422,22 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         background: dk ? "#16213e" : "#fff",
         zIndex: 1
       })
-    }, "Surgeon"), moLabels.map(m => React.createElement("th", {
-      key: m,
+    }, "Surgeon"), moShown.map(i => React.createElement("th", {
+      key: sortedMonths[i],
       style: _objectSpread(_objectSpread({}, thS2), {}, {
         textAlign: "center",
         minWidth: 40
       })
-    }, m)), React.createElement("th", {
+    }, moLabels[i])), React.createElement("th", {
       style: _objectSpread(_objectSpread({}, thS2), {}, {
         textAlign: "center",
         fontWeight: 700,
         color: "#8a6a10"
       })
     }, "Total"))), React.createElement("tbody", null, monthlyShown.map(s => {
-      const vals = sortedMonths.map(m => {
-        var _monthlyData$m4;
-        return ((_monthlyData$m4 = monthlyData[m]) === null || _monthlyData$m4 === void 0 || (_monthlyData$m4 = _monthlyData$m4[s.id]) === null || _monthlyData$m4 === void 0 ? void 0 : _monthlyData$m4.total2nd) || 0;
+      const vals = moShown.map(i => {
+        var _monthlyData$sortedMo3;
+        return ((_monthlyData$sortedMo3 = monthlyData[sortedMonths[i]]) === null || _monthlyData$sortedMo3 === void 0 || (_monthlyData$sortedMo3 = _monthlyData$sortedMo3[s.id]) === null || _monthlyData$sortedMo3 === void 0 ? void 0 : _monthlyData$sortedMo3.total2nd) || 0;
       });
       const total = vals.reduce((a, b) => a + b, 0);
       return React.createElement("tr", {
@@ -19346,7 +19472,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           color: "#8a6a10"
         })
       }, total));
-    })))), React.createElement("div", {
+    })))), monthsDown("total2nd", "Monthly backup by month", "#d8c880", " mo-backup"), React.createElement("div", {
       style: {
         fontSize: 11,
         color: "#5f6e7b",
