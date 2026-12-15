@@ -29552,6 +29552,14 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
   })) && src.includes("<style>{UI_VARS[darkMode ? 1 : 0]}</style>"));
 }
 
+{
+  const card = src.slice(src.indexOf('className="call-today"'),src.indexOf('className="cal-tools-row"'));
+  const current = card.indexOf("{callNowLine.text}"), overnight = card.indexOf("{appUntil7a &&"), shifts = card.indexOf('className="duty-slots"');
+  check("C1 current holder, overnight APP and today's assignments retain their order and both handoff legs",
+    current > 0 && overnight > current && shifts > overnight && card.indexOf("todayCall.weekendHandoff") > shifts &&
+    card.includes("!isPublicMode && <button onClick={shareTonightMsg}") && src.includes(".duty-slots > div > div { flex-basis: 78px;"));
+}
+
 // ─── Verdict ───
 verdictReached = true;
 console.log(`\n${checks} checks, ${failures.length} failure(s)`);

@@ -119,6 +119,31 @@
       .cal-tools-row button[data-active]:not(.cal-filters-toggle) { grid-column: 1 / 3; }
       .cal-tools-row .cal-filters-toggle { grid-column: 3 / 5; }
     }
+    /* The current call is separate from today's list. A shift label always travels with its holder. */
+    #root .call-today {
+      background: var(--ui-paper) !important; border-color: var(--ui-line) !important; border-radius: 16px !important;
+      box-shadow: 0 2px 5px rgba(0,0,0,.05) !important; padding: 14px 16px !important; margin-bottom: 12px !important;
+      overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+    }
+    .call-today > div { line-height: 1.35; }
+    .call-today > div:first-child { font-size: 19px !important; letter-spacing: -.25px; }
+    #root .call-today > div:has(+ .duty-slots) { gap: 4px !important; margin-bottom: 8px !important; }
+    #root .call-today > div:has(+ .duty-slots):not(:first-child) { padding-top: 8px; border-top: 1px solid var(--ui-line); }
+    #root .call-today > div:has(+ .duty-slots) > div { color: var(--ui-ink) !important; }
+    #root .call-today > div > button { padding: 8px 10px !important; border-radius: 10px !important; background: var(--ui-action) !important; color: var(--ui-white) !important; }
+    .duty-slots > div { gap: 6px !important; }
+    .duty-slots > div > div { flex: 1 1 90px; min-width: 0; }
+    .duty-slots > div > div > div { min-width: 0; display: flex; flex-direction: column; height: 100%; justify-content: space-between; gap: 3px; }
+    .duty-slots > div > div > div > div:first-child { font-size: 11px !important; letter-spacing: .15px !important; }
+    #root .duty-slots > div > div > div > div:last-child { font-size: 19px !important; color: var(--ui-ink) !important; }
+    @media screen and (max-width: 600px) {
+      #root .call-today { padding: 12px !important; }
+      .call-today > div:first-child { font-size: 16px !important; }
+      #root .call-today > div:has(+ .duty-slots) > div { font-size: 13px !important; }
+      .duty-slots > div > div { flex-basis: 78px; padding: 7px !important; flex-direction: column; align-items: stretch !important; }
+      .duty-slots > div > div > span { display: none; } /* Decorative icons only. Role, date, hours and name remain. */
+      .duty-slots > div > div > div { flex: 1; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -12762,7 +12787,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {/* Shown when today has call, or when someone is on call right now without it (review fix:
               the first morning past the published schedule) — then only the "now" line. */}
           {(hasCallToday || callNowLine) && (
-            <div style={{background:dk?CAL_DK.banner.bg:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:`1px solid ${dk?CAL_DK.banner.bd:"#b0d0f0"}`,borderRadius:12,padding:"14px 18px",marginBottom:14,boxShadow:"0 2px 8px rgba(26,111,168,0.08)"}}>
+            <div style={{background:dk?CAL_DK.banner.bg:"linear-gradient(135deg,#ffffff,#f0f8ff)",border:`1px solid ${dk?CAL_DK.banner.bd:"#b0d0f0"}`,borderRadius:12,padding:"14px 18px",marginBottom:14,boxShadow:"0 2px 8px rgba(26,111,168,0.08)"}} className="call-today">
               {callNowLine && (
                 <div style={{fontSize:13,fontWeight:700,color:callNowLine.backup?(dk?CAL_DK.banner.nowB:"#8a6a10"):(dk?CAL_DK.banner.now:"#1a6e3c"),marginBottom:hasCallToday?8:0}}>
                   {callNowLine.text}
@@ -12788,6 +12813,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {copied ? "✓ Copied!" : "📤 Share today's call"}
                 </button>}
               </div>
+              <div className="duty-slots">
               <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                 {todayCall.holiday && (
                   <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:dk?CAL_DK.tile.hol[0]:"#fef0e8",borderRadius:8,border:`1px solid ${dk?CAL_DK.tile.hol[1]:"#e0a868"}`}}>
@@ -12852,6 +12878,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   </div>
                   );
                 })()}
+              </div>
               </div>
               {(todayCall.fierce || todayCall.fierceBkp) && (
                 <div style={{marginTop:8,fontSize:12,fontWeight:600,color:dk?(todayCall.fierce?CAL_DK.fierceP:CAL_DK.fierceB):(todayCall.fierce?"#8a6a10":"#1a6fa8")}}>
