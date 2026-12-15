@@ -111,9 +111,19 @@ proxy; function deleted, `ANTHROPIC_API_KEY` unset, client removed in PR #7.)
 ## Data layer — key facts
 
 - **Schedule → `schedule_weeks`** (one row per week: `week_monday`, `data`,
-  `version` with compare-and-swap). The blob's `data.schedule` is RETIRED; all
-  four schedule-reading functions read `schedule_weeks` with blob fallback.
-  **Do not touch those reads — done and verified.**
+  `version` with compare-and-swap). The blob's `data.schedule` is RETIRED (the
+  blob no longer has the key). Since 2026-12-15 (Astra review A11, A10, A17, on
+  Faraz's go) calendar-sync, office-notifications and vacation-deadline-reminder
+  read `schedule_weeks` only and fail closed (calendar-sync answers 503, never
+  an empty feed); daily-reminder still falls back to the blob. Change those
+  reads only on a report-first step.
+- **Trade acceptance → `rpc/accept_shift_trade`** (A1, 2026-12-15): both legs,
+  every cascade and the request's status in ONE database transaction. The
+  function re-derives the legs, cascades and `off` and refuses (PT409)
+  unless the client's weeks match exactly; the SQL lives in the private
+  repo's `sql/`. The client confirms the decision and every week before any
+  success, Undo or notice, and never falls back to the old two-step path.
+  Its cascade rules mirror `detectCascadeChanges`: change one, change both.
 - **Roster/config → `call_schedule_data`** row `id="main"` (blob). Vacations/no-call
   → `time_off` table (normalized, the generator's source). APP shifts →
   `app_shifts_data`.
