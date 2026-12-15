@@ -9966,25 +9966,6 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     ? statsEmptyText({ loaded, seeded: schedSync.seeded, loadFailed: schedSync.loadFailed, isScheduler, hasWeeks: Object.keys(schedule).length > 0, scope })
     : "Generate a schedule first.");
 
-  // Vacation days per surgeon
-  const vacDays = useMemo(() => {
-    const d = {};
-    const countDays = (id) => {
-      const ranges = vacations[id] || [];
-      let total = 0;
-      ranges.forEach(([start, end]) => {
-        const s1 = parse(start);
-        const s2 = parse(end);
-        const diff = Math.round((s2 - s1) / (1000*60*60*24)) + 1;
-        if (diff > 0) total += diff;
-      });
-      return total;
-    };
-    surgeons.forEach(s => { d[s.id] = countDays(s.id); });
-    apps.forEach(a => { d[a.id] = countDays(a.id); });
-    return d;
-  }, [vacations, surgeons, apps]);
-
   // Vacation days per person, COUNTED ONLY WITHIN THE MADE PERIOD (owner
   // decision 2026-10-24: madeMondays — its first Monday → its last Sunday; it
   // was the Generate period). Each range is clamped to [period start … period
@@ -9992,25 +9973,29 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   // ranges:[[s,e],…] } } where `ranges` are the clamped, in-period spans (for
   // display). If nothing is published yet, falls back to all-time counts so the
   // card isn't blank.
-  // Shared window-clamped vacation-day counter: clamp each range to
-  // [winStart … winEnd] (null bound = unclamped) and count inclusive days.
-  // Used by BOTH the per-period and year-to-date tables so the day-counting
-  // rules can't drift apart. Returns { id: { days, ranges } }.
+  // A16: count each vacation date once per person, even when entries overlap.
+  // Keep the original clipped ranges for display. Only the calculation uses the
+  // merged spans, including the year's subtraction for dates actually worked.
   const countVacDaysInWindow = (winStart, winEnd) => {
     const out = {};
     [...surgeons, ...apps].forEach(p => {
       const ranges = vacations[p.id] || [];
-      let days = 0;
       const inWin = [];
       ranges.forEach(([start, end]) => {
         // String compare is valid for YYYY-MM-DD; clamp to the window.
         const cs = (winStart && start < winStart) ? winStart : start;
         const ce = (winEnd && end > winEnd) ? winEnd : end;
         if (cs > ce) return; // range falls entirely outside the window
-        const diff = Math.round((parse(ce) - parse(cs)) / (1000*60*60*24)) + 1;
-        if (diff > 0) { days += diff; inWin.push([cs, ce]); }
+        if (parse(ce) >= parse(cs)) inWin.push([cs, ce]);
       });
-      out[p.id] = { days, ranges: inWin };
+      const spans = [];
+      for (const [start, end] of [...inWin].sort(([a], [b]) => a.localeCompare(b))) {
+        const last = spans[spans.length - 1];
+        if (!last || start > last[1]) spans.push([start, end]);
+        else if (end > last[1]) last[1] = end;
+      }
+      const days = spans.reduce((n, [s, e]) => n + Math.round((parse(e) - parse(s)) / 86400000) + 1, 0);
+      out[p.id] = { days, ranges: inWin, spans };
     });
     return out;
   };
@@ -10049,7 +10034,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const out = {};
     Object.entries(base).forEach(([id, rec]) => {
       let worked = 0;
-      rec.ranges.forEach(([cs, ce]) => {
+      rec.spans.forEach(([cs, ce]) => {
         for (let d = parse(cs), e = parse(ce); d <= e; d = addD(d, 1)) {
           if (workedDaySet.has(id + "|" + fmt(d))) worked++;
         }
