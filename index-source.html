@@ -1488,6 +1488,7 @@ function CallSchedule() {
   const [ncEnd, setNcEnd] = useState(() => fmt(new Date()));
   const [editVac, setEditVac] = useState(null);
   const vacEditBusyRef = useRef(new Set());
+  const pendingTimeOffRef = useRef(new WeakSet());
   // Backup Monday defaults to the CURRENT week's Monday (same Bucket-B rule).
   const mondayOfToday = () => { const t = new Date(); return fmt(addD(t, t.getDay() === 0 ? -6 : 1 - t.getDay())); };
   const [bkMonday, setBkMonday] = useState(mondayOfToday);
@@ -2850,18 +2851,31 @@ function CallSchedule() {
     const ep = sessionEpochRef.current;
     const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error"); } else showToast("Couldn't save that — check your connection and try again.", "error"); }; // (a 401: the sign-in expired — review M65)
     const done = () => { if (said && sessionEpochRef.current === ep) showToast(said, "success"); };
-    setterFor(kind)(p => ({ ...p, [personId]: [...(p[personId] || []), [start, end]] }));
+    const pending = [start, end];
+    if (USE_TIME_OFF) pendingTimeOffRef.current.add(pending);
+    setterFor(kind)(p => ({ ...p, [personId]: [...(p[personId] || []), pending] }));
+    const settle = id => {
+      if (sessionEpochRef.current !== ep) return;
+      timeOffLoadSeqRef.current.del++;
+      setterFor(kind)(p => {
+        const rows = p[personId] || [];
+        if (!rows.includes(pending)) return p;
+        const next = id ? rows.map(r => r === pending ? [start,end,id] : r) : rows.filter(r => r !== pending);
+        return { ...p, [personId]:next };
+      });
+      loadTimeOff(true); // a poll may already have replaced the optimistic array
+    };
     logAudit(kind + ".add", `Added ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${start}${start !== end ? " → " + end : ""}`, { person_id: personId, kind, start, end });
     if (!USE_TIME_OFF) { done(); return; }
     try {
-      const { error, status } = await db.insert("time_off", {
+      const { data, error, status } = await db.insert("time_off", {
         person_id: personId, kind, start_date: start, end_date: end,
         created_by: userProfile?.person_id || null,
       });
-      if (error) { console.error("time_off insert error", error); tell(status === 401 || /JWT expired/i.test(JSON.stringify(error))); }
-      else done();
-      // realtime reload canonicalizes the optimistic entry (adds its id)
-    } catch (e) { console.error("time_off insert ex", e); tell(); }
+      if (error || !data?.id || data.person_id !== personId || data.kind !== kind || data.start_date !== start || data.end_date !== end) {
+        console.error("time_off insert error", error); settle(); tell(status === 401 || /JWT expired/i.test(JSON.stringify(error)));
+      } else { settle(data.id); done(); }
+    } catch (e) { console.error("time_off insert ex", e); settle(); tell(); }
   };
 
   const toRemove = async (personId, kind, start, end) => {
@@ -2919,46 +2933,59 @@ function CallSchedule() {
     } catch (e) { console.error("time_off revoke removal ex", e); }
   };
 
+  // Approved requests have no time_off foreign key. Resolve one unambiguous row BEFORE
+  // saving the request and return the conditional change to run only after its PATCH.
   const toEdit = async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {
-    if (!newStart || !newEnd) return;
     const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
-    const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast("Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.", "error"); } else showToast("Couldn't save that change — check your connection and try again.", "error"); }; // (a 401: the sign-in expired — review M65)
-    const map = kind === "nocall" ? noCallDays : vacations;
-    const arr = map[personId] || [];
-    const idx = arr.findIndex(([s, e]) => s === oldStart && e === oldEnd);
-    const rowId = idx >= 0 ? arr[idx][2] : null;
-    setterFor(kind)(p => {
-      const a = [...(p[personId] || [])];
-      const i = a.findIndex(([s, e]) => s === oldStart && e === oldEnd);
-      if (i < 0) return p;
-      a[i] = a[i][2] !== undefined ? [newStart, newEnd, a[i][2]] : [newStart, newEnd];
-      return { ...p, [personId]: a };
-    });
-    logAudit(kind + ".edit", `Changed ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${oldStart}→${oldEnd} to ${newStart}→${newEnd}`, { person_id: personId, kind, oldStart, oldEnd, newStart, newEnd });
-    if (!USE_TIME_OFF) return;
-    try {
-      if (rowId) {
-        const { error, status } = await db.update("time_off", rowId, { start_date: newStart, end_date: newEnd });
-        if (error) { console.error("time_off update error", error); tell(status === 401 || /JWT expired/i.test(String(error))); }
-      } else {
-        // No id yet (optimistic): fall back to delete-old + insert-new (delete toasts on its own failure)
-        await deleteTimeOff(`person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`);
-        const row = { person_id: personId, kind, start_date: newStart, end_date: newEnd, created_by: userProfile?.person_id || null };
-        if (sessionEpochRef.current === ep) await db.insert("time_off", row);
-        else {
-          // (review r5 fix-1) Another session now — the old dates were removed
-          // as this account, between the two awaits: the new ones are added as
-          // it too (the tap's headers), never as the next account (nor refused
-          // as anon, the time off lost). Nothing said; a failure is logged (the
-          // console, and an audit line as this account) for a manual fix.
-          const res = await fetch(`${SUPABASE_URL}/rest/v1/time_off`, { method: "POST", headers: { ...tapH, Prefer: "return=minimal" }, body: JSON.stringify(row) }).catch((e) => ({ ok: false, status: String(e && e.message || e) }));
-          if (!res.ok) {
-            console.error("time_off edit not finished (the session changed): the old dates were removed, the new ones could NOT be added — needs a manual fix", personId, kind, newStart, newEnd, res.status);
-            logAudit(kind + ".edit_unfinished", `Changing ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)} ${oldStart}→${oldEnd} to ${newStart}→${newEnd}: the old dates were removed, the new ones could NOT be added (the session changed) — needs a manual fix`, { person_id: personId, kind, newStart, newEnd }, tapH);
-          }
-        }
+    const same = r => r[0] === oldStart && r[1] === oldEnd;
+    const local = ((kind === "nocall" ? noCallDays : vacations)[personId] || []).filter(same);
+    const filter = `person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`;
+    const url = `${SUPABASE_URL}/rest/v1/time_off?${filter}`;
+    const failed = (after, status) => {
+      if (ep !== sessionEpochRef.current) return false;
+      if (status === 401) setReauthNeeded(true);
+      showToast(after ? "Request saved, but the time off could not be confirmed. Check the dates in Setup." :
+        status === 401 ? "Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again." :
+        "Cannot match this request to one time-off entry. Check the refreshed dates in Setup.", "error");
+      if (USE_TIME_OFF) loadTimeOff(true);
+      return false;
+    };
+    if (local.length !== 1 || pendingTimeOffRef.current.has(local[0])) return failed(false);
+    let id = local[0][2];
+    const one = async (res,s,e) => {
+      const a = res.ok && await res.json(), r = Array.isArray(a) && a.length === 1 && a[0];
+      return r && r.person_id === personId && r.kind === kind && r.start_date === s && r.end_date === e && r.id;
+    };
+    if (USE_TIME_OFF) {
+      try {
+        const res = await fetch(url+"&select=id,person_id,kind,start_date,end_date&limit=2", { headers:tapH });
+        const found = await one(res,oldStart,oldEnd);
+        if (ep !== sessionEpochRef.current) return false; // lookup crossed sessions
+        if (!found || (id != null && found !== id)) return failed(false,res.status);
+        id = found;
+      } catch { return failed(false); }
+    }
+    return async () => {
+      if (ep !== sessionEpochRef.current) return false;
+      if (USE_TIME_OFF) {
+        try {
+          const res = await fetch(url+"&id=eq."+encodeURIComponent(id), { method:"PATCH", headers:{ ...tapH, Prefer:"return=representation" },
+            body:JSON.stringify({ start_date:newStart, end_date:newEnd }) });
+          if (await one(res,newStart,newEnd) !== id) return failed(true,res.status);
+          if (ep !== sessionEpochRef.current) return false;
+          timeOffLoadSeqRef.current.del++;
+        } catch { return failed(true); }
       }
-    } catch (e) { console.error("time_off edit ex", e); tell(); }
+      setterFor(kind)(p => {
+        const a = [...(p[personId] || [])];
+        const i = a.findIndex(r => same(r) && (r[2] != null ? r[2] === id : r === local[0]));
+        if (i < 0) return p;
+        a[i] = id == null ? [newStart,newEnd] : [newStart,newEnd,id];
+        return { ...p, [personId]:a };
+      });
+      logAudit(kind + ".edit", `Changed ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${oldStart}→${oldEnd} to ${newStart}→${newEnd}`, { person_id: personId, kind, oldStart, oldEnd, newStart, newEnd });
+      return true;
+    };
   };
 
   // A sorted list can change underneath an editor on any poll. Snapshot the original row at the tap.
@@ -5711,16 +5738,19 @@ function CallSchedule() {
     const live = () => sessionEpochRef.current === ep;
     try {
       const updates = { start_date: editingVacReq.start_date, end_date: editingVacReq.end_date, reason: editingVacReq.reason };
-      // Fail-closed row update. A scheduler's: id-only precondition — edits are
-      // valid on both pending and approved rows, so no status filter. A
-      // member's: only while still pending (review fix 2026-10-20 — their editor
+      const move = req.status === "approved" && (req.start_date !== updates.start_date || req.end_date !== updates.end_date);
+      const applyDates = move && await toEdit(req.surgeon_id, req.request_type === "nocall" ? "nocall" : "vacation",
+        req.start_date, req.end_date, updates.start_date, updates.end_date);
+      if (!live() || (move && !applyDates)) return;
+      const expected = move ? `&status=eq.approved&start_date=eq.${req.start_date}&end_date=eq.${req.end_date}` : "";
+      // A scheduler's approved date correction must still match the lookup. A
       // is the pending list's, and their list can be a minute behind an
       // approval: an approved request is never rewritten under its time off).
       // The rows-affected check still catches a request withdrawn/deleted (or
       // reviewed) meanwhile (and RLS zero-row no-ops). Abort BEFORE touching the
       // time_off bucket, else the bucket carries new dates while the request
       // records the old ones.
-      const editRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${editingVacReq.id}${isScheduler ? "" : "&status=eq.pending"}`, {
+      const editRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${editingVacReq.id}${isScheduler ? expected : "&status=eq.pending"}`, {
         method: "PATCH",
         headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
         body: JSON.stringify(updates),
@@ -5740,19 +5770,16 @@ function CallSchedule() {
         return;
       }
       if (!Array.isArray(editRows) || editRows.length === 0) {
-        showToast(isScheduler ? "This request no longer exists — nothing was changed." : "This request was already reviewed or withdrawn — nothing was changed.", "error");
+        showToast(move ? "Request changed or was removed. Refresh and check its dates." : isScheduler ? "This request no longer exists — nothing was changed." : "This request was already reviewed or withdrawn — nothing was changed.", "error");
         return;
       }
       setVacRequests(prev => prev.map(r => r.id === editingVacReq.id ? { ...r, ...updates } : r));
-      showToast("Changes saved.", "success"); // before the time off is moved: its failure toasts after this
-      // If approved, also update the bucket it landed in (vacations or no-call)
-      if (req?.status === "approved") {
-        toEdit(req.surgeon_id, req.request_type === "nocall" ? "nocall" : "vacation",
-          req.start_date, req.end_date, editingVacReq.start_date, editingVacReq.end_date);
-      }
+      const saved = !move || await applyDates();
+      if (!live()) return;
+      if (saved) showToast("Changes saved.", "success");
       setEditingVacReq(null);
     } catch(e) { console.error("Edit vacation error:", e); if (live()) showToast("Couldn't save the changes — check your connection and try again.", "error"); }
-  }, [editingVacReq, vacRequests, isScheduler, canChangeVacRequest]);
+  }, [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);
 
   // ─── Revoke Approved Vacation (scheduler only) ───
   const revokeApprovedVac = useCallback(async (req) => {

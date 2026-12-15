@@ -914,8 +914,8 @@ const MUTANTS = [
     from: "      const b = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${id}&${filter}`, {\n        method: \"PATCH\",\n        headers: { ...tapH,", to: "      const b = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${id}&${filter}`, {\n        method: \"PATCH\",\n        headers: { ...dbAuthHeaders()," },
   { id: "I4f", app: true, what: "I4: the approval stops after a session change but never sets the request back (left approved with no time_off row — the half-landed approval)",
     from: "        if (Array.isArray(approveRows) && approveRows.length) await setBackRequest(", to: "        if (false) await setBackRequest(" },
-  { id: "I4g", app: true, what: "I4: toEdit's no-id fallback inserts the new dates with the headers of NOW after a session change between its two writes (as B, or refused as anon: the vacation lost)",
-    from: "        if (sessionEpochRef.current === ep) await db.insert(\"time_off\", row);", to: "        if (true) await db.insert(\"time_off\", row);" },
+  { id: "I4g", app: true, what: "I4: toEdit hands a later session a prepared edit after its lookup",
+    from: "        if (ep !== sessionEpochRef.current) return false; // lookup crossed sessions", to: "" },
   { id: "I4h", app: true, what: "I4: toAdd's failure toast isn't fenced by the session (said on the next session's screen)",
     // (re-anchored 2026-12-05, review M65: its tell says an expired sign-in apart — the same mutation, both of its messages)
     edits: [["    const tell = (lapsed) => { if (sessionEpochRef.current !== ep) return; if (lapsed) { setReauthNeeded(true); showToast(\"Not saved — your sign-in has expired. Tap \\\"Sign in again\\\", then make the change again.\", \"error\"); } else showToast(\"Couldn't save that — check",
@@ -7552,8 +7552,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
   // answering 200 with no row: logged (console) and an audit line written AS A for a manual fix; (c) the status PATCH
   // itself failing after the boundary: nothing said; (d) the approval's notice crossing it: no e-mail from the next
   // session; (e) the control: in one session each lands (its time_off write, notice, push, e-mail — all as A); (f) the
-  // time-off edit's no-id fallback (delete the old dates, add the new), the session changing between the two: the new
-  // dates added as A (the tap's headers), never as B or refused as anon; (g) toAdd's failure after a boundary: nothing said.
+  // unique time-off lookup crosses the boundary, so no edit is handed back and no write follows.
+  // (g) toAdd's failure after a boundary: nothing said.
   await run("SE-X23", async () => {
     if (!gotG("SE-X23 22/n I4", ["boundary", "reauth", "commit", "autosave", "bundle", "delTO", "addNote", "pushNote", "email"])) return;
     const V = {
@@ -7568,11 +7568,11 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       // (owner decision 2026-10-20, changed ON PURPOSE — sync-guards CA: the edit first asks canChangeVacRequest, now in
       // its deps; this is the scheduler's edit, so the stand-in below allows it — CA runs the real predicate)
       edit: fnX("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, fmt, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq",
-        after("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest]);")),
-      toAdd: fnX("sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded = () => {}", decl("toAdd", "\n  };\n")),
+        after("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);")),
+      toAdd: fnX("sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded = () => {}, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef = {current:{del:0}}, loadTimeOff = () => {}", decl("toAdd", "\n  };\n")),
       toRemove: fnX("noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, deleteTimeOff", decl("toRemove", "\n  };\n")),
       toRemoveRequested: fnX("sessionEpochRef, setterFor, logAudit, USE_TIME_OFF, deleteTimeOff, showToast, console", decl("toRemoveRequested", "\n  };\n")),
-      toEdit: fnX("sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded = () => {}", decl("toEdit", "\n  };\n")),
+      toEdit: fnX("sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded = () => {}, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef = {current:{del:0}}, loadTimeOff = () => {}", decl("toEdit", "\n  };\n")),
     };
     const vMiss = ["approve", "revoke", "edit", "toAdd", "toRemove", "toRemoveRequested", "toEdit"].filter(k => typeof V[k] !== "function");
     if (vMiss.length) { check("SE-X23 22/n I4 — the vacation request slices are extractable", false, vMiss.join(", ")); return; }
@@ -7611,7 +7611,16 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
           return r(200, o.back === "zero" ? [] : [Object.assign({}, REQ)]);   // the set-back
         }
         if (/\/rest\/v1\/time_off/.test(u)) {
+          if (m === "GET") {
+            rec.early.push("lookup " + au);
+            if (o.at === "lookup") await crossNow();
+            return r(200, [{ ...REQ, person_id:"s3", kind:"vacation", id:99 }]);
+          }
           rec.to.push(m + " " + au);
+          if (m === "PATCH") {
+            if (o.at === "update") await crossNow();
+            return o.updateFails ? r(500,{}) : r(200,[{ ...NEW, person_id:"s3", kind:"vacation", id:99 }]);
+          }
           if (m === "DELETE" && o.at === "delete") await crossNow();
           if (au === "Bearer ANON") return r(401, { message: "JWT required" });
           // (2026-11-02, sync-guards DF8: the revoke's DELETE asks for the rows it removed — the request's own row, as approved)
@@ -7644,7 +7653,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       const setBackRequest = V.setBack ? V.setBack({ fetch: net, SUPABASE_URL: BASE, console: con, logAudit, dbAuthHeaders: hdr }) : undefined;
       const common = { sessionEpochRef: ep, dbAuthHeaders: hdr, fetch: net, SUPABASE_URL: BASE, console: con, showToast: A.showToast, logAudit, setVacRequests: mark("request list"), schedulerAdminIds: ["s7"],
         addNotification: note, sendEmailNotif: email, setBackRequest, confirm: () => true };
-      if (o.direct === "toEdit") await toEdit("s3", "vacation", REQ.start_date, REQ.end_date, NEW.start_date, NEW.end_date);
+      if (o.direct === "toEdit") { const apply = await toEdit("s3", "vacation", REQ.start_date, REQ.end_date, NEW.start_date, NEW.end_date); if (apply) { mark("prepared")(); await apply(); } }
       else if (o.direct === "toAdd") await toAdd("s3", "vacation", NEW.start_date, NEW.end_date);
       else if (which === "approve") await V.approve(Object.assign({}, common, { parse: HX.parse, fmt: HX.fmt, addD: HX.addD, surgeons: S7, onVac: () => false, vacations: vac, noCallDays: {},
         userProfile: { person_id: "s1", display_name: "AAA" }, mySurgeon: "s1", toAdd }))(Object.assign({}, REQ));
@@ -7660,7 +7669,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       revoke: "PATCH vacation_requests?id=eq.7&status=eq.revoked Bearer TOK_A {\"status\":\"approved\",\"reviewed_at\":\"2026-10-01T08:00:00Z\"}",
       edit: "PATCH vacation_requests?id=eq.7&start_date=eq.2030-03-11&end_date=eq.2030-03-15 Bearer TOK_A {\"start_date\":\"2030-03-04\",\"end_date\":\"2030-03-08\",\"reason\":\"trip\"}" };
     const nothingNext = (x) => x.crossed && x.to.length === 0 && x.notes.length === 0 && x.pushes.length === 0 && x.emails.length === 0 && x.late.length === 0 && x.toasts.length === 0;
-    const statusAsA = (x) => /^PATCH vacation_requests\?id=eq\.7(&status=eq\.(pending|approved))? Bearer TOK_A$/.test(x.reqs[0] || "");
+    const statusAsA = (x) => /^PATCH vacation_requests\?id=eq\.7(&status=eq\.(pending|approved)|&status=eq\.approved&start_date=eq\.2030-03-04&end_date=eq\.2030-03-08)? Bearer TOK_A$/.test(x.reqs[0] || "");
     const A4 = {};
     for (const which of ["approve", "revoke", "edit"]) A4[which] = [await vacRun(which, { at: "status", how: "other" }), await vacRun(which, { at: "status", how: "signout" })];
     check("SE-X23 I4 (a) (R5-VAC) the real approveVacRequest, the session changing during its status PATCH ('Sign in again' on another account, B's table loaded; or a sign-out): no time_off row written (none as B, none refused as anon — no half-landed approval), no notice, push or e-mail, no list change, nothing said on the next screen — and the approval is set back to pending WITH THE TAP'S HEADERS (A's token), only from the 'approved' it wrote",
@@ -7685,19 +7694,19 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
         && D4.toasts.join("|") === "Approved — CCC's vacation, 2030-03-04 to 2030-03-08." && D4.late.length === 0, JSON.stringify(D4));
     const E4 = { approve: await vacRun("approve", {}), revoke: await vacRun("revoke", {}), edit: await vacRun("edit", {}), editNoId: await vacRun("edit", { noId: true }) };
     // (changed ON PURPOSE 2026-11-02 — sync-guards DF6: the revoke now e-mails too, as A, like the approval)
-    check("SE-X23 I4 (e) control: in one session each lands — the approval's time_off row inserted, its notice, push and e-mail, all as A; the revoke's time_off row deleted and its notice, push and e-mail, as A; the edit's time_off row updated as A (with no id yet: its old dates deleted and the new ones inserted, as A), the editor closed; no set-back, nothing logged",
+    check("SE-X23 I4 (e) control: in one session each lands — the approval's time_off row inserted, its notice, push and e-mail, all as A; the revoke's time_off row deleted and its notice, push and e-mail, as A; the edit's time_off row updated as A (one unique lookup and a conditional PATCH, even without an id), the editor closed; no set-back, nothing logged",
       E4.approve.reqs.length === 1 && E4.approve.to.join() === "INSERT Bearer TOK_A" && E4.approve.notes.join() === "Bearer TOK_A" && E4.approve.pushes.join() === "Bearer TOK_A" && E4.approve.emails.join() === "Bearer TOK_A"
         && E4.approve.early.includes("request list") && E4.approve.audits.includes("request.approve@now:TOK_A")
         && E4.revoke.reqs.length === 1 && E4.revoke.to.join() === "DELETE Bearer TOK_A" && E4.revoke.notes.join() === "Bearer TOK_A" && E4.revoke.pushes.join() === "Bearer TOK_A" && E4.revoke.emails.join() === "Bearer TOK_A"
-        && E4.edit.reqs.length === 1 && E4.edit.to.join() === "UPDATE Bearer TOK_A" && E4.edit.early.includes("editor closed") && E4.editNoId.to.join() === "DELETE Bearer TOK_A,INSERT Bearer TOK_A"
+        && E4.edit.reqs.length === 1 && E4.edit.to.join() === "PATCH Bearer TOK_A" && E4.edit.early.includes("editor closed") && E4.editNoId.to.join() === "PATCH Bearer TOK_A"
         && Object.values(E4).every(x => x.errors === 0 && !x.crossed)
         // (UX 2026-10-19, sync-guards BE3/BE4: each that lands says so, once — it said nothing before; the revoke's claims
         // only the revoke — its time off's removal can still fail after it, review fix, sync-guards BE3)
         && E4.approve.toasts.join("|") === "Approved — CCC's vacation, 2030-03-04 to 2030-03-08." && E4.revoke.toasts.join("|") === "Revoked — CCC's vacation, 2030-03-04 to 2030-03-08."
         && E4.edit.toasts.join("|") === "Changes saved." && E4.editNoId.toasts.join("|") === "Changes saved.", JSON.stringify(E4));
-    const F4 = [await vacRun("edit", { direct: "toEdit", noId: true, at: "delete", how: "other" }), await vacRun("edit", { direct: "toEdit", noId: true, at: "delete", how: "signout" })];
-    check("SE-X23 I4 (f) the real toEdit with no row id yet (delete the old dates, insert the new — the Setup editor's path too), the session changing while its DELETE is out: the new dates are added WITH THE TAP'S HEADERS (A's token), never as B nor refused as anon (the vacation lost); nothing said",
-      F4.every(x => x.crossed && x.to.join() === "DELETE Bearer TOK_A,POST Bearer TOK_A" && x.toasts.length === 0 && x.errors === 0), JSON.stringify(F4));
+    const F4 = [await vacRun("edit", { direct: "toEdit", noId: true, at: "lookup", how: "other" }), await vacRun("edit", { direct: "toEdit", noId: true, at: "lookup", how: "signout" })];
+    check("SE-X23 I4 (f) a session change during the unique time-off lookup returns no prepared edit and sends no write or toast",
+      F4.every(x => nothingNext(x) && x.early.includes("lookup Bearer TOK_A") && x.errors === 0), JSON.stringify(F4));
     const G4 = [await vacRun("approve", { direct: "toAdd", insertFails: true, at: "insert", how: "signout" }), await vacRun("edit", { direct: "toEdit", at: "update", how: "other", updateFails: true })], G40 = await vacRun("approve", { direct: "toAdd", insertFails: true });
     // (h) 23/n, review r6 fix-6: the status PATCH matched NO row (another scheduler approved / revoked / edited it first) while
     // the session changed — the reviewer's p11-vac-zero: this tap wrote nothing, so nothing is set back (the other
@@ -7707,7 +7716,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     check("SE-X23 I4 (h) (r6-fix-6) …the status PATCH matching NO row (another scheduler handled the request first) while the session changes (another account; a sign-out), for each of the three: nothing is set back — the other scheduler's approval / revoke / edit stands — and nothing logged, audited, written or said",
       H4z.every(([w, h, x]) => nothingNext(x) && statusAsA(x) && x.reqs.length === 1 && x.errors === 0 && x.audits.length === 0), JSON.stringify(H4z));
     check("SE-X23 I4 (g) the real toAdd's / toEdit's own failure (its time_off insert / update, sent as A) after a session change during it: nothing said on the next session's screen; control — in one session it is said",
-      G4.every(x => x.crossed && x.toasts.length === 0) && G4[0].to.join() === "INSERT Bearer TOK_A" && G4[1].to.join() === "UPDATE Bearer TOK_A"
+      G4.every(x => x.crossed && x.toasts.length === 0) && G4[0].to.join() === "INSERT Bearer TOK_A" && G4[1].to.join() === "PATCH Bearer TOK_A"
         && G40.toasts.join("|") === "Couldn't save that — check your connection and try again.", JSON.stringify({ G4, G40 }));
   });
 
