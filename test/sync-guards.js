@@ -29766,6 +29766,16 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
 // End C12b phone table regression
 
 {
+  // C13 (2026-12-15): two inks that missed 4.5:1 — Setup Issues' info line in dark mode (#506070 had no dark twin,
+  // 2.5:1) and the holiday planner's "24h" tag on the lavender chip in light mode (#5f6e7b, 4.4:1). Both now use inks
+  // the dark sheet repaints: #5a6a78 (5.4:1 on the light card, 6.1:1 as #9aa0b8) and #4a5a68 (6.0:1 on #f0e8f8).
+  check("C13 Setup Issues' info ink and the holiday chip's 24h tag use inks with a dark twin and pass 4.5:1",
+    src.includes('const sevColor = (sev) => sev === "error" ? "#a82020" : sev === "warn" ? "#a05010" : "#5a6a78";') &&
+    src.includes('<span style={{fontSize:9,color:isEve?"#806220":"#4a5a68",marginLeft:4}}>{isEve ? "night before" : "24h"}</span>') &&
+    src.includes('["#5a6a78", "#9aa0b8"]') && src.includes('["#4a5a68", "#b0b8c8"]') && !src.includes('"#506070"'));
+}
+
+{
   const preview = src.slice(src.indexOf('<div data-gen-preview="1"'),src.indexOf("{/* Preview Calendar Grid */}"));
   const order = ["onClick={discardPreview}", "⚠ Needs your OK", "checked={previewAck}", "spacingNotes.length > 0", 'className="preview-publish"', "onClick={acceptPreview}"];
   check("C8 preview tools, acknowledgment, spacing exceptions and the sole publish action remain in review order",

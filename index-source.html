@@ -11496,7 +11496,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
 
             if (issues.length === 0) return null;
 
-            const sevColor = (sev) => sev === "error" ? "#a82020" : sev === "warn" ? "#a05010" : "#506070";
+            // C13 (2026-12-15): the info ink is one the dark sheet repaints (#5a6a78 -> #9aa0b8, 6.1:1); #506070 had no
+            // dark twin and drew 2.5:1 on the dark card.
+            const sevColor = (sev) => sev === "error" ? "#a82020" : sev === "warn" ? "#a05010" : "#5a6a78";
             const sevIcon = (sev) => sev === "error" ? "❗" : sev === "warn" ? "🚩" : "ℹ️";
 
             return (
@@ -12160,7 +12162,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         color:isEve?"#8a6820":isSurgA?"#1a6030":"#5030a0"}}>
                         <span style={{fontWeight:400,marginRight:4}}>{c.day}</span>
                         <Badge id={displaySurgeon} small/>
-                        <span style={{fontSize:9,color:isEve?"#806220":"#5f6e7b",marginLeft:4}}>{isEve ? "night before" : "24h"}</span>
+                        <span style={{fontSize:9,color:isEve?"#806220":"#4a5a68",marginLeft:4}}>{isEve ? "night before" : "24h"}</span>
                       </div>
                     )})}
                   </div>
