@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-UunKBkW0tQzfq+9kEYkoBJm+ikCyH9SxfnbzMGYxSEw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-GBV//LLnXLaqqnKooGOh7BVadNW0i0hVxc8RHIipfgw=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-spk1+GGfPgMG52pLGgFMaew7vqDr41sXId9xSZePA4A=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-OkXtFjbfjlGBHK7khrhKWztELVFwgJY45OIE7jmOK88=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15k";
+    var APP_VERSION = "2026.12.15l";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -9648,46 +9648,27 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     hasWeeks: Object.keys(schedule).length > 0,
     scope
   }) : "Generate a schedule first.";
-  const vacDays = useMemo(() => {
-    const d = {};
-    const countDays = id => {
-      const ranges = vacations[id] || [];
-      let total = 0;
-      ranges.forEach(([start, end]) => {
-        const s1 = parse(start);
-        const s2 = parse(end);
-        const diff = Math.round((s2 - s1) / (1000 * 60 * 60 * 24)) + 1;
-        if (diff > 0) total += diff;
-      });
-      return total;
-    };
-    surgeons.forEach(s => {
-      d[s.id] = countDays(s.id);
-    });
-    apps.forEach(a => {
-      d[a.id] = countDays(a.id);
-    });
-    return d;
-  }, [vacations, surgeons, apps]);
   const countVacDaysInWindow = (winStart, winEnd) => {
     const out = {};
     [...surgeons, ...apps].forEach(p => {
       const ranges = vacations[p.id] || [];
-      let days = 0;
       const inWin = [];
       ranges.forEach(([start, end]) => {
         const cs = winStart && start < winStart ? winStart : start;
         const ce = winEnd && end > winEnd ? winEnd : end;
         if (cs > ce) return;
-        const diff = Math.round((parse(ce) - parse(cs)) / (1000 * 60 * 60 * 24)) + 1;
-        if (diff > 0) {
-          days += diff;
-          inWin.push([cs, ce]);
-        }
+        if (parse(ce) >= parse(cs)) inWin.push([cs, ce]);
       });
+      const spans = [];
+      for (const [start, end] of [...inWin].sort(([a], [b]) => a.localeCompare(b))) {
+        const last = spans[spans.length - 1];
+        if (!last || start > last[1]) spans.push([start, end]);else if (end > last[1]) last[1] = end;
+      }
+      const days = spans.reduce((n, [s, e]) => n + Math.round((parse(e) - parse(s)) / 86400000) + 1, 0);
       out[p.id] = {
         days,
-        ranges: inWin
+        ranges: inWin,
+        spans
       };
     });
     return out;
@@ -9728,7 +9709,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const out = {};
     Object.entries(base).forEach(([id, rec]) => {
       let worked = 0;
-      rec.ranges.forEach(([cs, ce]) => {
+      rec.spans.forEach(([cs, ce]) => {
         for (let d = parse(cs), e = parse(ce); d <= e; d = addD(d, 1)) {
           if (workedDaySet.has(id + "|" + fmt(d))) worked++;
         }
