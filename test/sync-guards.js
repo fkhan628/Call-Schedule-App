@@ -21762,8 +21762,15 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
       if (!okTree(t)) return { err: t };
       const n = allDB(t), btn = n.find((x) => x.tag === "button" && /Export CSV/.test(textDB(x)));
       if (btn) tryDB(() => btn.props.onClick());
-      const bodies = n.filter((x) => x.tag === "tbody");
-      return { csv: out.csv, file: out.file, clicks: out.clicks, screen: bodies.map((b) => b.kids.map((r) => r.props.key).join(",")), lines: String(out.csv || "").split("\n") };
+      // (changed ON PURPOSE 2026-12-15, C14: each table now has a phone view beside it, the same numbers turned on their
+      // side in a .mo-tall box - the old/new comparison reads the surgeon-by-month tables, and DB5/C14 below holds the
+      // turned ones to them)
+      const tallDivs = n.filter((x) => x.tag === "div" && /\bmo-tall\b/.test(String(x.props.className || "")));
+      const inTall = new Set(tallDivs.flatMap((d) => allDB(d).filter((y) => y.tag === "tbody")));
+      const bodies = n.filter((x) => x.tag === "tbody" && !inTall.has(x));
+      const rowsOf = (b) => (b ? b.kids.map((r) => r.kids.map(textDB)) : null);
+      return { csv: out.csv, file: out.file, clicks: out.clicks, screen: bodies.map((b) => b.kids.map((r) => r.props.key).join(",")), lines: String(out.csv || "").split("\n"),
+        wide: bodies.map(rowsOf), turned: tallDivs.map((d) => ({ ids: allDB(d).filter((y) => y.tag === "Badge").map((y) => y.props.id), rows: rowsOf(allDB(d).find((y) => y.tag === "tbody")) })) };
     };
     const runs = {};
     for (const who of ["s6", "admin", "", "s3", "a1"]) runs[who || "none"] = { now: monthly(newOf, "statsTabShown", who), before: monthly(oldOf, "statsTab", who) };
@@ -21775,6 +21782,18 @@ ${code.replace(/\n  \}, \[surgeons, [^\n]*$/, "")}
       !!rpc.now.csv && rpc.now.lines.length === 2 && rpc.now.lines[0] === rpc.before.lines[0] && !!rpcLine && rpc.now.lines[1] === rpcLine && rpc.before.lines.length === 8
         && JDB(rpc.now.screen) === JDB(["s3", "s3"]) && JDB(rpc.before.screen) === JDB(["s3", "s3"]) && runs.a1.now.lines.length === 1 && runs.a1.before.lines.length === 8,
       JDB({ now: rpc.now.lines, before: rpc.before.lines.length, screen: rpc.now.screen, app: runs.a1.now.lines.length }).slice(0, 700));
+    // C14: each phone table is its wide table transposed - the same surgeons across in the same order, every month's
+    // numbers in the month's row, the totals as the last row (wide rows: [badge, ...months, total]; turned rows:
+    // [month, ...surgeons], then [Total, ...totals])
+    const turnedOk = (r) => !!r.now.turned && r.now.turned.length === 2 && r.now.wide.length === 2 && r.now.turned.every((tt, k) => {
+      const w = r.now.wide[k], ids = r.now.screen[k].split(",");
+      if (!w || !w.length || !tt.rows || JDB(tt.ids) !== JDB(ids) || tt.rows.length !== w[0].length - 1) return false;
+      return tt.rows.every((row, i) => row.length === ids.length + 1 && row.slice(1).every((v, j) => v === w[j][i + 1]))
+        && tt.rows[tt.rows.length - 1][0] === "Total";
+    });
+    check("DB5 / C14 Monthly's phone tables are its tables turned on their side: the same surgeons across, each month's numbers in its row and the totals last, for the scheduler, the admin, no identity and a member (their one column)",
+      ["s6", "admin", "none", "s3"].every((k) => turnedOk(runs[k])) && runs.s6.now.turned[0].ids.length === 7 && runs.s3.now.turned[0].ids.length === 1,
+      JDB(["s6", "admin", "none", "s3"].map((k) => [k, turnedOk(runs[k]), (runs[k].now.turned || []).map((t) => t.ids.length + "x" + (t.rows || []).length)])));
   }
 }
 
