@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-e0+4JfkS/OJ3hdVZNdh7Ac/1hdh/DhmH36QnyD16TPc=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-BAqB4/U+WAQ6l8O3rf8jsyCE3qZDr7H5rziMR8OduNE=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-Fi66J4VElQnsEn5bRcyLpT7NE6stdPF/Spi/ZpVtINQ=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-Qc4DTx+RKW3SCml8/f/TnzJzXEEyEDYPOIiPVdGbiLs=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -294,6 +294,30 @@
     @media screen and (max-width: 600px) {
       .billing-summary, .stats-monthly { padding: 14px 10px !important; }
     }
+    /* Allow for the inset of the expanded Billing history on small phones. */
+    @media screen and (max-width: 360px) {
+      .billing-summary { padding-inline: 7px !important; }
+    }
+    /* Setup's APP weekday rotation on a phone: the five weekdays fit the width, the same roster stacked under each day.
+       (Faraz, 2026-12-15 08:36 CT: the tables that compare surgeons across periods - Totals, Counts, Monthly, the
+       Generate preview - stay tables on a phone, scrolling inside their own box; only this grid is re-laid.) */
+    @media screen and (max-width: 600px) {
+      .dayoff-grid { grid-template-columns: repeat(5, minmax(0,1fr)) !important; min-width: 0 !important; gap: 2px !important; }
+      .dayoff-grid > div:nth-child(-n+5) { display: none; }
+      .dayoff-grid > .weekday-cell { min-width: 0; padding: 3px 1px !important; background: var(--ui-paper) !important; border-color: var(--ui-line) !important; }
+      #root .dayoff-grid [data-weekday] {
+        color: var(--ui-ink) !important; text-align: center; font-size: 11px !important; line-height: 20px;
+      }
+      .dayoff-grid button {
+        width: 100%; min-width: 0; min-height: 44px; padding: 2px !important; font-size: 12px !important;
+        white-space: normal; overflow-wrap: anywhere; box-sizing: border-box;
+      }
+      #root .dayoff-grid button:enabled { opacity: 1 !important; color: var(--day-ink) !important; }
+      #root .dayoff-grid button[aria-pressed="true"] {
+        background: var(--day-ink) !important; color: var(--ui-paper) !important; text-decoration: underline;
+      }
+      .dayoff-grid [data-weekday]::before { content: attr(data-weekday) " "; }
+    }
   </style>
   <!-- React 18.3.1, from this app's own folder (security review 2026-12-05: C8 part 1 pinned it with Subresource
        Integrity on unpkg; part 2, release E, serves the same bytes from vendor/ — no third-party script host left
@@ -309,7 +333,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15g";
+    var APP_VERSION = "2026.12.15h";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -12395,7 +12419,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       });
     });
     if (issues.length === 0) return null;
-    const sevColor = sev => sev === "error" ? "#a82020" : sev === "warn" ? "#a05010" : "#506070";
+    const sevColor = sev => sev === "error" ? "#a82020" : sev === "warn" ? "#a05010" : "#5a6a78";
     const sevIcon = sev => sev === "error" ? "❗" : sev === "warn" ? "🚩" : "ℹ️";
     return React.createElement("div", {
       style: _objectSpread(_objectSpread({}, css.card), {}, {
@@ -13567,6 +13591,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       overflowX: "auto"
     }
   }, React.createElement("div", {
+    className: "dayoff-grid",
     style: {
       display: "grid",
       gridTemplateColumns: "repeat(5, minmax(96px, 1fr))",
@@ -13603,6 +13628,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       const offList = appDayOff[ds] || [];
       return React.createElement("div", {
         key: ds,
+        className: "weekday-cell",
         style: {
           border: "1px solid #e0e4ea",
           borderRadius: 6,
@@ -13611,6 +13637,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           minHeight: 52
         }
       }, React.createElement("div", {
+        "data-weekday": ["Mon", "Tue", "Wed", "Thu", "Fri"][d.getDay() - 1],
         style: {
           fontSize: 10,
           fontWeight: 700,
@@ -13628,10 +13655,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         const on = offList.some(x => dayOffId(x) === a.id);
         return React.createElement("button", {
           key: a.id,
+          "aria-pressed": on,
+          "aria-label": `${a.name} off ${ds}`,
           onClick: () => toggleAppDayOff(ds, a.id),
           disabled: !appDayOffLoaded,
           title: appDayOffLoaded ? `${a.name} ${on ? "is" : "not"} off ${ds} — tap to toggle` : "Editing disabled until day-offs load",
           style: {
+            "--day-ink": dk ? pal.dk : pal.tx,
             fontSize: 9,
             fontWeight: 700,
             padding: "1px 6px",
@@ -14287,7 +14317,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         }), React.createElement("span", {
           style: {
             fontSize: 9,
-            color: isEve ? "#806220" : "#5f6e7b",
+            color: isEve ? "#806220" : "#4a5a68",
             marginLeft: 4
           }
         }, isEve ? "night before" : "24h"));
@@ -15931,8 +15961,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         })
       }));
     };
-    const ci = field => React.createElement("input", {
+    const ci = (field, label) => React.createElement("input", {
       type: "number",
+      "aria-label": `${tier.label}, ${s.name}, ${label}`,
       min: "0",
       value: p[field] || 0,
       onChange: e => upd(field, e.target.value),
@@ -15960,28 +15991,28 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       style: {
         padding: "3px 4px"
       }
-    }, ci("dc")), React.createElement("td", {
+    }, ci("dc", "1st call service weeks")), React.createElement("td", {
       style: {
         padding: "3px 4px"
       }
-    }, ci("nights")), React.createElement("td", {
+    }, ci("nights", "1st call nights")), React.createElement("td", {
       style: {
         padding: "3px 4px"
       }
-    }, ci("wknd")), React.createElement("td", {
+    }, ci("wknd", "1st call weekends")), React.createElement("td", {
       style: {
         padding: "3px 4px",
         borderLeft: "1px solid #d8c880"
       }
-    }, ci("dcB")), React.createElement("td", {
+    }, ci("dcB", "2nd call service weeks")), React.createElement("td", {
       style: {
         padding: "3px 4px"
       }
-    }, ci("nightsB")), React.createElement("td", {
+    }, ci("nightsB", "2nd call nights")), React.createElement("td", {
       style: {
         padding: "3px 4px"
       }
-    }, ci("wkndB")));
+    }, ci("wkndB", "2nd call weekends")));
   })))))), React.createElement("div", {
     style: {
       fontSize: 11,
