@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-YMbZEZQDKKxP0VedQ9kDNCIEjELCUHYDEgQ4eQe4wnM=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-u6IZfdn6dnjBaFbFHfSWAy8NVjwPguQ8ZydL3ilG4sQ=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-vm+qHOcBqXrbNxklwF5wfVsyfK+i/wA2DUo0uqURcS8=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-dQZVNaHwTGshzbwiVltT6cIhMAexdEPiqKEl3Kg/uKA=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15i";
+    var APP_VERSION = "2026.12.15j";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -1347,9 +1347,9 @@ function CallSchedule() {
   const [newLockSlot, setNewLockSlot] = useState("");
   const [newLockSurgeon, setNewLockSurgeon] = useState("");
   const [showPreview, setShowPreview] = useState(false);
-  const [previewAck, setPreviewAck] = useState(false);
+  const [reviewedPreview, setReviewedPreview] = useState(null);
   useEffect(() => {
-    setPreviewAck(false);
+    setReviewedPreview(null);
   }, [previewSchedule]);
   useEffect(() => {
     if (!showPreview || !previewSchedule || view !== "generate") return;
@@ -1372,6 +1372,7 @@ function CallSchedule() {
     del: 0,
     shown: 0
   });
+  const [timeOffReadEpoch, setTimeOffReadEpoch] = useState(null);
   const [ncSurgeon, setNcSurgeon] = useState("");
   const [ncStart, setNcStart] = useState(() => fmt(new Date()));
   const [ncEnd, setNcEnd] = useState(() => fmt(new Date()));
@@ -2379,6 +2380,7 @@ function CallSchedule() {
     };
   };
   const loadTimeOff = async function readTimeOff(quiet) {
+    const epoch = sessionEpochRef.current;
     const sq = timeOffLoadSeqRef.current,
       seq = ++sq.read,
       del = sq.del;
@@ -2386,21 +2388,25 @@ function CallSchedule() {
       const rows = await db.query("time_off", {
         select: "id,person_id,kind,start_date,end_date"
       });
+      if (sessionEpochRef.current !== epoch) return false;
       if (seq < sq.shown) return;
       if (del !== sq.del) {
         await readTimeOff(quiet);
         return;
       }
-      sq.shown = seq;
+      if (!Array.isArray(rows)) throw new Error("Expected a time-off list");
       const {
         vac,
         nc
-      } = buildTimeOffMaps(rows || []);
+      } = buildTimeOffMaps(rows);
+      sq.shown = seq;
       setVacations(vac);
       setNoCallDays(nc);
+      setTimeOffReadEpoch(epoch);
       if (Array.isArray(rows) && rows.length > 0) everHadRealDataRef.current = true;
       return true;
     } catch (e) {
+      if (sessionEpochRef.current !== epoch) return false;
       console.error("time_off load failed", e);
       if (!quiet) showToast("Couldn't load vacations — data shown may be incomplete.", "error");
       return false;
@@ -6881,16 +6887,19 @@ function CallSchedule() {
     }
   };
   const publishSearchRunning = () => !!(searchRef.current && searchRef.current.purpose === "publish");
+  const timeOffReady = () => !USE_TIME_OFF || timeOffReadEpoch === sessionEpochRef.current && timeOffLoadSeqRef.current.shown > 0;
+  const requireTimeOff = () => {
+    if (timeOffReady()) return true;
+    showToast("Time off hasn't loaded yet. Wait for vacations and no-call days to load, then try again. The app retries every minute.", "error");
+    return false;
+  };
   const doGenerate = async (preview, via) => {
     if (searchRef.current) {
       showToast("A schedule search is already running — wait for it to finish.", "error");
       return "busy";
     }
     if (!schedEditable(preview ? null : "job")) return "refused";
-    if (USE_TIME_OFF && timeOffLoadSeqRef.current.shown === 0) {
-      showToast("Time off hasn't loaded yet, so Generate would plan as if nobody were on vacation or no-call. Try again in a minute (it is re-read every minute).", "error");
-      return "refused";
-    }
+    if (!requireTimeOff()) return "refused";
     {
       const why = rosterEndRefusal();
       if (why) {
@@ -7677,6 +7686,11 @@ function CallSchedule() {
       cost: 0,
       items: []
     };
+    if (!timeOffReady()) return {
+      cost: 0,
+      items: [],
+      pending: true
+    };
     try {
       const keys = Object.keys(previewSchedule).sort();
       return listScheduleBends(previewSchedule, {
@@ -7701,7 +7715,44 @@ function CallSchedule() {
         }]
       };
     }
-  }, [previewSchedule, schedule, surgeons, vacations, noCallDays, holidayAssignments, silvisActive, silvisFakId, silvisDays, pendingLocks]);
+  }, [previewSchedule, schedule, surgeons, vacations, noCallDays, holidayAssignments, silvisActive, silvisFakId, silvisDays, pendingLocks, timeOffReadEpoch]);
+  const previewReviewKey = useMemo(() => {
+    const {
+      cost,
+      items
+    } = previewNeedsOk;
+    const days = items.filter(it => it.kind === "timeoff" && it.who && it.mondayStr).map(it => {
+      const monday = parse(it.mondayStr);
+      return Array.from({
+        length: 8
+      }, (_, i) => {
+        const ds = fmt(addD(monday, i));
+        return [!!onVac(it.who, ds, vacations), i < 7 && !!onVac(it.who, ds, noCallDays)];
+      });
+    });
+    return JSON.stringify([cost, items, days]);
+  }, [previewNeedsOk, vacations, noCallDays]);
+  const previewAck = !!reviewedPreview && reviewedPreview.weeks === previewSchedule && reviewedPreview.key === previewReviewKey;
+  const setPreviewAck = checked => setReviewedPreview(checked ? {
+    weeks: previewSchedule,
+    key: previewReviewKey
+  } : null);
+  useEffect(() => {
+    if (reviewedPreview && !previewAck) setReviewedPreview(null);
+  }, [reviewedPreview, previewAck]);
+  const latestReviewRef = useRef(null);
+  latestReviewRef.current = {
+    key: previewReviewKey,
+    ack: previewAck,
+    shown: timeOffLoadSeqRef.current.shown
+  };
+  const reviewStillCurrent = () => {
+    const latest = latestReviewRef.current;
+    if (latest.key === previewReviewKey && (!previewNeedsOk.items.length || latest.ack) && latest.shown === timeOffLoadSeqRef.current.shown) return true;
+    setReviewedPreview(null);
+    showToast("The schedule warnings or your confirmation changed. Review the preview again. Nothing was published.", "error");
+    return false;
+  };
   const previewMarksMoved = weeks => {
     const b = stateBundleRef.current(),
       bk = new Set(b.backupMondays || []),
@@ -7724,6 +7775,7 @@ function CallSchedule() {
       return;
     }
     if (previewSchedule) {
+      if (!requireTimeOff()) return;
       if (publishingRef.current) {
         showToast("A publish is already in progress — wait for it to finish.", "error");
         return;
@@ -7739,6 +7791,7 @@ function CallSchedule() {
         showToast(marksMovedText(marksMoved, previewOrigin), "error");
         return;
       }
+      if (!reviewStillCurrent()) return;
       const needsOkN = previewNeedsOk.items.length;
       const weeks = previewSchedule,
         origin = previewOrigin,
@@ -7776,6 +7829,10 @@ function CallSchedule() {
         const marksMoved2 = previewMarksMoved(weeks);
         if (marksMoved2.length) {
           showToast(marksMovedText(marksMoved2, origin), "error");
+          setSaveStatus("");
+          return;
+        }
+        if (!requireTimeOff() || !reviewStillCurrent()) {
           setSaveStatus("");
           return;
         }
@@ -7877,6 +7934,7 @@ function CallSchedule() {
   const searchMore = async () => {
     const base = previewSchedRef.current;
     if (!base || searchRef.current || publishingRef.current) return;
+    if (!requireTimeOff()) return;
     const keys = Object.keys(base).sort();
     if (!keys.length) return;
     {
@@ -15132,7 +15190,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       })
     }, "↻ Re-roll"), React.createElement("button", {
       onClick: searchMore,
-      disabled: !!searching || publishing,
+      disabled: !!searching || publishing || previewNeedsOk.pending,
       title: "Keep searching from this schedule — it is replaced only by a better one",
       style: _objectSpread(_objectSpread({}, css.btn(false)), {}, {
         padding: "6px 14px",
@@ -15201,7 +15259,12 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         color: "var(--ui-live)",
         margin: "-6px 0 10px"
       }
-    }, searchStats.purpose === "more" ? `Search more ${searchStats.improved ? "found a better schedule" : "found nothing better — this one stays"}: ${searchStats.checked.toLocaleString()} more schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s` : `The best of ${searchStats.checked.toLocaleString()} schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s (${searchStats.starts.toLocaleString()} fresh start${searchStats.starts === 1 ? "" : "s"})`), previewNeedsOk.items.length > 0 && React.createElement("div", {
+    }, searchStats.purpose === "more" ? `Search more ${searchStats.improved ? "found a better schedule" : "found nothing better — this one stays"}: ${searchStats.checked.toLocaleString()} more schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s` : `The best of ${searchStats.checked.toLocaleString()} schedules checked in ${(searchStats.ms / 1000).toFixed(1)} s (${searchStats.starts.toLocaleString()} fresh start${searchStats.starts === 1 ? "" : "s"})`), previewNeedsOk.pending && React.createElement("p", {
+      role: "status",
+      style: {
+        color: "var(--ui-ink)"
+      }
+    }, React.createElement("strong", null, "Waiting for time off."), " You can inspect the schedule now. Review, search and publishing will be available once vacations and no-call days load."), previewNeedsOk.items.length > 0 && React.createElement("div", {
       className: "preview-review",
       style: {
         background: dk ? "#3a2410" : "#fdf0e3",
@@ -15308,8 +15371,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       className: "preview-publish"
     }, React.createElement("span", null, "Publishing saves this preview. You can notify everyone afterward from Calendar."), React.createElement("button", {
       onClick: acceptPreview,
-      disabled: publishing || searching === "publish" || previewNeedsOk.items.length > 0 && !previewAck,
-      title: previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items above first" : undefined,
+      disabled: publishing || previewNeedsOk.pending || searching === "publish" || previewNeedsOk.items.length > 0 && !previewAck,
+      title: previewNeedsOk.pending ? "Waiting for time off" : previewNeedsOk.items.length > 0 && !previewAck ? "Review the Needs your OK items above first" : undefined,
       style: _objectSpread(_objectSpread({}, css.btn(true)), {}, {
         padding: "6px 14px",
         fontSize: 12,
