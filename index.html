@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-M6E4FY6BhzARZwidwLr6KLBjwjI+WFbHaeJtYGc13d8=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-MOD/NBvmSe4EA/CzhTJTIx6JElqRC+qDconpdYniu5g=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-e0+4JfkS/OJ3hdVZNdh7Ac/1hdh/DhmH36QnyD16TPc=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-BAqB4/U+WAQ6l8O3rf8jsyCE3qZDr7H5rziMR8OduNE=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -309,7 +309,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15f";
+    var APP_VERSION = "2026.12.15g";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -2421,7 +2421,7 @@ function CallSchedule() {
     const where = slotLabel(mondayStr, slotKey);
     return d ? `${nameOf(id)} is Silvis PRIMARY on ${d} (07:00 → 07:00 next day), which overlaps ${where}` : `${nameOf(id)} covers Silvis ${c.start}–${c.end} on ${c.day} (acting primary${c.swap ? ", a swap" : ""}), which overlaps ${where}`;
   }, [silvisActive, silvisFakId, silvisDays]);
-  const silvisRefuse = useCallback(reasons => {
+  const silvisRefuse = useCallback((reasons, deferAudit) => {
     if (!reasons.length) return false;
     const canOverride = isScheduler || (userProfile === null || userProfile === void 0 ? void 0 : userProfile.role) === "admin";
     if (!canOverride) {
@@ -2429,9 +2429,12 @@ function CallSchedule() {
       return true;
     }
     const ok = confirm(`⚠️ Silvis conflict (rule silvisBusy)\n\n${reasons.map(r => "• " + r).join("\n")}\n\nThis is a HARD rule: a Silvis primary day (07:00 → 07:00) cannot hold Davenport call. Override anyway?`);
-    if (ok) logAudit("silvis.override", "Silvis conflict overridden: " + reasons.join("; "), {
-      reasons
-    });
+    if (ok) {
+      const record = () => logAudit("silvis.override", "Silvis conflict overridden: " + reasons.join("; "), {
+        reasons
+      });
+      if (deferAudit) deferAudit(record);else record();
+    }
     return !ok;
   }, [isScheduler, userProfile]);
   const deleteTimeOff = async (filter, opts) => {
@@ -3435,6 +3438,10 @@ function CallSchedule() {
     if (schedSyncRef.current.authBlocked()) {
       setReauthNeeded(true);
       showToast("Your sign-in has expired — nothing was changed. Tap \"Sign in again\" at the top, then redo this.", "error");
+      return false;
+    }
+    if (schedSyncRef.current.jobPending() === "trade") {
+      showToast("Wait for the trade to finish, then try again.", "error");
       return false;
     }
     if (job) {
@@ -4862,38 +4869,11 @@ function CallSchedule() {
     return changes;
   }, [surgeons]);
   const acceptTradeRequest = useCallback(async req => {
-    const ep = sessionEpochRef.current,
-      tapH = dbAuthHeaders();
+    const ep = sessionEpochRef.current;
     const live = () => sessionEpochRef.current === ep;
     const acceptMsg = tradeAcceptMsg(req);
-    const abandon = async rows => {
-      if (!Array.isArray(rows) || rows.length === 0) return;
-      let why = "";
-      try {
-        const b = await fetch(`${SUPABASE_URL}/rest/v1/shift_trade_requests?id=eq.${req.id}&status=eq.accepted`, {
-          method: "PATCH",
-          headers: _objectSpread(_objectSpread({}, tapH), {}, {
-            "Content-Type": "application/json",
-            Prefer: "return=representation"
-          }),
-          body: JSON.stringify({
-            status: "pending",
-            reviewed_at: null
-          })
-        });
-        const back = b.ok ? await b.json().catch(() => null) : null;
-        if (Array.isArray(back) && back.length === 1) return;
-        why = b.ok ? `${Array.isArray(back) ? back.length : "no"} row(s) came back` : `HTTP ${b.status} ${await b.text().catch(() => "")}`;
-      } catch (e) {
-        why = String(e && e.message || e);
-      }
-      console.error("Trade accept abandoned (the session changed while it was being accepted), and the request could NOT be set back to pending:", req.id, why);
-      logAudit("trade.accept_unapplied", `${acceptMsg} — NOT applied: the session changed (a sign-out, or another account) while it was being accepted; still marked accepted (setting it back failed) — needs a manual fix`, {
-        request_id: req.id,
-        reverted: false
-      }, tapH);
-    };
     try {
+      var _result$moved;
       const accToday = fmt(new Date());
       if (shiftStartDate(req.week_monday, req.shift_key) < accToday || req.return_week && req.return_shift && shiftStartDate(req.return_week, req.return_shift) < accToday) {
         showToast("This trade's shift has already passed — propose a new one.", "error");
@@ -4922,6 +4902,7 @@ function CallSchedule() {
         var _surgeons$find0;
         return ((_surgeons$find0 = surgeons.find(s => s.id === id)) === null || _surgeons$find0 === void 0 ? void 0 : _surgeons$find0.name) || id;
       };
+      let recordOverride = null;
       if (silvisActive) {
         const hits = [];
         const r1 = silvisBlock(req.to_surgeon_id, req.week_monday, req.shift_key, cur[req.week_monday]);
@@ -4934,7 +4915,9 @@ function CallSchedule() {
           const rc = silvisBlock(ch.to, ch.week, ch.shiftKey, cur[ch.week]);
           if (rc) hits.push("cascade: " + rc);
         }
-        if (silvisRefuse(hits)) return;
+        if (silvisRefuse(hits, record => {
+          recordOverride = record;
+        })) return;
       }
       if (cascades.length > 0) {
         const cascadeDesc = cascades.map(c => `  • ${c.reason}`).join("\n");
@@ -4946,103 +4929,51 @@ function CallSchedule() {
         msg += "\n\nProceed with all changes?";
         if (!confirm(msg)) return;
       }
-      const acceptRes = await fetch(`${SUPABASE_URL}/rest/v1/shift_trade_requests?id=eq.${req.id}&status=eq.pending`, {
-        method: "PATCH",
-        headers: _objectSpread(_objectSpread({}, tapH), {}, {
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        }),
-        body: JSON.stringify({
-          status: "accepted",
-          reviewed_at: new Date().toISOString()
-        })
+      const target = {};
+      const assign = (week, shift, id) => {
+        const wk = target[week] || (target[week] = _objectSpread(_objectSpread({}, cur[week]), {}, {
+          nights: _objectSpread({}, cur[week].nights)
+        }));
+        if (shift === "dayCall") wk.dayCall = id;else wk.nights[shift] = id;
+      };
+      assign(req.week_monday, req.shift_key, req.to_surgeon_id);
+      if (hasReturn) assign(req.return_week, req.return_shift, req.from_surgeon_id);
+      for (const ch of cascades) assign(ch.week, ch.shiftKey, ch.to);
+      for (const wk of Object.values(target)) {
+        const assigned = new Set([wk.dayCall, ...Object.values(wk.nights)].filter(Boolean));
+        wk.off = surgeons.map(s => s.id).find(id => !assigned.has(id)) || null;
+      }
+      const valid = () => {
+        const now = scheduleRef.current;
+        return live() && tradeHolds(now, cascades) && cascadeSig(detectCascadeChanges(now, req)) === cascadeSig(cascades);
+      };
+      const result = await schedSyncRef.current.acceptTrade(req, cascades, target, valid, () => {
+        const undoStep = pushUndo();
+        if (undoStep) undoStep.what = "trade";
       });
-      if (!acceptRes.ok) {
-        console.error("Trade accept status write failed:", acceptRes.status, await acceptRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't accept the trade — nothing was changed. Check your connection and try again.", "error");
+      if (!live()) return;
+      if (!result.ok) {
+        const errors = {
+          missing: "Trade acceptance is unavailable on this server. Nothing was changed. Please contact the scheduler.",
+          busy: "Wait for the schedule to finish saving, then try again. Nothing was changed.",
+          auth: "Sign in again to accept this trade. Nothing was changed.",
+          conflict: "This trade was not applied. The request or schedule changed, or access was refused. Refresh before trying again."
+        };
+        showToast(errors[result.reason] || "Couldn't confirm this trade. Refresh and check the request and schedule before trying again.", "error");
         return;
       }
-      const acceptRows = await acceptRes.json().catch(() => []);
-      if (!live()) return abandon(acceptRows);
-      if (!Array.isArray(acceptRows) || acceptRows.length === 0) {
-        showToast("This trade was already handled or withdrawn — nothing was changed.", "error");
-        return;
-      }
-      const curNow = scheduleRef.current;
-      const cascadesNow = detectCascadeChanges(curNow, req);
-      if (!tradeHolds(curNow, cascades) || cascadeSig(cascadesNow) !== cascadeSig(cascades)) {
-        let back = null,
-          why = "";
-        try {
-          const backRes = await fetch(`${SUPABASE_URL}/rest/v1/shift_trade_requests?id=eq.${req.id}&status=eq.accepted`, {
-            method: "PATCH",
-            headers: _objectSpread(_objectSpread({}, dbAuthHeaders()), {}, {
-              "Content-Type": "application/json",
-              Prefer: "return=representation"
-            }),
-            body: JSON.stringify({
-              status: "pending",
-              reviewed_at: null
-            })
-          });
-          if (backRes.ok) back = await backRes.json().catch(() => null);else why = `HTTP ${backRes.status} ${await backRes.text().catch(() => "")}`;
-        } catch (e) {
-          why = String(e && e.message || e);
-        }
-        const reverted = Array.isArray(back) && back.length === 1;
-        const here = live();
-        if (reverted && here) setTradeRequests(prev => prev.map(r => r.id === req.id ? _objectSpread(_objectSpread({}, r), {}, {
-          status: "pending"
-        }) : r));else if (!reverted) console.error("Trade accept not applied (the schedule changed), and the request could NOT be set back to pending:", req.id, why || `${Array.isArray(back) ? back.length : "no"} row(s) came back`);
-        logAudit("trade.accept_unapplied", `${acceptMsg} — NOT applied: the schedule for those shifts changed while it was being accepted; ${reverted ? "set back to pending" : "still marked accepted (setting it back failed) — needs a manual fix"}`, {
-          request_id: req.id,
-          reverted
-        }, here ? undefined : tapH);
-        if (!here) return;
-        showToast(reverted ? "This trade was not applied — the schedule for those shifts changed while it was being accepted. Nothing was changed, and the trade is pending again: look it over and accept it again if it still fits." : "This trade was not applied — the schedule for those shifts changed while it was being accepted. The schedule was not changed, but the request is still marked accepted and needs a manual fix (it couldn't be set back to pending).", "error");
-        return;
-      }
+      if (recordOverride) recordOverride();
+      const cascadesNow = cascades;
       setTradeRequests(prev => prev.map(r => r.id === req.id ? _objectSpread(_objectSpread({}, r), {}, {
-        status: "accepted"
+        status: "accepted",
+        reviewed_at: result.reviewed_at
       }) : r));
       showToast(`Trade accepted — the schedule is updated${cascadesNow.length ? ` (${cascadesNow.length} other shift${cascadesNow.length === 1 ? "" : "s"} moved too)` : ""}.`, "success");
       logAudit("trade.accept", `${acceptMsg}${cascadesNow.length ? ` (+${cascadesNow.length} cascade change${cascadesNow.length === 1 ? "" : "s"})` : ""}`, {
         request_id: req.id,
         cascades: cascadesNow.length
       });
-      const undoStep = pushUndo();
-      if (undoStep) undoStep.what = "trade";
-      updateSchedule(p => {
-        const n = _objectSpread({}, p);
-        const wk1 = _objectSpread({}, n[req.week_monday]);
-        if (req.shift_key === "dayCall") wk1.dayCall = req.to_surgeon_id;else wk1.nights = _objectSpread(_objectSpread({}, wk1.nights), {}, {
-          [req.shift_key]: req.to_surgeon_id
-        });
-        n[req.week_monday] = wk1;
-        if (req.return_week && req.return_shift) {
-          const wk2 = _objectSpread({}, n[req.return_week]);
-          if (req.return_shift === "dayCall") wk2.dayCall = req.from_surgeon_id;else wk2.nights = _objectSpread(_objectSpread({}, wk2.nights), {}, {
-            [req.return_shift]: req.from_surgeon_id
-          });
-          n[req.return_week] = wk2;
-        }
-        for (const ch of cascadesNow) {
-          const wkC = _objectSpread({}, n[ch.week]);
-          wkC.nights = _objectSpread(_objectSpread({}, wkC.nights), {}, {
-            [ch.shiftKey]: ch.to
-          });
-          const assigned = new Set([wkC.dayCall, ...Object.values(wkC.nights)].filter(Boolean));
-          wkC.off = surgeons.map(s => s.id).find(id => !assigned.has(id)) || null;
-          n[ch.week] = wkC;
-        }
-        [req.week_monday, req.return_week].filter(Boolean).forEach(mStr => {
-          const wk = _objectSpread({}, n[mStr]);
-          const assigned = new Set([wk.dayCall, ...Object.values(wk.nights)].filter(Boolean));
-          wk.off = surgeons.map(s => s.id).find(id => !assigned.has(id)) || null;
-          n[mStr] = wk;
-        });
-        return n;
-      });
+      if ((_result$moved = result.moved) !== null && _result$moved !== void 0 && _result$moved.length) showToast("The trade replaced an edit made while it was saving. Check the affected weeks.", "error");
       await addNotification("trade_accepted", "Shift Trade Accepted", acceptMsg, {
         from_surgeon_id: req.from_surgeon_id,
         to_surgeon_id: req.to_surgeon_id
@@ -5082,7 +5013,7 @@ function CallSchedule() {
       }
     } catch (e) {
       console.error("Accept trade error:", e);
-      if (live()) showToast("Couldn't accept the trade — check your connection and try again.", "error");
+      if (live()) showToast("Trade processing was interrupted. Refresh and check the request and schedule before retrying.", "error");
     }
   }, [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);
   const declineTradeRequest = useCallback(async req => {
@@ -25640,6 +25571,7 @@ function createSchedSync(deps) {
     }));
   });
   const JOB_LABEL = {
+    trade: "Accepting the trade",
     clear: "Clearing the schedule",
     reset: "Clearing the schedule",
     restore: "Restoring the snapshot",
@@ -26615,6 +26547,143 @@ function createSchedSync(deps) {
   };
   const api = {
     canon,
+    acceptTrade(request, cascades, target, valid, beforeCommit) {
+      const g = gen,
+        keys = Object.keys(target).sort(),
+        token = tokenNow();
+      const stale = {
+        ok: false,
+        reason: "conflict"
+      };
+      const unavailable = () => !seeded || !d.canWrite() || authState() !== "ok" || tokenNow() !== token;
+      const clean = () => {
+        const p = pendingKeys();
+        return keys.every(k => known[k] && !p.includes(k) && !inFlight.has(k));
+      };
+      if (headOwner() || unavailable() || !clean()) return Promise.resolve({
+        ok: false,
+        reason: "busy"
+      });
+      const weeks = keys.map(k => ({
+        week_monday: k,
+        version: known[k].version,
+        updated_at: known[k].updated_at,
+        data: clone(target[k])
+      }));
+      const owner = {
+        what: "trade",
+        keys: new Set(keys),
+        withKnown: false,
+        state: {
+          started: false,
+          cancelled: false
+        }
+      };
+      owner.release = () => {
+        if (owners.delete(owner)) authoritativeQueued--;
+      };
+      owners.add(owner);
+      authoritativeQueued++;
+      report();
+      return enqueue(async () => {
+        if (owner.state.cancelled) return stale;
+        owner.state.started = true;
+        let locked = false;
+        try {
+          var _reply$body, _reply$body2;
+          if (g !== gen || unavailable() || !clean() || !valid() || weeks.some(w => tokOf(known[w.week_monday]) !== tokOf(w))) return stale;
+          keys.forEach(k => inFlight.add(k));
+          locked = true;
+          const stamp = d.now().replace(/Z$/, String(100 + Math.floor(Math.random() * 900)) + "Z");
+          const millis = s => Date.parse(s.replace(/(\.\d{3})\d+/, "$1"));
+          const sameStamp = s => {
+            var _match;
+            return typeof s === "string" && millis(s) === millis(stamp) && (((_match = (s.split(".")[1] || "").match(/^\d+/)) === null || _match === void 0 ? void 0 : _match[0]) || "").padEnd(6, "0") === stamp.slice(20, 26);
+          };
+          const body = JSON.stringify({
+            p_request: request,
+            p_weeks: weeks,
+            p_cascades: cascades,
+            p_stamp: stamp
+          });
+          const reply = await req(d.url + "/rest/v1/rpc/accept_shift_trade", {
+            method: "POST",
+            headers: wh(),
+            body
+          }, T.write);
+          if (g !== gen) return stale;
+          if (reply.status === 404 || ((_reply$body = reply.body) === null || _reply$body === void 0 ? void 0 : _reply$body.code) === "PGRST202") return {
+            ok: false,
+            reason: "missing"
+          };
+          if (kindOf(reply) === "auth") {
+            deadToken = token;
+            return {
+              ok: false,
+              reason: "auth"
+            };
+          }
+          if (!reply.ok && (reply.status === 409 || ["rejected", "refused"].includes(kindOf(reply)))) return stale;
+          const decided = r => r && r.id === request.id && r.status === "accepted" && sameStamp(r.reviewed_at);
+          const complete = rows => Array.isArray(rows) && rows.length === weeks.length && weeks.every(w => rows.some(r => r && r.week_monday === w.week_monday && r.version === w.version + 1 && sameStamp(r.updated_at) && canon(r.data) === canon(w.data)));
+          let rows = (_reply$body2 = reply.body) === null || _reply$body2 === void 0 ? void 0 : _reply$body2.weeks;
+          if (!reply.ok || !decided(reply.body) || !complete(rows)) {
+            const read = await req(d.url + "/rest/v1/shift_trade_requests?id=eq." + request.id + "&select=id,status,reviewed_at", {
+              method: "GET",
+              headers: wh()
+            }, T.read);
+            if (g !== gen) return stale;
+            const unknown = {
+              ok: false,
+              reason: "unknown"
+            };
+            if (!read.ok || !Array.isArray(read.body) || read.body.length !== 1 || !decided(read.body[0])) return unknown;
+            rows = await readSome(keys);
+            if (g !== gen || !complete(rows)) return unknown;
+          }
+          const next = Object.assign({}, d.getState()),
+            moved = keys.filter(k => canon(next[k]) !== known[k].canon);
+          if (!moved.length) {
+            try {
+              beforeCommit();
+            } catch (e) {
+              log("Trade undo unavailable", e);
+            }
+          }
+          for (const row of rows) {
+            const k = row.week_monday;
+            confirm(row.week_monday, row, true);
+            next[k] = clone(row.data);
+          }
+          if (moved.length) {
+            moved.forEach(k => {
+              adoptEpoch[k] = ++epoch;
+              conflicts = conflicts.filter(c => c.k !== k).concat([{
+                k,
+                at: d.nowMs()
+              }]);
+            });
+          }
+          d.commit(next);
+          if (moved.length && d.onAdopted) {
+            try {
+              d.onAdopted(moved);
+            } catch (e) {
+              log("Trade adoption callback failed", e);
+            }
+          }
+          return {
+            ok: true,
+            reviewed_at: stamp,
+            moved
+          };
+        } finally {
+          if (locked && gen === g) keys.forEach(k => inFlight.delete(k));
+          owner.release();
+          report();
+        }
+      });
+    },
     load() {
       return settleBy(enqueue(async () => {
         const r = await runLoad();
