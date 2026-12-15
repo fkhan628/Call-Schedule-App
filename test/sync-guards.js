@@ -2185,6 +2185,32 @@ ${chainSrc}
       JSON.stringify(result.period.s2.ranges) === JSON.stringify(display) && JSON.stringify(fixture) === original);
     check("A16 adjacent and separate days still count. A person with no vacations stays at zero",
       !!result && result.period.s3.days === 3 && result.year.s3.days === 3 && result.period.s4.days === 0 && result.year.s4.worked === 0);
+
+    // A15: give everyone vacation on the same date. Only This year deducts
+    // the holders' day. Exercise the same counters as A16, including overlaps.
+    const sat = "2027-01-02", ids = ["s1","s2","s3","s4","a1"];
+    const onDate = (ds, extra, worked) => {
+      const week = { dayCall:"s1", nights:{mon:"s2",wknd:"s3"}, ...extra };
+      const off = Object.fromEntries(ids.map(id => [id, [[ds,ds], [ds,ds]]]));
+      const rows = counts && counts({...fixture, vacations:off, schedule:{[mon]:week}});
+      return !!rows && ids.every(id => {
+        const n = Number(worked.includes(id));
+        return rows.period[id].days === 1 && rows.year[id].days === 1 - n && rows.year[id].worked === n;
+      });
+    };
+    const covered = (ds, surgeonId, type="holiday") => ({ holidayCoverage:{[ds]:{surgeonId,type}} });
+    check("A15 a Friday swap replaces service and weekend. The coverer and the independent APP each work once",
+      onDate(fri, covered(fri,"s4","swap"), ["s4","a1"]));
+    check("A15 holiday coverage replaces a service override and the weeknight even in a backup week",
+      onDate(mon, {isBackup:true, dayCallOverrides:{[mon]:"s3"}, ...covered(mon,"s4")}, ["s4"]));
+    check("A15 Saturday coverage replaces both ordinary holders. Sunday coverage supersedes the handoff",
+      onDate(sat, covered(sat,"s4"), ["s4"]) &&
+      onDate(sun, {handoffs:{[sun]:{from:"s3",to:"s2",at:"17:00"}}, ...covered(sun,"s4")}, ["s4"]));
+    check("A15 unassigned coverage hides the regular slots. A coverer also named on a regular slot counts once",
+      onDate(mon, covered(mon,null), []) && onDate(mon, covered(mon,"s2"), ["s2"]));
+    check("A15 uncovered dates keep overrides, the weekend Saturday and the original Sunday holder on a handoff",
+      onDate(mon, {dayCallOverrides:{[mon]:"s4"}}, ["s2","s4"]) && onDate(fri, {}, ["s1","s3","a1"]) &&
+      onDate(sat, {}, ["s1","s3"]) && onDate(sun, {handoffs:{[sun]:{from:"s3",to:"s2",at:"17:00"}}}, ["s3"]));
   }
   // End A16 vacation date regression
 
