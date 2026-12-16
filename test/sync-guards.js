@@ -2346,6 +2346,23 @@ ${chainSrc}
     /executeTwoWaySwap = useCallback\(\(targetMon[\s\S]{0,900}shiftStartDate\(targetMon, targetShift\)[\s\S]{0,2600}pushUndo\(\);/.test(src) && /executeTwoWaySwap = useCallback\(\(targetMon[\s\S]{0,2600}if \(!schedEditable\(\)\) return;[\s\S]{0,900}out of date[\s\S]{0,1200}pushUndo\(\);/.test(src)); // window 400→900→2600 (sync v2: the edit gate + the holder precondition sit between); order unchanged for the silvisBusy block (2026-09-24); order unchanged
 }
 
+// A4. The real decision/receipt and adoption functions, over each test's recording transport.
+function vacEnvA4(e) {
+  const body = src.replace(/\r/g,"").match(/  const commitVacation = async [\s\S]*?\n  const adoptVacation = [\s\S]*?\n  };/);
+  const context = vm.createContext({ USE_TIME_OFF:true, timeOffLoadSeqRef:{current:{del:0}}, pendingTimeOffRef:{current:new WeakSet()},
+    loadTimeOff:()=>{}, setReauthNeeded:()=>{}, setTimeOffReadEpoch:()=>{}, logAudit:()=>{}, setterFor:()=>()=>{},
+    vacations:{s3:[["2099-03-02","2099-03-06",99]]}, noCallDays:{}, ...e });
+  return {...context,...vm.runInContext(body[0]+"\n({commitVacation,adoptVacation})",context)};
+}
+function receiptA4(init) {
+  const {p_request:q,p_action:action,p_changes:c}=JSON.parse(init.body);
+  const request = {...q,...c,status:({approve:"approved",deny:"denied",revoke:"revoked"})[action] || q.status,reviewed_at:"2099-01-05"};
+  const rows = action==="deny" || (action==="edit" && (q.status!=="approved" ||
+    (q.start_date===c.start_date && q.end_date===c.end_date))) ? [] :
+    [{id:c.time_off_id ?? 99,person_id:q.surgeon_id,kind:q.request_type,start_date:request.start_date,end_date:request.end_date}];
+  return {request,action,rows};
+}
+
 // ─── BE. Requests: decisions say they landed, the revoked person is told, Sending…, the edit's range gate, the trade builder's holders (UX audit 2026-10-19) ───
 // (1) Approve / deny / accept / decline / revoke said nothing on success. Each now toasts once it has landed:
 //     after its list update, inside its session fence (a session change while its status write is out: nothing
@@ -2473,9 +2490,9 @@ ${chainSrc}
   const VREQ_BE = (status) => ({ id: 7, surgeon_id: "s3", surgeon_name: "CCC", start_date: "2099-03-02", end_date: "2099-03-06", request_type: "vacation", reason: "trip", status, reviewed_at: status === "approved" ? "2099-01-01T08:00:00Z" : null });
   {
     const mk = {
-      approve: fnBE("sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
+      approve: fnBE("sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, commitVacation, adoptVacation, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
         afterBE("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);")),
-      deny: fnBE("sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
+      deny: fnBE("sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, commitVacation, adoptVacation, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}",
         afterBE("  const denyVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);")),
       accept: fnBE("showToast, schedEditable, scheduleRef, schedSyncRef, surgeons, schedule, detectCascadeChanges, silvisActive, silvisBlock, silvisRefuse, confirm, SUPABASE_URL, dbAuthHeaders, console, setTradeRequests, logAudit, pushUndo, updateSchedule, schedulerAdminIds, sessionEpochRef, addNotification, sendEmailNotif, fetch",
         afterBE("  const acceptTradeRequest = useCallback(", ", [schedule, surgeons, pushUndo, addNotification, sendEmailNotif, detectCascadeChanges, schedulerAdminIds, silvisActive, silvisBlock, silvisRefuse]);")),
@@ -2483,7 +2500,7 @@ ${chainSrc}
         afterBE("  const declineTradeRequest = useCallback(", ", [addNotification, sendEmailNotif, userProfile, surgeons, mySurgeon]);")),
       // (changed ON PURPOSE 2026-11-02 — DF6: the revoke e-mails too and names who revoked it; its deps list what it reads;
       // DF8: its removal is toRemoveRequested, whatever overlaps the request's days)
-      revoke: fnBE("sessionEpochRef, dbAuthHeaders, confirm, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toRemoveRequested, schedulerAdminIds, addNotification, sendEmailNotif, userProfile, surgeons, mySurgeon",
+      revoke: fnBE("sessionEpochRef, dbAuthHeaders, confirm, fetch, SUPABASE_URL, console, showToast, commitVacation, adoptVacation, setVacRequests, toRemoveRequested, schedulerAdminIds, addNotification, sendEmailNotif, userProfile, surgeons, mySurgeon",
         afterBE("  const revokeApprovedVac = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);")),
     };
     const TREQ = { id: 9, from_surgeon_id: "s6", to_surgeon_id: "s1", from_surgeon_name: "FAK", to_surgeon_name: "AAA", week_monday: "2099-01-05", shift_key: "tue", shift_label: "Tue Night", return_week: null, return_shift: null, status: "pending" };
@@ -2495,14 +2512,12 @@ ${chainSrc}
       let sent = 0;
       const env = {
         sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), SUPABASE_URL: "https://x.test", console: quietBE, confirm: () => true,
-        fetch: async (url, init) => { ev.push("request " + ((init && init.method) || "GET")); if (cross && ++sent === 1) ep.current++; return respBE(200, [{ id: 7 }]); },
+        fetch: async (url, init) => { ev.push("request " + ((init && init.method) || "GET")); if (cross && ++sent === 1) ep.current++; return !["approve","revoke","deny"].includes(which) ? respBE(200,[{id:7}]) : respBE(removeFails ? 409 : 200,receiptA4(init)); },
         showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m),
         addNotification: async (type, title, msg, data) => { ev.push("notice " + type + " " + JSON.stringify(data)); },
         sendEmailNotif: (type) => ev.push("email " + type),
-        logAudit: () => {}, setBackRequest: async () => { ev.push("set back"); return true; },
-        setVacRequests: () => ev.push("list"), setTradeRequests: () => ev.push("list"), toAdd: () => ev.push("time off"),
-        // (removeFails: the time_off DELETE fails — the real toRemoveRequested's own toast, deleteTimeOff's tell())
-        toRemoveRequested: () => { ev.push("time off"); if (removeFails) ev.push("toast error: Couldn't remove that — check your connection and try again."); },
+        logAudit: () => {}, setVacRequests: () => ev.push("list"), setTradeRequests: () => ev.push("list"),
+        setterFor: () => () => ev.push("time off"), toRemoveRequested: () => ev.push("time off"),
         surgeons: SURG_BE, vacations: {}, noCallDays: {}, userProfile: { display_name: "FAK" }, mySurgeon: "s1", schedulerAdminIds: ["s6"],
         // the accept: the trade still holds (FAK holds the Tuesday), no cascades, nothing Silvis
         schedule: {}, scheduleRef: { current: { "2099-01-05": { dayCall: "s3", nights: { tue: "s6" }, off: null } } }, schedEditable: () => true, detectCascadeChanges: () => [],
@@ -2512,7 +2527,7 @@ ${chainSrc}
           return {ok:true};
         }}},
       };
-      const fn = mk[which] ? mk[which](env) : null;
+      const fn = mk[which] ? mk[which](vacEnvA4(env)) : null;
       if (!fn) return null;
       if (which === "approve") await fn(VREQ_BE("pending"));
       else if (which === "deny") await fn(VREQ_BE("pending"), "");
@@ -2535,22 +2550,18 @@ ${chainSrc}
     const sameSession = Object.keys(SAID).every((w) => {
       const ev = out[w].one; if (!ev) return false;
       const t = ev.indexOf(SAID[w]), n = firstAt(ev, /^notice /), l = ev.indexOf("list"), wr = firstAt(ev, /^(time off|schedule write)$/);
-      return ev.filter((e) => e.startsWith("toast ")).length === 1 && l >= 0 && t > l && n > t && (w === "deny" || w === "decline" ? wr === -1 : w === "accept" ? wr >= 0 && wr < l : wr > t);
+      return ev.filter((e) => e.startsWith("toast ")).length === 1 && l >= 0 && t > l && n > t && (w === "deny" || w === "decline" ? wr === -1 : w === "accept" ? wr >= 0 && wr < l : w === "approve" ? wr > l && wr < t : wr > t);
     });
     const crossed = Object.keys(SAID).every((w) => { const ev = out[w].crossed; return !!ev && !ev.some((e) => /^(toast|notice|email|list|time off|schedule write)/.test(e)); });
-    check("BE3 the REAL approve / deny / accept / decline / revoke, in one session: ONE success toast each, after the list update, after the trade commits or before the time off write and before the first notice (AA3's order — a notice failure is the last word); the session changing while the status write is out: nothing said (no toast, notice, e-mail or list update)",
+    check("BE3 each decision confirms before its success and notice, silent across a session change",
       sameSession && crossed, JSON.stringify(out).slice(0, 2400));
     const rv = out.revoke.one || [];
     check("BE3 the revoke's notice names the surgeon (data.surgeon_id — the bell's member filter), as approve's and deny's do: the person whose vacation was revoked sees it",
       rv.includes('notice vacation_revoked {"surgeon_id":"s3"}') && (out.approve.one || []).includes('notice vacation_approved {"surgeon_id":"s3"}') && (out.deny.one || []).includes('notice vacation_denied {"surgeon_id":"s3"}'),
       JSON.stringify(rv.filter((e) => e.startsWith("notice "))));
-    // (review fix) the time off's removal failing after the revoke landed: the screen must not say the vacation is off
-    // the schedule — the success toast claims the revoke only, and the removal's own failure toast follows it
     const rvFail = (await decide("revoke", false, true)) || [];
-    const rvToasts = rvFail.filter((e) => e.startsWith("toast "));
-    check("BE3 (review fix) the REAL revoke whose time-off removal then fails: \"✓ Revoked — CCC's vacation, Mon 3/2/2099 → Fri 3/6/2099.\" then the removal's \"⚠ Couldn't remove that …\" — nothing on screen says the vacation is off the schedule (it read \"…, is off the schedule.\", and the time_off row still blocked the surgeon)",
-      JSON.stringify(rvToasts) === JSON.stringify([SAID.revoke, "toast error: Couldn't remove that — check your connection and try again."]) && !rvFail.some((e) => /off the schedule/.test(e))
-        && count("is off the schedule.`") === 0, JSON.stringify(rvFail));
+    check("BE3 a refused revoke changes neither list and sends no success or notice",
+      rvFail.length===2 && rvFail[0]==="request POST" && /^toast error: Request or time off changed/.test(rvFail[1]),JSON.stringify(rvFail));
   }
 
   // BE4 — the edit's range gate, and its toast
@@ -2558,15 +2569,15 @@ ${chainSrc}
     // (owner decision 2026-10-20, changed ON PURPOSE — CA: the edit first asks canChangeVacRequest and lists it in its
     // deps. Here every edit is the requester's own or the scheduler's, so the stand-in allows any request it is
     // handed; CA3 runs the real predicate, colleagues included.)
-    const editMk = fnBE("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq",
+    const editMk = fnBE("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, logAudit, commitVacation, adoptVacation, setVacRequests, setEditingVacReq",
       afterBE("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);"));
     const edit = async (draft, o = {}) => {
       if (!editMk) return null;
       const ev = [], ep = { current: 0 };
-      await editMk({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), editingVacReq: Object.assign({ id: 7, reason: "trip" }, draft), isScheduler: o.member ? false : true, canChangeVacRequest: (r) => !!r,
+      await editMk(vacEnvA4({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), editingVacReq: Object.assign({ id: 7, reason: "trip" }, draft), isScheduler: o.member ? false : true, canChangeVacRequest: (r) => !!r,
         showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m), vacRequests: [VREQ_BE("approved")], SUPABASE_URL: "https://x.test", console: quietBE,
-        fetch: async () => { ev.push("request"); if (o.cross) ep.current++; return respBE(200, [{ id: 7 }]); },
-        setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: () => {}, setVacRequests: () => ev.push("list"), toEdit: () => () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") })();
+        fetch: async (url,init) => { ev.push("request"); if (o.cross) ep.current++; return respBE(200, receiptA4(init)); },
+        setVacRequests: () => ev.push("list"), setterFor: () => () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") }))();
       return ev;
     };
     const NEED = JSON.stringify(["toast error: Both dates are needed."]), INV = JSON.stringify(["toast error: The end date is before the start date."]);
@@ -2579,8 +2590,8 @@ ${chainSrc}
     check("BE4 the REAL saveVacRequestEdit (the scheduler's editor and a member's): an empty start or end, or an end before the start, is refused BEFORE anything is sent — zero requests, no time-off write, the editor left open — and says why",
       !!editMk && bad.every(([, , ev, want]) => JSON.stringify(ev) === want), JSON.stringify(bad));
     const ok = await edit({ start_date: "2099-03-09", end_date: "2099-03-13" }), gone = await edit({ start_date: "2099-03-09", end_date: "2099-03-13" }, { cross: true });
-    check("BE4 …a save that lands says so (\"Changes saved.\") after the list update and after the approved request's time off is moved; the session changing while it is out: nothing said (set back, as before)",
-      !!ok && JSON.stringify(ok) === JSON.stringify(["request", "list", "time off", "toast success: Changes saved.", "editor closed"]) && !!gone && JSON.stringify(gone) === JSON.stringify(["request", "set back"]),
+    check("BE4 a confirmed edit updates the list and time off, no session-crossing write or toast",
+      !!ok && JSON.stringify(ok) === JSON.stringify(["request", "list", "time off", "toast success: Changes saved.", "editor closed"]) && !!gone && JSON.stringify(gone) === JSON.stringify(["request"]),
       JSON.stringify({ ok, gone }));
   }
 
@@ -17748,13 +17759,14 @@ await (async () => {
       // (owner decision 2026-10-20, changed ON PURPOSE — CA: the edit first asks canChangeVacRequest, listed in its deps;
       // "member" here is the request's own requester, so the stand-in allows — CA3 runs the real predicate)
       saveVacRequestEdit: async (S, member) => { const w = [];
-        const f = fnBK("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq",
+        const f = fnBK("sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, logAudit, commitVacation, adoptVacation, setVacRequests, setEditingVacReq",
           (() => { const s = sliceBK("  const saveVacRequestEdit = useCallback(", ", [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);"); return s ? s.slice("  const saveVacRequestEdit = useCallback(".length, s.lastIndexOf(", [editingVacReq")) : null; })());
         if (!f) return null;
-        await f({ sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({}), editingVacReq: S.editingVacReq, isScheduler: !member, canChangeVacRequest: (r) => !!r, showToast: () => {}, SUPABASE_URL: "https://x.test", console: quietBK,
+        await f(vacEnvA4({ sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({}), editingVacReq: S.editingVacReq, isScheduler: !member, canChangeVacRequest: (r) => !!r, showToast: () => {}, SUPABASE_URL: "https://x.test", console: quietBK,
           vacRequests: [{ id: 7, surgeon_id: "s3", surgeon_name: "RPC", start_date: "2099-03-02", end_date: "2099-03-06", request_type: "vacation", reason: "trip", status: member ? "pending" : "approved" }],
-          fetch: async (url, init) => { const b = JSON.parse(init.body); w.push(["PATCH", b.start_date, b.end_date]); return respBK(200, [{ id: 7 }]); },
-          setBackRequest: async () => true, logAudit: () => {}, setVacRequests: () => {}, toEdit: (...a) => () => w.push(["toEdit", ...a]), setEditingVacReq: () => {} })();
+          fetch: async (url,init) => { const {p_request:q,p_action:a,p_changes:b}=JSON.parse(init.body);
+            w.push([a,q.status,b.start_date,b.end_date]); return respBK(200,receiptA4(init)); },
+          setVacRequests: () => {}, setEditingVacReq: () => {} }))();
         return w; },
     };
     const [P0, P1] = PICK;
@@ -17770,9 +17782,9 @@ await (async () => {
       { name: "Request form", lo: R.form, hi: R.pending, start: "vacReqStart", end: "vacReqEnd", min: [TODAY_BK, TODAY_BK], save: "<button onClick={submitVacRequest}", run: (S) => SAVES.submitVacRequest(S),
         keys: ["vacReqStart", "vacReqEnd"], wrote: [["insert", "vacation_requests", P0, P1]] },
       { name: "Request edit (requester)", lo: R.pending, hi: R.reviewed, start: "editingVacReq.start_date", end: "editingVacReq.end_date", min: ["", TODAY_BK], save: "<button onClick={saveVacRequestEdit}", run: (S) => SAVES.saveVacRequestEdit(S, true),
-        keys: ["editingVacReq"], wrote: [["PATCH", P0, P1]] },
+        keys: ["editingVacReq"], wrote: [["edit", "pending", P0, P1]] },
       { name: "Request edit (scheduler)", lo: R.reviewed, hi: body.length, start: "editingVacReq.start_date", end: "editingVacReq.end_date", min: ["", ""], save: "<button onClick={saveVacRequestEdit}", run: (S) => SAVES.saveVacRequestEdit(S, false),
-        keys: ["editingVacReq"], wrote: [["PATCH", P0, P1], ["toEdit", "s3", "vacation", "2099-03-02", "2099-03-06", P0, P1]] },
+        keys: ["editingVacReq"], wrote: [["edit", "approved", P0, P1]] },
     ];
     const res = {};
     const wireSite = async (site, el, setterOverride) => {
@@ -17828,8 +17840,8 @@ await (async () => {
     const E2E = {
       "Setup vacation edit": { inside: "2099-11-11", before: "2099-11-06", re: ["2099-12-01", "2099-12-04"], wrote: (a, b) => [["saveVacationDraft", "s3", "setup-id", "2099-11-09", "2099-11-13", a, b]] },
       "My vacations edit": { inside: "2099-11-04", before: "2099-10-30", re: ["2099-12-01", "2099-12-04"], wrote: (a, b) => [["saveVacationDraft", "s3", "mine-id", "2099-11-02", "2099-11-06", a, b]] },
-      "Request edit (requester)": { inside: "2099-03-04", before: "2099-02-26", re: ["2099-04-05", "2099-04-09"], wrote: (a, b) => [["PATCH", a, b]] },
-      "Request edit (scheduler)": { inside: "2099-03-04", before: "2099-02-26", re: ["2099-04-05", "2099-04-09"], wrote: (a, b) => [["PATCH", a, b], ["toEdit", "s3", "vacation", "2099-03-02", "2099-03-06", a, b]] },
+      "Request edit (requester)": { inside: "2099-03-04", before: "2099-02-26", re: ["2099-04-05", "2099-04-09"], wrote: (a, b) => [["edit", "pending", a, b]] },
+      "Request edit (scheduler)": { inside: "2099-03-04", before: "2099-02-26", re: ["2099-04-05", "2099-04-09"], wrote: (a, b) => [["edit", "approved", a, b]] },
     };
     const runEdit = async (site, el, steps, editingOverride) => {
       if (!el || !mkBK) return null;
@@ -17853,7 +17865,7 @@ await (async () => {
       e2e[name] = { inside: await runEdit(site, el, [x.inside]), before: await runEdit(site, el, [x.before]), restart: await runEdit(site, el, ["startOver", ...x.re]) };
       e2eWant[name] = { inside: { range: [s0, x.inside], wrote: x.wrote(s0, x.inside) }, before: { range: [x.before, e0], wrote: x.wrote(x.before, e0) }, restart: { range: x.re, wrote: x.wrote(...x.re) } };
     }
-    check("BK5 (review fix) each edit site end to end — the REAL range logic on the site's own range, its REAL onChange, its REAL save: one tap on a new end inside the range then Done writes (old start, new end) — Setup's toEdit, My vacations' toEdit, the requester's PATCH, the scheduler's PATCH + the approved request's time off; one tap on a day before the start writes (new start, old end); Start over + two taps writes the new range",
+    check("BK5 (review fix) each edit site end to end — the REAL range logic on the site's own range, its REAL onChange, its REAL save: one tap on a new end inside the range then Done writes (old start, new end) — Setup's toEdit, My vacations' toEdit, the pending or approved request's edit RPC; one tap on a day before the start writes (new start, old end); Start over + two taps writes the new range",
       J(e2e) === J(e2eWant), J({ got: e2e, want: e2eWant }).slice(0, 3000));
     // Control: the same tap through the same site WITHOUT editing (the field before this fix) writes a one-day range.
     const ctlE = await runEdit(SITES.find((s) => s.name === "My vacations edit"), elOf(SITES.find((s) => s.name === "My vacations edit")), ["2099-11-04"], false);
@@ -19308,14 +19320,19 @@ await (async () => {
     J({ controls: ctM && ctM[1], editor: edM && edM[1], reviewedEditor: edRevM && edRevM[1], calls: count("canChangeVacRequest(r)") }));
 
   // CA3 — the REAL saveVacRequestEdit
-  const EDIT_CA = mkCA("saveVacRequestEdit", "sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, setBackRequest, logAudit, setVacRequests, toEdit, setEditingVacReq, vacations, noCallDays");
+  const EDIT_CA = mkCA("saveVacRequestEdit", "sessionEpochRef, dbAuthHeaders, editingVacReq, isScheduler, canChangeVacRequest, showToast, vacRequests, fetch, SUPABASE_URL, console, logAudit, commitVacation, adoptVacation, setVacRequests, setEditingVacReq, vacations, noCallDays");
   const editCA = async (who, draft, o = {}) => {
     if (!EDIT_CA || !PRED) return null;
     const ev = [], ep = { current: 0 };
-    const { fn } = EDIT_CA({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer " + who }), editingVacReq: Object.assign({ id: 7, reason: "trip" }, draft),
+    const { fn } = EDIT_CA(vacEnvA4({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer " + who }), editingVacReq: Object.assign({ id: 7, reason: "trip" }, draft),
       isScheduler: V_CA[who].isScheduler, canChangeVacRequest: predFor(who), showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m), vacRequests: [VR_CA(o.req)],
-      SUPABASE_URL: "https://x.test", console: quietCA, fetch: async (url, init) => { ev.push(init.method + " " + init.headers.Authorization); (o.urls || []).push(String(url).replace(/^.*\/rest\/v1\//, "")); if (o.cross) ep.current++; return respCA(200, o.rows || [{ id: 7 }]); },
-      setBackRequest: async () => { ev.push("set back"); return true; }, logAudit: (a) => ev.push("audit " + a), setVacRequests: () => ev.push("list"), toEdit: () => () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") });
+      SUPABASE_URL:"https://x.test", console:quietCA, fetch:async(url,init)=>{
+        ev.push(init.method+" "+init.headers.Authorization);
+        const {p_request:q}=JSON.parse(init.body);
+        (o.urls||[]).push([url.split("/").pop(),q.id,q.status,q.start_date,q.end_date,q.request_type]);
+        if(o.cross) ep.current++;
+        return respCA(o.rows ? 409 : 200,receiptA4(init)); },
+      setVacRequests: () => ev.push("list"), setterFor: () => () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") }));
     return runCA(ev, () => fn());
   };
   const NEW_CA = { start_date: "2099-03-09", end_date: "2099-03-13" };
@@ -19328,21 +19345,21 @@ await (async () => {
   check("CA3 the REAL saveVacRequestEdit: a colleague's save (ARW on RPC's pending or approved request; an APP; signed out) does NOTHING — no request, no toast (not even the empty date's), no list, time off, editor change or audit",
     !!ca3 && ["colleague", "colleagueBadRange", "colleagueReviewed", "app", "signedOut"].every(k => J(ca3[k]) === "[]"), ca3 ? J(ca3) : NONE_CA);
   check("CA3 …the requester's own save (a surgeon's, an APP's) and the scheduler's (an approved one: its time off moves) land as before and say so; a member's past date is still refused with its message; the v2 fence kept — a session change during the PATCH sets it back, nothing said",
-    !!ca3 && J(ca3.own) === J(["PATCH Bearer RPC", "list", "toast success: Changes saved.", "editor closed"]) && J(ca3.appOwn) === J(["PATCH Bearer MA", "list", "toast success: Changes saved.", "editor closed"])
-      && J(ca3.scheduler) === J(["PATCH Bearer FAK", "list", "time off", "toast success: Changes saved.", "editor closed"]) && ca3.ownPast.length === 1 && /^toast error: Requests are for upcoming time off/.test(ca3.ownPast[0])
-      && J(ca3.ownCrossed) === J(["PATCH Bearer RPC", "set back"]), ca3 ? J({ own: ca3.own, appOwn: ca3.appOwn, scheduler: ca3.scheduler, ownPast: ca3.ownPast, ownCrossed: ca3.ownCrossed }) : NONE_CA);
-  // (review fix 2026-10-20 — RQ-1) a member's save is of a request still PENDING: their list can be a minute behind a
-  // scheduler's approval, and the id-only PATCH then rewrote the APPROVED request's dates under its unmoved time off
+    !!ca3 && J(ca3.own) === J(["POST Bearer RPC", "list", "toast success: Changes saved.", "editor closed"]) && J(ca3.appOwn) === J(["POST Bearer MA", "list", "toast success: Changes saved.", "editor closed"])
+      && J(ca3.scheduler) === J(["POST Bearer FAK", "list", "time off", "toast success: Changes saved.", "editor closed"]) && ca3.ownPast.length === 1 && /^toast error: Requests are for upcoming time off/.test(ca3.ownPast[0])
+      && J(ca3.ownCrossed) === J(["POST Bearer RPC"]), ca3 ? J({ own: ca3.own, appOwn: ca3.appOwn, scheduler: ca3.scheduler, ownPast: ca3.ownPast, ownCrossed: ca3.ownCrossed }) : NONE_CA);
+  // RQ-1. The server compares the original dates, status and kind under lock.
   const urlsM = [], urlsS = [], urlsA = [];
   const ca3p = EDIT_CA && PRED ? {
     member: await editCA("RPC", NEW_CA, { urls: urlsM }), app: await editCA("MA", NEW_CA, { req: { surgeon_id: "a1", surgeon_name: "MA" }, urls: urlsA }),
     scheduler: await editCA("FAK", NEW_CA, { req: { status: "approved" }, urls: urlsS }),
     memberReviewed: await editCA("RPC", NEW_CA, { rows: [] }), schedulerGone: await editCA("FAK", NEW_CA, { rows: [] }),
   } : null;
-  check("CA3 (review fix — RQ-1) a member's save (a surgeon's, an APP's) asks for the request still pending (&status=eq.pending on its PATCH); a scheduler's correction checks the approved dates it read; a member's save the server finds already reviewed changes nothing and says so — \"This request was already reviewed or withdrawn — nothing was changed.\" (no list, no time off, the editor left open); a scheduler's on a deleted one keeps its words",
-    !!ca3p && J(urlsM) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsA) === J(["vacation_requests?id=eq.7&status=eq.pending"]) && J(urlsS) === J(["vacation_requests?id=eq.7&status=eq.approved&start_date=eq.2099-03-02&end_date=eq.2099-03-06"])
-      && J(ca3p.memberReviewed) === J(["PATCH Bearer RPC", "toast error: This request was already reviewed or withdrawn — nothing was changed."])
-      && J(ca3p.schedulerGone) === J(["PATCH Bearer FAK", "toast error: This request no longer exists — nothing was changed."]),
+  const targetA4 = status => J([["decide_vacation_request",7,status,"2099-03-02","2099-03-06","vacation"]]);
+  check("CA3 (RQ-1) the real editor submits its snapshot, and refuses concurrent changes",
+    !!ca3p && J(urlsM)===targetA4("pending") && J(urlsA)===targetA4("pending") && J(urlsS)===targetA4("approved")
+      && J(ca3p.memberReviewed)===J(["POST Bearer RPC","toast error: Request or time off changed. Refresh and check Requests and Setup."])
+      && J(ca3p.schedulerGone)===J(["POST Bearer FAK","toast error: Request or time off changed. Refresh and check Requests and Setup."]),
     ca3p ? J({ urlsM, urlsA, urlsS, memberReviewed: ca3p.memberReviewed, schedulerGone: ca3p.schedulerGone }) : NONE_CA);
 
   // CA4 — the REAL deleteVacRequest
@@ -19438,10 +19455,10 @@ await (async () => {
     const vacList = [VR_CA()], trList = [TR_CA()], editing = Object.assign({ id: 7, reason: "trip" }, NEW_CA);   // the SAME objects in both renders
     const render = (who) => {
       const v = V_CA[who], pred = predSlot(PRED({ isScheduler: v.isScheduler, userProfile: v.userProfile }));
-      return hSlot(MK({ isScheduler: v.isScheduler, userProfile: v.userProfile, canChangeVacRequest: pred, vacRequests: vacList, tradeRequests: trList, editingVacReq: editing,
+      return hSlot(MK(vacEnvA4({ isScheduler: v.isScheduler, userProfile: v.userProfile, canChangeVacRequest: pred, vacRequests: vacList, tradeRequests: trList, editingVacReq: editing,
         dbAuthHeaders: () => ({ Authorization: "Bearer " + who }), SUPABASE_URL: "https://x.test", console: quietCA, sessionEpochRef: ep, showToast: (m) => ev.push("toast " + m), confirm: () => { ev.push("confirm"); return true; },
-        fetch: async (u, init) => { ev.push(init.method + " " + init.headers.Authorization); return kind === "edit" ? respCA(200, [{ id: 7 }]) : respCA(204, null); },
-        setVacRequests: () => ev.push("list"), setTradeRequests: () => ev.push("list"), setBackRequest: async () => true, logAudit: () => {}, toEdit: () => ev.push("time off"), setEditingVacReq: () => ev.push("editor closed") }));
+        fetch: async (u, init) => { ev.push(init.method + " " + init.headers.Authorization); return kind === "edit" ? respCA(200, receiptA4(init)) : respCA(204, null); },
+        setVacRequests: () => ev.push("list"), setTradeRequests: () => ev.push("list"), setEditingVacReq: () => ev.push("editor closed") })));
     };
     render(first); const tap = render(then);
     return runCA(ev, () => tap(kind === "edit" ? undefined : kind === "vac" ? 7 : 9));
@@ -19452,7 +19469,7 @@ await (async () => {
   } : null;
   check("CA6 freshness, rendered as React renders them (one hook slot each, kept while the deps are equal): the requester renders, then a colleague signs in (the request list and the open editor the SAME objects) — the colleague's save / Withdraw / trade Withdraw does nothing; the other way round the requester's lands (each deps array names what its gate reads)",
     !!ca6 && J(ca6.edit) === "[]" && J(ca6.vac) === "[]" && J(ca6.trade) === "[]"
-      && J(ca6.editBack) === J(["PATCH Bearer RPC", "list", "toast Changes saved.", "editor closed"]) && J(ca6.vacBack) === J(["confirm", "DELETE Bearer RPC", "list"]) && J(ca6.tradeBack) === J(["confirm", "DELETE Bearer RPC", "list"]),
+      && J(ca6.editBack) === J(["POST Bearer RPC", "list", "toast Changes saved.", "editor closed"]) && J(ca6.vacBack) === J(["confirm", "DELETE Bearer RPC", "list"]) && J(ca6.tradeBack) === J(["confirm", "DELETE Bearer RPC", "list"]),
     ca6 ? J(ca6) : NONE_CA);
 
   // CA7 — the tab's other per-request actions (item 3 of the decision): none is an edit / withdraw open to a colleague
@@ -22678,11 +22695,8 @@ await (async () => {
 //       at the end; a past year's "…, 2025"; this year's and a range across a new year as before); the REAL submit /
 //       approve / deny / revoke, today pinned, say it in the notice and the e-mail's `dates`; a helpers.js from before
 //       (its requestDates takes no today) ignores it — the year-less words, nothing thrown
-//   DF8 the revoke's removal, toRemoveRequested over the REAL deleteTimeOff: a request's time off changed since its
-//       approval (Mine's edit, Setup's) was missed by the exact match — ONE DELETE of whatever overlaps the request's
-//       days, asking for the rows removed; the screen drops those rows; the scheduler told when they weren't the
-//       request's exact days, or when none was there; refused / unanswered / unreadable; the session fence; the blob
-//       mode; no-call days; the REAL revoke hands it the request and doesn't wait; Setup's and Mine's keep toRemove
+//   DF8 toRemoveRequested renders the committed overlaps, including the zero-match and changed-range warnings.
+//       Setup and Mine still call toRemove with an exact row. A4 and SE-X23 cover failed or uncertain decisions.
 //   the section runs inside its own catch (a throw fails one named check, never the run)
 console.log("\nDF. Notices say the day; the publish notice opens on its period; a revoked vacation is e-mailed (2026-11-02)");
 await (async () => {
@@ -22886,9 +22900,9 @@ await (async () => {
     const Nov2DF = class extends Date { constructor(...a) { if (a.length) super(...a); else super(2026, 10, 2, 12, 0, 0); } };
     const SUB_ENV = "vacReqSurgeon, vacReqStart, vacReqEnd, vacReqReason, vacReqType, surgeons, apps, showToast, db, setVacRequests, addNotification, schedulerAdminIds, sendEmailNotif, setVacReqStart, setVacReqEnd, setVacReqReason, setVacReqType, vacSubmitBusyRef, sessionEpochRef, setVacSubmitting, console, Date";
     const subCode = afterDF("  const submitVacRequest = useCallback(", ", [vacReqSurgeon, vacReqStart, vacReqEnd, vacReqReason, vacReqType, surgeons, apps, addNotification, sendEmailNotif, schedulerAdminIds]);");
-    const APR_ENV = "sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, Date, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}";
+    const APR_ENV = "sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, commitVacation, adoptVacation, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, Date, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}";
     const aprCode = afterDF("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);");
-    const DENY_ENV = "sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, Date, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}";
+    const DENY_ENV = "sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, commitVacation, adoptVacation, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, Date, reqDecidingRef = { current: new Set() }, setReqDeciding = () => {}";
     const denyCode = afterDF("  const denyVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);");
     const MK = (ctx) => ({ submit: fnDF(SUB_ENV, subCode, ctx, wfrDF), approve: fnDF(APR_ENV, aprCode, ctx, staffingSource), deny: fnDF(DENY_ENV, denyCode, ctx) });
     const mkNew = MK(sandbox), mkOld = MK(OLD_DF);
@@ -22907,9 +22921,9 @@ await (async () => {
     const decideRun = async (mk, req, note) => {
       const rec = rec0();
       try {
-        const fn = mk(Object.assign({ sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), SUPABASE_URL: "https://x.test", console: quietDF, confirm: () => true,
-          fetch: async () => ({ ok: true, status: 200, json: async () => [{ id: 7 }], text: async () => "" }), logAudit: () => {}, setBackRequest: async () => true, setVacRequests: () => {}, toAdd: () => {},
-          surgeons: SURG, vacations: {}, noCallDays: {}, userProfile: { display_name: "FAK" }, mySurgeon: "s6", schedulerAdminIds: ["s6"], Date: Nov2DF }, senders(rec)));
+        const fn = mk(vacEnvA4(Object.assign({ sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), SUPABASE_URL: "https://x.test", console: quietDF, confirm: () => true,
+          fetch: async (url,init) => ({ ok: true, status: 200, json: async () => receiptA4(init), text: async () => "" }), logAudit: () => {}, setVacRequests: () => {}, toAdd: () => {},
+          surgeons: SURG, vacations: {}, noCallDays: {}, userProfile: { display_name: "FAK" }, mySurgeon: "s6", schedulerAdminIds: ["s6"], Date: Nov2DF }, senders(rec))));
         await (note === undefined ? fn(Object.assign({}, req)) : fn(Object.assign({}, req), note));
       } catch (ex) { rec.threw = String(ex).slice(0, 160); }
       return rec;
@@ -23083,7 +23097,7 @@ await (async () => {
     // (changed ON PURPOSE 2026-11-02, the review of QW5: + Date — the toast's dates read today, pinned here to Mon Nov 2,
     // 2026: by the real clock the toast would have said the year from Jan 1, 2027 and the check gone red)
     // (changed ON PURPOSE 2026-11-02, DF8: the revoke's removal is toRemoveRequested — whatever overlaps the request's days)
-    const RV_ENV = "sessionEpochRef, dbAuthHeaders, confirm, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toRemoveRequested, schedulerAdminIds, addNotification, sendEmailNotif, userProfile, surgeons, mySurgeon, Date";
+    const RV_ENV = "sessionEpochRef, dbAuthHeaders, confirm, fetch, SUPABASE_URL, console, showToast, commitVacation, adoptVacation, setVacRequests, toRemoveRequested, schedulerAdminIds, addNotification, sendEmailNotif, userProfile, surgeons, mySurgeon, Date";
     const rvCode = afterDF("  const revokeApprovedVac = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);");
     const rvNew = fnDF(RV_ENV, rvCode, sandbox), rvOld = fnDF(RV_ENV, rvCode, OLD_DF);
     // a cached helpers.js that has requestNoticeText but not "revoked" (main's before this change answers without the verb)
@@ -23095,15 +23109,14 @@ await (async () => {
       const ev = [], ep = { current: 0 };
       let sent = 0;
       try {
-        const run = mk(Object.assign({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), confirm: () => true, SUPABASE_URL: "https://x.test", console: quietDF,
-          fetch: async (url, init) => { ev.push("request " + ((init && init.method) || "GET")); if (o.cross === "status" && ++sent === 1) ep.current++; return { ok: true, status: 200, json: async () => [{ id: 7 }], text: async () => "" }; },
-          showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m), setBackRequest: async () => { ev.push("set back"); return true; }, setVacRequests: () => ev.push("list"),
-          toRemoveRequested: (...a) => { ev.push("time off" + (o.args ? " " + J(a) : "")); return o.hang ? new Promise(() => {}) : undefined; },
+        const run = mk(vacEnvA4(Object.assign({ sessionEpochRef: ep, dbAuthHeaders: () => ({ Authorization: "Bearer A" }), confirm: () => true, SUPABASE_URL: "https://x.test", console: quietDF,
+          fetch: async (url, init) => { if(o.observe)o.observe(ev); ev.push("request " + ((init && init.method) || "GET")); if (o.cross === "status" && ++sent === 1) ep.current++; return { ok: true, status: 200, json: async () => { if(o.hold)await o.hold; return receiptA4(init); }, text: async () => "" }; },
+          showToast: (m, t) => ev.push("toast " + (t || "info") + ": " + m), setVacRequests: () => ev.push("list"),
+          toRemoveRequested: (...a) => { ev.push("time off" + (o.args ? " " + J(a.slice(0,5)) : "")); },
           schedulerAdminIds: ["s6"], addNotification: async (type, title, msg, data, to) => { ev.push(["notice", type, title, msg, data, to]); if (o.cross === "notice") ep.current++; },
           sendEmailNotif: (type, data, to) => ev.push(["e-mail", type, data, to]),
-          userProfile: "userProfile" in o ? o.userProfile : { display_name: "FAK" }, surgeons: SURG, mySurgeon: o.mySurgeon || "s6", Date: NOV2 }, o.env || {}))(Object.assign({}, req));
-        // (o.hang: a revoke that waited for the removal would stop there, unfinished — this run then ends after 300 ms)
-        await (o.hang ? Promise.race([run, new Promise((r) => setTimeout(r, 300))]) : run);
+          userProfile: "userProfile" in o ? o.userProfile : { display_name: "FAK" }, surgeons: SURG, mySurgeon: o.mySurgeon || "s6", Date: NOV2 }, o.env || {})))(Object.assign({}, req));
+        await run;
       } catch (ex) { ev.push("threw " + String(ex).slice(0, 160)); }
       return JSON.parse(J(ev)); // as it goes out: a field left undefined is not sent
     };
@@ -23111,7 +23124,7 @@ await (async () => {
     const VAC = REQ("2026-12-14", "2026-12-18", "vacation"), ONE = REQ("2026-12-01", "2026-12-01", "nocall"), PAST = REQ("2026-10-26", "2026-10-30", "vacation");
     const MSG = "MCC's approved vacation Mon Dec 14 – Fri Dec 18 was revoked by FAK";
     const MSG1 = "MCC's approved no-call day Tue Dec 1 was revoked by FAK";
-    const steps = (toast, title, msg, req, extra) => ["request PATCH", "list", toast, "time off", ["notice", "vacation_revoked", title, msg, { surgeon_id: "s2" }, ["s2", "s6"]],
+    const steps = (toast, title, msg, req, extra) => ["request POST", "list", toast, "time off", ["notice", "vacation_revoked", title, msg, { surgeon_id: "s2" }, ["s2", "s6"]],
       ["e-mail", "vacation_revoked", Object.assign({ surgeon_name: "MCC", surgeon_id: "s2", start_date: req.start_date, end_date: req.end_date, request_type: req.request_type }, extra), ["s2", "s6"]]];
     const msgOf = (r) => (r.find((e) => Array.isArray(e) && e[0] === "notice") || [])[3];
     const mailOf = (r) => ((r.find((e) => Array.isArray(e) && e[0] === "e-mail") || [])[2]) || {};
@@ -23124,13 +23137,17 @@ await (async () => {
         J(vac) === J(steps("toast success: Revoked — MCC's vacation, Mon 12/14 → Fri 12/18.", "Vacation Revoked", MSG, VAC, { dates: "Mon Dec 14 – Fri Dec 18", revoked_by: "FAK", detail: MSG, message: MSG }))
           && J(one) === J(steps("toast success: Revoked — MCC's no-call days, Tue 12/1.", "No-Call Revoked", MSG1, ONE, { dates: "Tue Dec 1", revoked_by: "FAK", detail: MSG1, message: MSG1 })),
         J({ vac, one }).slice(0, 1600));
-      // (added 2026-11-02, the review of QW5) the sentence says nothing about the schedule, and the notice does not wait for
-      // the time off's removal: "those days are back on the call schedule" could be false (a removal that fails or matches
-      // no row, other time off over the days, days already gone), and a revoke puts nobody on call
+      // Other absences may still cover the same dates. A revoke never puts somebody on call.
       const past = await revokeRun(rvNew, PAST), oneVac = await revokeRun(rvNew, REQ("2026-12-02", "2026-12-02", "vacation")), manyNc = await revokeRun(rvNew, REQ("2026-12-01", "2026-12-03", "nocall"));
-      const hang = await revokeRun(rvNew, VAC, { hang: true });
+      let held, release;
+      const waiting = revokeRun(rvNew,VAC,{hold:new Promise(r=>{release=r;}),observe:e=>{held=e;}});
+      await Promise.resolve();
+      const beforeReceipt = J(held);
+      release();
+      const hang = await waiting;
+      check("DF8 a revoke waits for its receipt before list, removal, toast and notices",beforeReceipt===J(["request POST"]),beforeReceipt);
       const told = [vac, one, past, oneVac, manyNc, hang].flatMap((r) => r.filter((e) => Array.isArray(e)).map((e) => J(e)));
-      check("DF6 (the review of QW5) the sentence says what happened and nothing about the schedule — days already gone (Oct 26–30, today Nov 2): \"…vacation Mon Oct 26 – Fri Oct 30 was revoked by FAK\"; one vacation day: \"…vacation Wed Dec 2 was revoked by FAK\"; several no-call days: \"…no-call days Tue Dec 1 – Thu Dec 3 were revoked by FAK\"; no notice or e-mail says \"call schedule\"; and a removal that never answers holds nothing back — the notice and the e-mail go out at once, as before",
+      check("DF6 the notice reports the revoke without claiming anything about the schedule",
         msgOf(past) === "MCC's approved vacation Mon Oct 26 – Fri Oct 30 was revoked by FAK" && mailOf(past).detail === msgOf(past)
           && msgOf(oneVac) === "MCC's approved vacation Wed Dec 2 was revoked by FAK" && msgOf(manyNc) === "MCC's approved no-call days Tue Dec 1 – Thu Dec 3 were revoked by FAK"
           && told.length === 12 && !told.some((t) => /call schedule/i.test(t)) && J(hang) === J(vac),
@@ -23144,8 +23161,8 @@ await (async () => {
           && msgOf(byNobody) === "MCC's approved vacation Mon Dec 14 – Fri Dec 18 was revoked" && !("revoked_by" in nb) && nb.detail === msgOf(byNobody),
         J({ byName: msgOf(byName), byRoster: msgOf(byRoster), byNobody: byNobody.slice(4) }).slice(0, 1200));
       const crossStatus = await revokeRun(rvNew, VAC, { cross: "status" }), crossNotice = await revokeRun(rvNew, VAC, { cross: "notice" });
-      check("DF6 …the session changing while the status write is out: nothing told — no notice, no e-mail (set back, as before); changing during the notice: no e-mail from the next session (approve's fence)",
-        !crossStatus.some((e) => Array.isArray(e)) && crossStatus.includes("set back") && crossNotice.filter((e) => Array.isArray(e)).map((e) => e[0]).join() === "notice",
+      check("DF6 a changed session does not undo a revoke or send another notice or e-mail",
+        J(crossStatus)===J(["request POST"]) && crossNotice.filter((e) => Array.isArray(e)).map((e) => e[0]).join() === "notice",
         J({ crossStatus, crossNotice }).slice(0, 1200));
       const old = await revokeRun(rvOld, VAC), OLDMSG = "MCC's vacation 2026-12-14 → 2026-12-18 was revoked";
       check("DF6 …with an OLD cached helpers.js: main's notice text (\"MCC's vacation 2026-12-14 → 2026-12-18 was revoked\"), and the e-mail still goes, carrying those words (no dates in words); nothing thrown",
@@ -23160,9 +23177,9 @@ await (async () => {
       check("DF7 the REAL revoke, today Mon Nov 2, 2026, on a request a year ahead: \"MCC's approved vacation Mon Jan 4 – Fri Jan 8, 2027 was revoked by FAK\" — the notice, the e-mail's detail and its dates (\"Mon Jan 4 – Fri Jan 8, 2027\")",
         msgOf(ahead) === "MCC's approved vacation Mon Jan 4 – Fri Jan 8, 2027 was revoked by FAK" && mailOf(ahead).detail === msgOf(ahead) && mailOf(ahead).dates === "Mon Jan 4 – Fri Jan 8, 2027",
         J({ ahead: msgOf(ahead), mail: mailOf(ahead) }));
-      // (added 2026-11-02, DF8) what the revoke hands its removal — and it doesn't wait for it (the hang case above)
+      // The display handler sees the committed rows and original request.
       const handed = await revokeRun(rvNew, ONE, { args: true });
-      check("DF8 the REAL revoke hands toRemoveRequested the person, the kind, the request's dates and the surgeon's name — (\"s2\", \"nocall\", \"2026-12-01\", \"2026-12-01\", \"MCC\") — and doesn't wait for it (the hang case above); Setup's ✕ and Mine's remove still call toRemove, the exact row",
+      check("DF8 revoke reflects the person, kind and request dates. Setup and Mine still remove exact entries",
         handed.includes('time off ["s2","nocall","2026-12-01","2026-12-01","MCC"]') && count("toRemoveRequested(") === 1 && count('toRemove(sid,"vacation",') === 1 && count('toRemove(sid,"nocall",') === 1 && count('toRemove(myId, "vacation",') === 1,
         J(handed).slice(0, 600));
       // its push: still under each person's vacation PUSH switch (the REAL filterPushTargetsByType, unchanged) and still
@@ -23177,41 +23194,25 @@ await (async () => {
     }
   }
 
-  // DF8 — the REAL toRemoveRequested over the REAL deleteTimeOff (follow-up to the review of QW5, 2026-11-02): the
-  // revoke's removal finds the request's time off even when its dates were changed since the approval
+  // DF8. The server deletes the overlaps. The client renders only the rows it confirmed.
   {
-    const delDF = fnDF("sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console, setReauthNeeded = () => {}",
-      afterDF("  const deleteTimeOff = ", ";\n\n  // ─── Write helpers (the ONLY paths that mutate time_off) ───"), sandbox);
-    const RM_ENV = "sessionEpochRef, setterFor, logAudit, USE_TIME_OFF, deleteTimeOff, showToast, console, Date";
-    const rmNew = fnDF(RM_ENV, afterDF("  const toRemoveRequested = ", ";\n\n  // Approved requests have no time_off foreign key"), sandbox);
+    const RM_ENV = "setterFor, logAudit, showToast, Date";
+    const rmNew = fnDF(RM_ENV, afterDF("  const toRemoveRequested = ", ";\n\n  // A sorted list can change"), sandbox);
     const Nov2R = class extends Date { constructor(...a) { if (a.length) super(...a); else super(2026, 10, 2, 12, 0, 0); } };
-    // one removal over the REAL deleteTimeOff: what the DELETE asks, what the server answers (o.answer: the rows it removed;
-    // 500; "throw" — unanswered; "text" — an unreadable body), what the screen drops (the setter's function applied to a
-    // map), the audit lines and the toasts; o.cross: the session changes while the DELETE is out; o.blob: the blob mode
     const removeRun = async (mk, o = {}) => {
       const ev = [], ep = { current: 0 }, map = o.map || { s2: [["2026-10-26", "2026-10-30", 9003], ["2026-12-14", "2026-12-18", 9010]] };
       let after = null;
       const toast = (m, t) => ev.push("toast " + (t || "info") + ": " + m);
-      const del = delDF({ sessionEpochRef: ep, showToast: toast, SUPABASE_URL: "https://x.test", dbAuthHeaders: () => ({ Authorization: "Bearer A" }), timeOffLoadSeqRef: { current: { del: 0 } }, console: quietDF,
-        fetch: async (url, init) => {
-          ev.push("request " + init.method + " " + url.slice(url.indexOf("time_off")) + (init.headers && init.headers.Prefer ? " Prefer: " + init.headers.Prefer : ""));
-          if (o.cross) ep.current++;
-          if (o.answer === "throw") throw new TypeError("Failed to fetch");
-          if (o.answer === 500) return { ok: false, status: 500, text: async () => "", json: async () => ({}) };
-          return { ok: true, status: 200, text: async () => "", json: async () => { if (o.answer === "text") throw new SyntaxError("not json"); return o.answer; } };
-        } });
       try {
-        await mk({ sessionEpochRef: ep, setterFor: (kind) => (f) => { ev.push("screen " + kind); after = f(map); }, logAudit: (a, s, d) => ev.push(["audit", a, s, d]), USE_TIME_OFF: !o.blob, deleteTimeOff: del, showToast: toast, console: quietDF, Date: Nov2R })(
-          o.person || "s2", o.kind || "vacation", o.start || "2026-10-26", o.end || "2026-10-30", "MCC");
+        await mk({ sessionEpochRef: ep, setterFor: (kind) => (f) => { ev.push("screen " + kind); after = f(map); }, logAudit: (a, s, d) => ev.push(["audit", a, s, d]), USE_TIME_OFF: !o.blob, showToast: toast, console: quietDF, Date: Nov2R })(
+          o.person || "s2", o.kind || "vacation", o.start || "2026-10-26", o.end || "2026-10-30", "MCC",o.answer);
       } catch (ex) { ev.push("threw " + String(ex).slice(0, 160)); }
       return { ev: JSON.parse(J(ev)), after: after && after.s2 };
     };
     const exactRow = { id: 9003, person_id: "s2", kind: "vacation", start_date: "2026-10-26", end_date: "2026-10-30" };
-    const Q = "request DELETE time_off?person_id=eq.s2&kind=eq.vacation&start_date=lte.2026-10-30&end_date=gte.2026-10-26 Prefer: return=representation";
     const AUD = (s, e) => ["audit", "vacation.remove", `Removed vacation for MCC: ${s}${s !== e ? " → " + e : ""}`, { person_id: "s2", kind: "vacation", start: s, end: e, revoked: "2026-10-26 → 2026-10-30" }];
     const DEC = [["2026-12-14", "2026-12-18", 9010]];
-    const TELL = "toast error: Couldn't remove that — check your connection and try again.";
-    if (!rmNew || !delDF) check("DF8 toRemoveRequested and deleteTimeOff are extractable", false, "anchors not found");
+    if (!rmNew) check("DF8 receipt handler is extractable",false,"anchors not found");
     else {
       const exact = await removeRun(rmNew, { answer: [exactRow] });
       // (the screen's map holds the changed dates, as it would after Mine's edit and the reload: the row goes by its id)
@@ -23219,25 +23220,18 @@ await (async () => {
       const trimmed = await removeRun(rmNew, { answer: [Object.assign({}, exactRow, { end_date: "2026-10-28" })], map: TRIM });
       const extra = await removeRun(rmNew, { answer: [exactRow, { id: 9011, person_id: "s2", kind: "vacation", start_date: "2026-10-30", end_date: "2026-10-31" }] });
       const none = await removeRun(rmNew, { answer: [] });
-      check("DF8 the REAL toRemoveRequested over the REAL deleteTimeOff: ONE DELETE of the person's time off of that kind overlapping the request's days (start_date ≤ the end, end_date ≥ the start), asking for the rows it removed; the request's own row — the screen drops it (by id), one audit line, nothing said; a row changed since the approval (Oct 26–28) — dropped and said: \"Removed MCC's vacation Mon 10/26 → Wed 10/28 — not the request's exact days (Mon 10/26 → Fri 10/30). Check Setup.\"; the row and another overlapping it — both dropped, \"…Mon 10/26 → Fri 10/30 and Fri 10/30 → Sat 10/31 — more than the request's exact days…\"; no row — nothing dropped or audited, \"MCC's vacation Mon 10/26 → Fri 10/30 was already off the time off list — nothing to remove.\"",
-        J(exact) === J({ ev: [Q, "screen vacation", AUD("2026-10-26", "2026-10-30")], after: DEC })
-          && J(trimmed) === J({ ev: [Q, "screen vacation", AUD("2026-10-26", "2026-10-28"), "toast error: Removed MCC's vacation Mon 10/26 → Wed 10/28 — not the request's exact days (Mon 10/26 → Fri 10/30). Check Setup."], after: DEC })
-          && J(extra) === J({ ev: [Q, "screen vacation", AUD("2026-10-26", "2026-10-30"), AUD("2026-10-30", "2026-10-31"), "toast error: Removed MCC's vacation Mon 10/26 → Fri 10/30 and Fri 10/30 → Sat 10/31 — more than the request's exact days (Mon 10/26 → Fri 10/30). Check Setup."], after: DEC })
-          && J(none) === J({ ev: [Q, "toast info: MCC's vacation Mon 10/26 → Fri 10/30 was already off the time off list — nothing to remove."], after: null }),
+      check("DF8 exact, trimmed, extended and empty receipts retain the removal audits and warnings",
+        J(exact) === J({ ev: ["screen vacation", AUD("2026-10-26", "2026-10-30")], after: DEC })
+          && J(trimmed) === J({ ev: ["screen vacation", AUD("2026-10-26", "2026-10-28"), "toast error: Removed MCC's vacation Mon 10/26 → Wed 10/28 — not the request's exact days (Mon 10/26 → Fri 10/30). Check Setup."], after: DEC })
+          && J(extra) === J({ ev: ["screen vacation", AUD("2026-10-26", "2026-10-30"), AUD("2026-10-30", "2026-10-31"), "toast error: Removed MCC's vacation Mon 10/26 → Fri 10/30 and Fri 10/30 → Sat 10/31 — more than the request's exact days (Mon 10/26 → Fri 10/30). Check Setup."], after: DEC })
+          && J(none) === J({ ev: ["toast info: MCC's vacation Mon 10/26 → Fri 10/30 was already off the time off list — nothing to remove."], after: null }),
         J({ exact, trimmed, extra, none }).slice(0, 2400));
-      const refused = await removeRun(rmNew, { answer: 500 }), unanswered = await removeRun(rmNew, { answer: "throw" }), unreadable = await removeRun(rmNew, { answer: "text" });
-      const crossed = await removeRun(rmNew, { answer: [Object.assign({}, exactRow, { end_date: "2026-10-28" })], map: TRIM, cross: true });
-      const blob = await removeRun(rmNew, { answer: [], blob: true });
       const nocall = await removeRun(rmNew, { answer: [{ id: 7, person_id: "s2", kind: "nocall", start_date: "2026-12-01", end_date: "2026-12-01" }], kind: "nocall", start: "2026-12-01", end: "2026-12-01" });
       const noIds = await removeRun(rmNew, { answer: [exactRow], map: { s2: [["2026-10-26", "2026-10-30"], ["2026-12-14", "2026-12-18"]] } });
-      check("DF8 …a DELETE refused (500) or unanswered: deleteTimeOff's own \"Couldn't remove that…\", nothing dropped, audited or said besides; an answer that isn't rows: nothing (the reload shows what stands); the session changing while the DELETE is out: the removed row still dropped and audited, nothing said on the next session's screen; the blob mode: no request — the overlapping entries go from the screen, one audit line; no-call days: kind=eq.nocall, \"Removed no-call for MCC: 2026-12-01\"; a map without row ids (the blob's shape): the row dropped by its dates",
-        J(refused.ev) === J([Q, TELL]) && J(unanswered.ev) === J([Q, TELL]) && J(unreadable.ev) === J([Q])
-          && J(crossed) === J({ ev: [Q, "screen vacation", AUD("2026-10-26", "2026-10-28")], after: DEC })
-          && J(blob) === J({ ev: ["screen vacation", AUD("2026-10-26", "2026-10-30")], after: DEC })
-          && nocall.ev[0] === "request DELETE time_off?person_id=eq.s2&kind=eq.nocall&start_date=lte.2026-12-01&end_date=gte.2026-12-01 Prefer: return=representation" && nocall.ev.length === 3
-          && J(nocall.ev[2]) === J(["audit", "nocall.remove", "Removed no-call for MCC: 2026-12-01", { person_id: "s2", kind: "nocall", start: "2026-12-01", end: "2026-12-01", revoked: "2026-12-01 → 2026-12-01" }])
-          && J(noIds.after) === J([["2026-12-14", "2026-12-18"]]),
-        J({ refused: refused.ev, unanswered: unanswered.ev, unreadable: unreadable.ev, crossed: crossed.ev, blob, nocall: nocall.ev, noIds: noIds.after }).slice(0, 2400));
+      check("DF8 no-call audit and legacy id-less display, without dropping a replacement",
+        nocall.ev.length===2 && J(nocall.ev[1])===J(["audit","nocall.remove","Removed no-call for MCC: 2026-12-01",{person_id:"s2",kind:"nocall",start:"2026-12-01",end:"2026-12-01",revoked:"2026-12-01 → 2026-12-01"}])
+          && J(noIds.after)===J([["2026-12-14","2026-12-18"]])
+          && (await removeRun(rmNew,{answer:[{...exactRow,id:1234}]})).after.length===2, J({nocall,noIds}));
     }
   }
 })().catch(ex => check("DF harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
@@ -26745,14 +26739,12 @@ await (async () => {
   const LAPSED = "Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again.";
   const dBody = between("  const deleteTimeOff = ", ";\n\n  // ─── Write helpers (the ONLY paths that mutate time_off) ───");
   const taBody = between("  const toAdd = async (personId, kind, start, end, said) => {", "\n  };");
-  const teBody = between("  const toEdit = async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {", "\n  };");
-  let mkDel = null, mkAdd = null, mkEdit = null;
+  let mkDel = null, mkAdd = null;
   try {
     mkDel = dBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, fetch, SUPABASE_URL, dbAuthHeaders, timeOffLoadSeqRef, console, setReauthNeeded } = env; return (${dBody}); })`, sandbox, { filename: "sz-del.js" });
     mkAdd = taBody && vm.runInContext(`(function (env) { const { sessionEpochRef, showToast, setterFor, logAudit, nameOf, USE_TIME_OFF, db, userProfile, console, setReauthNeeded, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef, loadTimeOff = () => {} } = env; return async (personId, kind, start, end, said) => {${taBody}\n  }; })`, sandbox, { filename: "sz-add.js" });
-    mkEdit = teBody && vm.runInContext(`(function (env) { const { sessionEpochRef, dbAuthHeaders, showToast, noCallDays, vacations, setterFor, logAudit, nameOf, USE_TIME_OFF, db, deleteTimeOff, userProfile, fetch, SUPABASE_URL, console, setReauthNeeded, pendingTimeOffRef = {current:new WeakSet()}, timeOffLoadSeqRef, loadTimeOff = () => {} } = env; return async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {${teBody}\n  }; })`, sandbox, { filename: "sz-edit.js" });
   } catch (ex) { mkDel = mkDel || null; }
-  if (!mkDel || !mkAdd || !mkEdit) check("SZ4 deleteTimeOff, toAdd and toEdit are extractable", false, JSON.stringify({ del: !!mkDel, add: !!mkAdd, edit: !!mkEdit }));
+  if (!mkDel || !mkAdd) check("SZ4 deleteTimeOff and toAdd are extractable",false,"anchors");
   else {
     const envW = (o) => { const w = { toasts: [], reauth: [] }; return { w, env: { sessionEpochRef: { current: 0 }, showToast: (m) => w.toasts.push(String(m)), setReauthNeeded: (v) => w.reauth.push(v), console: quietC,
       SUPABASE_URL: "https://x.test", dbAuthHeaders: () => ({ Authorization: "Bearer T" }), timeOffLoadSeqRef: { current: { read: 0, del: 0, shown: 0 } }, setterFor: () => () => {}, logAudit: () => {}, nameOf: (x) => x,
@@ -26763,7 +26755,9 @@ await (async () => {
     const add401 = envW({ ins: { data: null, error: { code: "PGRST301", message: "JWT expired" }, status: 401 } }); await mkAdd(add401.env)("s2", "vacation", "2026-12-20", "2026-12-22");
     const addOld = envW({ ins: { data: null, error: { code: "PGRST301", message: "JWT expired" } } }); await mkAdd(addOld.env)("s2", "vacation", "2026-12-20", "2026-12-22");
     const add409 = envW({ ins: { data: null, error: { code: "23505", message: "duplicate" }, status: 409 } }); await mkAdd(add409.env)("s2", "vacation", "2026-12-20", "2026-12-22");
-    const edit401 = envW({ res: { ok:false, error: "{\"message\":\"JWT expired\"}", status: 401 } }); await mkEdit(edit401.env)("s2", "vacation", "2026-12-20", "2026-12-22", "2026-12-21", "2026-12-23");
+    const edit401 = envW({res:{ok:false,status:401}});
+    await vacEnvA4(edit401.env).commitVacation({id:7,surgeon_id:"s2",request_type:"vacation",status:"approved",start_date:"2026-12-20",end_date:"2026-12-22"},
+      "edit",{start_date:"2026-12-20",end_date:"2026-12-21",reason:""},{},()=>true);
     const lapsed = (x) => JSON.stringify(x.w.toasts) === JSON.stringify([LAPSED]) && JSON.stringify(x.w.reauth) === "[true]";
     check("SZ4 (M65) a time-off write refused because the sign-in expired (401 / 'JWT expired') says so — '" + LAPSED + "' — and shows 'Sign in again': the delete, the add (also with an older config.js: no status, the message) and the change",
       lapsed(del401) && lapsed(add401) && lapsed(addOld) && lapsed(edit401), JSON.stringify({ del401: del401.w, add401: add401.w, addOld: addOld.w, edit401: edit401.w }));
@@ -27438,8 +27432,8 @@ await (async () => {
 
   // ── UB5 (U15 / M78) Approve asks first; a row's decision in flight disables both its buttons; a second tap sends nothing ──
   {
-    const APR = "sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, setBackRequest, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef, setReqDeciding";
-    const DENY = "sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef, setReqDeciding";
+    const APR = "sessionEpochRef, dbAuthHeaders, surgeons, vacations, noCallDays, confirm, userProfile, mySurgeon, fetch, SUPABASE_URL, console, showToast, commitVacation, adoptVacation, setVacRequests, toAdd, logAudit, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef, setReqDeciding";
+    const DENY = "sessionEpochRef, dbAuthHeaders, logAudit, userProfile, surgeons, mySurgeon, fetch, SUPABASE_URL, console, showToast, commitVacation, adoptVacation, setVacRequests, schedulerAdminIds, addNotification, sendEmailNotif, reqDecidingRef, setReqDeciding";
     const mk = (names, code) => { if (!code) return null; try { return vm.runInContext(`(function (env) { const { ${names} } = env; return (${code}); })`, sandbox, { filename: "ub-decide.js" }); } catch (ex) { return null; } };
     const approveMk = mk(APR, between("  const approveVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon, vacations, noCallDays]);"));
     const denyMk = mk(DENY, between("  const denyVacRequest = useCallback(", ", [addNotification, sendEmailNotif, schedulerAdminIds, userProfile, surgeons, mySurgeon]);"));
@@ -27451,10 +27445,10 @@ await (async () => {
       const held = o.hold ? new Promise((r) => { w.release = r; }) : null;
       w.env = { sessionEpochRef: { current: 0 }, dbAuthHeaders: () => ({ Authorization: "Bearer T" }), surgeons: SURG, vacations: o.vacations || {}, noCallDays: {},
         confirm: (m) => { w.asked.push(m); return o.answer !== false; }, userProfile: { display_name: "FAK" }, mySurgeon: "s6",
-        fetch: async (url, init) => { w.calls.push((init && init.method) + " " + String(url).split("?")[0].replace(/^https:\/\/[^/]+/, "")); if (held) await held; return { ok: o.ok !== false, status: o.ok === false ? 500 : 200, json: async () => [{ id: 7 }], text: async () => "" }; },
-        SUPABASE_URL: "https://x", console: quiet, showToast: (m) => w.toasts.push(m), setBackRequest: async () => true, setVacRequests: () => {}, toAdd: () => {}, logAudit: () => {}, schedulerAdminIds: ["s6"],
+        fetch: async (url, init) => { w.calls.push((init && init.method) + " " + String(url).split("?")[0].replace(/^https:\/\/[^/]+/, "")); if (held) await held; return { ok: o.ok !== false, status: o.ok === false ? 500 : 200, json: async () => receiptA4(init), text: async () => "" }; },
+        SUPABASE_URL: "https://x", console: quiet, showToast: (m) => w.toasts.push(m), setVacRequests: () => {}, toAdd: () => {}, logAudit: () => {}, schedulerAdminIds: ["s6"],
         addNotification: async () => {}, sendEmailNotif: () => {}, reqDecidingRef: w.ref, setReqDeciding: (f) => { w.state = typeof f === "function" ? f(w.state) : f; w.marks.push(J(w.state)); } };
-      return w;
+      w.env=vacEnvA4(w.env); return w;
     };
     const runA = async (o) => { const w = world(o); if (!approveMk) return null; const ap = approveMk(w.env); const p1 = ap(REQ); await tick(); const mid = { busy: w.ref.current.has(7), state: J(w.state) };
       // the second tap, raced against a short wait: one that went on to its own write would wait on the held one (a hang, not a pass)
@@ -27474,8 +27468,8 @@ await (async () => {
         && J(wNC.asked) === J(["Approve RPC's no-call days Mon 3/2/2099 → Fri 3/6/2099? RPC and the schedulers are told."]), // (no-call days aren't on the calendar)
       J({ a1: a1 && a1.asked, a2: a2 && [a2.calls, a2.marks], a3: a3 && a3.asked, nc: wNC.asked }));
     check("UB5 (U15) while its status write is out, the row is marked {7: \"approve\"} (the ref holds 7); a second tap then asks nothing and sends nothing (one PATCH); when it lands the mark is cleared — after a success and after a failure (\"Couldn't approve…\") alike",
-      !!a1 && a1.mid.busy && a1.mid.state === J({ 7: "approve" }) && a1.callsMid === 1 && a1.calls.filter((c) => /^PATCH \/rest\/v1\/vacation_requests$/.test(c)).length === 1 && a1.after.busy === 0 && a1.after.state === "{}"
-        && !!a4 && J(a4.marks) === J([J({ 7: "approve" }), "{}"]) && a4.after.busy === 0 && a4.toasts.some((t) => /^Couldn't approve the request/.test(t)),
+      !!a1 && a1.mid.busy && a1.mid.state === J({ 7: "approve" }) && a1.callsMid === 1 && a1.calls.filter((c) => /^POST \/rest\/v1\/rpc\/decide_vacation_request$/.test(c)).length === 1 && a1.after.busy === 0 && a1.after.state === "{}"
+        && !!a4 && J(a4.marks) === J([J({ 7: "approve" }), "{}"]) && a4.after.busy === 0 && a4.toasts.some((t) => /^Save outcome unknown/.test(t)),
       J({ a1: a1 && { mid: a1.mid, callsMid: a1.callsMid, calls: a1.calls, after: a1.after }, a4: a4 && a4.marks }));
     check("UB5 (U15) the real denyVacRequest the same: marked {7: \"deny\"} while out, a second tap sends nothing, cleared when it lands",
       !!d1 && d1.mid.busy && d1.mid.state === J({ 7: "deny" }) && d1.callsMid === 1 && d1.calls.length === 1 && d1.after.busy === 0 && d1.after.state === "{}",
@@ -30058,7 +30052,7 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
 {
   const code=src.replace(/\r/g,""), cfg=fs.readFileSync(path.join(ROOT,"config.js"),"utf8").replace(/\r/g,"");
   const methods=cfg.slice(cfg.indexOf("  async insert(table, row)"),cfg.indexOf("  async upsert(table, row)"));
-  const add=code.match(/  const toAdd = async [\s\S]*?\n  };/)[0], edit=code.match(/  const toEdit = async [\s\S]*?\n  };/)[0];
+  const add=code.match(/  const toAdd = async [\s\S]*?\n  };/)[0];
   const save=code.match(/  const saveVacRequestEdit = useCallback\(([\s\S]*?)\n  }, \[editingVacReq,[^\n]+/);
   const run=async (mode,kind="vacation")=>{
     const start="2099-01-06",end="2099-01-08",next="2099-01-09", calls=[],toast=[],audit=[];
@@ -30071,22 +30065,25 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
       deleteTimeOff:async()=>{calls.push("DELETE");if(mode!=="delete fails")stored=[];return {ok:mode!=="delete fails"};},
       fetch:async(url,o={})=>{
         const reply=(rows,status=200)=>({ok:status<300,status,json:async()=>rows,text:async()=>JSON.stringify(rows)});
-        if(url.includes("/vacation_requests?")){patches++;return reply([{id:7}]);}
+        if(url.endsWith("/rpc/decide_vacation_request")){
+          patches++;calls.push("RPC");
+          const {p_request:q,p_changes:c}=JSON.parse(o.body);
+          if(mode==="lost")throw Error("lost");
+          if(mode==="refused")return reply({},500);
+          if(mode==="removed")stored=[];
+          const rows=stored.filter(t=>t.person_id===q.surgeon_id && t.kind===q.request_type && t.start_date===q.start_date && t.end_date===q.end_date);
+          if(rows.length!==1 || (c.time_off_id!=null && rows[0].id!==c.time_off_id))return reply({},409);
+          Object.assign(rows[0],{start_date:c.start_date,end_date:c.end_date});
+          return reply({...receiptA4(o),rows});
+        }
         const m=o.method||"GET"; calls.push(m);
         if(m==="POST"){
           if(mode==="insert fails"||calls.length>1)return reply({message:"failure"},500);
           const row={...JSON.parse(o.body),id:"b"};stored.push(row);return reply([row],201);
         }
-        if(m==="GET")return reply(stored.slice());
-        const q=new URLSearchParams(url.split("?")[1]);
-        if(mode==="removed")stored=[];
-        if(mode==="lost")throw Error("offline");
-        if(mode==="refused")return reply({},500);
-        const matched=stored.filter(r=>["person_id","kind","id","start_date","end_date"].every(k=>q.get(k)==="eq."+r[k]));
-        matched.forEach(r=>Object.assign(r,JSON.parse(o.body)));
-        return reply(o.headers.Prefer==="return=representation"?matched:[]);
+        throw Error("unexpected direct write");
       }});
-    const api=vm.runInContext("const db={"+methods+"};\n"+add+"\n"+edit+"\n({add:toAdd, save:"+save[1]+"\n}})",ctx);
+    const api=vm.runInContext("const db={"+methods+"};\n"+add+"\n({add:toAdd, save:"+save[1]+"\n}})",ctx);
     await api.add("s3",kind,start,end,"added");
     const id=shown[0]?.[2];
     if(mode!=="insert fails"){
@@ -30094,6 +30091,7 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
       if(mode==="twins")stored.push({...stored[0],id:"other"});
       if(mode==="replaced")stored[0].id="other";
       ctx.vacations=ctx.noCallDays={s3:shown};toast.length=0;
+      Object.assign(ctx,vacEnvA4({...ctx,setTimeOffReadEpoch:()=>{}}));
       await api.save(); for(let i=0;i<10;i++)await Promise.resolve();
     }
     return {id,calls,shown,stored:stored.map(r=>r.end_date),toast,patches,closed,reads,edits:audit.filter(a=>a.endsWith(".edit")).length};
@@ -30104,16 +30102,69 @@ console.log("\nLC. The roster end (a surgeon's last call day)");
       ok.id==="b" && !fail.shown.length && fail.toast.join()==="error" && fail.reads>0,JSON.stringify({ok,fail}));
     const success=[ok,await run("no id",kind),await run("delete fails",kind)];
     check("A3 "+kind+" immediate edits never delete or reinsert, including when DELETE would fail",
-      success.every(s=>s.calls.join()==="POST,GET,PATCH" && s.stored.join()==="2099-01-09" && s.shown[0][2]==="b" && s.toast.join()==="success" && s.closed===1 && s.edits===1),JSON.stringify(success));
+      success.every(s=>s.calls.join()==="POST,RPC" && s.stored.join()==="2099-01-09" && s.shown[0][2]==="b" && s.toast.join()==="success" && s.closed===1 && s.edits===1),JSON.stringify(success));
     const blocked=[await run("twins",kind),await run("replaced",kind)];
     check("A3 "+kind+" duplicate or replaced rows stop both writes before an approved edit",
-      blocked.every(s=>s.calls.join()==="POST,GET"&&!s.patches&&!s.closed&&s.toast.join()==="error"),JSON.stringify(blocked));
+      blocked.every(s=>s.calls.join()==="POST,RPC"&&s.patches===1&&!s.closed&&s.toast.join()==="error"),JSON.stringify(blocked));
     const bad=await Promise.all(["refused","lost","removed"].map(m=>run(m,kind)));
     check("A3 "+kind+" refused, unknown or zero-row updates never claim success or change displayed time off",
       bad.every(s=>s.patches===1 && s.toast.join()==="error" && s.shown[0][1]==="2099-01-08" && s.reads && !s.edits),JSON.stringify(bad));
   }
 }
 // End A3 regression
+
+// A4 regression. Stale-but-pending request, changed session, unconfirmed commit. No live transport.
+{
+  const body=src.replace(/\r/g,"");
+  const old={id:7,surgeon_id:"s3",surgeon_name:"RPC",request_type:"vacation",status:"pending",start_date:"2099-03-02",end_date:"2099-03-06",reason:"before"};
+  const run=async (action,mode)=>{
+    const calls=[],ev=[],toasts=[],ep={current:1};
+    const req={...old,status:["approve","deny"].includes(action)?"pending":"approved"};
+    const current={...req,start_date:"2099-03-05",reason:"revised"};
+    const mark=k=>()=>ev.push(k);
+    const env=vacEnvA4({sessionEpochRef:ep,dbAuthHeaders:()=>({Authorization:"A"}),SUPABASE_URL:"",console:{error(){}},
+      showToast:(m,t)=>toasts.push([m,t]),confirm:()=>true,vacationStaffing:()=>({forRequest:()=>null}),surgeons:[],userProfile:{display_name:"One"},
+      mySurgeon:"s1",schedulerAdminIds:[],reqDecidingRef:{current:new Set()},setReqDeciding:()=>{},fmt:()=>"2099-01-01",
+      logAudit:mark("audit"),setVacRequests:mark("list"),setterFor:()=>mark("display"),toRemoveRequested:mark("removed"),
+      setEditingVacReq:mark("closed"),addNotification:mark("notice"),sendEmailNotif:mark("email"),canChangeVacRequest:()=>true,isScheduler:true,
+      editingVacReq:{...req,original:req,epoch:1,end_date:"2099-03-07"},vacRequests:[current],
+      fetch:async(url,o)=>{
+        const b=JSON.parse(o.body);calls.push([url,o.method,b.p_action,b.p_request,o.headers.Authorization]);
+        if(mode==="lost")throw Error("lost after commit");
+        if(mode==="stale"||mode==="missing")return {ok:false,status:mode==="missing"?404:409};
+        return {ok:true,json:async()=>{
+          if(mode==="broken")throw Error("truncated");
+          if(mode==="switch")ep.current++;
+          const receipt=receiptA4(o);
+          if(mode==="wrong")receipt.request.start_date=current.start_date;
+          if(mode==="absent")delete receipt.rows;
+          return receipt;
+        }};
+      }});
+    const name={approve:"approveVacRequest",deny:"denyVacRequest",revoke:"revokeApprovedVac",edit:"saveVacRequestEdit"}[action];
+    const i=body.indexOf("  const "+name+" = useCallback(");
+    const fn=vm.runInNewContext(body.slice(i,body.indexOf("\n  }, [",i))+"\n  });\n"+name,{...env,useCallback:f=>f});
+    await fn(req,"test");
+    const {surgeon_name,...snapshot}=req;
+    const exact=calls.length===1 && calls[0][0]==="/rest/v1/rpc/decide_vacation_request" && calls[0][1]==="POST" &&
+      calls[0][2]===action && calls[0][4]==="A" && Object.entries(snapshot).every(([k,v])=>calls[0][3][k]===v);
+    return {exact,ev,toasts};
+  };
+  for(const action of ["approve","deny","edit","revoke"]){
+    const all=await Promise.all(["stale","lost","broken","wrong","absent","missing","switch","ok"].map(m=>run(action,m)));
+    const [stale,...rest]=all, ok=all[7];
+    check("A4 "+action+" submits the exact snapshot, including through a poll, and never retries or falls back",
+      all.every(r=>r.exact) && /changed/.test(stale.toasts[0]?.[0]) && /unavailable/.test(all[5].toasts[0]?.[0]),JSON.stringify(all));
+    check("A4 "+action+" stale and unknown outcomes neither apply nor announce. Changed session stays silent",
+      all.slice(0,6).every(r=>!r.ev.length && r.toasts.length===1 && r.toasts[0][1]==="error") &&
+      rest.slice(0,4).every(r=>/unknown/.test(r.toasts[0][0])) && !all[6].toasts.length &&
+      all[6].ev.join()===(action==="deny"?"audit":""),JSON.stringify(all));
+    check("A4 "+action+" a matching receipt alone enables success and expected notices",
+      ok.toasts[0]?.[1]==="success" && ok.ev.includes("list") &&
+      ok.ev.filter(x=>x==="notice"||x==="email").join()===(action==="edit"?"":"notice,email"),JSON.stringify(ok));
+  }
+}
+// End A4 regression
 
 // Visual checks for the calendar and signed-in views
 {

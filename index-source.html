@@ -3064,94 +3064,19 @@ function CallSchedule() {
     await deleteTimeOff(q);
   };
 
-  // The revoke's removal (follow-up to the review of QW5, 2026-11-02). A request's time off can be changed after its
-  // approval — Mine's ✎ Edit, Setup's — so its dates no longer equal the request's: toRemove's exact match missed it,
-  // its DELETE by those dates matched no row (a 2xx all the same), and the time off stayed, keeping the surgeon off
-  // those days with nobody told. Now every entry of that person and kind overlapping the request's days goes — ONE
-  // DELETE by that range (lexical order is date order), which answers with the rows it removed, and the screen drops
-  // those rows (never this render's map, which the revoke may hold stale). The scheduler is told when what went
-  // wasn't the request's own days, and when nothing was there (removed in Mine already, say). Setup's ✕ and Mine's
-  // remove keep toRemove: an exact row. The revoke doesn't wait for this (its notice goes out at once).
-  const toRemoveRequested = async (personId, kind, start, end, who) => {
-    const overlaps = ([s, e]) => s <= end && e >= start;
+  // The revoke already removed these overlaps. Reflect exactly its receipt and explain exceptions.
+  const toRemoveRequested = (personId, kind, start, end, who, rows) => {
     const noun = kind === "nocall" ? "no-call days" : "vacation";
     const say = (s, e) => typeof mineRangeLabel === "function" ? mineRangeLabel(s, e, fmt(new Date())) : `${s} → ${e}`;
     const audit = (s, e) => logAudit(kind + ".remove", `Removed ${kind === "nocall" ? "no-call" : "vacation"} for ${who}: ${s}${s !== e ? " → " + e : ""}`, { person_id: personId, kind, start: s, end: e, revoked: `${start} → ${end}` });
-    if (!USE_TIME_OFF) { // the blob holds the time off: the overlapping entries go from the screen (the autosave persists it)
-      setterFor(kind)(p => ({ ...p, [personId]: (p[personId] || []).filter(r => !overlaps(r)) }));
-      audit(start, end);
-      return;
+    if (rows.length) {
+      const ids = new Set(rows.map(r => r.id).filter(id => id != null)), pairs = new Set(rows.map(r => r.start_date + "|" + r.end_date));
+      setterFor(kind)(p => ({ ...p, [personId]: (p[personId] || []).filter(([s, e, id]) => (id != null ? !ids.has(id) : !pairs.has(s + "|" + e))) }));
+      rows.forEach(r => audit(r.start_date, r.end_date));
     }
-    const ep = sessionEpochRef.current;
-    try {
-      const res = await deleteTimeOff(`person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=lte.${end}&end_date=gte.${start}`, { rows: true });
-      if (!res || !res.ok || !Array.isArray(res.rows)) return; // refused or unanswered: its own toast said so; unreadable: the reload shows what stands
-      const rows = res.rows;
-      if (rows.length) {
-        const ids = new Set(rows.map(r => r.id).filter(id => id != null)), pairs = new Set(rows.map(r => r.start_date + "|" + r.end_date));
-        setterFor(kind)(p => ({ ...p, [personId]: (p[personId] || []).filter(([s, e, id]) => !(id != null && ids.has(id)) && !pairs.has(s + "|" + e)) }));
-        rows.forEach(r => audit(r.start_date, r.end_date));
-      }
-      if (sessionEpochRef.current !== ep) return; // another session now: nothing said on its screen
-      const other = rows.filter(r => r.start_date !== start || r.end_date !== end);
-      if (!rows.length) showToast(`${who}'s ${noun} ${say(start, end)} was already off the time off list — nothing to remove.`, "info");
-      else if (other.length) showToast(`Removed ${who}'s ${noun} ${rows.map(r => say(r.start_date, r.end_date)).join(" and ")} — ${other.length === rows.length ? "not" : "more than"} the request's exact days (${say(start, end)}). Check Setup.`, "error");
-    } catch (e) { console.error("time_off revoke removal ex", e); }
-  };
-
-  // Approved requests have no time_off foreign key. Resolve one unambiguous row BEFORE
-  // saving the request and return the conditional change to run only after its PATCH.
-  const toEdit = async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {
-    const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
-    const same = r => r[0] === oldStart && r[1] === oldEnd;
-    const local = ((kind === "nocall" ? noCallDays : vacations)[personId] || []).filter(same);
-    const filter = `person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`;
-    const url = `${SUPABASE_URL}/rest/v1/time_off?${filter}`;
-    const failed = (after, status) => {
-      if (ep !== sessionEpochRef.current) return false;
-      if (status === 401) setReauthNeeded(true);
-      showToast(after ? "Request saved, but the time off could not be confirmed. Check the dates in Setup." :
-        status === 401 ? "Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again." :
-        "Cannot match this request to one time-off entry. Check the refreshed dates in Setup.", "error");
-      if (USE_TIME_OFF) loadTimeOff(true);
-      return false;
-    };
-    if (local.length !== 1 || pendingTimeOffRef.current.has(local[0])) return failed(false);
-    let id = local[0][2];
-    const one = async (res,s,e) => {
-      const a = res.ok && await res.json(), r = Array.isArray(a) && a.length === 1 && a[0];
-      return r && r.person_id === personId && r.kind === kind && r.start_date === s && r.end_date === e && r.id;
-    };
-    if (USE_TIME_OFF) {
-      try {
-        const res = await fetch(url+"&select=id,person_id,kind,start_date,end_date&limit=2", { headers:tapH });
-        const found = await one(res,oldStart,oldEnd);
-        if (ep !== sessionEpochRef.current) return false; // lookup crossed sessions
-        if (!found || (id != null && found !== id)) return failed(false,res.status);
-        id = found;
-      } catch { return failed(false); }
-    }
-    return async () => {
-      if (ep !== sessionEpochRef.current) return false;
-      if (USE_TIME_OFF) {
-        try {
-          const res = await fetch(url+"&id=eq."+encodeURIComponent(id), { method:"PATCH", headers:{ ...tapH, Prefer:"return=representation" },
-            body:JSON.stringify({ start_date:newStart, end_date:newEnd }) });
-          if (await one(res,newStart,newEnd) !== id) return failed(true,res.status);
-          if (ep !== sessionEpochRef.current) return false;
-          timeOffLoadSeqRef.current.del++;
-        } catch { return failed(true); }
-      }
-      setterFor(kind)(p => {
-        const a = [...(p[personId] || [])];
-        const i = a.findIndex(r => same(r) && (r[2] != null ? r[2] === id : r === local[0]));
-        if (i < 0) return p;
-        a[i] = id == null ? [newStart,newEnd] : [newStart,newEnd,id];
-        return { ...p, [personId]:a };
-      });
-      logAudit(kind + ".edit", `Changed ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${oldStart}→${oldEnd} to ${newStart}→${newEnd}`, { person_id: personId, kind, oldStart, oldEnd, newStart, newEnd });
-      return true;
-    };
+    const other = rows.filter(r => r.start_date !== start || r.end_date !== end);
+    if (!rows.length) showToast(`${who}'s ${noun} ${say(start, end)} was already off the time off list — nothing to remove.`, "info");
+    else if (other.length) showToast(`Removed ${who}'s ${noun} ${rows.map(r => say(r.start_date, r.end_date)).join(" and ")} — ${other.length === rows.length ? "not" : "more than"} the request's exact days (${say(start, end)}). Check Setup.`, "error");
   };
 
   // A sorted list can change underneath an editor on any poll. Snapshot the original row at the tap.
@@ -5097,32 +5022,81 @@ function CallSchedule() {
     finally { vacSubmitBusyRef.current = false; setVacSubmitting(false); }
   }, [vacReqSurgeon, vacReqStart, vacReqEnd, vacReqReason, vacReqType, surgeons, apps, addNotification, sendEmailNotif, schedulerAdminIds]);
 
-  // ─── A request's status, set back after a session change (review r5 fix-1) ───
-  // A vacation request's approve / revoke / edit whose status write landed
-  // while the session ended (a sign-out, or "Sign in again" landing on another
-  // account — the tap's sessionEpochRef moved) is not carried on in the next
-  // session: its write is set back here WITH THE TAP'S HEADERS (tapH — the
-  // account that tapped, never the next one's token), only from the value
-  // this tap wrote (`filter`), and believed only when exactly that one row
-  // comes back (a 200 with no row is RLS refusing it, or the row changed
-  // meanwhile). If it can't be, it is logged — the console, and an audit line
-  // written as the account that tapped — for a manual fix. Nothing is said:
-  // the screen is the next session's. As acceptTradeRequest's abandon (H2).
-  const setBackRequest = async (id, filter, body, tapH, what, audit) => {
-    let why = "";
+  // A4. The one write is the decision AND its time off. A lost answer cannot be undone or retried safely.
+  const commitVacation = async (req, action, changes, tapH, live) => {
+    const { id, status, surgeon_id, request_type, start_date, end_date, reason } = req;
+    const before = { id, status, surgeon_id, request_type, start_date, end_date, reason: reason ?? null };
+    const edit = action === "edit", moving = edit && status === "approved" &&
+      (start_date !== changes.start_date || end_date !== changes.end_date);
+    const affects = moving || action === "approve" || action === "revoke";
+    const fail = (message, unknown = false) => {
+      if (live()) {
+        if (affects) {
+          timeOffLoadSeqRef.current.del++;
+          if (unknown) setTimeOffReadEpoch(null);
+          loadTimeOff(true);
+        }
+        showToast(message, "error");
+      }
+      return null;
+    };
+    if (!USE_TIME_OFF) return fail("Request changes are unavailable. Refresh the app.");
+    if (moving) {
+      const local = ((request_type === "nocall" ? noCallDays : vacations)[surgeon_id] || [])
+        .filter(([s,e]) => s === start_date && e === end_date);
+      if (local.length !== 1 || pendingTimeOffRef.current.has(local[0]))
+        return fail("Cannot match this request to one time-off entry. Check the refreshed dates in Setup.");
+      changes.time_off_id = local[0][2] ?? null;
+    }
+    const unknown = () => fail("Save outcome unknown. Refresh and check Requests and Setup before trying again.", true);
     try {
-      const b = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${id}&${filter}`, {
-        method: "PATCH",
-        headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
-        body: JSON.stringify(body),
+      const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/decide_vacation_request`, {
+        method: "POST", headers: { ...tapH, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_request: before, p_action: action, p_changes: changes }),
       });
-      const back = b.ok ? await b.json().catch(() => null) : null;
-      if (Array.isArray(back) && back.length === 1) return true;
-      why = b.ok ? `${Array.isArray(back) ? back.length : "no"} row(s) came back` : `HTTP ${b.status} ${await b.text().catch(() => "")}`;
-    } catch (e) { why = String(e && e.message || e); }
-    console.error(`${what} abandoned (the session changed while it was being saved), and the request could NOT be set back:`, id, why);
-    logAudit(audit.action, `${audit.summary} — NOT applied: the session changed (a sign-out, or another account) while it was being saved; setting the request back failed — needs a manual fix`, { request_id: id, reverted: false }, tapH);
-    return false;
+      if (!response.ok) {
+        if (response.status === 401) {
+          if (live()) setReauthNeeded(true);
+          return fail('Not saved — your sign-in has expired. Tap "Sign in again", then make the change again.');
+        }
+        if (response.status === 409) return fail("Request or time off changed. Refresh and check Requests and Setup.");
+        if (response.status === 404) return fail("Request changes are unavailable. Nothing was saved. Contact the scheduler.");
+        return response.status >= 500 || response.status === 408 ? unknown() :
+          fail("Request change refused. Refresh and check your access.");
+      }
+      const receipt = await response.json();
+      const r = receipt?.request, rows = receipt?.rows, dates = edit ? changes : before;
+      const expected = edit ? status : { approve:"approved", deny:"denied", revoke:"revoked" }[action];
+      if (receipt?.action !== action || !r || r.id !== id || r.status !== expected || r.surgeon_id !== surgeon_id ||
+          r.request_type !== request_type || r.start_date !== dates.start_date || r.end_date !== dates.end_date ||
+          r.reason !== dates.reason || (!edit && !r.reviewed_at) || (action === "deny" && r.review_note !== changes.review_note) ||
+          !Array.isArray(rows) || (action !== "revoke" && rows.length !== (affects ? 1 : 0)) ||
+          rows.some(t => !t?.id || t.person_id !== surgeon_id || t.kind !== request_type ||
+            (action === "revoke" ? !(t.start_date <= end_date && t.end_date >= start_date && t.start_date <= t.end_date) :
+             t.start_date !== dates.start_date || t.end_date !== dates.end_date ||
+             (changes.time_off_id != null && t.id !== changes.time_off_id)))) return unknown();
+      return receipt;
+    } catch { return unknown(); }
+  };
+
+  // Adopt only the committed rows. Retire reads sent before the write, then reconcile with the next read.
+  const adoptVacation = ({ action, request: r, rows }, req) => {
+    setVacRequests(prev => prev.map(q => q.id === r.id ? r : q));
+    if (!rows.length && action !== "revoke") return;
+    timeOffLoadSeqRef.current.del++;
+    const { surgeon_id: personId, request_type: kind, start_date: start, end_date: end } = r;
+    const label = kind === "nocall" ? "no-call" : "vacation";
+    if (action !== "revoke") {
+      const { id } = rows[0], oldStart = req.start_date, oldEnd = req.end_date;
+      setterFor(kind)(p => {
+        const keep = (p[personId] || []).filter(([s,e,key]) => key !== id &&
+          !(action === "edit" && key == null && s === oldStart && e === oldEnd));
+        return { ...p, [personId]: [...keep, [start,end,id]].sort(([a],[b]) => a.localeCompare(b)) };
+      });
+      if (action === "approve") logAudit(kind + ".add", `Added ${label} for ${req.surgeon_name}: ${start}${start !== end ? " → " + end : ""}`, { person_id: personId, kind, start, end });
+      else logAudit(kind + ".edit", `Changed ${label} for ${req.surgeon_name}: ${oldStart}→${oldEnd} to ${start}→${end}`, { person_id: personId, kind, oldStart, oldEnd, newStart:start, newEnd:end });
+    }
+    loadTimeOff(true);
   };
 
   // ─── Vacation Request: Approve ───
@@ -5133,14 +5107,7 @@ function CallSchedule() {
   const reqDecidingRef = useRef(new Set());
   const [reqDeciding, setReqDeciding] = useState({});
   const approveVacRequest = useCallback(async (req) => {
-    // This session, at the tap (review r5 fix-1 — H2's pattern, as the
-    // trade's accept), and its headers: after EVERY await below, a session
-    // change meanwhile stops the approval there, silently — no time_off row
-    // written (as the next account; or refused as anon, leaving an approved
-    // request with no time off, which the generator schedules over), no
-    // notice or e-mail, nothing said on the next session's screen. A request
-    // this tap already marked approved is set back to pending with the tap's
-    // headers (setBackRequest: logged and audited as this account if it can't be).
+    // Capture the account at the tap. A completed transaction needs no compensating write.
     if (reqDecidingRef.current.has(req.id)) return; // a second tap while this row's decision is out (the row says so)
     const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
     const live = () => sessionEpochRef.current === ep;
@@ -5156,42 +5123,10 @@ function CallSchedule() {
     reqDecidingRef.current.add(req.id); setReqDeciding(p => ({ ...p, [req.id]: "approve" }));
     try {
       const reviewerName = userProfile?.display_name || surgeons.find(s => s.id === mySurgeon)?.name || "A colleague";
-      // Fail-closed status write with a pending precondition — same pattern
-      // (and same reasons) as acceptTradeRequest: the old unchecked db.update
-      // let a 401/5xx/RLS failure write the vacation into time_off while the
-      // row stayed "pending" (re-approvable ≤60s later — and toAdd is a plain
-      // INSERT, so a re-approve created DUPLICATE time_off rows). Zero rows
-      // matched = already handled elsewhere (two-device race / withdrawn).
-      const approveRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${req.id}&status=eq.pending`, {
-        method: "PATCH",
-        headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
-        body: JSON.stringify({ status: "approved", reviewed_at: new Date().toISOString(), reviewed_by: reviewerName }),
-      });
-      if (!approveRes.ok) {
-        console.error("Vacation approve status write failed:", approveRes.status, await approveRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't approve the request — nothing was changed. Check your connection and try again.", "error");
-        return; // fail closed: no time_off write, no audit, no notifications
-      }
-      const approveRows = await approveRes.json().catch(() => []);
-      // (review r5 fix-1) another session now — while the status PATCH was
-      // out: no time_off row, no notice, nothing said in it; this tap's
-      // approval set back to pending (with the tap's headers).
-      if (!live()) {
-        if (Array.isArray(approveRows) && approveRows.length) await setBackRequest(req.id, "status=eq.approved", { status: "pending", reviewed_at: null, reviewed_by: null }, tapH, "Vacation approval",
-          { action: "request.approve_unapplied", summary: `Approval of ${req.surgeon_name}'s ${isNoCall ? "no-call" : "vacation"} request ${req.start_date} → ${req.end_date}` });
-        return;
-      }
-      if (!Array.isArray(approveRows) || approveRows.length === 0) {
-        showToast("This request was already handled or withdrawn — nothing was changed.", "error");
-        return; // realtime/60s poll will refresh the visible status
-      }
-      setVacRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: "approved" } : r));
-      // Said once it is approved, BEFORE the time off is written and anyone is
-      // notified — a failure of either toasts after this, so it is the message
-      // left on screen (the submits' order, sync-guards AA3). This session only.
+      const approval = await commitVacation(req, "approve", { reviewed_by: reviewerName }, tapH, live);
+      if (!approval || !live()) return;
+      adoptVacation(approval, req);
       showToast(`Approved — ${req.surgeon_name}'s ${isNoCall ? "no-call days" : "vacation"}, ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} to ${req.end_date}`}.`, "success");
-      // Auto-add to the right bucket: no-call requests go to noCallDays, vacations to vacations
-      toAdd(req.surgeon_id, isNoCall ? "nocall" : "vacation", req.start_date, req.end_date);
       logAudit("request.approve", `Approved ${req.surgeon_name}'s ${isNoCall ? "no-call" : "vacation"} request: ${req.start_date} → ${req.end_date}`, { request_id: req.id, surgeon_id: req.surgeon_id });
       const approveTargets = [...new Set([req.surgeon_id, ...schedulerAdminIds].filter(Boolean))];
       // Its dates in words (UX audit 2026-11-01 — helpers.js requestNoticeText / requestDates, guarded): the notice,
@@ -5221,26 +5156,10 @@ function CallSchedule() {
     reqDecidingRef.current.add(req.id); setReqDeciding(p => ({ ...p, [req.id]: "deny" }));
     try {
       const reviewerName = userProfile?.display_name || surgeons.find(s => s.id === mySurgeon)?.name || "A colleague";
-      // Fail-closed status write — same pattern as approve above (no bucket
-      // write on this path, but an unchecked failure still left the row
-      // pending: re-actionable, duplicate notifications/emails on re-deny).
-      const denyRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${req.id}&status=eq.pending`, {
-        method: "PATCH",
-        headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
-        body: JSON.stringify({ status: "denied", reviewed_at: new Date().toISOString(), reviewed_by: reviewerName, review_note: note }),
-      });
-      if (!denyRes.ok) {
-        console.error("Vacation deny status write failed:", denyRes.status, await denyRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't deny the request — nothing was changed. Check your connection and try again.", "error");
-        return;
-      }
-      const denyRows = await denyRes.json().catch(() => []);
-      if (!live()) { if (Array.isArray(denyRows) && denyRows.length) denyAudit(tapH); return; } // (review r5 fix-1) another session now: recorded as this account, nothing more
-      if (!Array.isArray(denyRows) || denyRows.length === 0) {
-        showToast("This request was already handled or withdrawn — nothing was changed.", "error");
-        return;
-      }
-      setVacRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: "denied", review_note: note } : r));
+      const denial = await commitVacation(req, "deny", { reviewed_by: reviewerName, review_note: note }, tapH, live);
+      if (!denial) return;
+      if (!live()) { denyAudit(tapH); return; }
+      adoptVacation(denial, req);
       showToast(`Denied — ${req.surgeon_name}'s ${kindLabel}, ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} to ${req.end_date}`}.`, "success"); // before the notice (as approve's)
       denyAudit();
       const denyTargets = [...new Set([req.surgeon_id, ...schedulerAdminIds].filter(Boolean))];
@@ -5771,9 +5690,9 @@ function CallSchedule() {
 
   const saveVacRequestEdit = useCallback(async () => {
     if (!editingVacReq) return;
-    // The request as it was (its old dates — what a set-back restores, and
-    // what an approved one's time off is moved from).
-    const req = vacRequests.find(r => r.id === editingVacReq.id);
+    // A poll may replace this request while the editor is open. Submit what the user actually saw.
+    if (editingVacReq.epoch != null && editingVacReq.epoch !== sessionEpochRef.current) return;
+    const req = editingVacReq.original || vacRequests.find(r => r.id === editingVacReq.id);
     // Only the requester or a scheduler (owner decision 2026-10-20 —
     // canChangeVacRequest): the gate behind ✎ Edit and its editor. Anyone
     // else's save (a stale render, an editor left open across an account
@@ -5798,55 +5717,14 @@ function CallSchedule() {
         return;
       }
     }
-    // This session, at the tap (review r5 fix-1 — as the approval): after
-    // the edit's PATCH, a session change meanwhile stops it there, silently —
-    // the approved vacation's time_off row is not moved (as the next account,
-    // or refused as anon: the request's dates and the time off then disagree),
-    // nothing said; the request's edit is set back to its old dates and reason
-    // with the tap's headers — only from the dates this tap wrote.
     const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
     const live = () => sessionEpochRef.current === ep;
     try {
-      const updates = { start_date: editingVacReq.start_date, end_date: editingVacReq.end_date, reason: editingVacReq.reason };
-      const move = req.status === "approved" && (req.start_date !== updates.start_date || req.end_date !== updates.end_date);
-      const applyDates = move && await toEdit(req.surgeon_id, req.request_type === "nocall" ? "nocall" : "vacation",
-        req.start_date, req.end_date, updates.start_date, updates.end_date);
-      if (!live() || (move && !applyDates)) return;
-      const expected = move ? `&status=eq.approved&start_date=eq.${req.start_date}&end_date=eq.${req.end_date}` : "";
-      // A scheduler's approved date correction must still match the lookup. A
-      // is the pending list's, and their list can be a minute behind an
-      // approval: an approved request is never rewritten under its time off).
-      // The rows-affected check still catches a request withdrawn/deleted (or
-      // reviewed) meanwhile (and RLS zero-row no-ops). Abort BEFORE touching the
-      // time_off bucket, else the bucket carries new dates while the request
-      // records the old ones.
-      const editRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${editingVacReq.id}${isScheduler ? expected : "&status=eq.pending"}`, {
-        method: "PATCH",
-        headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
-        body: JSON.stringify(updates),
-      });
-      if (!editRes.ok) {
-        console.error("Vacation edit write failed:", editRes.status, await editRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't save the changes — nothing was changed. Check your connection and try again.", "error");
-        return;
-      }
-      const editRows = await editRes.json().catch(() => []);
-      if (!live()) { // (review r5 fix-1) another session now
-        const summary = `Edit of ${req ? req.surgeon_name + "'s request" : "request " + editingVacReq.id} to ${updates.start_date} → ${updates.end_date}`;
-        if (Array.isArray(editRows) && editRows.length) {
-          if (req) await setBackRequest(editingVacReq.id, `start_date=eq.${updates.start_date}&end_date=eq.${updates.end_date}`, { start_date: req.start_date, end_date: req.end_date, reason: req.reason ?? null }, tapH, "Vacation request edit", { action: "request.edit_unapplied", summary });
-          else { console.error("Vacation request edit abandoned (the session changed while it was being saved); its old dates are unknown here, so it could NOT be set back:", editingVacReq.id); logAudit("request.edit_unapplied", `${summary} — NOT applied: the session changed while it was being saved; it could not be set back — needs a manual fix`, { request_id: editingVacReq.id, reverted: false }, tapH); }
-        }
-        return;
-      }
-      if (!Array.isArray(editRows) || editRows.length === 0) {
-        showToast(move ? "Request changed or was removed. Refresh and check its dates." : isScheduler ? "This request no longer exists — nothing was changed." : "This request was already reviewed or withdrawn — nothing was changed.", "error");
-        return;
-      }
-      setVacRequests(prev => prev.map(r => r.id === editingVacReq.id ? { ...r, ...updates } : r));
-      const saved = !move || await applyDates();
-      if (!live()) return;
-      if (saved) showToast("Changes saved.", "success");
+      const updates = { start_date: editingVacReq.start_date, end_date: editingVacReq.end_date, reason: editingVacReq.reason ?? "" };
+      const edit = await commitVacation(req, "edit", updates, tapH, live);
+      if (!edit || !live()) return;
+      adoptVacation(edit, req);
+      showToast("Changes saved.", "success");
       setEditingVacReq(null);
     } catch(e) { console.error("Edit vacation error:", e); if (live()) showToast("Couldn't save the changes — check your connection and try again.", "error"); }
   }, [editingVacReq, vacRequests, isScheduler, canChangeVacRequest, vacations, noCallDays]);
@@ -5856,49 +5734,14 @@ function CallSchedule() {
     const isNoCall = req.request_type === "nocall";
     const kindLabel = isNoCall ? "no-call days" : "vacation";
     if (!confirm(`Revoke ${req.surgeon_name}'s approved ${kindLabel} ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} → ${req.end_date}`}? This will remove it from the schedule.`)) return;
-    // This session, at the tap (review r5 fix-1 — as the approval): after the
-    // revoke's status PATCH, a session change meanwhile stops it there,
-    // silently — the time_off row is not deleted (as the next account; or
-    // refused as anon, leaving a revoked request whose vacation still blocks
-    // the surgeon), no notice, nothing said; this tap's revoke is set back to
-    // approved with the tap's headers (only from the 'revoked' it wrote).
     const ep = sessionEpochRef.current, tapH = dbAuthHeaders();
     const live = () => sessionEpochRef.current === ep;
     try {
-      // Fail-closed status write with an APPROVED precondition. The most
-      // consequential of the four: unchecked, a failed status write here still
-      // DELETED the time_off entry while the row kept saying "approved" — the
-      // record shows an approved vacation that no longer exists, and the
-      // generator (which reads time_off) will schedule that surgeon during a
-      // vacation they believe is approved. The N10 failure mode by another
-      // road — and it lands on a person, not just a table.
-      const revokeRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${req.id}&status=eq.approved`, {
-        method: "PATCH",
-        headers: { ...tapH, "Content-Type": "application/json", Prefer: "return=representation" },
-        body: JSON.stringify({ status: "revoked", reviewed_at: new Date().toISOString() }),
-      });
-      if (!revokeRes.ok) {
-        console.error("Vacation revoke status write failed:", revokeRes.status, await revokeRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't revoke the vacation — nothing was changed. Check your connection and try again.", "error");
-        return; // fail closed: the time_off entry stays; record and reality agree
-      }
-      const revokeRows = await revokeRes.json().catch(() => []);
-      if (!live()) { // (review r5 fix-1) another session now: set back to approved (the time off still holds it)
-        if (Array.isArray(revokeRows) && revokeRows.length) await setBackRequest(req.id, "status=eq.revoked", { status: "approved", reviewed_at: req.reviewed_at ?? null }, tapH, "Vacation revoke",
-          { action: "request.revoke_unapplied", summary: `Revoke of ${req.surgeon_name}'s approved ${isNoCall ? "no-call" : "vacation"} ${req.start_date} → ${req.end_date}` });
-        return;
-      }
-      if (!Array.isArray(revokeRows) || revokeRows.length === 0) {
-        showToast("This vacation is no longer approved (already revoked or changed) — nothing was changed.", "error");
-        return;
-      }
-      setVacRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: "revoked" } : r));
-      // Before the time off and the notice (as approve's) — so it claims only the revoke: the time off's removal can
-      // still fail after it, and its own toast says so (review fix 2026-10-19: it read "…, is off the schedule.").
+      const revocation = await commitVacation(req, "revoke", {}, tapH, live);
+      if (!revocation || !live()) return;
+      adoptVacation(revocation, req);
       showToast(`Revoked — ${req.surgeon_name}'s ${kindLabel}, ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} to ${req.end_date}`}.`, "success");
-      // Remove from the bucket it landed in — whatever overlaps the request's days, since its time off may have been
-      // changed since the approval (toRemoveRequested, 2026-11-02); not waited for: the notice goes out at once
-      toRemoveRequested(req.surgeon_id, isNoCall ? "nocall" : "vacation", req.start_date, req.end_date, req.surgeon_name);
+      toRemoveRequested(req.surgeon_id, isNoCall ? "nocall" : "vacation", req.start_date, req.end_date, req.surgeon_name, revocation.rows);
       const revokeTargets = [...new Set([req.surgeon_id, ...schedulerAdminIds].filter(Boolean))];
       // The notice carries surgeon_id like approve's and deny's: the bell shows
       // a member only notices whose data names them, so with {} the person
@@ -5910,12 +5753,8 @@ function CallSchedule() {
       // vacation_revoked, under each person's vacation e-mail setting; `message`
       // is what a server before v18 prints. The sentence says nothing about the
       // schedule (review of QW5, 2026-11-02): "those days are back on the call
-      // schedule" could be false — the time off's removal can fail, or match no
-      // row once its dates were changed in Mine or Setup; other time off can
-      // still cover the days; some can be past — and a revoke puts nobody on
-      // call. Nor does the notice wait for the removal: it goes out at once, as
-      // before. A cached helpers.js from before "revoked" (it answers without
-      // the verb) gets the old words, as one with no requestNoticeText at all.
+      // schedule" could be false. Other time off can cover the days and a
+      // revoke puts nobody on call. Cached helpers without the verb get the old words.
       const revokedBy = userProfile?.display_name || surgeons.find(s => s.id === mySurgeon)?.name || "";
       const said = typeof requestNoticeText === "function" ? requestNoticeText("revoked", req, { by: revokedBy, today: fmt(new Date()) }) : "";
       const revokeMsg = /\brevoked\b/.test(said) ? said : `${req.surgeon_name}'s ${kindLabel} ${req.start_date} → ${req.end_date} was revoked`;
@@ -15986,7 +15825,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                             )}
                             {r.surgeon_id === mySurgeon && !isScheduler && <span style={{marginLeft:"auto",fontSize:12,color:"var(--ui-weekend)",fontWeight:600,background:"var(--ui-weekendBg)",padding:"2px 8px",borderRadius:4,border:"1px solid #e8d090"}}>Pending review</span>}
                             {canChangeVacRequest(r) && <>
-                              <button onClick={()=>setEditingVacReq({id:r.id,start_date:r.start_date,end_date:r.end_date,reason:r.reason||""})} style={{background:"none",border:"1px solid #d0d8e0",color:"#5a6a78",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>✎ Edit</button>
+                              <button onClick={()=>setEditingVacReq({id:r.id,start_date:r.start_date,end_date:r.end_date,reason:r.reason||"",original:r,epoch:sessionEpochRef.current})} style={{background:"none",border:"1px solid #d0d8e0",color:"#5a6a78",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>✎ Edit</button>
                               <button onClick={()=>deleteVacRequest(r.id)} style={{background:"none",border:"1px solid #e0c0c0",color:"#904040",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>Withdraw</button>
                             </>}
                           </div>
@@ -16056,7 +15895,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                               <span style={{fontSize:11,color:"#5f6e7b",marginLeft:"auto"}}>{stampText(r.reviewed_at)}</span>
                               {isScheduler && r.status==="approved" && (
                                 <>
-                                  <button onClick={()=>setEditingVacReq({id:r.id,start_date:r.start_date,end_date:r.end_date,reason:r.reason||""})} style={{background:"none",border:"1px solid #d0d8e0",color:"#5a6a78",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>✎ Edit</button>
+                                  <button onClick={()=>setEditingVacReq({id:r.id,start_date:r.start_date,end_date:r.end_date,reason:r.reason||"",original:r,epoch:sessionEpochRef.current})} style={{background:"none",border:"1px solid #d0d8e0",color:"#5a6a78",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>✎ Edit</button>
                                   <button onClick={()=>revokeApprovedVac(r)} style={{background:"none",border:"1px solid #e0c0c0",color:"#904040",borderRadius:5,padding:"2px 8px",fontSize:10,cursor:"pointer",fontFamily:font}}>↩ Revoke</button>
                                 </>
                               )}
