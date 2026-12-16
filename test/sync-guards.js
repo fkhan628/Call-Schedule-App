@@ -23312,8 +23312,10 @@ await (async () => {
   };
   // (changed ON PURPOSE 2026-12-05, release E: each handler then wires the printed page's toolbar — wirePrintWindow, a
   // no-op here; XE3 runs the real one — under the CSP its inline handlers don't run)
-  const calBtn = btnZ("startYear: printStartYear,", "printStartYear, printStartMonth, printNumMonths, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, wirePrintWindow = () => {}");
-  const prevBtn = btnZ("const previewMondays = Object.keys(previewSchedule).sort();", "previewSchedule, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, parse, addD, wirePrintWindow = () => {}");
+  // (changed ON PURPOSE 2026-12-15, Graphite: each handler runs its document through themePrint, which recolours the
+  // sheet's own <style> block only — the identity here, so these documents stay main's; TH5 pins the real one)
+  const calBtn = btnZ("startYear: printStartYear,", "printStartYear, printStartMonth, printNumMonths, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, wirePrintWindow = () => {}, themePrint = (h) => h");
+  const prevBtn = btnZ("const previewMondays = Object.keys(previewSchedule).sort();", "previewSchedule, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, parse, addD, wirePrintWindow = () => {}, themePrint = (h) => h");
   const press = (btn, env) => {
     const r = { docs: [], opened: 0, closed: 0, alerts: [], errors: [] };
     const win = { document: { open: () => {}, write: (h) => r.docs.push(String(h)), close: () => { r.closed++; } } };

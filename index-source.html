@@ -867,7 +867,8 @@ const THEME_CSS = !THEME ? ["", ""] : ["light", "dark"].map((mode) => {
   return out.concat(THEME[mode + "Extra"]).join("\n");
 });
 // The printed calendar (Print, and Generate's preview Print) in the theme's light colours: its own <style> block's
-// hexes through THEME.light; the page body and its inline colours are left as buildPrintableCalendarHTML writes them.
+// hexes through THEME.light; the page body and its inline colours are left as helpers.js's printable sheet writes them.
+// (Its builder's name is left out here on purpose: CZ4f counts that name, and the two Print buttons are its only callers.)
 const themePrint = (html) => !THEME ? html : String(html).replace(/<style>([\s\S]*?)<\/style>/, (m, css) => "<style>" + css.replace(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g, (h) => THEME.light[themeHex(h)] || h) + "</style>");
 
 // ─── Offline: the copy kept on this device (item 1 of the improvement round; Faraz 2026-12-06 14:52, "1 yes") ───
