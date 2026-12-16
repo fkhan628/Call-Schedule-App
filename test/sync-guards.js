@@ -13198,7 +13198,9 @@ console.log("\nAT. A trade waiting on your answer");
   check("A7 Setup, week edits and paint share one APP call writer. Both reads guard adoption",
     !!make && (html.match(/appCalls\.save\(/g)||[]).length === 2 && (html.match(/appCalls\.beginRead\(\)/g)||[]).length === 2);
   if (make) {
-    const q = make(epoch, {current:null}, data => {shown = data;});
+    const writer = make(epoch, {current:null}, data => {shown = data;});
+    const labels = { day: d => d === sun ? "Sun Dec 20" : d, code: id => ({a1:"MA", a2:"SJ", a3:"MS", a4:"KMB"})[id] };
+    const q = { ...writer, save: (base, next, retry) => writer.save(base, next, retry, labels) };
     const late = q.beginRead(), one = q.save({}, first), two = q.save(first, both);
     await new Promise(r => setImmediate(r));
     const waiting = writes === 1 && reads === 1 && !!release && !q.canReset();
@@ -13214,7 +13216,7 @@ console.log("\nAT. A trade waiting on your answer");
     check("A7 another device changed Sunday between read and write. Only Friday is cleared",
       merged.ok && writes === 4 && !row.data[fri] && row.data[sat] === "a2" && row.data[sun] === "a3");
     const clash = await q.save({}, {[sun]:"a4"});
-    check("A7 a conflicting assignment is kept and the editor gets the date", clash.error?.includes(sun) && writes === 4 && row.data[sun] === "a3");
+    check("A7 a conflicting assignment is kept and the editor gets the date", clash.error?.includes("Sun Dec 20") && writes === 4 && row.data[sun] === "a3");
     lost = retry = true;
     const retried = await q.save(row.data, {...row.data,[fri]:"a1"}, true);
     check("A7 retry after a lost reply confirms the commit without a second write", retried.ok && writes === 5 && !retry);
@@ -13245,7 +13247,7 @@ const tellA7 = (src.replace(/\r/g, "").match(/  function tellWeekEdits\([\s\S]*?
   const rmBody = arrowBody("const rmAppShift = (ds) => {", "(ds) => {");
   const paintBody = arrowBody("const commitAppPaint = async (draft) => {", "async (draft) => {");
   const saveBody = arrowBody("const saveAppShifts = async (next, said, done) => {", "async (next, said, done) => {"); // (changed ON PURPOSE 2026-11-02, DD4: + Assign's saved line, said once it has saved)
-  const ENV = "appCalls, appShiftsLoaded, appShifts, appDate, appPerson, showToast, setAppShifts, saveAppShifts, logAudit, nameOf, setAppDate, supabase, APP_SHIFTS_NOT_LOADED, setSaveError, setSaveStatus, sessionEpochRef, confirm"; // (22/n: saveAppShifts / commitAppPaint read the session at the call — review r5 fix-1)
+  const ENV = "appCalls, appCallLabels, appShiftsLoaded, appShifts, appDate, appPerson, showToast, setAppShifts, saveAppShifts, logAudit, nameOf, setAppDate, supabase, APP_SHIFTS_NOT_LOADED, setSaveError, setSaveStatus, sessionEpochRef, confirm"; // (22/n: saveAppShifts / commitAppPaint read the session at the call — review r5 fix-1)
   // (Changed ON PURPOSE 2026-11-02, DD2: the APP ✕ asks first — confirm, answered OK here; DD2 runs the question and its Cancel.)
   const mk = (body) => { try { return body ? vm.runInContext(`(function (env) { const { ${ENV} } = env; return (${body}); })`, sandbox) : null; } catch (ex) { return null; } };
   const mkAdd = mk(addSrc), mkRm = mk(rmBody), mkPaint = mk(paintBody), mkSave = mk(saveBody);
@@ -13350,11 +13352,12 @@ const tellA7 = (src.replace(/\r/g, "").match(/  function tellWeekEdits\([\s\S]*?
   check("AB3 the APP card disables + Assign and Paint Month until the row loads, and says why",
     count("disabled={!appShiftsLoaded}") === 1 && count("disabled={!appShiftsLoaded || !appPerson}") === 1 && count("⚠ {APP_SHIFTS_NOT_LOADED}") === 1);
   {
-    const s1 = envAB(true, {appCalls:{save:async () => ({error:"denied"})}});
+    const unconfirmed = "Couldn't confirm APP changes for Tue Oct 27 (MS).";
+    const s1 = envAB(true, {appCalls:{save:async () => ({error:unconfirmed})}});
     const s2 = envAB(true, {appCalls:{save:async () => {throw new TypeError("Failed to fetch");}}});
     if (mkSave) { await mkSave(s1.env)({}); await mkSave(s2.env)({}); }
     check("AB3 a failed APP save toasts (it only set a status line before) — for an error result and for a thrown request",
-      !!mkSave && /Couldn't save APP shifts/.test(s1.rec.toasts.join(" ")) && /Couldn't save APP shifts/.test(s2.rec.toasts.join(" ")), JSON.stringify([s1.rec.toasts, s2.rec.toasts]));
+      !!mkSave && s1.rec.toasts.join() === unconfirmed && /Couldn't save APP shifts/.test(s2.rec.toasts.join(" ")), JSON.stringify([s1.rec.toasts, s2.rec.toasts]));
   }
 }
 
@@ -19872,7 +19875,7 @@ await (async () => {
         bad.length === 0 && none.calls.length === 0 && none.resets.length === 0, bad.join(" | "));
     }
     // saveAppShifts (the real one, today's and 3200f94's): the line once saved
-    const SA = "appCalls, appShifts, supabase, setSaveError, setSaveStatus, showToast, setTimeout, sessionEpochRef, console";
+    const SA = "appCalls, appCallLabels, appShifts, supabase, setSaveError, setSaveStatus, showToast, setTimeout, sessionEpochRef, console";
     const saN = compileD(SA, fnOf("async (next, said, done) => {", cutD("  const saveAppShifts = async (next, said, done) => {", "\n  };")), "dd-saveapp.js"), saO = compileD(SA, fnOf("async (next) => {", OLD.saveAppShifts), "dd-saveapp-old.js");
     if (!saN || !saO) check("DD4 saveAppShifts (today's and 3200f94's) is extractable and compiles", false, JD({ now: !!saN, old: !!saO }));
     else {
@@ -19890,15 +19893,49 @@ await (async () => {
       // A7 intentionally replaces 3200f94's generic toast. A conflict names the affected date.
       // An opaque error or throw must still give a useful next step, with no object or success line.
       const fallback = "Couldn't save APP shifts — Check the schedule and try again.";
-      const detail = "APP call changed elsewhere on 2026-11-05. Check the latest assignment before retrying.";
+      const detail = "Thu Nov 5 was changed on another device (now MA). Your change to MS wasn't saved.";
       const conflict = await runSA(saN, [MAP, LINE], { detail }), lateFail = await runSA(saN, [MAP, LINE], { fails: true, signOut: true });
       check("DD4 saveAppShifts gives the supplied success line only on success, a safe fallback for opaque errors, and the date on conflict. A changed session stays silent",
         JD(ok.toasts) === JD([[LINE, "success"]]) && rest(ok) === rest(okO) && JD(plain) === JD(okO)
           && [fail, threw, conflict].every(r => rest(r) === rest(failO))
           && [fail, threw].every(r => JD(r.toasts) === JD([[fallback, "error"]]))
-          && JD(conflict.toasts) === JD([["Couldn't save APP shifts — " + detail, "error"]])
+          && JD(conflict.toasts) === JD([[detail, "error"]])
           && [gone, lateFail].every(r => !r.toasts.length && !r.status.length && !r.errs.length),
         JD({ ok, plain, fail, threw, conflict, gone, lateFail }));
+      // A7b: pass the actual per-save labels through the real queue, including the Retry prompt.
+      const labels = cutD("  const appCallLabels = {", "\n  };");
+      const writer = nsrcD.match(/function createAppCalls\([\s\S]*?\n\}/);
+      const makeLabels = compileD("Date, aMap", labels && "({" + labels + "})", "dd-app-labels.js");
+      const makeWriter = compileD("SUPABASE_URL, fetch, dbAuthHeaders, confirm", writer && writer[0], "dd-app-writer.js");
+      check("DD4 APP writer and per-save labels are extractable", !!makeLabels && !!makeWriter);
+      if (makeWriter) {
+        const appCallLabels = makeLabels?.({ Date: DateD, aMap: Object.fromEntries(APPSD.map(a => [a.id, a])) });
+        const date = "2026-10-27", jan = "2027-01-08", draft = { [date]: "a3" };
+        const run = async (appShifts, next, stored) => {
+          const ep = { current: 1 }, out = { toasts: [], prompts: [], writes: 0 };
+          const fetch = async (_, opts) => {
+            if (opts.method) out.writes++;
+            return { ok: !!stored, json: async () => [{data:stored, updated_at:"2026-10-26T20:00:00Z"}] };
+          };
+          const appCalls = makeWriter({ SUPABASE_URL:"mock", fetch, dbAuthHeaders:()=>({}), confirm:m=>{out.prompts.push(m);return false;} })(ep, {current:null}, ()=>{});
+          await saN({ appCalls, appCallLabels, appShifts, sessionEpochRef:ep, setSaveError(){}, setSaveStatus(){}, setTimeout(){}, showToast:(m,t)=>out.toasts.push([m,t]) })(next);
+          return out;
+        };
+        const clash = await run({}, draft, { [date]:"a1" }), empty = await run({[date]:"a2"}, draft, {});
+        const clear = await run({[date]:"a2"}, {}, {[date]:"gone-id"});
+        const refused = message => ({ toasts:[[message,"error"]], prompts:[], writes:0 });
+        check("DD4 APP conflict names the day, current APP and intended edit, even for an empty shift or a missing roster entry",
+          JD(clash) === JD(refused("Tue Oct 27 was changed on another device (now MA). Your change to MS wasn't saved."))
+          && JD(empty) === JD(refused("Tue Oct 27 was changed on another device (now unassigned). Your change to MS wasn't saved."))
+          && JD(clear) === JD(refused("Tue Oct 27 was changed on another device (now an unlisted APP). Your removal of SJ wasn't saved.")), JD({clash,empty,clear}));
+        const batch = await run({[date]:"a2", [jan]:"a1"}, draft, {[date]:"a2", [jan]:"a3"});
+        check("DD4 a conflict on the second date keeps both unsaved edits in the message, with no write or retry",
+          JD(batch) === JD(refused("Fri Jan 8, 2027 was changed on another device (now MS). These changes weren't saved — Tue Oct 27 (MS), Fri Jan 8, 2027 (remove MA).")), JD(batch));
+        const failed = await run({[date]:"a2", [jan]:"a1"}, draft, null);
+        const line = "Couldn't confirm APP changes for Tue Oct 27 (MS), Fri Jan 8, 2027 (remove MA).";
+        check("DD4 unconfirmed APP changes and Retry show codes, removals and the year when needed",
+          JD(failed) === JD({ ...refused(line), prompts:[line + "\n\nRetry? Cancel stops retrying. Check the saved schedule before re-entering."] }), JD(failed));
+      }
     }
     // addAppShift hands saveAppShifts its line (the real one, DD2's way)
     const ENVA2 = "appShiftsLoaded, appShifts, appDate, appPerson, showToast, setAppShifts, saveAppShifts, logAudit, nameOf, setAppDate, APP_SHIFTS_NOT_LOADED, confirm, Date";

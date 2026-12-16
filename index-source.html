@@ -931,11 +931,11 @@ function createAppCalls(epoch, job, display) {
       if (row?.data && typeof row.data === "object") display(row.data);
     };
   };
-  const save = (base, next, retry) => {
+  const save = (base, next, retry, { day, code }) => {
     const ep = epoch.current, blocked = busy(), live = () => !blocked && epoch.current === ep && !busy();
     const dates = [...new Set([...Object.keys(base), ...Object.keys(next)])].filter(d => base[d] !== next[d]);
     const url = SUPABASE_URL + "/rest/v1/app_shifts_data";
-    const list = dates.map(d => d + " → " + (next[d] || "clear")).join(", ");
+    const list = dates.map(d => day(d) + " (" + (next[d] ? code(next[d]) : "remove " + code(base[d])) + ")").join(", ");
     const request = async (suffix, init) => {
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15000);
       try {
@@ -952,7 +952,7 @@ function createAppCalls(epoch, job, display) {
     q.pending++;
     revision++;
     const run = async () => {
-      const failure = "Couldn't confirm APP changes for " + list;
+      const failure = "Couldn't confirm APP changes" + (list ? " for " + list : "") + ".";
       while (live()) {
         try {
           for (let n = 0; n < 3 && live(); n++) {
@@ -965,8 +965,12 @@ function createAppCalls(epoch, job, display) {
             q.last = stored;
             const data = { ...stored };
             for (const d of dates) {
-              if (stored[d] !== base[d] && stored[d] !== next[d])
-                return { error:"APP call changed elsewhere on " + d + ". Check the latest assignment before retrying. Draft " + list };
+              if (stored[d] !== base[d] && stored[d] !== next[d]) {
+                const now = stored[d] ? code(stored[d]) : "unassigned";
+                const edit = next[d] ? "change to " + code(next[d]) : "removal of " + code(base[d]);
+                const unsaved = dates.length === 1 ? "Your " + edit + " wasn't saved." : "These changes weren't saved — " + list + ".";
+                return { error: day(d) + " was changed on another device (now " + now + "). " + unsaved };
+              }
               if (next[d]) data[d] = next[d]; else delete data[d];
             }
             if (row && dates.every(d => stored[d] === next[d])) return { ok:true };
@@ -7073,6 +7077,12 @@ function CallSchedule() {
     toClearAll("vacation");
   };
 
+  // Pass this render's labels with the edit. The queue outlives roster changes.
+  const appCallLabels = {
+    day: ds => typeof rangeDayLabel === "function" ? rangeDayLabel(ds, fmt(new Date())) : parse(ds).toDateString(),
+    code: id => aMap[id]?.name || "an unlisted APP",
+  };
+
   // APP shifts persist to their own table (app_shifts_data), gated by
   // can_assign_apps — so an APP lead can save them without schedule-write
   // permission, and an APP assigner can never touch the schedule blob.
@@ -7082,16 +7092,16 @@ function CallSchedule() {
   // assignment was saved — once it has; a failure says so instead.
   const saveAppShifts = async (next, said, done) => {
     const ep = sessionEpochRef.current;
-    const fallback = "Check the schedule and try again.";
+    const fallback = "Couldn't save APP shifts — Check the schedule and try again.";
     let result;
-    try { result = await appCalls.save(appShifts, next, true); }
+    try { result = await appCalls.save(appShifts, next, true, appCallLabels); }
     catch { result = { error: fallback }; }
     if (sessionEpochRef.current !== ep) return;
     if (result.error) {
       setSaveError(true);
       setSaveStatus("⚠ APP shift save failed");
       const detail = typeof result.error === "string" && result.error.trim() ? result.error : fallback;
-      showToast("Couldn't save APP shifts — " + detail, "error");
+      showToast(detail, "error");
     } else {
       setSaveStatus("APP shifts saved");
       setTimeout(() => { if (sessionEpochRef.current === ep) setSaveStatus(""); }, 1500);
@@ -7149,7 +7159,7 @@ function CallSchedule() {
       else { if (ds in next) clears++; delete next[ds]; }
     }
     try {
-      const result = await appCalls.save(appShifts, next, false);
+      const result = await appCalls.save(appShifts, next, false, appCallLabels);
       if (result.error) return { ok:false, error:result.error };
       const here = sessionEpochRef.current === ep;
       logAudit("app_shift.paint",

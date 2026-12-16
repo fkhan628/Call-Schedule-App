@@ -7730,8 +7730,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       // delete reads isScheduler and lists it; run here as the scheduler: id-only, as before)
       delVac: fnX("confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, setVacRequests, sessionEpochRef, vacRequests, canChangeVacRequest, userProfile, isScheduler", cbody("deleteVacRequest", "[vacRequests, canChangeVacRequest, userProfile, isScheduler]")),
       clearReviewed: fnX("confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, setVacRequests, sessionEpochRef", cbody("clearReviewedRequests", "[]")),
-      saveApp: fnX("appCalls, appShifts, setSaveError, setSaveStatus, showToast, setTimeout, sessionEpochRef", decl("saveAppShifts", "\n  };\n")),
-      paintApp: fnX("appCalls, appShiftsLoaded, appShifts, APP_SHIFTS_NOT_LOADED, logAudit, sessionEpochRef, dbAuthHeaders", decl("commitAppPaint", "\n  };\n")),
+      saveApp: fnX("appCalls, appCallLabels, appShifts, setSaveError, setSaveStatus, showToast, setTimeout, sessionEpochRef", decl("saveAppShifts", "\n  };\n")),
+      paintApp: fnX("appCalls, appCallLabels, appShiftsLoaded, appShifts, APP_SHIFTS_NOT_LOADED, logAudit, sessionEpochRef, dbAuthHeaders", decl("commitAppPaint", "\n  };\n")),
       paintTO: fnX("USE_TIME_OFF, userProfile, db, logAudit, loadTimeOff, sessionEpochRef, dbAuthHeaders", decl("commitTimeOffPaint", "\n  };\n")),
       dayTap: fnX("appDayOffLoaded, showToast, appDayOffRef, dayOffId, setAppDayOff, dayOffDirtyRef, dayOffEpochRef, sessionEpochRef, dayOffPendingAuditRef, nameOf, dayOffSaveTimerRef, clearTimeout, setTimeout, enqueueDayOffSave", decl("toggleAppDayOff", "\n  };\n")),
       daySave: fnX("dayOffSaveChainRef, dayOffDirtyRef, dayOffEpochRef, sessionEpochRef, dbAuthHeaders, dayOffPendingAuditRef, supabase, appDayOffRef, dayOffLastWriteTsRef, logAudit, scheduleDayOffRetry, setSaveError, setSaveStatus, setTimeout, console, showToast, dayOffInFlightRef, setAppDayOff, dayOffHeldRowRef, adoptDayOffRow", decl("enqueueDayOffSave", "\n  };\n")),
@@ -7834,7 +7834,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       };
       const create = callsX({ fetch, SUPABASE_URL: BASE, dbAuthHeaders: r.hdr, AbortController,
         setTimeout: r.setTimeout, clearTimeout: r.clearTimeout, confirm: () => false });
-      return { appShifts, appCalls: create(r.ep, { current: null }, r.mark("appShifts")), sessionEpochRef: r.ep };
+      const appCallLabels = { day: () => "Wed Jan 9, 2030", code: id => id === "a2" ? "SJ" : "MA" };
+      return { appShifts, appCallLabels, appCalls: create(r.ep, { current: null }, r.mark("appShifts")), sessionEpochRef: r.ep };
     };
     const appWrites = (...runs) => runs.every(v => v.writes.join() === "PATCH app_shifts_data Bearer TOK_A" && !v.late.length);
     add("saveApp", "saveAppShifts: no success, failure or callback on the next session's screen", async (r, fail) => {
@@ -7842,7 +7843,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       const save = H.saveApp({ ...env, setSaveError: r.mark("saveError"), setSaveStatus: r.say("status"), showToast: r.say("toast"), setTimeout: r.setTimeout });
       await save({ ...env.appShifts, "2030-01-09": "a2" }, "Assigned", r.say("done"));
     }, (x, x0, f, f0, { xs }) => appWrites(x, xs, f, x0, f0) && x0.early.includes("status: APP shifts saved") && x0.early.includes("done: true")
-      && f0.early.some(k => /^toast: Couldn't save APP shifts/.test(k)) && f0.early.includes("done: false"));
+      && f0.early.includes("toast: Couldn't confirm APP changes for Wed Jan 9, 2030 (SJ).") && f0.early.includes("done: false"));
     add("paintApp", "APP painter: no display in the next session, audit under the original account only after success", async (r, fail) => {
       const paint = H.paintApp({ ...appEnv(r, fail), appShiftsLoaded: true, APP_SHIFTS_NOT_LOADED: "not loaded", logAudit: r.logAudit, dbAuthHeaders: r.hdr });
       const result = await paint({ "2030-01-09": "a2" });
