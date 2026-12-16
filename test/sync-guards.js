@@ -19878,7 +19878,7 @@ await (async () => {
     else {
       const runSA = async (fn, args, o = {}) => {
         const r = { toasts: [], status: [], errs: [], upserts: [] }, ep = { current: 1 };
-        const supabase = { from: () => ({ upsert: async (row) => { r.upserts.push(row.data); if (o.signOut) ep.current++; if (o.throws) throw new TypeError("Failed to fetch"); return { error: o.fails ? { code: "42501" } : null }; } }) };
+        const supabase = { from: () => ({ upsert: async (row) => { r.upserts.push(row.data); if (o.signOut) ep.current++; if (o.throws) throw new TypeError("Failed to fetch"); return { error: o.fails ? { code: "42501" } : o.detail || null }; } }) };
         await fn({supabase, appShifts:{}, appCalls:{save:(_,data)=>supabase.from().upsert({data})},
           setSaveError: (v) => r.errs.push(v), setSaveStatus: (v) => r.status.push(v), showToast: (m, t) => r.toasts.push([String(m), t || "info"]), setTimeout: () => {}, sessionEpochRef: ep, console: { error() {} } })(...args);
         return r;
@@ -19887,9 +19887,18 @@ await (async () => {
       const ok = await runSA(saN, [MAP, LINE]), okO = await runSA(saO, [MAP]), plain = await runSA(saN, [MAP]);
       const fail = await runSA(saN, [MAP, LINE], { fails: true }), failO = await runSA(saO, [MAP], { fails: true }), threw = await runSA(saN, [MAP, LINE], { throws: true }), gone = await runSA(saN, [MAP, LINE], { signOut: true });
       const rest = (r) => JD([r.status, r.errs, r.upserts]);
-      check("DD4 saveAppShifts (the real one) says the line it is handed once the APP map has saved, after 3200f94's \"APP shifts saved\"; a failed save says only 3200f94's \"Couldn't save APP shifts …\"; after a session change nothing; with no line (the week editor, the ✕) exactly 3200f94",
-        JD(ok.toasts) === JD([[LINE, "success"]]) && rest(ok) === rest(okO) && JD(plain) === JD(okO) && JD(fail) === JD(failO) && /^Couldn't save APP shifts/.test((fail.toasts[0] || [""])[0]) && threw.toasts.length === 1 && !/Assigned/.test(JD(threw.toasts)) && gone.toasts.length === 0,
-        JD({ ok: ok.toasts, plain: plain.toasts, fail: fail.toasts, threw: threw.toasts, gone: gone.toasts }));
+      // A7 intentionally replaces 3200f94's generic toast. A conflict names the affected date.
+      // An opaque error or throw must still give a useful next step, with no object or success line.
+      const fallback = "Couldn't save APP shifts — Check the schedule and try again.";
+      const detail = "APP call changed elsewhere on 2026-11-05. Check the latest assignment before retrying.";
+      const conflict = await runSA(saN, [MAP, LINE], { detail }), lateFail = await runSA(saN, [MAP, LINE], { fails: true, signOut: true });
+      check("DD4 saveAppShifts gives the supplied success line only on success, a safe fallback for opaque errors, and the date on conflict. A changed session stays silent",
+        JD(ok.toasts) === JD([[LINE, "success"]]) && rest(ok) === rest(okO) && JD(plain) === JD(okO)
+          && [fail, threw, conflict].every(r => rest(r) === rest(failO))
+          && [fail, threw].every(r => JD(r.toasts) === JD([[fallback, "error"]]))
+          && JD(conflict.toasts) === JD([["Couldn't save APP shifts — " + detail, "error"]])
+          && [gone, lateFail].every(r => !r.toasts.length && !r.status.length && !r.errs.length),
+        JD({ ok, plain, fail, threw, conflict, gone, lateFail }));
     }
     // addAppShift hands saveAppShifts its line (the real one, DD2's way)
     const ENVA2 = "appShiftsLoaded, appShifts, appDate, appPerson, showToast, setAppShifts, saveAppShifts, logAudit, nameOf, setAppDate, APP_SHIFTS_NOT_LOADED, confirm, Date";

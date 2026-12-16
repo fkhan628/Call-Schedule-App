@@ -947,7 +947,7 @@ const MUTANTS = [
   { id: "I4o", app: true, what: "I4 audit: the push permission goes on after its prompt though the session changed (this device's subscription logged in to OneSignal as the previous account)",
     from: "      await window.OneSignal.Notifications.requestPermission();\n      if (sessionEpochRef.current !== ep) return;\n", to: "      await window.OneSignal.Notifications.requestPermission();\n" },
   { id: "I4p", app: true, what: "I4 audit: saveAppShifts says its outcome on the next session's screen",
-    from: "      if (sessionEpochRef.current !== ep) { if (error) console.error(\"APP shift save failed (the session changed meanwhile):\", error); return; } // another session now\n", to: "" },
+    from: "    if (sessionEpochRef.current !== ep) return;\n    if (result.error) {\n      setSaveError(true);", to: "    if (result.error) {\n      setSaveError(true);" },
   { id: "I4q", app: true, what: "I4 audit: the APP month painter's audit line after a session change written with the headers of NOW",
     from: "{ assigns, clears, dates: Object.keys(draft).sort() }, here ? undefined : tapH);", to: "{ assigns, clears, dates: Object.keys(draft).sort() });" },
   { id: "I4q2", app: true, what: "I4 audit: the time-off month painter's audit line after a session change written with the headers of NOW",
@@ -4980,6 +4980,11 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     setupWritesRef: env.setupWritesRef || { current: { seq: 0, n: 0 } }, // (round 2: the poll skips a row read while one of this session's flip counts saves is out — none here; sync-guards CX22 runs it)
     timeOffLoadSeqRef: env.timeOffLoadSeqRef || { current: { read: 0, del: 0, shown: 0 } } })) : mk); // (deleteTimeOff counts its answers for the time-off reads — review r7 fix-2)
   const HX = appHelpers();
+  // A7: use the real writer for both the load effect's read tickets and the I4 write races.
+  const callsX = fnX("fetch, SUPABASE_URL, dbAuthHeaders, AbortController, setTimeout, clearTimeout, confirm",
+    wrap("function createAppCalls(", after("function createAppCalls(", "\n}\n"), "\n}"));
+  const withCalls = mk => mk && callsX && sess(env => mk({ ...env, appCalls: callsX({})(env.sessionEpochRef, env.jobClaimRef, env.setAppShifts) }));
+  const tellX = wrap("function tellWeekEdits(", after("  function tellWeekEdits(", "\n  }\n"), "\n  }");
   const F = {
     wire: fnX("isPublicMode, userProfile, showToast, setEditWeekModal, swapSuggestions, swapTarget, setSwapSuggestions, setSwapTarget, schedSyncBridgeRef, useRef, createSchedSync, scheduleRef, commitSchedule, fetch, SUPABASE_URL, dbAuthHeaders, dbReadHeaders, dbHeaders, auth, setSchedSync, console",
       wrap("(() => { schedSyncBridgeRef.current = { canWrite:", after("  schedSyncBridgeRef.current = { canWrite:", "\n\n  // The edit gates"), "\n  return schedSyncRef; })()")),
@@ -4993,7 +4998,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     undo: sess(fnX("scheduleHistory, schedEditable, schedSyncRef, showToast, commitSchedule, setPriorCounts, setYear1Counts, setScheduleHistory, setJustPublished, publishUndoneRef, flipGate", wrap("() => {", after("  const undoLastChange = () => {", "\n  };\n"), "\n  }"))),
     unload: fnX("isPublicMode, dayOffDirtyRef, dayOffSaveTimerRef, clearTimeout, dayOffEnqueueRef, console, schedSyncRef, fetch, document, window",
       wrap("() => {\n    // (The blob keepalive is gone", after("  useEffect(() => {\n    // (The blob keepalive is gone", "\n  }, []);"), "\n  }")),
-    load: sess(fnX("loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, refreshListsRef = { current: null }, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval, sessionEpochRef = { current: 0 }, clearTimeout = () => {}, offlineSnapRef = { current: null }, DSG_NET = { lastGoodAt: 1 }, DSG_KEEP = { read: () => null }, dsgKeepWho = () => null, enterOfflineCopy = () => false, setKeepNudge = () => {}, DSG_WATCH = { ms: () => 12000, bump: () => {}, reset: () => {} }", // (+ sessionEpochRef: 2026-12-06, DAV's list epoch — the load's list reads take the session) (+ the offline names, 2026-12-06, SEC: the database always answered here (lastGoodAt 1), so no kept copy shows — sync-guards OF runs the offline path)
+    load: withCalls(fnX("appCalls, loadFailedRef, supabase, lastSyncRef, setupReadRef, setupWritesRef, setupSyncRef, setupBaseRef, setupSig, stateBundleRef, setSaveError, setSaveStatus, refreshListsRef = { current: null }, setSurgeons, setApps, USE_TIME_OFF, setVacations, setNoCallDays, setBackupMondaySet, setFierceBackupSet, setAppShifts, setPriorCounts, setYear1Counts, setStartMonth, setStartYear, setNumWeeks, setStartMondayOverride, setHolidayAssignments, setPendingLocks, setSilvisRule, sfRule, setDismissedWarnings, everHadRealDataRef, setEdgeFunctionUrl, console, setAppShiftsLoaded, appOffVisible, adoptDayOffRow, db, setVacRequests, setTradeRequests, setNotifications, showToast, schedSyncRef, scheduleRef, loadTimeOff, loadSilvisFeed, refreshSilvisFeed, setLoaded, loadedAtRef, getSupabaseRT, window, setTimeout, setInterval, clearInterval, sessionEpochRef = { current: 0 }, clearTimeout = () => {}, offlineSnapRef = { current: null }, DSG_NET = { lastGoodAt: 1 }, DSG_KEEP = { read: () => null }, dsgKeepWho = () => null, enterOfflineCopy = () => false, setKeepNudge = () => {}, DSG_WATCH = { ms: () => 12000, bump: () => {}, reset: () => {} }", // (+ sessionEpochRef: 2026-12-06, DAV's list epoch — the load's list reads take the session) (+ the offline names, 2026-12-06, SEC: the database always answered here (lastGoodAt 1), so no kept copy shows — sync-guards OF runs the offline path)
       wrap("() => {", after("  // ─── Supabase: Load on mount + real-time sync ───\n  useEffect(() => {", "\n  }, [reloadTrigger]);"), "\n  }"))), // (sess: round 2's setupWritesRef — none of this session's flip counts saves out here; sync-guards CX22 runs it)
     swapOne: fnX("fmt, shiftStartDate, swapMsg, SHIFT_LABELS, schedEditable, schedule, scheduleRef, showToast, silvisActive, silvisBlock, silvisRefuse, pushUndo, updateSchedule, surgeons, setEditShift, setEditingWeek, setSwapSuggestions, setSwapTarget, sMap, schedulerAdminIds, addNotification, sendEmailNotif",
       wrap("", after("  const swapShift = ", "\n  };\n"), "\n  }")),
@@ -5004,7 +5009,7 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
     cascades: fnX("surgeons, SHIFT_LABELS", wrap("(sched, req) => {", after("  const detectCascadeChanges = useCallback((sched, req) => {", "\n  }, [surgeons]);"), "\n  }")),
     openEditor: fnX("scheduleRef, parse, addD, fmt, appShifts, appShiftsLoaded, setEditWeekModal, schedSyncRef", wrap("(mondayStr) => {", after("  const openWeekEditor = useCallback((mondayStr) => {", "\n  }, [appShifts, appShiftsLoaded]);"), "\n  }")),
     saveEditor: fnX("editWeekModal, schedule, appShifts, appShiftsLoaded, openWeekEditor, setEditWeekModal, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse, sfSlotDays, confirm, pushUndo, updateSchedule, scheduleRef, schedEditable, schedSyncRef, mergeEditorEdits, SHIFT_LABELS, backupMondaySet, fierceBackupSet, surgeons, showToast, APP_SHIFTS_NOT_LOADED, setAppShifts, saveAppShifts, logAudit, nameOf, aMap, sMap, schedulerAdminIds, addNotification, sendEmailNotif, setTimeout",
-      wrap("(openAfter) => {", after("  const saveWeekEdits = useCallback((openAfter) => {", "\n  }, [editWeekModal,"), "\n  }")),
+      tellX && wrap("(openAfter) => {\n" + tellX + "\n", after("  const saveWeekEdits = useCallback((openAfter) => {", "\n  }, [editWeekModal,"), "\n  }")),
     acceptPreview: sess(fnX("publishSearchRunning, showToast, cancelSearch, previewSchedule, previewNeedsOk, previewAck, reviewStillCurrent = () => true, requireTimeOff = () => true, publishingRef, schedEditable, schedSyncRef, previewEpochRef, previewOrigin, startMonth, startYear, numWeeks, setPublishing, setSaveStatus, snapshots, previewSchedRef, publishWeeks, MO, runPublish, setPreviewSchedule, setShowPreview, setCalMonth, setCalYear, setView, setTimeout, publishNotLanded, sessionEpochRef, setJustPublished, previewMarksMoved, marksMovedText",
       wrap("async () => {", after("  const acceptPreview = async () => {", "\n  };\n"), "\n  }"))),
     notLanded: fnX("showToast", wrap("(pr, what) => {", after("  const publishNotLanded = (pr, what) => {", "\n  };\n"), "\n  }")),
@@ -7725,8 +7730,8 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
       // delete reads isScheduler and lists it; run here as the scheduler: id-only, as before)
       delVac: fnX("confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, setVacRequests, sessionEpochRef, vacRequests, canChangeVacRequest, userProfile, isScheduler", cbody("deleteVacRequest", "[vacRequests, canChangeVacRequest, userProfile, isScheduler]")),
       clearReviewed: fnX("confirm, fetch, SUPABASE_URL, dbAuthHeaders, console, showToast, setVacRequests, sessionEpochRef", cbody("clearReviewedRequests", "[]")),
-      saveApp: fnX("supabase, setSaveError, setSaveStatus, showToast, setTimeout, sessionEpochRef, console", decl("saveAppShifts", "\n  };\n")),
-      paintApp: fnX("appShiftsLoaded, appShifts, APP_SHIFTS_NOT_LOADED, supabase, setAppShifts, logAudit, sessionEpochRef, dbAuthHeaders", decl("commitAppPaint", "\n  };\n")),
+      saveApp: fnX("appCalls, appShifts, setSaveError, setSaveStatus, showToast, setTimeout, sessionEpochRef", decl("saveAppShifts", "\n  };\n")),
+      paintApp: fnX("appCalls, appShiftsLoaded, appShifts, APP_SHIFTS_NOT_LOADED, logAudit, sessionEpochRef, dbAuthHeaders", decl("commitAppPaint", "\n  };\n")),
       paintTO: fnX("USE_TIME_OFF, userProfile, db, logAudit, loadTimeOff, sessionEpochRef, dbAuthHeaders", decl("commitTimeOffPaint", "\n  };\n")),
       dayTap: fnX("appDayOffLoaded, showToast, appDayOffRef, dayOffId, setAppDayOff, dayOffDirtyRef, dayOffEpochRef, sessionEpochRef, dayOffPendingAuditRef, nameOf, dayOffSaveTimerRef, clearTimeout, setTimeout, enqueueDayOffSave", decl("toggleAppDayOff", "\n  };\n")),
       daySave: fnX("dayOffSaveChainRef, dayOffDirtyRef, dayOffEpochRef, sessionEpochRef, dbAuthHeaders, dayOffPendingAuditRef, supabase, appDayOffRef, dayOffLastWriteTsRef, logAudit, scheduleDayOffRetry, setSaveError, setSaveStatus, setTimeout, console, showToast, dayOffInFlightRef, setAppDayOff, dayOffHeldRowRef, adoptDayOffRow", decl("enqueueDayOffSave", "\n  };\n")),
@@ -7811,14 +7816,39 @@ async function appScenarios(src, createSchedSync, mergeEditorEdits, check) {
           fetch: async (url, init) => { r.writes.push("DELETE " + init.headers.Authorization); await r.cross(); return fail ? r.resp(500, {}) : r.resp(204, null); } })(7);
       }, (x, x0, f, f0) => x.writes.join() === "DELETE Bearer TOK_A" && f.late.length === 0 && x0.early.includes("list") && f0.early.filter(k => k.startsWith("toast: ")).length === 1 && f0.early.some(k => k.startsWith("toast: " + msg)) && !f0.early.includes("list"));
     }
-    add("saveApp", "saveAppShifts (its upsert): nothing said on the next session's screen ('APP shifts saved', or its failure)", async (r, fail) => {
-      await H.saveApp({ supabase: { from: () => ({ upsert: async () => { r.write("UPSERT app_shifts_data"); await r.cross(); return { error: fail ? "HTTP 503" : null }; } }) }, setSaveError: r.mark("saveError"), setSaveStatus: r.say("status"),
-        showToast: r.say("toast"), setTimeout: r.setTimeout, sessionEpochRef: r.ep, console: r.console })({ "2030-01-08": "a1" });
-    }, (x, x0, f, f0) => x.writes.join() === "UPSERT app_shifts_data Bearer TOK_A" && f.late.length === 0 && x0.early.includes("status: APP shifts saved") && f0.early.some(k => /^toast: Couldn't save APP shifts/.test(k)));
-    add("paintApp", "the APP month painter's commit (its upsert): nothing put on the next session's screen — its audit line written as A", async (r, fail) => {
-      r.result = await H.paintApp({ appShiftsLoaded: true, appShifts: { "2030-01-08": "a1" }, APP_SHIFTS_NOT_LOADED: "not loaded", setAppShifts: r.mark("appShifts"), logAudit: r.logAudit, sessionEpochRef: r.ep, dbAuthHeaders: r.hdr,
-        supabase: { from: () => ({ upsert: async () => { r.write("UPSERT app_shifts_data"); await r.cross(); return { error: fail ? "HTTP 503" : null }; } }) } })({ "2030-01-09": "a2" });
-    }, (x, x0, f, f0) => x.writes.join() === "UPSERT app_shifts_data Bearer TOK_A" && x.late.length === 0 && x.audits.join() === "app_shift.paint@Bearer TOK_A" && f.audits.length === 0 && x0.early.includes("appShifts") && x0.audits.join() === "app_shift.paint@now:TOK_A");
+    // A7 reads first. Cross during the conditional write, when a successful commit still needs
+    // the original painter's audit, but the new session must receive no display or save status.
+    const appEnv = (r, fail) => {
+      const appShifts = { "2030-01-08": "a1" }, stamp = "2030-01-01T00:00:00.000Z";
+      const main = BASE + "/rest/v1/app_shifts_data?id=eq.main";
+      const fetch = async (url, init) => {
+        const auth = init.headers.Authorization;
+        if (!init.method && url === main + "&select=data,updated_at" && auth === "Bearer TOK_A")
+          return r.resp(200, [{ data: appShifts, updated_at: stamp }]);
+        const row = JSON.parse(init.body);
+        const valid = url === main + "&updated_at=eq." + encodeURIComponent(stamp) && row.id === "main"
+          && row.data["2030-01-08"] === "a1" && row.data["2030-01-09"] === "a2";
+        r.writes.push(init.method + (valid ? " app_shifts_data " : " INVALID ") + auth);
+        await r.cross();
+        return fail ? r.resp(503, {}) : r.resp(200, [row]);
+      };
+      const create = callsX({ fetch, SUPABASE_URL: BASE, dbAuthHeaders: r.hdr, AbortController,
+        setTimeout: r.setTimeout, clearTimeout: r.clearTimeout, confirm: () => false });
+      return { appShifts, appCalls: create(r.ep, { current: null }, r.mark("appShifts")), sessionEpochRef: r.ep };
+    };
+    const appWrites = (...runs) => runs.every(v => v.writes.join() === "PATCH app_shifts_data Bearer TOK_A" && !v.late.length);
+    add("saveApp", "saveAppShifts: no success, failure or callback on the next session's screen", async (r, fail) => {
+      const env = appEnv(r, fail);
+      const save = H.saveApp({ ...env, setSaveError: r.mark("saveError"), setSaveStatus: r.say("status"), showToast: r.say("toast"), setTimeout: r.setTimeout });
+      await save({ ...env.appShifts, "2030-01-09": "a2" }, "Assigned", r.say("done"));
+    }, (x, x0, f, f0, { xs }) => appWrites(x, xs, f, x0, f0) && x0.early.includes("status: APP shifts saved") && x0.early.includes("done: true")
+      && f0.early.some(k => /^toast: Couldn't save APP shifts/.test(k)) && f0.early.includes("done: false"));
+    add("paintApp", "APP painter: no display in the next session, audit under the original account only after success", async (r, fail) => {
+      const paint = H.paintApp({ ...appEnv(r, fail), appShiftsLoaded: true, APP_SHIFTS_NOT_LOADED: "not loaded", logAudit: r.logAudit, dbAuthHeaders: r.hdr });
+      const result = await paint({ "2030-01-09": "a2" });
+      if (result.ok !== !fail) throw new Error("Unexpected APP paint result " + JSON.stringify(result));
+    }, (x, x0, f, f0, { xs }) => appWrites(x, xs, f, x0, f0) && [x, xs].every(v => v.audits.join() === "app_shift.paint@Bearer TOK_A")
+      && !f.audits.length && !f0.audits.length && x0.early.includes("appShifts") && x0.audits.join() === "app_shift.paint@now:TOK_A");
     add("paintTO", "the time-off month painter's commit (its insert): no re-read in the next session — its audit line written as A", async (r, fail) => {
       await H.paintTO({ USE_TIME_OFF: true, userProfile: { person_id: "s1" }, logAudit: r.logAudit, loadTimeOff: r.mark("time off re-read"), sessionEpochRef: r.ep, dbAuthHeaders: r.hdr,
         db: { insert: async () => { r.write("INSERT time_off"); await r.cross(); return fail ? { data: null, error: { message: "upstream" } } : { data: [], error: null }; } } })([{ personId: "s2", kind: "vacation", start: "2030-01-08", end: "2030-01-09" }]);

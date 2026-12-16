@@ -7082,14 +7082,16 @@ function CallSchedule() {
   // assignment was saved — once it has; a failure says so instead.
   const saveAppShifts = async (next, said, done) => {
     const ep = sessionEpochRef.current;
+    const fallback = "Check the schedule and try again.";
     let result;
     try { result = await appCalls.save(appShifts, next, true); }
-    catch { result = { error:"Check the schedule and try again." }; }
+    catch { result = { error: fallback }; }
     if (sessionEpochRef.current !== ep) return;
     if (result.error) {
       setSaveError(true);
       setSaveStatus("⚠ APP shift save failed");
-      showToast("Couldn't save APP shifts — " + result.error, "error");
+      const detail = typeof result.error === "string" && result.error.trim() ? result.error : fallback;
+      showToast("Couldn't save APP shifts — " + detail, "error");
     } else {
       setSaveStatus("APP shifts saved");
       setTimeout(() => { if (sessionEpochRef.current === ep) setSaveStatus(""); }, 1500);
