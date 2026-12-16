@@ -29657,7 +29657,7 @@ await (async () => {
       if ((bg && !(lum(bg[1]) < 0.15)) || (bd && !(lum(bd[1]) < 0.15)) || (ik && !(lum(ik[1]) > 0.3)) || (line.includes("linear-gradient(") && (!gr || !keeps(gr[4], gr[2]) || !keeps(gr[5], gr[3])))
         || (!bg && !ik && !bd && !line.includes("linear-gradient("))) weak.push("dark rule " + line.slice(0, 90));
     }
-    ["background: rgb(26, 42, 58)", "background: rgb(168, 50, 50)", "color: rgb(255, 255, 255)", "linear-gradient(135deg, rgb(96, 48, 160), rgb(128, 80, 192))", "linear-gradient(135deg, rgb(122, 74, 0), rgb(138, 90, 16))"]
+    ['[style*="background: rgb(26, 42, 58)"]', '[style*="background: rgb(168, 50, 50)"]', '[style^="color: rgb(255, 255, 255)"]', "linear-gradient(135deg, rgb(96, 48, 160), rgb(128, 80, 192))", "linear-gradient(135deg, rgb(122, 74, 0), rgb(138, 90, 16))"]
       .forEach((s) => { if (dk.includes(s)) weak.push("dark mode still remaps " + s); });
     r.weak = weak;
     r.TH3 = weak.length === 0 && r.lightPairs >= 30 && r.darkPairs >= 30;
@@ -29676,7 +29676,7 @@ await (async () => {
     ["the theme's style left out", [["is", RENDER, "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n"]]],
     ["the theme's style after the dark sheet's (its rules would outrank the dark sheet's inks)", [["is", RENDER, "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n"],
       ["is", "      {/* ─── Auth Gate ─── */}", "      <style>{THEME_CSS[darkMode ? 1 : 0]}</style>\n      {/* ─── Auth Gate ─── */}"]]],
-    ["an ink rule written with the hex (no element's style could match)", [["is", '    out.push(`[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${to} !important; }`);', '    out.push(`[style^="color: ${from}"], [style*=" color: ${from}"] { color: ${to} !important; }`);']]],
+    ["an ink rule written with the hex (no element's style could match)", [["is", '    if (ink(to)) out.push(`[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${to} !important; }`);', '    if (ink(to)) out.push(`[style^="color: ${from}"], [style*=" color: ${from}"] { color: ${to} !important; }`);']]],
     ["a source gradient with a mapped stop taken off the list", [["is", '[135, "#155a8a", "#1a6fa8"], ', ""]]],
     ["a new gradient with a mapped stop, not listed", [["as", 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"#f0f2f5",', 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2a90d0)":"#f0f2f5",']]],
     ["a --ui variable missing from the dark theme", [["is", '"--ui-liveBg": "#133628",', ""]]],
