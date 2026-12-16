@@ -13290,7 +13290,7 @@ const tellA7 = (src.replace(/\r/g, "").match(/  function tellWeekEdits\([\s\S]*?
     const blanks = Object.fromEntries(DAYS.map(d => [d, ""]));
     const real = { "2026-10-12": "a1", "2026-10-13": "a2", "2026-10-20": "a4" };   // the stored map (incl. a day outside this week)
     const realWk = Object.fromEntries(DAYS.map(d => [d, real[d] || ""]));
-    const runWE = ({ loaded, appsBase, draftApps, surgeonChange, movedUnderneath }) => {
+    const runWE = ({ loaded, appsBase, draftApps, surgeonChange, movedUnderneath, prepare }) => {
       const rec = { toasts: [], appSets: [], saves: [], schedSets: 0, closed: 0, audits: [], notifs: [] };
       const wk = { dayCall: "s1", nights: { mon: "s2", tue: "s3", wed: "s4", thu: "s5", wknd: "s6" } };
       // movedUnderneath: someone else's change to the slot this editor edits (the service week) was adopted after it opened
@@ -13307,12 +13307,34 @@ const tellA7 = (src.replace(/\r/g, "").match(/  function tellWeekEdits\([\s\S]*?
         logAudit: (a, msg, meta) => rec.audits.push(meta), nameOf: (x) => x, aMap: {}, sMap: {}, schedulerAdminIds: ["s6"],
         addNotification: (t, title, msg) => rec.notifs.push(msg), sendEmailNotif: () => {}, setTimeout: () => {},
       };
-      mkWE(env)(null);
+      if (prepare) prepare(env, rec);
+      mkWE(env)(prepare ? "2026-10-19" : null);
       const merged = rec.appSets.length ? rec.appSets[0]({ ...real, "2026-10-15": "a6", "2026-10-21": "a5" }) : null;   // the updater runs on the LATEST map (two days assigned elsewhere meanwhile)
       return { rec, merged };
     };
     const sortedJSON = (o) => JSON.stringify(o && Object.keys(o).sort().map(k => [k, o[k]]));
     if (mkWE && mergeAB) {
+      // A8: exercise Save & Next on the actual merged week. No pay or export rules change.
+      const sat = DAYS[5], ov = { [sat]:"s2" }, vacant = {dayCall:"", dayCallOverrides:ov};
+      const runSat = (initial, draft, current = initial) => runWE({ loaded:true, appsBase:blanks, draftApps:{...blanks,[MON]:"a1"},
+        prepare(env, r) {
+          env.editWeekModal.openWeek = initial;
+          Object.assign(env.editWeekModal.draft, draft);
+          env.scheduleRef.current[MON] = current;
+          env.pushUndo = () => { r.undo = true; };
+          env.setTimeout = () => { r.advanced = true; };
+          env.sendEmailNotif = () => { r.email = true; };
+        } }).rec;
+      const withService = {...vacant,dayCall:"s1"};
+      const blocked = [runSat(null, vacant), runSat(withService, vacant), runSat(vacant, vacant),
+        runSat({dayCall:"s1"}, {dayCall:""}, withService)];
+      check("A8 creating or keeping Saturday without Service, clearing Service or merging a newer Saturday refuses the entire save",
+        blocked.every(r => r.toasts.length === 1 && /Service Week.*Saturday/.test(r.toasts[0]) && !r.closed && !r.advanced && !r.undo
+          && !r.email && !r.schedSets && !r.saves.length && !r.appSets.length && !r.audits.length && !r.notifs.length)
+          && vacant.dayCallOverrides[sat] === "s2", JSON.stringify(blocked).slice(0,400));
+      check("A8 assigning Service, clearing the Saturday exception, and weekday-only overrides still save",
+        [runSat(vacant, withService), runSat(vacant, {dayCall:"",dayCallOverrides:{}}),
+          runSat(null,{dayCall:"",dayCallOverrides:{[DAYS[4]]:"s2"}})].every(r => r.closed === 1 && r.schedSets === 1 && r.saves.length === 1));
       const opened = runWE({ loaded: true, appsBase: blanks, draftApps: { ...blanks }, surgeonChange: true });
       check("AB2 an editor OPENED before the APP row loaded (all blanks), saved after it loaded, writes NO APP change — the week's real assignments stay (the review's data-loss case)",
         opened.rec.appSets.length === 0 && opened.rec.saves.length === 0 && opened.rec.schedSets === 1, JSON.stringify(opened.rec).slice(0, 300));

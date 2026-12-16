@@ -9377,6 +9377,12 @@ function CallSchedule() {
       return; // the editor stays open, so the draft can still be read
     }
     const next = m.week; // the week as this save writes it
+    // A8: validate after the merge, before either save. A Saturday exception
+    // without a service surgeon can earn units but has no calendar entry.
+    if (!next.dayCall && next.dayCallOverrides?.[fmt(addD(parse(mondayStr), 5))]) {
+      showToast("Nothing saved. Choose a Service Week surgeon or clear Saturday under Service Day Coverage. If the week changed, reopen it to review.", "error");
+      return;
+    }
     // APP days the user actually edited in THIS editor, against what it showed
     // when it opened (2026-10-11, appsBase) — only these are written. Before the APP-shift
     // row has loaded this session the whole map can't be trusted: the APP part
@@ -14296,6 +14302,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           {editWeekModal && (()=>{
             const { mondayStr, draft } = editWeekModal;
             const mon = parse(mondayStr);
+            const satOnly = !draft.dayCall && draft.dayCallOverrides?.[fmt(addD(mon, 5))];
             const wkLabel = `${MO[mon.getMonth()]} ${mon.getDate()} – ${MO[addD(mon,6).getMonth()]} ${addD(mon,6).getDate()}`;
             const dayLabels = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
             const surgeonOpts = [<option key="_empty" value="">— none —</option>, ...surgeons.map(s=><option key={s.id} value={s.id}>{s.name}</option>)];
@@ -14425,6 +14432,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                   {/* Single-day service coverage */}
                   <div style={{marginBottom:14}}>
                     <div style={{fontSize:12,fontWeight:700,color:dk?"#b0b8c0":"#5a6a78",marginBottom:2,textTransform:"uppercase",letterSpacing:0.5}}>Service Day Coverage</div>
+                    {satOnly && <div role="alert" style={{fontSize:13,color:"var(--ui-warning)",background:"var(--ui-warningBg)",padding:8,marginBottom:6}}>
+                      Saturday coverage for {nameOf(satOnly)} needs a Service Week surgeon. Choose one or clear Saturday before saving.
+                    </div>}
                     <div style={{fontSize:11,color:"#5f6e7b",marginBottom:6,lineHeight:1.4}}>Optional — if someone covered a single service day, set it here. Leave each day as the service surgeon otherwise. Adjusts shift counts &amp; billing for that day only.</div>
                     <div style={{display:"grid",gridTemplateColumns:"150px 1fr",gap:6,alignItems:"center"}}>
                       {["Mon","Tue","Wed","Thu","Fri","Sat"].map((dn,i)=>{
