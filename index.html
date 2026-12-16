@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-X9b48Zu1oSDtx0nCnxb6ORu1ib9RHBq2agv9jjLMDcw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-qUYxqWBthdYXuWw8prcY3O+cBAWpfYRzNTo0wz5/9kg=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-pUOoLCDW20pIYDL2coxRoORdHEsC6rR7AThW6e1oJoU=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-1+6EYHVr7KrYU/eCb1YtLHnS/UY7Edta30lOChzdApk=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15r";
+    var APP_VERSION = "2026.12.15s";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -2788,8 +2788,7 @@ function CallSchedule() {
     const q = rowId ? `id=eq.${rowId}` : `person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${start}&end_date=eq.${end}`;
     await deleteTimeOff(q);
   };
-  const toRemoveRequested = async (personId, kind, start, end, who) => {
-    const overlaps = ([s, e]) => s <= end && e >= start;
+  const toRemoveRequested = (personId, kind, start, end, who, rows) => {
     const noun = kind === "nocall" ? "no-call days" : "vacation";
     const say = (s, e) => typeof mineRangeLabel === "function" ? mineRangeLabel(s, e, fmt(new Date())) : `${s} → ${e}`;
     const audit = (s, e) => logAudit(kind + ".remove", `Removed ${kind === "nocall" ? "no-call" : "vacation"} for ${who}: ${s}${s !== e ? " → " + e : ""}`, {
@@ -2799,109 +2798,16 @@ function CallSchedule() {
       end: e,
       revoked: `${start} → ${end}`
     });
-    if (!USE_TIME_OFF) {
+    if (rows.length) {
+      const ids = new Set(rows.map(r => r.id).filter(id => id != null)),
+        pairs = new Set(rows.map(r => r.start_date + "|" + r.end_date));
       setterFor(kind)(p => _objectSpread(_objectSpread({}, p), {}, {
-        [personId]: (p[personId] || []).filter(r => !overlaps(r))
+        [personId]: (p[personId] || []).filter(([s, e, id]) => id != null ? !ids.has(id) : !pairs.has(s + "|" + e))
       }));
-      audit(start, end);
-      return;
+      rows.forEach(r => audit(r.start_date, r.end_date));
     }
-    const ep = sessionEpochRef.current;
-    try {
-      const res = await deleteTimeOff(`person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=lte.${end}&end_date=gte.${start}`, {
-        rows: true
-      });
-      if (!res || !res.ok || !Array.isArray(res.rows)) return;
-      const rows = res.rows;
-      if (rows.length) {
-        const ids = new Set(rows.map(r => r.id).filter(id => id != null)),
-          pairs = new Set(rows.map(r => r.start_date + "|" + r.end_date));
-        setterFor(kind)(p => _objectSpread(_objectSpread({}, p), {}, {
-          [personId]: (p[personId] || []).filter(([s, e, id]) => !(id != null && ids.has(id)) && !pairs.has(s + "|" + e))
-        }));
-        rows.forEach(r => audit(r.start_date, r.end_date));
-      }
-      if (sessionEpochRef.current !== ep) return;
-      const other = rows.filter(r => r.start_date !== start || r.end_date !== end);
-      if (!rows.length) showToast(`${who}'s ${noun} ${say(start, end)} was already off the time off list — nothing to remove.`, "info");else if (other.length) showToast(`Removed ${who}'s ${noun} ${rows.map(r => say(r.start_date, r.end_date)).join(" and ")} — ${other.length === rows.length ? "not" : "more than"} the request's exact days (${say(start, end)}). Check Setup.`, "error");
-    } catch (e) {
-      console.error("time_off revoke removal ex", e);
-    }
-  };
-  const toEdit = async (personId, kind, oldStart, oldEnd, newStart, newEnd) => {
-    const ep = sessionEpochRef.current,
-      tapH = dbAuthHeaders();
-    const same = r => r[0] === oldStart && r[1] === oldEnd;
-    const local = ((kind === "nocall" ? noCallDays : vacations)[personId] || []).filter(same);
-    const filter = `person_id=eq.${encodeURIComponent(personId)}&kind=eq.${kind}&start_date=eq.${oldStart}&end_date=eq.${oldEnd}`;
-    const url = `${SUPABASE_URL}/rest/v1/time_off?${filter}`;
-    const failed = (after, status) => {
-      if (ep !== sessionEpochRef.current) return false;
-      if (status === 401) setReauthNeeded(true);
-      showToast(after ? "Request saved, but the time off could not be confirmed. Check the dates in Setup." : status === 401 ? "Not saved — your sign-in has expired. Tap \"Sign in again\", then make the change again." : "Cannot match this request to one time-off entry. Check the refreshed dates in Setup.", "error");
-      if (USE_TIME_OFF) loadTimeOff(true);
-      return false;
-    };
-    if (local.length !== 1 || pendingTimeOffRef.current.has(local[0])) return failed(false);
-    let id = local[0][2];
-    const one = async (res, s, e) => {
-      const a = res.ok && (await res.json()),
-        r = Array.isArray(a) && a.length === 1 && a[0];
-      return r && r.person_id === personId && r.kind === kind && r.start_date === s && r.end_date === e && r.id;
-    };
-    if (USE_TIME_OFF) {
-      try {
-        const res = await fetch(url + "&select=id,person_id,kind,start_date,end_date&limit=2", {
-          headers: tapH
-        });
-        const found = await one(res, oldStart, oldEnd);
-        if (ep !== sessionEpochRef.current) return false;
-        if (!found || id != null && found !== id) return failed(false, res.status);
-        id = found;
-      } catch (_unused3) {
-        return failed(false);
-      }
-    }
-    return async () => {
-      if (ep !== sessionEpochRef.current) return false;
-      if (USE_TIME_OFF) {
-        try {
-          const res = await fetch(url + "&id=eq." + encodeURIComponent(id), {
-            method: "PATCH",
-            headers: _objectSpread(_objectSpread({}, tapH), {}, {
-              Prefer: "return=representation"
-            }),
-            body: JSON.stringify({
-              start_date: newStart,
-              end_date: newEnd
-            })
-          });
-          if ((await one(res, newStart, newEnd)) !== id) return failed(true, res.status);
-          if (ep !== sessionEpochRef.current) return false;
-          timeOffLoadSeqRef.current.del++;
-        } catch (_unused4) {
-          return failed(true);
-        }
-      }
-      setterFor(kind)(p => {
-        const a = [...(p[personId] || [])];
-        const i = a.findIndex(r => same(r) && (r[2] != null ? r[2] === id : r === local[0]));
-        if (i < 0) return p;
-        a[i] = id == null ? [newStart, newEnd] : [newStart, newEnd, id];
-        return _objectSpread(_objectSpread({}, p), {}, {
-          [personId]: a
-        });
-      });
-      logAudit(kind + ".edit", `Changed ${kind === "nocall" ? "no-call" : "vacation"} for ${nameOf(personId)}: ${oldStart}→${oldEnd} to ${newStart}→${newEnd}`, {
-        person_id: personId,
-        kind,
-        oldStart,
-        oldEnd,
-        newStart,
-        newEnd
-      });
-      return true;
-    };
+    const other = rows.filter(r => r.start_date !== start || r.end_date !== end);
+    if (!rows.length) showToast(`${who}'s ${noun} ${say(start, end)} was already off the time off list — nothing to remove.`, "info");else if (other.length) showToast(`Removed ${who}'s ${noun} ${rows.map(r => say(r.start_date, r.end_date)).join(" and ")} — ${other.length === rows.length ? "not" : "more than"} the request's exact days (${say(start, end)}). Check Setup.`, "error");
   };
   const startVacationEdit = (sid, row, setDraft) => {
     const [start, end, rowId] = row;
@@ -4618,29 +4524,125 @@ function CallSchedule() {
       setVacSubmitting(false);
     }
   }, [vacReqSurgeon, vacReqStart, vacReqEnd, vacReqReason, vacReqType, surgeons, apps, addNotification, sendEmailNotif, schedulerAdminIds]);
-  const setBackRequest = async (id, filter, body, tapH, what, audit) => {
-    let why = "";
-    try {
-      const b = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${id}&${filter}`, {
-        method: "PATCH",
-        headers: _objectSpread(_objectSpread({}, tapH), {}, {
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        }),
-        body: JSON.stringify(body)
-      });
-      const back = b.ok ? await b.json().catch(() => null) : null;
-      if (Array.isArray(back) && back.length === 1) return true;
-      why = b.ok ? `${Array.isArray(back) ? back.length : "no"} row(s) came back` : `HTTP ${b.status} ${await b.text().catch(() => "")}`;
-    } catch (e) {
-      why = String(e && e.message || e);
+  const commitVacation = async (req, action, changes, tapH, live) => {
+    const {
+      id,
+      status,
+      surgeon_id,
+      request_type,
+      start_date,
+      end_date,
+      reason
+    } = req;
+    const before = {
+      id,
+      status,
+      surgeon_id,
+      request_type,
+      start_date,
+      end_date,
+      reason: reason !== null && reason !== void 0 ? reason : null
+    };
+    const edit = action === "edit",
+      moving = edit && status === "approved" && (start_date !== changes.start_date || end_date !== changes.end_date);
+    const affects = moving || action === "approve" || action === "revoke";
+    const fail = (message, unknown = false) => {
+      if (live()) {
+        if (affects) {
+          timeOffLoadSeqRef.current.del++;
+          if (unknown) setTimeOffReadEpoch(null);
+          loadTimeOff(true);
+        }
+        showToast(message, "error");
+      }
+      return null;
+    };
+    if (!USE_TIME_OFF) return fail("Request changes are unavailable. Refresh the app.");
+    if (moving) {
+      var _local$0$;
+      const local = ((request_type === "nocall" ? noCallDays : vacations)[surgeon_id] || []).filter(([s, e]) => s === start_date && e === end_date);
+      if (local.length !== 1 || pendingTimeOffRef.current.has(local[0])) return fail("Cannot match this request to one time-off entry. Check the refreshed dates in Setup.");
+      changes.time_off_id = (_local$0$ = local[0][2]) !== null && _local$0$ !== void 0 ? _local$0$ : null;
     }
-    console.error(`${what} abandoned (the session changed while it was being saved), and the request could NOT be set back:`, id, why);
-    logAudit(audit.action, `${audit.summary} — NOT applied: the session changed (a sign-out, or another account) while it was being saved; setting the request back failed — needs a manual fix`, {
-      request_id: id,
-      reverted: false
-    }, tapH);
-    return false;
+    const unknown = () => fail("Save outcome unknown. Refresh and check Requests and Setup before trying again.", true);
+    try {
+      const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/decide_vacation_request`, {
+        method: "POST",
+        headers: _objectSpread(_objectSpread({}, tapH), {}, {
+          "Content-Type": "application/json"
+        }),
+        body: JSON.stringify({
+          p_request: before,
+          p_action: action,
+          p_changes: changes
+        })
+      });
+      if (!response.ok) {
+        if (response.status === 401) {
+          if (live()) setReauthNeeded(true);
+          return fail('Not saved — your sign-in has expired. Tap "Sign in again", then make the change again.');
+        }
+        if (response.status === 409) return fail("Request or time off changed. Refresh and check Requests and Setup.");
+        if (response.status === 404) return fail("Request changes are unavailable. Nothing was saved. Contact the scheduler.");
+        return response.status >= 500 || response.status === 408 ? unknown() : fail("Request change refused. Refresh and check your access.");
+      }
+      const receipt = await response.json();
+      const r = receipt === null || receipt === void 0 ? void 0 : receipt.request,
+        rows = receipt === null || receipt === void 0 ? void 0 : receipt.rows,
+        dates = edit ? changes : before;
+      const expected = edit ? status : {
+        approve: "approved",
+        deny: "denied",
+        revoke: "revoked"
+      }[action];
+      if ((receipt === null || receipt === void 0 ? void 0 : receipt.action) !== action || !r || r.id !== id || r.status !== expected || r.surgeon_id !== surgeon_id || r.request_type !== request_type || r.start_date !== dates.start_date || r.end_date !== dates.end_date || r.reason !== dates.reason || !edit && !r.reviewed_at || action === "deny" && r.review_note !== changes.review_note || !Array.isArray(rows) || action !== "revoke" && rows.length !== (affects ? 1 : 0) || rows.some(t => !(t !== null && t !== void 0 && t.id) || t.person_id !== surgeon_id || t.kind !== request_type || (action === "revoke" ? !(t.start_date <= end_date && t.end_date >= start_date && t.start_date <= t.end_date) : t.start_date !== dates.start_date || t.end_date !== dates.end_date || changes.time_off_id != null && t.id !== changes.time_off_id))) return unknown();
+      return receipt;
+    } catch (_unused3) {
+      return unknown();
+    }
+  };
+  const adoptVacation = ({
+    action,
+    request: r,
+    rows
+  }, req) => {
+    setVacRequests(prev => prev.map(q => q.id === r.id ? r : q));
+    if (!rows.length && action !== "revoke") return;
+    timeOffLoadSeqRef.current.del++;
+    const {
+      surgeon_id: personId,
+      request_type: kind,
+      start_date: start,
+      end_date: end
+    } = r;
+    const label = kind === "nocall" ? "no-call" : "vacation";
+    if (action !== "revoke") {
+      const {
+          id
+        } = rows[0],
+        oldStart = req.start_date,
+        oldEnd = req.end_date;
+      setterFor(kind)(p => {
+        const keep = (p[personId] || []).filter(([s, e, key]) => key !== id && !(action === "edit" && key == null && s === oldStart && e === oldEnd));
+        return _objectSpread(_objectSpread({}, p), {}, {
+          [personId]: [...keep, [start, end, id]].sort(([a], [b]) => a.localeCompare(b))
+        });
+      });
+      if (action === "approve") logAudit(kind + ".add", `Added ${label} for ${req.surgeon_name}: ${start}${start !== end ? " → " + end : ""}`, {
+        person_id: personId,
+        kind,
+        start,
+        end
+      });else logAudit(kind + ".edit", `Changed ${label} for ${req.surgeon_name}: ${oldStart}→${oldEnd} to ${start}→${end}`, {
+        person_id: personId,
+        kind,
+        oldStart,
+        oldEnd,
+        newStart: start,
+        newEnd: end
+      });
+    }
+    loadTimeOff(true);
   };
   const reqDecidingRef = useRef(new Set());
   const [reqDeciding, setReqDeciding] = useState({});
@@ -4665,44 +4667,12 @@ function CallSchedule() {
     try {
       var _surgeons$find5;
       const reviewerName = (userProfile === null || userProfile === void 0 ? void 0 : userProfile.display_name) || ((_surgeons$find5 = surgeons.find(s => s.id === mySurgeon)) === null || _surgeons$find5 === void 0 ? void 0 : _surgeons$find5.name) || "A colleague";
-      const approveRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${req.id}&status=eq.pending`, {
-        method: "PATCH",
-        headers: _objectSpread(_objectSpread({}, tapH), {}, {
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        }),
-        body: JSON.stringify({
-          status: "approved",
-          reviewed_at: new Date().toISOString(),
-          reviewed_by: reviewerName
-        })
-      });
-      if (!approveRes.ok) {
-        console.error("Vacation approve status write failed:", approveRes.status, await approveRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't approve the request — nothing was changed. Check your connection and try again.", "error");
-        return;
-      }
-      const approveRows = await approveRes.json().catch(() => []);
-      if (!live()) {
-        if (Array.isArray(approveRows) && approveRows.length) await setBackRequest(req.id, "status=eq.approved", {
-          status: "pending",
-          reviewed_at: null,
-          reviewed_by: null
-        }, tapH, "Vacation approval", {
-          action: "request.approve_unapplied",
-          summary: `Approval of ${req.surgeon_name}'s ${isNoCall ? "no-call" : "vacation"} request ${req.start_date} → ${req.end_date}`
-        });
-        return;
-      }
-      if (!Array.isArray(approveRows) || approveRows.length === 0) {
-        showToast("This request was already handled or withdrawn — nothing was changed.", "error");
-        return;
-      }
-      setVacRequests(prev => prev.map(r => r.id === req.id ? _objectSpread(_objectSpread({}, r), {}, {
-        status: "approved"
-      }) : r));
+      const approval = await commitVacation(req, "approve", {
+        reviewed_by: reviewerName
+      }, tapH, live);
+      if (!approval || !live()) return;
+      adoptVacation(approval, req);
       showToast(`Approved — ${req.surgeon_name}'s ${isNoCall ? "no-call days" : "vacation"}, ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} to ${req.end_date}`}.`, "success");
-      toAdd(req.surgeon_id, isNoCall ? "nocall" : "vacation", req.start_date, req.end_date);
       logAudit("request.approve", `Approved ${req.surgeon_name}'s ${isNoCall ? "no-call" : "vacation"} request: ${req.start_date} → ${req.end_date}`, {
         request_id: req.id,
         surgeon_id: req.surgeon_id
@@ -4752,37 +4722,16 @@ function CallSchedule() {
     try {
       var _surgeons$find6;
       const reviewerName = (userProfile === null || userProfile === void 0 ? void 0 : userProfile.display_name) || ((_surgeons$find6 = surgeons.find(s => s.id === mySurgeon)) === null || _surgeons$find6 === void 0 ? void 0 : _surgeons$find6.name) || "A colleague";
-      const denyRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${req.id}&status=eq.pending`, {
-        method: "PATCH",
-        headers: _objectSpread(_objectSpread({}, tapH), {}, {
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        }),
-        body: JSON.stringify({
-          status: "denied",
-          reviewed_at: new Date().toISOString(),
-          reviewed_by: reviewerName,
-          review_note: note
-        })
-      });
-      if (!denyRes.ok) {
-        console.error("Vacation deny status write failed:", denyRes.status, await denyRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't deny the request — nothing was changed. Check your connection and try again.", "error");
-        return;
-      }
-      const denyRows = await denyRes.json().catch(() => []);
-      if (!live()) {
-        if (Array.isArray(denyRows) && denyRows.length) denyAudit(tapH);
-        return;
-      }
-      if (!Array.isArray(denyRows) || denyRows.length === 0) {
-        showToast("This request was already handled or withdrawn — nothing was changed.", "error");
-        return;
-      }
-      setVacRequests(prev => prev.map(r => r.id === req.id ? _objectSpread(_objectSpread({}, r), {}, {
-        status: "denied",
+      const denial = await commitVacation(req, "deny", {
+        reviewed_by: reviewerName,
         review_note: note
-      }) : r));
+      }, tapH, live);
+      if (!denial) return;
+      if (!live()) {
+        denyAudit(tapH);
+        return;
+      }
+      adoptVacation(denial, req);
       showToast(`Denied — ${req.surgeon_name}'s ${kindLabel}, ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} to ${req.end_date}`}.`, "success");
       denyAudit();
       const denyTargets = [...new Set([req.surgeon_id, ...schedulerAdminIds].filter(Boolean))];
@@ -5365,7 +5314,8 @@ function CallSchedule() {
   const [editingVacReq, setEditingVacReq] = useState(null);
   const saveVacRequestEdit = useCallback(async () => {
     if (!editingVacReq) return;
-    const req = vacRequests.find(r => r.id === editingVacReq.id);
+    if (editingVacReq.epoch != null && editingVacReq.epoch !== sessionEpochRef.current) return;
+    const req = editingVacReq.original || vacRequests.find(r => r.id === editingVacReq.id);
     if (!canChangeVacRequest(req)) return;
     if (!editingVacReq.start_date || !editingVacReq.end_date) {
       showToast("Both dates are needed.", "error");
@@ -5386,58 +5336,16 @@ function CallSchedule() {
       tapH = dbAuthHeaders();
     const live = () => sessionEpochRef.current === ep;
     try {
+      var _editingVacReq$reason;
       const updates = {
         start_date: editingVacReq.start_date,
         end_date: editingVacReq.end_date,
-        reason: editingVacReq.reason
+        reason: (_editingVacReq$reason = editingVacReq.reason) !== null && _editingVacReq$reason !== void 0 ? _editingVacReq$reason : ""
       };
-      const move = req.status === "approved" && (req.start_date !== updates.start_date || req.end_date !== updates.end_date);
-      const applyDates = move && (await toEdit(req.surgeon_id, req.request_type === "nocall" ? "nocall" : "vacation", req.start_date, req.end_date, updates.start_date, updates.end_date));
-      if (!live() || move && !applyDates) return;
-      const expected = move ? `&status=eq.approved&start_date=eq.${req.start_date}&end_date=eq.${req.end_date}` : "";
-      const editRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${editingVacReq.id}${isScheduler ? expected : "&status=eq.pending"}`, {
-        method: "PATCH",
-        headers: _objectSpread(_objectSpread({}, tapH), {}, {
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        }),
-        body: JSON.stringify(updates)
-      });
-      if (!editRes.ok) {
-        console.error("Vacation edit write failed:", editRes.status, await editRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't save the changes — nothing was changed. Check your connection and try again.", "error");
-        return;
-      }
-      const editRows = await editRes.json().catch(() => []);
-      if (!live()) {
-        const summary = `Edit of ${req ? req.surgeon_name + "'s request" : "request " + editingVacReq.id} to ${updates.start_date} → ${updates.end_date}`;
-        if (Array.isArray(editRows) && editRows.length) {
-          var _req$reason;
-          if (req) await setBackRequest(editingVacReq.id, `start_date=eq.${updates.start_date}&end_date=eq.${updates.end_date}`, {
-            start_date: req.start_date,
-            end_date: req.end_date,
-            reason: (_req$reason = req.reason) !== null && _req$reason !== void 0 ? _req$reason : null
-          }, tapH, "Vacation request edit", {
-            action: "request.edit_unapplied",
-            summary
-          });else {
-            console.error("Vacation request edit abandoned (the session changed while it was being saved); its old dates are unknown here, so it could NOT be set back:", editingVacReq.id);
-            logAudit("request.edit_unapplied", `${summary} — NOT applied: the session changed while it was being saved; it could not be set back — needs a manual fix`, {
-              request_id: editingVacReq.id,
-              reverted: false
-            }, tapH);
-          }
-        }
-        return;
-      }
-      if (!Array.isArray(editRows) || editRows.length === 0) {
-        showToast(move ? "Request changed or was removed. Refresh and check its dates." : isScheduler ? "This request no longer exists — nothing was changed." : "This request was already reviewed or withdrawn — nothing was changed.", "error");
-        return;
-      }
-      setVacRequests(prev => prev.map(r => r.id === editingVacReq.id ? _objectSpread(_objectSpread({}, r), updates) : r));
-      const saved = !move || (await applyDates());
-      if (!live()) return;
-      if (saved) showToast("Changes saved.", "success");
+      const edit = await commitVacation(req, "edit", updates, tapH, live);
+      if (!edit || !live()) return;
+      adoptVacation(edit, req);
+      showToast("Changes saved.", "success");
       setEditingVacReq(null);
     } catch (e) {
       console.error("Edit vacation error:", e);
@@ -5453,43 +5361,11 @@ function CallSchedule() {
     const live = () => sessionEpochRef.current === ep;
     try {
       var _surgeons$find10;
-      const revokeRes = await fetch(`${SUPABASE_URL}/rest/v1/vacation_requests?id=eq.${req.id}&status=eq.approved`, {
-        method: "PATCH",
-        headers: _objectSpread(_objectSpread({}, tapH), {}, {
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        }),
-        body: JSON.stringify({
-          status: "revoked",
-          reviewed_at: new Date().toISOString()
-        })
-      });
-      if (!revokeRes.ok) {
-        console.error("Vacation revoke status write failed:", revokeRes.status, await revokeRes.text().catch(() => ""));
-        if (live()) showToast("Couldn't revoke the vacation — nothing was changed. Check your connection and try again.", "error");
-        return;
-      }
-      const revokeRows = await revokeRes.json().catch(() => []);
-      if (!live()) {
-        var _req$reviewed_at;
-        if (Array.isArray(revokeRows) && revokeRows.length) await setBackRequest(req.id, "status=eq.revoked", {
-          status: "approved",
-          reviewed_at: (_req$reviewed_at = req.reviewed_at) !== null && _req$reviewed_at !== void 0 ? _req$reviewed_at : null
-        }, tapH, "Vacation revoke", {
-          action: "request.revoke_unapplied",
-          summary: `Revoke of ${req.surgeon_name}'s approved ${isNoCall ? "no-call" : "vacation"} ${req.start_date} → ${req.end_date}`
-        });
-        return;
-      }
-      if (!Array.isArray(revokeRows) || revokeRows.length === 0) {
-        showToast("This vacation is no longer approved (already revoked or changed) — nothing was changed.", "error");
-        return;
-      }
-      setVacRequests(prev => prev.map(r => r.id === req.id ? _objectSpread(_objectSpread({}, r), {}, {
-        status: "revoked"
-      }) : r));
+      const revocation = await commitVacation(req, "revoke", {}, tapH, live);
+      if (!revocation || !live()) return;
+      adoptVacation(revocation, req);
       showToast(`Revoked — ${req.surgeon_name}'s ${kindLabel}, ${typeof mineRangeLabel === "function" ? mineRangeLabel(req.start_date, req.end_date, fmt(new Date())) : `${req.start_date} to ${req.end_date}`}.`, "success");
-      toRemoveRequested(req.surgeon_id, isNoCall ? "nocall" : "vacation", req.start_date, req.end_date, req.surgeon_name);
+      toRemoveRequested(req.surgeon_id, isNoCall ? "nocall" : "vacation", req.start_date, req.end_date, req.surgeon_name, revocation.rows);
       const revokeTargets = [...new Set([req.surgeon_id, ...schedulerAdminIds].filter(Boolean))];
       const revokedBy = (userProfile === null || userProfile === void 0 ? void 0 : userProfile.display_name) || ((_surgeons$find10 = surgeons.find(s => s.id === mySurgeon)) === null || _surgeons$find10 === void 0 ? void 0 : _surgeons$find10.name) || "";
       const said = typeof requestNoticeText === "function" ? requestNoticeText("revoked", req, {
@@ -6654,7 +6530,7 @@ function CallSchedule() {
     let result;
     try {
       result = await appCalls.save(appShifts, next, true, appCallLabels);
-    } catch (_unused5) {
+    } catch (_unused4) {
       result = {
         error: fallback
       };
@@ -22194,7 +22070,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             id: r.id,
             start_date: r.start_date,
             end_date: r.end_date,
-            reason: r.reason || ""
+            reason: r.reason || "",
+            original: r,
+            epoch: sessionEpochRef.current
           }),
           style: {
             background: "none",
@@ -22467,7 +22345,9 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           id: r.id,
           start_date: r.start_date,
           end_date: r.end_date,
-          reason: r.reason || ""
+          reason: r.reason || "",
+          original: r,
+          epoch: sessionEpochRef.current
         }),
         style: {
           background: "none",
