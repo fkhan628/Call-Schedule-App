@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-8UXrgEj7/RQGb0/8rfUe9vw50wk1auQZCkWYn4B01Ig=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-phJnDl6WRRboorJt4vEZP1ho5JPPH3ZxBdBlhjocyBU=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-X9b48Zu1oSDtx0nCnxb6ORu1ib9RHBq2agv9jjLMDcw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-qUYxqWBthdYXuWw8prcY3O+cBAWpfYRzNTo0wz5/9kg=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15q";
+    var APP_VERSION = "2026.12.15r";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -9048,6 +9048,7 @@ function CallSchedule() {
     });
   }, [appShifts, appShiftsLoaded]);
   const saveWeekEdits = useCallback(openAfter => {
+    var _next$dayCallOverride;
     if (!editWeekModal) return;
     if (!schedEditable()) return;
     const {
@@ -9071,6 +9072,10 @@ function CallSchedule() {
       return;
     }
     const next = m.week;
+    if (!next.dayCall && (_next$dayCallOverride = next.dayCallOverrides) !== null && _next$dayCallOverride !== void 0 && _next$dayCallOverride[fmt(addD(parse(mondayStr), 5))]) {
+      showToast("Nothing saved. Choose a Service Week surgeon or clear Saturday under Service Day Coverage. If the week changed, reopen it to review.", "error");
+      return;
+    }
     const appEdits = m.appEdits;
     const appRefused = appEdits.length > 0 && !appShiftsLoaded;
     const changes = [];
@@ -18651,12 +18656,13 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       color: "#7a6a50",
       fontStyle: "italic"
     }
-  }, "Opens in a new tab. Use your browser's print dialog to print or save as PDF."))), editWeekModal && (() => {
+  }, "Opens in a new tab. Use your browser's print dialog to print or save as PDF."))), editWeekModal && (_draft$dayCallOverrid => {
     const {
       mondayStr,
       draft
     } = editWeekModal;
     const mon = parse(mondayStr);
+    const satOnly = !draft.dayCall && ((_draft$dayCallOverrid = draft.dayCallOverrides) === null || _draft$dayCallOverrid === void 0 ? void 0 : _draft$dayCallOverrid[fmt(addD(mon, 5))]);
     const wkLabel = `${MO[mon.getMonth()]} ${mon.getDate()} – ${MO[addD(mon, 6).getMonth()]} ${addD(mon, 6).getDate()}`;
     const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const surgeonOpts = [React.createElement("option", {
@@ -18931,7 +18937,16 @@ ${"</"}script>${"</"}body>${"</"}html>`;
         textTransform: "uppercase",
         letterSpacing: 0.5
       }
-    }, "Service Day Coverage"), React.createElement("div", {
+    }, "Service Day Coverage"), satOnly && React.createElement("div", {
+      role: "alert",
+      style: {
+        fontSize: 13,
+        color: "var(--ui-warning)",
+        background: "var(--ui-warningBg)",
+        padding: 8,
+        marginBottom: 6
+      }
+    }, "Saturday coverage for ", nameOf(satOnly), " needs a Service Week surgeon. Choose one or clear Saturday before saving."), React.createElement("div", {
       style: {
         fontSize: 11,
         color: "#5f6e7b",
