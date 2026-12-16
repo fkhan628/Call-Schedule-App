@@ -794,7 +794,7 @@ const THEME = Object.freeze({
     "#root div[style*='letter-spacing: 1.2px'][style*='font-size: 13px'] { color: #1b2832 !important; }",
     "#root button[aria-pressed='true']:is([style*='background: rgb(234, 244, 251)'], [style*='background: rgb(231, 237, 241);']) { color: #273742 !important; background: #e7edf1 !important; border-color: #bcc7ce !important; }",
     "#root .mine-next > div:first-child { color: #1b2832 !important; background: #e7edf1 !important; border-color: #cbd3d9 !important; }",
-    "#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; }",
+    "#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; border-left-color: transparent !important; border-right-color: transparent !important; }",
     "#root .month-days > [data-cal-today] > div:first-of-type > span:first-child { color: var(--ui-white) !important; background: var(--ui-action) !important; }",
   ]),
   darkExtra: Object.freeze([
@@ -814,7 +814,7 @@ const THEME = Object.freeze({
     "#root div[style*='letter-spacing: 1.2px'][style*='font-size: 13px'] { color: #e3edf5 !important; }",
     "#root button[aria-pressed='true']:is([style*='background: rgb(234, 244, 251)'], [style*='background: rgb(43, 54, 63);']) { color: #e0ecf4 !important; background: #2b363f !important; border-color: #495965 !important; }",
     "#root .mine-next > div:first-child { color: #e3edf5 !important; background: #2b363f !important; border-color: #37434c !important; }",
-    "#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; }",
+    "#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; border-left-color: transparent !important; border-right-color: transparent !important; }",
     "#root .month-days > [data-cal-today] > div:first-of-type > span:first-child { color: #131c23 !important; background: #f0f6fa !important; }",
     "#root .member-header .schedule-tools > button, #root .month-head > div { border-color: #53626d !important; }",
     "#root .month-days > div[style*='rgb(46, 60, 94)'] { border-color: #364149 !important; }",
@@ -822,18 +822,23 @@ const THEME = Object.freeze({
   ]),
 });
 const themeHex = (h) => { let x = String(h).trim().toLowerCase().replace("#", ""); if (x.length === 3) x = x.split("").map((c) => c + c).join(""); return "#" + x; };
+const themeLum = (h) => { const x = themeHex(h); return [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0); };
+// Dark mode by role (Astra's review, 20:10 CT): a pair is a surface remap (fill, border, gradient stop) only when its
+// dark value is dark (luminance < 0.15), and an ink remap only when its dark value is light (> 0.3). So dark mode never
+// lightens a surface under white text (the update banner's #1a2a3a, the red alert, Propose Trade's and Retry's
+// gradients stay as they are) and never darkens a text (white stays white). Light mode keeps every rule.
 const THEME_CSS = !THEME ? ["", ""] : ["light", "dark"].map((mode) => {
-  const map = {};
+  const map = {}, surf = (to) => mode === "light" || themeLum(to) < 0.15, ink = (to) => mode === "light" || themeLum(to) > 0.3;
   Object.entries(THEME[mode]).forEach(([k, v]) => { map[themeHex(k)] = v; });
   const out = ["html:root { " + Object.entries(THEME.ui[mode]).map(([k, v]) => k + ": " + v + " !important;").join(" ") + " }"];
   Object.entries(map).forEach(([from, to]) => {
     const c = dkRgb(from);
-    out.push(`[style*="background: ${c}"], [style*="background-color: ${c}"] { background: ${to} !important; }`);
-    out.push(`[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${to} !important; }`);
-    out.push(`[style*="solid ${c}"], [style*="dashed ${c}"] { border-color: ${to} !important; }`);
+    if (surf(to)) out.push(`[style*="background: ${c}"], [style*="background-color: ${c}"] { background: ${to} !important; }`);
+    if (ink(to)) out.push(`[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${to} !important; }`);
+    if (surf(to)) out.push(`[style*="solid ${c}"], [style*="dashed ${c}"] { border-color: ${to} !important; }`);
   });
   THEME.grads.forEach(([deg, a, b]) => {
-    const na = map[themeHex(a)], nb = map[themeHex(b)];
+    const ta = map[themeHex(a)], tb = map[themeHex(b)], na = ta && surf(ta) ? ta : null, nb = tb && surf(tb) ? tb : null;
     if (na || nb) out.push(`[style*="linear-gradient(${deg}deg, ${dkRgb(a)}, ${dkRgb(b)})"] { background: linear-gradient(${deg}deg, ${na || themeHex(a)}, ${nb || themeHex(b)}) !important; }`);
   });
   return out.concat(THEME[mode + "Extra"]).join("\n");
