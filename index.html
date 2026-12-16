@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-Aadm5MSND+mp85iL6lyMih4hdlk7WEeMll16SkN6sZY=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-np13FMTHFIxPDoQB8z3jEnEvJ2AGGooj9BJp/EEy0is=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-8UXrgEj7/RQGb0/8rfUe9vw50wk1auQZCkWYn4B01Ig=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-phJnDl6WRRboorJt4vEZP1ho5JPPH3ZxBdBlhjocyBU=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15p";
+    var APP_VERSION = "2026.12.15q";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -970,13 +970,16 @@ function createAppCalls(epoch, job, display) {
       if (row !== null && row !== void 0 && row.data && typeof row.data === "object") display(row.data);
     };
   };
-  const save = (base, next, retry) => {
+  const save = (base, next, retry, {
+    day,
+    code
+  }) => {
     const ep = epoch.current,
       blocked = busy(),
       live = () => !blocked && epoch.current === ep && !busy();
     const dates = [...new Set([...Object.keys(base), ...Object.keys(next)])].filter(d => base[d] !== next[d]);
     const url = SUPABASE_URL + "/rest/v1/app_shifts_data";
-    const list = dates.map(d => d + " → " + (next[d] || "clear")).join(", ");
+    const list = dates.map(d => day(d) + " (" + (next[d] ? code(next[d]) : "remove " + code(base[d])) + ")").join(", ");
     const request = async (suffix, init) => {
       const ctrl = new AbortController(),
         timer = setTimeout(() => ctrl.abort(), 15000);
@@ -1002,7 +1005,7 @@ function createAppCalls(epoch, job, display) {
     q.pending++;
     revision++;
     const run = async () => {
-      const failure = "Couldn't confirm APP changes for " + list;
+      const failure = "Couldn't confirm APP changes" + (list ? " for " + list : "") + ".";
       while (live()) {
         try {
           for (let n = 0; n < 3 && live(); n++) {
@@ -1013,9 +1016,14 @@ function createAppCalls(epoch, job, display) {
             q.last = stored;
             const data = _objectSpread({}, stored);
             for (const d of dates) {
-              if (stored[d] !== base[d] && stored[d] !== next[d]) return {
-                error: "APP call changed elsewhere on " + d + ". Check the latest assignment before retrying. Draft " + list
-              };
+              if (stored[d] !== base[d] && stored[d] !== next[d]) {
+                const now = stored[d] ? code(stored[d]) : "unassigned";
+                const edit = next[d] ? "change to " + code(next[d]) : "removal of " + code(base[d]);
+                const unsaved = dates.length === 1 ? "Your " + edit + " wasn't saved." : "These changes weren't saved — " + list + ".";
+                return {
+                  error: day(d) + " was changed on another device (now " + now + "). " + unsaved
+                };
+              }
               if (next[d]) data[d] = next[d];else delete data[d];
             }
             if (row && dates.every(d => stored[d] === next[d])) return {
@@ -6633,12 +6641,19 @@ function CallSchedule() {
     }
     toClearAll("vacation");
   };
+  const appCallLabels = {
+    day: ds => typeof rangeDayLabel === "function" ? rangeDayLabel(ds, fmt(new Date())) : parse(ds).toDateString(),
+    code: id => {
+      var _aMap$id;
+      return ((_aMap$id = aMap[id]) === null || _aMap$id === void 0 ? void 0 : _aMap$id.name) || "an unlisted APP";
+    }
+  };
   const saveAppShifts = async (next, said, done) => {
     const ep = sessionEpochRef.current;
-    const fallback = "Check the schedule and try again.";
+    const fallback = "Couldn't save APP shifts — Check the schedule and try again.";
     let result;
     try {
-      result = await appCalls.save(appShifts, next, true);
+      result = await appCalls.save(appShifts, next, true, appCallLabels);
     } catch (_unused5) {
       result = {
         error: fallback
@@ -6649,7 +6664,7 @@ function CallSchedule() {
       setSaveError(true);
       setSaveStatus("⚠ APP shift save failed");
       const detail = typeof result.error === "string" && result.error.trim() ? result.error : fallback;
-      showToast("Couldn't save APP shifts — " + detail, "error");
+      showToast(detail, "error");
     } else {
       setSaveStatus("APP shifts saved");
       setTimeout(() => {
@@ -6722,7 +6737,7 @@ function CallSchedule() {
       }
     }
     try {
-      const result = await appCalls.save(appShifts, next, false);
+      const result = await appCalls.save(appShifts, next, false, appCallLabels);
       if (result.error) return {
         ok: false,
         error: result.error
@@ -17699,8 +17714,8 @@ ${"</"}script>${"</"}body>${"</"}html>`;
     const lines = dayDetailLines(schedule, ds, {
       appShifts,
       nameOf: id => {
-        var _sMap$id4, _aMap$id;
-        return ((_sMap$id4 = sMap[id]) === null || _sMap$id4 === void 0 ? void 0 : _sMap$id4.name) || ((_aMap$id = aMap[id]) === null || _aMap$id === void 0 ? void 0 : _aMap$id.name) || "?";
+        var _sMap$id4, _aMap$id2;
+        return ((_sMap$id4 = sMap[id]) === null || _sMap$id4 === void 0 ? void 0 : _sMap$id4.name) || ((_aMap$id2 = aMap[id]) === null || _aMap$id2 === void 0 ? void 0 : _aMap$id2.name) || "?";
       }
     });
     const holLabel = calHolidayLabels[ds] || null;
