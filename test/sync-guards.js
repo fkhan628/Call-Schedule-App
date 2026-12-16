@@ -1574,9 +1574,7 @@ const periodTextIn = (ctx) => { const m = src.replace(/\r\n/g, "\n").match(/\n  
 //       published; otherwise the latest published run — the last weeks published back to back, at most the Generate
 //       period's length (the Generate tab set up for the NEXT, unpublished period no longer names it)
 //   BD8 the period's ONE line (periodText, guarded) and every period call site run against an OLD cached helpers.js
-//       (OLD_SB): a plain label, no seam lines, no holiday banner or Setup issue — never a throw; the HTML export and
-//       the publish audit lines name the real weeks (periodText / their own Mondays), not the start month/year
-//       selects; the export downloads as downloadICS does (in the document, revoked ~1 s later)
+//       (OLD_SB): a plain label, no seam lines, no holiday banner or Setup issue. Audit the weeks actually published.
 console.log("\nBD. Generate: one period label, the period's seam, holidays with no card");
 {
   const nsrc = src.replace(/\r\n/g, "\n");
@@ -1845,26 +1843,19 @@ console.log("\nBD. Generate: one period label, the period's seam, holidays with 
   const oldSetup = runSetupOld ? tryRun(() => J(runSetupOld({ mondays: NOV.map(H.parse), holidayAssignments: {} }))) : null;
   check("BD8 the REAL Generate panel and Setup Issues with an OLD cached helpers.js (no periodSeam / periodHolidayGaps): no seam lines, no holiday banner, no holiday issue — not a throw (the same inputs give a gap line and three holidays with this helpers.js, BD6)",
     oldPanel === J({ l: [], g: [], t: "" }) && oldSetup === "[]" && lines(pub(weeksFrom("2026-08-03", 13)), NOV) !== "[]", J({ oldPanel, oldSetup }));
-  // the HTML export (generateShareHTML) and the publish audit lines: the real weeks, not the start month / year selects
-  const shareSrc = span("  const generateShareHTML = () => {", "\n  };\n");
-  // (changed ON PURPOSE 2026-12-05, U8: the export saves through saveAppFile — the share sheet on an iPhone, the link
-  // elsewhere, in the document for the click and revoked ~1 s later: UE1–UE3 run those steps; its own copy of them is gone)
-  check("BD8 the HTML export names the period's real weeks — title and heading periodText, the file dsg-call-schedule-<first Monday>-to-<last Sunday>.html — not the start month/year selects (\"May to April 2026\" for a Jan 4, 2027 period); it saves through saveAppFile, as every file does (UE: the link in the document for the click, the URL revoked ~1 s later; the share sheet on an iPhone) — the page's own dlCal keeps its link in the document too",
-    !!shareSrc && shareSrc.includes("<title>DSG Call Schedule — ${periodText}</title>") && shareSrc.includes("<p>Call Schedule · ${periodText} · ${mondays.length} Weeks</p>")
-      && shareSrc.includes("saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : \"dsg-call-schedule.html\", \"text/html\", showToast);") // (saveAppFile: changed ON PURPOSE 2026-12-05, U8 — the same name, saved the one way every file is)
-      && shareSrc.includes("document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u);},1000);")
-      && !/MO\[startMonth\]|MO\[endMoIdx\]|startYear/.test(shareSrc) && !/a\.click\(\);\s*URL\.revokeObjectURL/.test(shareSrc), shareSrc ? "" : "generateShareHTML not found");
-  // …the export's file name, its own expression run: Jan 4, 2027 × 14 → dsg-call-schedule-2027-01-04-to-2027-04-11.html
-  const fnM = shareSrc ? shareSrc.match(/saveAppFile\(html, (mondays\.length \? `[^`]*` : "dsg-call-schedule\.html"), "text\/html", showToast\);/) : null; // (saveAppFile: changed ON PURPOSE 2026-12-05, U8)
-  let fileName = null; try { fileName = fnM ? vm.runInContext(`(function (mondays) { return (${fnM[1]}); })`, sandbox)(weeksFrom("2027-01-04", 14).map(H.parse)) : null; } catch (ex) { fileName = "threw " + ex; }
+  // B6. Guard both live Print paths and today's share action. UE covers file saving, T covers ICS contents.
+  check("BD8 the active exports still print both calendars and share today's call",
+    count("buildPrintableCalendarHTML({") === 2 && count("onClick={shareTonightMsg}") === 1 &&
+    count("await navigator.share({ text: msg })") === 1 && count("await navigator.clipboard.writeText(msg)") === 1 &&
+    !nsrc.includes("generateShareHTML") && !nsrc.includes("function dlCal("));
   const pubLbl = [...nsrc.matchAll(/\n\s*const pubPeriod = (typeof periodLabel === "function" \? periodLabel\(pubMs\[0\], pubMs\[pubMs\.length - 1\]\) : [^\n]*);\n/g)];
   const lbl = (ctx) => { try { return vm.runInContext(`(function (pubMs) { return (${pubLbl[0][1]}); })`, ctx)(weeksFrom("2027-01-04", 14)); } catch (ex) { return "threw " + ex; } };
-  check("BD8 …its file name, run: dsg-call-schedule-2027-01-04-to-2027-04-11.html; the Generate & Publish and Accept & Publish audit lines name the weeks they publish (\"14 weeks, Jan 4 – Apr 11, 2027, Generate & Publish\" — they said \"14 weeks from May 2026\" from the selects), plain dates with an old helpers.js",
-    fileName === "dsg-call-schedule-2027-01-04-to-2027-04-11.html" && pubLbl.length === 2 && lbl(sandbox) === "Jan 4 – Apr 11, 2027" && lbl(OLD_SB) === "weeks of 2027-01-04 – 2027-04-05"
+  check("BD8 both publish audit lines name the weeks published, with a plain date fallback for older helpers",
+    pubLbl.length === 2 && lbl(sandbox) === "Jan 4 – Apr 11, 2027" && lbl(OLD_SB) === "weeks of 2027-01-04 – 2027-04-05"
       // (its last words: who published — "Generate & Publish" unless the Calendar's ↻ Regenerate says so: review R3, 2026-10-20, CH2)
       && count("label: `${pubMs.length} weeks, ${pubPeriod}, ${via || \"Generate & Publish\"}`,") === 1 && count("label: `${pubMs.length} weeks, ${pubPeriod}${origin === \"json\" ? \", loaded from JSON\" : \"\"}`,") === 1
       && count("weeks from ${MO[startMonth]} ${startYear}") === 0 && count("weeks from ${MO[sM]} ${sY}") === 0 && count("const pubMs = Object.keys(result).sort();") === 1 && count("const pubMs = Object.keys(weeks).sort();") === 1,
-    J({ fileName, n: pubLbl.length, now: pubLbl.length && lbl(sandbox), old: pubLbl.length && lbl(OLD_SB) }));
+    J({ n: pubLbl.length, now: pubLbl.length && lbl(sandbox), old: pubLbl.length && lbl(OLD_SB) }));
 }
 
 // ─── CJ. Stats' "This Period" is the MADE (published) period, whatever the Generate tab says (owner decision 2026-10-24) ───
@@ -1897,7 +1888,7 @@ console.log("\nBD. Generate: one period label, the period's seam, holidays with 
 //       2027-02-21); a range inside counts, one across each edge is clamped, one only in Feb 22 – May 30 counts 0
 //   CJ4 pins: the Counts and Vacation Days period branches read the made memos; buildCum, exportYearlySummary and the
 //       Fairness Check / Running Totals gates read no made memo (and, since CU, no `stats`); periodText still feeds the e-mail, the ↻ Regenerate
-//       banner, the Generate panel and the HTML export (the audit lines: their own Mondays); declaration order (TDZ);
+//       banner and the Generate panel (the audit lines: their own Mondays); declaration order (TDZ);
 //       BD7's "This Period — {periodText}" pin is replaced on purpose (BD7 cites this decision)
 console.log("\nCJ. Stats' \"This Period\" is the made (published) period, whatever the Generate tab says");
 {
@@ -2247,9 +2238,9 @@ ${chainSrc}
   const pers = []; for (let i = nsrc.indexOf("const period = periodText;"); i >= 0; i = nsrc.indexOf("const period = periodText;", i + 1)) pers.push(i);
   // (changed ON PURPOSE 2026-11-02, review of the quick wins: ↻ Regenerate's question now says its own words when an old
   // cached helpers.js ignores { regenerate } — about 900 characters more ahead of the banner's period, so 1500 → 2600)
-  check("CJ4 periodText (the Generate period) still feeds the e-mail (doGenerateAndNotify), the ↻ Regenerate banner, the Generate panel and the HTML export; the publish audit lines still say their own Mondays (pubPeriod) — and Stats says the made period (madePeriodText) instead",
+  check("CJ4 periodText (the Generate period) still feeds the e-mail (doGenerateAndNotify), the ↻ Regenerate banner and the Generate panel; the publish audit lines still say their own Mondays (pubPeriod) — and Stats says the made period (madePeriodText) instead",
     pers.length === 2 && pers[0] > iDgn && pers[0] < iRegen && pers[1] > iRegen && pers[1] - iRegen < 2600
-      && countN("<strong>This period:</strong> {periodText} · {weeksTxt(mondays.length)}") === 1 && countN("<title>DSG Call Schedule — ${periodText}</title>") === 1 && countN("<p>Call Schedule · ${periodText} · ${mondays.length} Weeks</p>") === 1
+      && countN("<strong>This period:</strong> {periodText} · {weeksTxt(mondays.length)}") === 1
       && countN('const pubPeriod = typeof periodLabel === "function" ? periodLabel(pubMs[0], pubMs[pubMs.length - 1])') === 2
       && countN("const periodText = mondays.length === 0 ? \"\" : typeof periodLabel === \"function\" ? periodLabel(mondays[0], mondays[mondays.length - 1]) : `${fmt(mondays[0])} – ${fmt(addD(mondays[mondays.length - 1], 6))}`;") === 1
       && countN("<>This Period — {periodText}</>") === 0 && countN("<>This Period{madePeriodText ? <> — {madePeriodText}</> : null}</>") === 1,
@@ -6387,8 +6378,7 @@ console.log("\nCG. Stats → Billing: this month until the next period open, the
   }
 
   // CG3 — the REAL card block, the clock pinned at Tue 10/20/2026
-  const ba = src.indexOf("const monthly = {};"), bb = ba < 0 ? -1 : src.indexOf("const billMonth = (mk) => {", ba);
-  const block = ba < 0 || bb < 0 || src.indexOf("const monthly = {};", ba + 1) !== -1 ? null : src.slice(ba, bb);
+  const block = billingBlockB2(src);
   let runCard = null;
   // (2026-12-04, section DH: the block also gathers the notes Billing lists under each month — who sees one follows the rows,
   // so canSeeAllBilling and ownBillId are handed in as the card holds them: every surgeon shown = the scheduler's view)
@@ -7317,7 +7307,7 @@ await (async () => {
   const EFFECT = "  useEffect(() => { settleFlips(); }, [schedSync]);";
   const iC = onceAt("  const countsOfWeeks = (weeks, pick) => {"), kUn = onceAt("  const uncountWeeks = useCallback((weeks, from) => {"), eUn = endAt("\n  }, [surgeons]);", kUn);
   const kFx = onceAt(EFFECT), eC = kFx > eUn && eUn > 0 ? kFx + EFFECT.length : eUn;
-  const iM = onceAt("  const setWeekFlag = (monday, flagKey, val) => {"), eM = iM < 0 ? -1 : nsrcX.indexOf("\n\n  // Generate shareable read-only HTML", iM);
+  const iM = onceAt("  const setWeekFlag = (monday, flagKey, val) => {"), eM = iM < 0 ? -1 : nsrcX.indexOf("\n\n  // Stats\n  // ONE tally", iM);
   const iU = onceAt("  const pushUndo = useCallback((counts) => {"), eU = iU < 0 ? -1 : nsrcX.indexOf("\n  // ─── What-If Preview ───", iU);
   const iS = onceAt("  const updateSchedule = useCallback((fn) => {"), eS = endAt("\n  }, [commitSchedule]);", iS);
   const iG = onceAt("  const schedEditable = (job, own) => {"), eG = endAt("\n  };\n", iG);
@@ -9060,8 +9050,7 @@ console.log("\nBC. Generate & Publish asks once; Billing opens on the newest mon
   const FIXB = path.join(ROOT, "test", "fixtures");
   const liveB = JSON.parse(fs.readFileSync(path.join(FIXB, "billing-live-weeks-2026-10-01.json"), "utf8"));
   const oldBlockB = fs.readFileSync(path.join(FIXB, "billing-block-main-591391f.txt"), "utf8");
-  const ba = src.indexOf("const monthly = {};"), bb = ba < 0 ? -1 : src.indexOf("const billMonth = (mk) => {", ba);
-  const billBlock = ba < 0 || bb < 0 ? null : src.slice(ba, bb);
+  const billBlock = billingBlockB2(src);
   // new Date() inside the block is the device clock: a stand-in returns 2026-05-15 (helpers' own Date is untouched)
   function PinnedDate() { return new H.RealDate(2026, 4, 15); }
   let runBill = null;
@@ -9208,10 +9197,10 @@ console.log("\nBC. Generate & Publish asks once; Billing opens on the newest mon
 
   const isrc = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8");
   // (2026-10-02: every site also passes nameOf, so a "covered by" line names the surgeon by code — section X)
-  check("T4 personal exports (Download My Calendar, exported page, Settings) call the builder without the code",
-    count("buildICSEvents(schedule, s.id, s.name, { nameOf });") === 3);
-  check("T4 both full exports name the surgeon and add APP shifts through the shared builder",
-    count("buildICSEvents(schedule, s.id, s.name, { withCode: true, nameOf })") === 2 && count("buildAppICSEvents(appShifts, aMap)") === 2);
+  check("T4 personal exports (Download My Calendar, Settings) call the builder without the code",
+    count("buildICSEvents(schedule, s.id, s.name, { nameOf });") === 2);
+  check("T4 the full export names the surgeon and adds APP shifts through the shared builder",
+    count("buildICSEvents(schedule, s.id, s.name, { withCode: true, nameOf })") === 1 && count("buildAppICSEvents(appShifts, aMap)") === 1);
   check("T4 Download My Calendar writes vacations as all-day events",
     count('allDay: true, start: icsDay(parse(vs)), end: icsDay(addD(parse(ve), 1)),') === 1 && count('summary: "DSG Vacation",') === 1);
   check("T5 transparency is set only inside helpers.js: index-source.html (the vacation events) never sets it",
@@ -9666,8 +9655,8 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
   const srcAM = src.split(AM_EDIT_RESET).join("");
   const amDeps = []; { const re = /[})]\s*,\s*\[([^\]]*)\]\s*\)/g; let m; while ((m = re.exec(srcAM)) !== null) amDeps.push(m[1]); }
   const amInDeps = amDeps.filter((d) => /\b(mineViewId|mineId)\b/.test(d));
-  check("AM1 neither mineViewId nor mineId is in any hook deps array (a view pick moves no effect — except the one that closes an open My Vacations edit) and neither is written to storage",
-    iState > 0 && amDeps.length >= 40 && amInDeps.length === 0 && count(AM_EDIT_RESET) <= 1 && !/setItem\([^)]*\b(mineViewId|mineId)\b/.test(src), amInDeps.join(" | ") || `${amDeps.length} deps arrays`);
+  check("AM1 only the static Mine memo depends on the view pick beyond closing an open edit. No storage writes",
+    iState > 0 && amDeps.length >= 40 && amInDeps.length === 1 && amInDeps[0] === "view, isPublicMode, mineId, schedule, surgeons, apps" && count(AM_EDIT_RESET) <= 1 && !/setItem\([^)]*\b(mineViewId|mineId)\b/.test(src), amInDeps.join(" | ") || `${amDeps.length} deps arrays`);
 
   // AM2–AM4 — the real code, executed. Each effect is sliced verbatim, from its useEffect( through its "])".
   const effectAt = (anchor) => { const i = src.indexOf(anchor); if (i < 0 || src.indexOf(anchor, i + 1) >= 0) return null; const a = src.lastIndexOf("useEffect(", i), b = src.indexOf("]);", i); return a >= 0 && b > i && b - a < 900 ? src.slice(a, b + 2) : null; };
@@ -9802,6 +9791,33 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
   check("AM4 control — the same run without the reset effect leaves RPC on REH's Mine (so the check above has teeth)",
     !!D && !D.threw && D.control.inn.view === "s3" && D.control.inn.shown === "s3", JSON.stringify(D && (D.threw || D.control)) + amWhy);
 }
+
+// B2. Join the two real portions for the existing month grouping tests, still with their pinned clocks.
+function billingBlockB2(text) {
+  const a=text.indexOf("const monthly = {};"), b=text.indexOf("return { monthly, sortedMonths, billNotes };",a);
+  const c=text.indexOf("const moLabel = (mk) => {",b), d=text.indexOf("const billMonth = (mk) => {",c);
+  return a>0 && b>a && c>b && d>c && text.indexOf("const monthly = {};",a+1)<0 ? text.slice(a,b)+"\n"+text.slice(c,d) : null;
+}
+// B2 memo
+{
+  const block=src.replace(/\r/g,"").match(/  const canSeeAllBilling = [\s\S]*?\n  }, \[view, isPublicMode, statsTabShown,[^\n]+;/)[0];
+  const run=vm.runInContext("(function(view,isPublicMode,statsTabShown,schedule,surgeons,isScheduler,userProfile,useMemo,weekBillingUnits,weekBillingNotes){"+
+    block+"\nreturn billingModel;})",sandbox);
+  const data={"2026-11-30":{dayCall:"s1",nights:{wknd:"s2"}}}, roster=[{id:"s1",name:"AAA"},{id:"s2",name:"BBB"}];
+  let deps, value, calls=0;
+  const memo=(f,d)=>{if(!deps || d.some((x,i)=>!Object.is(x,deps[i]))){deps=d;value=f();calls++;}return value;};
+  const helpers=vm.runInContext("[weekBillingUnits,weekBillingNotes]",sandbox);
+  const read=(who,admin=false,s=data,r=roster,tab="billing",h=helpers)=>run("stats",false,tab,s,r,admin,{person_id:who},memo,...h);
+  const all=read("s1",true), same=read("s1",true), member=read("s1"), other=read("s2"), named=read("s2",false,data,[...roster]);
+  const backup=read("s2",false,{"2026-11-30":{...data["2026-11-30"],isBackup:true}});
+  check("B2 unrelated renders reuse totals. Viewer, privilege, roster and backup changes invalidate them",
+    all===same && calls===5 && all!==member && member!==other && other!==named && named!==backup &&
+    all.monthly["2026-11"].s1.dc===1 && !backup.monthly["2026-11"].s1.dc,JSON.stringify({calls,all,backup}));
+  check("B2 no model off Billing or when either cached helper is missing",
+    !read("s2",false,data,roster,"monthly") && !read("s2",false,data,roster,"billing",[undefined,helpers[1]]) &&
+    !read("s2",false,data,roster,"monthly") && !read("s2",false,data,roster,"billing",[helpers[0],undefined]));
+}
+// End B2
 
 // ─── V. Stats → Billing honors holiday coverage (owner rule + decisions 2026-10-01) ───
 // A holiday 24h bills the COVERING surgeon 2 days (the day and the night) on
@@ -10554,13 +10570,14 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       && count("weekBillingUnits(mStr, wk).forEach(c => {") === 1 && count("weekBillingUnits(") === 1 && count(NOTES_CALL) === 1 && count("weekBillingNotes(") === 1
       && count("weekBillingCredits(") === 0 && hsrc.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && /\bweekBillingCredits\(/.test(l)).length === 1,
     `page: units ${count("weekBillingUnits(")}, notes ${count("weekBillingNotes(")}, credits ${count("weekBillingCredits(")}; helpers lines naming weekBillingCredits( outside comments: ${hsrc.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && /\bweekBillingCredits\(/.test(l)).length} (its definition alone)`);
-  const GUARD = 'if (typeof weekBillingUnits !== "function" || typeof weekBillingNotes !== "function") return (';
+  const GUARD = 'if (typeof weekBillingUnits !== "function" || typeof weekBillingNotes !== "function") return null;';
   const iCard = src.indexOf('{statsTabShown==="billing" && Object.keys(schedule).length > 0 && (()=>{'), iGuard = src.indexOf(GUARD), iNums = src.indexOf("const monthly = {};");
   const noHelper = (() => { const run = runner(cardBlock, "schedule, surgeons, weekBillingUnits"); try { run(clone(live), SURG, undefined); return "ran"; } catch (ex) { return String(ex); } })();
-  const guardJsx = iGuard < 0 || iNums < iGuard ? "" : src.slice(iGuard, iNums);
-  check("DH10 an old cached helpers.js (no weekBillingUnits, or no weekBillingNotes): the month block cannot run without the first (executed: it throws) — and the card never reaches it: the typeof guard on both sits in the Billing card before the block and returns a status line in place of any number, pointing at Settings' Refresh Now (no reload path of its own: SE-W's count of guarded reloads stands); nothing falls back to the by-date credits",
-    count(GUARD) === 1 && iCard > 0 && iGuard > iCard && iNums > iGuard && /is not a function/.test(noHelper)
-      && /^if \(typeof weekBillingUnits !== "function" \|\| typeof weekBillingNotes !== "function"\) return \(\s*<div role="status" style=\{css\.card\}>\s*<div style=\{css\.cardT\}>💰 Billing Summary<\/div>\s*<p style=\{\{[^}]*\}\}>Billing can't be counted with the copy of the app this device is holding — it is out of date\. Open Settings, tap Refresh Now under Refresh App, then come back to this tab\.<\/p>\s*<\/div>\s*\);\s*$/.test(guardJsx)
+  const fallback=src.indexOf("if (!billingModel) return (",iCard), used=src.indexOf("const { monthly, sortedMonths, billNotes } = billingModel;",fallback);
+  const guardJsx = fallback<iCard || used<fallback ? "" : src.slice(fallback,used);
+  check("DH10 the memo guards both helpers before counting. Its null result shows only the existing refresh guidance",
+    count(GUARD)===1 && iGuard>0 && iGuard<iNums && iNums<iCard && fallback>iCard && used>fallback && /is not a function/.test(noHelper)
+      && /^if \(!billingModel\) return \(\s*<div role="status" style=\{css\.card\}>\s*<div style=\{css\.cardT\}>💰 Billing Summary<\/div>\s*<p style=\{\{[^}]*\}\}>Billing can't be counted with the copy of the app this device is holding — it is out of date\. Open Settings, tap Refresh Now under Refresh App, then come back to this tab\.<\/p>\s*<\/div>\s*\);\s*$/.test(guardJsx)
       // …and the place it points at is there: Settings' "🔄 Refresh App" card with its "Refresh Now" button (the guarded hard reload)
       && !/reload|onClick|weekBillingCredits|<table/i.test(guardJsx) && count("🔄 Refresh App") === 1 && /<div style=\{css\.cardT\}>🔄 Refresh App<\/div>[^]{0,1200}?window\.__dsgHardReset\(\);[^]{0,300}?Refresh Now\s*<\/button>/.test(src)
       && count("confirmReloadWithPending(") === 3,
@@ -10737,7 +10754,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const textH = (n) => (n == null ? "" : typeof n !== "object" ? String(n) : n.kids.map(textH).join(""));
     let drawCard = null, compileErr = "";
     try {
-      drawCard = cardIife ? vm.runInContext(`(function (env) { const { h, schedule, surgeons, isScheduler, userProfile, css, dk, thS2, tdS, Date, weekBillingUnits, weekBillingNotes, publishedThrough, billingMonthGroups, billingMonthOrder } = env;\nreturn ${jsxH(stripH(cardIife))};\n})`, sandbox, { filename: "dh12-billing-card.js" }) : null;
+      const model = nsrcH.match(/  const canSeeAllBilling = [\s\S]*?\n  }, \[view, isPublicMode, statsTabShown,[^\n]+;/)[0];
+      drawCard = cardIife ? vm.runInContext(`(function (env) { const { h, schedule, surgeons, isScheduler, userProfile, css, dk, thS2, tdS, Date, weekBillingUnits, weekBillingNotes, publishedThrough, billingMonthGroups, billingMonthOrder } = env;\nconst view='stats',isPublicMode=false,statsTabShown='billing',useMemo=f=>f();\n${model}\nreturn ${jsxH(stripH(cardIife))};\n})`, sandbox, { filename: "dh12-billing-card.js" }) : null;
     } catch (ex) { compileErr = String(ex).slice(0, 300); }
     const G = vm.runInContext("({ pt: publishedThrough, bmg: billingMonthGroups, bmo: billingMonthOrder, RealDate: Date })", sandbox);
     function PinnedH() { return new G.RealDate(2026, 11, 4); } // the device clock: Fri 12/4/2026
@@ -11682,6 +11700,40 @@ console.log("\nAO. On Call Today banner on a covered holiday");
     ['background:dk?CAL_DK.tile.hol[0]:"#fef0e8"', 'border:`1px solid ${dk?CAL_DK.tile.hol[1]:"#e0a868"}`', 'color:dk?CAL_DK.tile.hol[2]:"#a04810"', "{todayCall.holiday.label} · 24h 7a–7a", "{todayCall.holiday.emoji}", '{todayCall.holiday.who || "Unassigned"}'].every((s) => chip.includes(s)), chip.slice(0, 200));
 }
 
+// B3. Exercise the same role-building and live-filter code at their two actual sites.
+function mineBuilderB3(text) {
+  const body = text.replace(/\r/g,"");
+  const build = body.match(/  const mineRoleWeeks = useMemo\(\(\) => \{[\s\S]*?(    const myShifts = \[\];[\s\S]*?)\n    return myShifts;/);
+  const filter = body.match(/            const myShiftsView = mineUpcoming\(myShifts, myToday, [^\n]+;/);
+  return build && filter ? build[1]+"\n"+filter[0] : "";
+}
+{
+  const code=src.replace(/\r/g,""), block=code.match(/  const mineRoleWeeks = useMemo\([\s\S]*?\n  }, \[[^\n]+;/);
+  const name=code.match(/^  const nameOf = \(id\) => [^\n]+;/m);
+  const emoji=code.match(/  const holidayEmoji = [\s\S]*?\n  };/);
+  const run=vm.runInContext("(function(useMemo,view,isPublicMode,mineId,schedule,surgeons,apps){\n"+name[0]+"\n"+emoji[0]+"\n"+block[0]+"\nreturn mineRoleWeeks;})",sandbox);
+  let deps, saved, builds=0;
+  const memo=(fn,d)=>{
+    if(!deps || d.length!==deps.length || !d.every((v,i)=>Object.is(v,deps[i]))) {deps=d;saved=fn();builds++;}
+    return saved;
+  };
+  const schedule={"2026-10-19":{dayCall:"s1",nights:{wknd:"s2"},dayCallOverrides:{"2026-10-20":"s2"}}};
+  const doctors=[{id:"s1",name:"ONE"},{id:"s2",name:"TWO"}], apps=[];
+  const mine=(id,sch=schedule,docs=doctors,ap=apps)=>run(memo,"myschedule",false,id,sch,docs,ap);
+  const x=mine("s1"), same=mine("s1"), y=mine("s2"), renamed=mine("s1",schedule,[doctors[0],{id:"s2",name:"ALT"}]);
+  const moved=mine("s1",{"2026-10-19":{dayCall:"s2",nights:{}}});
+  const a=mine("s1",schedule,[doctors[0]],[{id:"s2",name:"APP"}]);
+  const filter=vm.runInContext("mineUpcoming",sandbox);
+  check("B3 static weeks survive a rerender, changing person, roster or schedule rebuilds, and Sunday 07:00 remains live",
+    x===same && builds===5 && y!==x && !moved.length && JSON.stringify(x).includes("TWO") && JSON.stringify(renamed).includes("ALT")
+      && JSON.stringify(a).includes("APP") && filter(x,"2026-10-25","06:59").length===1 && !filter(same,"2026-10-25","07:00").length,
+    JSON.stringify({x,y,renamed,moved,a,builds}));
+  check("B3 only active private Mine computes weeks and the memo precedes the render",
+    !run(memo,"calendar",false,"s1",schedule,doctors,apps).length && !run(memo,"myschedule",true,"s1",schedule,doctors,apps).length &&
+      !mine("").length && block.index<code.indexOf("            const myShifts = mineRoleWeeks;") && !/new Date|myToday|mineUpcoming/.test(block[0]));
+}
+// End B3
+
 // ─── X. Holidays + single-day coverage in the downloads and the Mine tab (2 of 3, 2026-10-02) ───
 // The calendar (calData) already shows who really holds each date: a
 // holidayCoverage entry (any type, backup weeks included) replaces that date's
@@ -11788,12 +11840,11 @@ console.log("\nAO. On Call Today banner on a covered holiday");
     fullRPC.length === 1 && fullRPC[0].summary === "DSG Holiday — Labor Day — RPC" && [FAK, RPC, REH, KJH, ARW, DJA].every((l) => l.length > 0 && l.every((e) => e.transparent === true && e.allDay === true)),
     JSON.stringify(fullRPC));
 
-  // X3 — the Mine roles from the REAL builder (sliced) + mineUpcoming
-  const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
-  const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
+  // X3 — the Mine roles from the REAL builder plus mineUpcoming
+  const rolesB3 = mineBuilderB3(src);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
   const holidayEmoji = ha > 0 && hb > 0 ? vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sandbox) : null;
-  const mineRun = ma > 0 && mb > 0 ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return { myShifts, myShiftsView }; })`, sandbox) : null;
+  const mineRun = rolesB3 ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return { myShifts, myShiftsView }; })`, sandbox) : null;
   const mine = (sid, today, sched) => (mineRun ? clone(mineRun(sched || LIVE, sid, nameOf, holidayEmoji, today)) : null);
   const wkOf = (res, m, which) => (res ? (res[which].find((w) => w.mStr === m) || { roles: [] }).roles : []);
   const rpcM = mine("s3", "2026-09-01"), fakM = mine("s6", "2026-09-01");
@@ -13186,6 +13237,32 @@ console.log("\nAT. A trade waiting on your answer");
     count(ACC7) === 1 && count("<button onClick={()=>acceptTradeRequest(r)}") === 1 && iCan7 > 0 && iAcc7 > iCan7 && iDec7 > iAcc7 && iDec7 - iCan7 < 900, JSON.stringify({ iCan7, iAcc7, iDec7 }));
 }
 
+// B4. Use the real poll ticket and component setter. Retaining an object is safe only for an identical map.
+{
+  const html=src.replace(/\r/g,""), epoch={current:0}, job={current:null};
+  const make=html.match(/function createAppCalls\([\s\S]*?\n\}/)[0];
+  const wire=html.match(/  const appCalls = useMemo\(\(\) => createAppCalls\([\s\S]*?\n  }\), \[\]\);/)[0];
+  const initial={"2026-12-18":"a1","2026-12-19":"a2"};
+  let state=initial, calls=0;
+  const api=vm.runInNewContext(make+"\n"+wire+"\nappCalls",{sessionEpochRef:epoch,jobClaimRef:job,useMemo:f=>f(),
+    setAppShifts:f=>{calls++;state=typeof f==="function"?f(state):f;}});
+  const read=data=>api.beginRead()({data});
+  read({...initial});
+  const same=state===initial, stale=api.beginRead(), next={...initial,"2026-12-19":"a3"};
+  read(next); stale({data:initial});
+  const late=api.beginRead();epoch.current++;late({data:initial});
+  job.current={what:"reset"};read({});job.current=null;
+  check("B4 unchanged poll reuses APP shifts. Changed day lands. Old ticket, expired session and reset do not",
+    same && state===next && calls===2,JSON.stringify({state,calls}));
+  const reordered={"2026-12-19":"a3","2026-12-18":"a1"};
+  read(reordered);
+  const order=state===reordered, fewer={"2026-12-18":"a1"};
+  read(fewer);
+  check("B4 key order, removals and explicit blanks are never hidden by equality",order && state===fewer &&
+    (read({"2026-12-18":""}),state["2026-12-18"]==="") && (read({}),Object.keys(state).length===0));
+}
+// End B4
+
 // A7 APP call row. Real writer, fake REST endpoint. Reorder the two commits if allowed.
 {
   const html = src.replace(/\r/g, ""), factory = html.match(/function createAppCalls\([\s\S]*?\n\}/);
@@ -13400,7 +13477,7 @@ const tellA7 = (src.replace(/\r/g, "").match(/  function tellWeekEdits\([\s\S]*?
   const config=read("config.js"), m="2026-12-14", fri="2026-12-18", sat="2026-12-19", sun="2026-12-20";
   const ctx=vm.createContext({aMap:{},nameOf:id=>id,holidayEmoji:()=>"H",dk:false});
   vm.runInContext(config.slice(config.indexOf("const NIGHT_KEYS ="),config.indexOf("\n",config.indexOf("const MO =")))+"\n"+read("helpers.js"),ctx);
-  const mine=source.slice(source.indexOf("            const myShifts = [];"),source.indexOf("            // Mine dates (UX audit"));
+  const mine=mineBuilderB3(source)+"\n"+source.slice(source.indexOf("            // An APP (UX audit 2026-10-19; two of"),source.indexOf("            // Mine dates (UX audit"));
   const picker=source.match(/  const slotTradable = [^\n]+;/)[0];
   const view=vm.runInContext("(function(schedule,myId,myToday,now){ const todayStr=myToday;\n"+picker+"\n"+mine.replaceAll("new Date()","new Date(now)")+
     "\nreturn {raw:myShifts.flatMap(w=>w.roles),list:myShiftsView.flatMap(w=>w.roles),next:_upNext.map(r=>({...r,label:_range(r),single:_nice(r.start),ds:fmt(r.end)})),"+
@@ -13499,15 +13576,14 @@ await (async () => {
   // _whenTxt (sliced, as X8 does); the card's date line, as the page writes it (twice: {_range(e)} since the review
   // fixes — the runs, PH-6). Both views use the clock passed to mineUpcoming.
   // 'at' below defaults to midnight.
-  const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
-  const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
+  const rolesB3 = mineBuilderB3(src);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
   const NA = "            const _nextUp = [];", NB = "_nextUp.sort((a, b) => a.start - b.start);";
   const na = src.indexOf(NA), nb = na < 0 ? -1 : src.indexOf(NB, na);
   const lineOf = (head) => { const i = src.indexOf(head), j = i < 0 ? -1 : src.indexOf("\n", i); return i < 0 || j < 0 || count(head) !== 1 ? null : src.slice(i, j).trim(); };
   const SO = lineOf("const _startOff = "), NI = lineOf("const _nice = "), WT = lineOf("const _whenTxt = "), RG = lineOf("const _range = ");
   const LINE = "{_range(e)}", OLD_LINE = "{e.span ? `${_nice(e.start)} – ${_nice(e.end)}` : _nice(e.start)}";
-  const MINE_SRC = ma > 0 && mb > 0 ? `(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })` : null;
+  const MINE_SRC = rolesB3 ? `(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return myShifts; })` : null;
   const CARD_SRC = na > 0 && nb > 0 ? `(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + NB.length)}\n return _nextUp; })` : null;
   const HE_SRC = ha > 0 && hb > 0 ? `(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()` : null;
   // The card's builder as main had it (0839440), byte for byte but the indentation — CF2 holds the new one to it
@@ -13965,13 +14041,12 @@ console.log("\nAU. Mine: readable dates, Published through, empty states by role
   // AU2 — the REAL Mine builder's roles (sliced, as X3 does)
   const SURG = ["DJA", "MCC", "RPC", "KJH", "REH", "FAK", "ARW"].map((name, i) => ({ id: "s" + (i + 1), name }));
   const nameOf = (id) => (SURG.find((s) => s.id === id) || {}).name || id || "?";
-  const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
-  const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
+  const rolesB3 = mineBuilderB3(src);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
   let mineRun = null;
   try {
     const holidayEmoji = ha > 0 && hb > 0 ? vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sandbox) : null;
-    const build = ma > 0 && mb > 0 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })`, sandbox) : null;
+    const build = rolesB3 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return myShifts; })`, sandbox) : null;
     mineRun = build ? (sched, sid) => JSON.parse(JSON.stringify(build(sched, sid, nameOf, holidayEmoji, "2016-01-01"))) : null;
   } catch (ex) { mineRun = null; }
   const roleOf = (sid, sched, mStr, pred) => { const w = mineRun ? mineRun(sched, sid).find((x) => x.mStr === mStr) : null; return w ? w.roles.find(pred) || null : null; };
@@ -18427,8 +18502,8 @@ console.log("\nAZ. Mine works for an APP");
   const MBz = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
   const iX3 = nsrcZ.indexOf(MBz), iApp = nsrcZ.indexOf("const mineApp = !!aMap[myId];"), iDays = nsrcZ.indexOf("appUpcoming(appShifts, myId, myToday)");
   const iChip = nsrcZ.indexOf("const mineDateChip = {"), iRet = iChip < 0 ? -1 : nsrcZ.indexOf("return (", iChip);
-  const x3a = nsrcZ.indexOf("            const myShifts = [];"), x3slice = x3a >= 0 && iX3 > x3a ? nsrcZ.slice(x3a, iX3 + MBz.length) : "";
-  check("AZ4 the APP lines come right after X3's anchor (the surgeon builder line) and before the page's return; X3's slice (const myShifts = [] through that line) holds no APP name, so X3/X4/AU2 run the same builder",
+  const x3slice = mineBuilderB3(nsrcZ);
+  check("AZ4 APP dates still follow the clock filter and remain outside the static role builder",
     count("const mineApp = !!aMap[myId];") === 1 && count("appUpcoming(appShifts, myId, myToday)") === 1 && iX3 > 0 && iApp > iX3 && iApp - iX3 < 600 && iDays > iApp && iRet > iDays
       && !!x3slice && !/mineApp|myAppDays|appUpcoming/.test(x3slice), J({ iX3, iApp, iDays, iRet, x3: x3slice.length }));
   const SEQ = [
@@ -22402,10 +22477,8 @@ await (async () => {
   const nameOf = (id) => (SURG.find((s) => s.id === id) || {}).name || id || "?";
   const fmtD = vm.runInContext("fmt", sandbox), P = vm.runInContext("parse", sandbox), addDs = vm.runInContext("addD", sandbox);
   const nextDay = (ds) => fmtD(addDs(P(ds), 1));
-  // X3's slices (the Mine builder, const myShifts = [] through the myShiftsView line; holidayEmoji), CF's (the card's
-  // builder, _nextUp through its sort, and the lines it reads) and AU5's (the row's date code, mineDates … mineDateChip)
-  const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
-  const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
+  // Run the static role builder and the live filter together, as in X3.
+  const rolesB3 = mineBuilderB3(src);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
   const NA = "            const _nextUp = [];", NB = "_nextUp.sort((a, b) => a.start - b.start);";
   const na = src.indexOf(NA), nb = na < 0 ? -1 : src.indexOf(NB, na);
@@ -22415,7 +22488,7 @@ await (async () => {
   let build = null, card = null, H = null, rowDateOf = null;
   try {
     const holidayEmoji = ha > 0 && hb > 0 ? vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sandbox) : null;
-    const mineFn = ma > 0 && mb > 0 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })`, sandbox) : null;
+    const mineFn = rolesB3 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return myShifts; })`, sandbox) : null;
     build = mineFn ? (sched, sid) => JSON.parse(J(mineFn(sched, sid, nameOf, holidayEmoji, "2016-01-01"))) : null;
     card = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + NB.length)}\n return _nextUp; })`, sandbox) : null;
     H = SO && NI && WT && RG ? vm.runInContext(`(function () { ${SO} ${NI} ${RG} ${WT} return { _startOff, _nice, _range, _whenTxt }; })()`, sandbox) : null;
@@ -22494,7 +22567,7 @@ await (async () => {
     vm.runInContext(h, sb, { filename: "helpers-before-handoff.js" });
     vm.runInContext(fs.readFileSync(path.join(ROOT, "config.js"), "utf8"), sb, { filename: "config.js" });
     const heOld = vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sb);
-    const mineOld = vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })`, sb);
+    const mineOld = vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return myShifts; })`, sb);
     const noLabel = vm.runInContext('typeof hourLabel === "undefined"', sb);
     oldOut = noLabel ? Object.fromEntries(SURG.map((s) => [s.name, JSON.parse(J(mineOld(SPLIT, s.id, nameOf, heOld, "2016-01-01"))).map((w) => Object.assign({}, w, { roles: w.roles.map(line) }))])) : "hourLabel still defined";
   } catch (ex) { oldOut = "threw: " + String((ex && ex.message) || ex).slice(0, 160); }
@@ -25706,7 +25779,7 @@ await (async () => {
   const SAVE1 = "Couldn't save 1 week yet — retrying every minute while the app is open.";
 
   // ── (1) the backup / fierce marks: the edit gate before the set changes ──
-  const flSrc = after("  const setWeekFlag = (monday, flagKey, val) => {", "\n\n  // Generate shareable read-only HTML");
+  const flSrc = after("  const setWeekFlag = (monday, flagKey, val) => {", "\n\n  // Stats\n  // ONE tally");
   // (Changed ON PURPOSE 2026-11-01: the handlers mark through markWeek, which also watches a Backup flip's counts and
   // keeps the mark in earlier Undo steps — stubbed here, executed in CX. The setup-read gate, setupEditable, and the
   // marking paths' second gate, marksEditable, are in this slice and run for real: the setup here has been read, no job
@@ -27889,7 +27962,7 @@ await (async () => {
 })().catch(ex => check("UD harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── UE. UI review U8 / M13 (2026-12-05): files saved on an iPhone too ───
-// The CSV exports, the .ics files and the shareable page were plain <a download> clicks — on an iPhone's home-screen app
+// The CSV exports and the .ics files were plain <a download> clicks — on an iPhone's home-screen app
 // they did nothing at all, silently, and three CSVs clicked a detached link and revoked it at once (iOS Safari can drop
 // that). helpers.js's saveFile is the one way now: the share sheet with the file on an iPhone or iPad (Save to Files;
 // Calendar takes an .ics), the link elsewhere; index-source's saveAppFile tells the person when nothing can save it.
@@ -27966,16 +28039,14 @@ await (async () => {
     ['saveAppFile(csv, "call-schedule-prior-totals.csv", "text/csv", showToast);', 1],
     ['saveAppFile(csv, `call-schedule-running-totals-${fmt(new Date())}.csv`, "text/csv", showToast);', 1],
     ['saveAppFile(csv, `monthly-call-summary-${startYear}.csv`, "text/csv", showToast);', 1],
-    ['saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html", "text/html", showToast);', 1],
     ['saveAppFile(ics, `my-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);', 1],
     ['saveAppFile(ics, `call-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);', 1],
     ['saveAppFile(ics, "call-schedule-full.ics", "text/calendar;charset=utf-8", showToast);', 1],
   ];
   const off = SITES.filter(([n, k]) => cnt(n) !== k).map(([n]) => n.slice(0, 60));
   const app0 = IS.indexOf('<script type="text/babel">'), appSrc = app0 < 0 ? "" : IS.slice(app0);
-  const shareA = appSrc.indexOf("const generateShareHTML = () => {"), dlCalAt = appSrc.indexOf("function dlCal(k){");
-  check("UE4 every file the app makes is saved through saveAppFile, with its type and the toast: the three CSV exports (prior totals, running totals, Stats → Monthly), the shareable page, and the three .ics files (Download My Calendar, each surgeon's, the full schedule); no createObjectURL and no a.download left in the app but saveAppFile's own fallback (the shareable page's dlCal runs in the downloaded file, outside the app)",
-    off.length === 0 && cnt("saveAppFile(") === 8 && cnt("downloadICS(ics") === 0 && (appSrc.split("createObjectURL").length - 1) === 1 + (dlCalAt > shareA ? 1 : 0) && (appSrc.split("a.download = ").length - 1) === 1,
+  check("UE4 all three CSV and all three calendar files use saveAppFile with correct names and types. One link fallback.",
+    off.length === 0 && cnt("saveAppFile(") === 7 && cnt("downloadICS(ics") === 0 && (appSrc.split("createObjectURL").length - 1) === 1 && (appSrc.split("a.download = ").length - 1) === 1,
     J({ off, calls: cnt("saveAppFile("), urls: appSrc.split("createObjectURL").length - 1, downloads: appSrc.split("a.download = ").length - 1 }));
 })().catch(ex => check("UE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
@@ -29547,7 +29618,8 @@ await (async () => {
     for (const g of src.matchAll(/linear-gradient\(\s*(to\s+[a-z]+(?:\s+[a-z]+)?|[0-9.]+(?:turn|rad|grad))\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/gi)) if (lum(g[2]) > 0.5) unmatched.push(g[1] + " " + hx(g[2]) + " (write its angle in deg)");
     r.miss = { inks: [...needInk].filter((k) => !inks.has(k)), fills: [...needFill].filter((k) => !fills.has(k)), grads: [...needGrad].filter((k) => !grads.has(k)),
       palDk: PALS.filter((c) => cr(c.tx, CARD) < 4.5 && inks.has(hx(c.tx)) && Math.min(...DARKS.map((x) => cr(inks.get(hx(c.tx)), x))) < 4.5).map((c) => c.tx), unmatched };
-    r.RI4 = r.miss.inks.length === 0 && r.miss.fills.length === 0 && r.miss.grads.length === 0 && r.miss.palDk.length === 0 && needInk.size >= 100 && needFill.size >= 80
+    // B6 retired the only use of three light fills in the unused HTML export (81 → 78). Keep every coverage check.
+    r.RI4 = r.miss.inks.length === 0 && r.miss.fills.length === 0 && r.miss.grads.length === 0 && r.miss.palDk.length === 0 && needInk.size >= 100 && needFill.size >= 78
       && unmatched.length === 0 && angles.size >= 2 && ["90", "135", "180"].every((a) => meets(`background: linear-gradient(${a}deg, ${dkRgb(DK_SHEET.grads[0][0])}, rgb(0, 0, 0));`))
       && !meets("background: linear-gradient(135deg, rgb(26, 111, 168), rgb(36, 136, 200));") && !meets(`background: linear-gradient(135deg, rgb(26, 111, 168), ${dkRgb(DK_SHEET.grads[0][0])});`);
     return r;
@@ -29829,8 +29901,10 @@ await (async () => {
       for (const m of code.matchAll(new RegExp(`color:\\s*${g}\\b`, "gi"))) left.push(g + " (CSS) …" + code.slice(Math.max(0, m.index - 30), m.index + 16));
     }
     r.left = left;
+    // (changed ON PURPOSE 2026-12-15, B6: the uncalled HTML export was the only home of its .cd-desc and .footer rules,
+    // so those two pins and the footer's mutant went with it; the sweep above still reads every light text colour left)
     r.RJ1 = left.length === 0 && cnt(IS, 'const dkSubtext = dk ? "#8a8aaa" : "#5f6e7b";') === 1 && cnt(IS, 'const muted = dk ? "#8a8aaa" : "#5f6e7b";') === 1
-      && cnt(IS, '.cd-desc{font-size:10px;color:#5f6e7b;') === 1 && cnt(IS, '.footer{text-align:center;margin-top:20px;font-size:10px;color:#5f6e7b}') === 1;
+      && cnt(IS, '.cd-desc{') === 0 && cnt(IS, '.footer{text-align:center;margin-top:20px;font-size:10px;') === 0;
     // RJ2
     const css = stylesOf(AS) || {};
     const faint = (IS.match(/faint: dk \? "(#[0-9a-f]{6})" : "(#[0-9a-f]{6})"/i) || []);
@@ -29875,7 +29949,6 @@ await (async () => {
     ["a plain grey comes back (the Requests form's Type label)", "is", 'color:"#5f6e7b"', 'color:"#7a8a98"'],
     ["dkSubtext's light value back to #7a8a98", "is", 'const dkSubtext = dk ? "#8a8aaa" : "#5f6e7b";', 'const dkSubtext = dk ? "#8a8aaa" : "#7a8a98";'],
     ["the totals card's faint back", "is", 'faint: dk ? "#9aa0b8" : "#5f6e7b"', 'faint: dk ? "#6a6a8a" : "#9aa4ae"'],
-    ["the print view's footer back to #a0a8b0", "is", '.footer{text-align:center;margin-top:20px;font-size:10px;color:#5f6e7b}', '.footer{text-align:center;margin-top:20px;font-size:10px;color:#a0a8b0}'],
     ["css.sub back to #7a8a98", "as", 'sub: { fontSize:11, color:"#5f6e7b",', 'sub: { fontSize:11, color:"#7a8a98",'],
     ["the holiday ink back to #c06020 (Major Holidays)", "is", 'color:"#a5501a",marginBottom:6}}>⭐ Major Holidays', 'color:"#c06020",marginBottom:6}}>⭐ Major Holidays'],
     ["Fierce Backup Weeks back to #6090a8", "is", 'color:"#3f7590",marginBottom:6}}>Fierce Backup Weeks', 'color:"#6090a8",marginBottom:6}}>Fierce Backup Weeks'],
