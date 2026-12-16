@@ -29629,8 +29629,10 @@ await (async () => {
       for (const m of code.matchAll(new RegExp(`color:\\s*${g}\\b`, "gi"))) left.push(g + " (CSS) …" + code.slice(Math.max(0, m.index - 30), m.index + 16));
     }
     r.left = left;
+    // (changed ON PURPOSE 2026-12-15, B6: the uncalled HTML export was the only home of its .cd-desc and .footer rules,
+    // so those two pins and the footer's mutant went with it; the sweep above still reads every light text colour left)
     r.RJ1 = left.length === 0 && cnt(IS, 'const dkSubtext = dk ? "#8a8aaa" : "#5f6e7b";') === 1 && cnt(IS, 'const muted = dk ? "#8a8aaa" : "#5f6e7b";') === 1
-      && cnt(IS, '.cd-desc{font-size:10px;color:#5f6e7b;') === 1 && cnt(IS, '.footer{text-align:center;margin-top:20px;font-size:10px;color:#5f6e7b}') === 1;
+      && cnt(IS, '.cd-desc{') === 0 && cnt(IS, '.footer{text-align:center;margin-top:20px;font-size:10px;') === 0;
     // RJ2
     const css = stylesOf(AS) || {};
     const faint = (IS.match(/faint: dk \? "(#[0-9a-f]{6})" : "(#[0-9a-f]{6})"/i) || []);
@@ -29675,7 +29677,6 @@ await (async () => {
     ["a plain grey comes back (the Requests form's Type label)", "is", 'color:"#5f6e7b"', 'color:"#7a8a98"'],
     ["dkSubtext's light value back to #7a8a98", "is", 'const dkSubtext = dk ? "#8a8aaa" : "#5f6e7b";', 'const dkSubtext = dk ? "#8a8aaa" : "#7a8a98";'],
     ["the totals card's faint back", "is", 'faint: dk ? "#9aa0b8" : "#5f6e7b"', 'faint: dk ? "#6a6a8a" : "#9aa4ae"'],
-    ["the print view's footer back to #a0a8b0", "is", '.footer{text-align:center;margin-top:20px;font-size:10px;color:#5f6e7b}', '.footer{text-align:center;margin-top:20px;font-size:10px;color:#a0a8b0}'],
     ["css.sub back to #7a8a98", "as", 'sub: { fontSize:11, color:"#5f6e7b",', 'sub: { fontSize:11, color:"#7a8a98",'],
     ["the holiday ink back to #c06020 (Major Holidays)", "is", 'color:"#a5501a",marginBottom:6}}>⭐ Major Holidays', 'color:"#c06020",marginBottom:6}}>⭐ Major Holidays'],
     ["Fierce Backup Weeks back to #6090a8", "is", 'color:"#3f7590",marginBottom:6}}>Fierce Backup Weeks', 'color:"#6090a8",marginBottom:6}}>Fierce Backup Weeks'],
