@@ -10,12 +10,12 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-pUOoLCDW20pIYDL2coxRoORdHEsC6rR7AThW6e1oJoU=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-1+6EYHVr7KrYU/eCb1YtLHnS/UY7Edta30lOChzdApk=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-Yk/1/CIcXVeYl+lgJ9eUx6mbwQkfKMBWoz5pwrsHlbs=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-XzqECcPndEWfLfIauOtjfUt84hQpl+t4lkPOg3OOzaM=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="DSG Call">
-  <meta name="theme-color" content="#1a6fa8">
+  <meta name="theme-color" content="#232e37">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15s";
+    var APP_VERSION = "2026.12.15t";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -680,6 +680,254 @@ const DK_SHEET_CSS = (() => {
   pals.forEach(c => out.push(`button[style*="background: ${dkRgb(c.tg)}"] { color: ${c.dk} !important; }`));
   return out.join("\n        ");
 })();
+const THEME = Object.freeze({
+  id: "graphite",
+  ui: Object.freeze({
+    light: Object.freeze({
+      "--ui-paper": "#ffffff",
+      "--ui-page": "#f0f3f5",
+      "--ui-ink": "#141b21",
+      "--ui-muted": "#44525f",
+      "--ui-line": "#cbd3d9",
+      "--ui-accent": "#273742",
+      "--ui-action": "#202a33",
+      "--ui-white": "#ffffff",
+      "--ui-badge": "#b02036",
+      "--ui-service": "#12537d",
+      "--ui-serviceBg": "#e7f4fe",
+      "--ui-night": "#553392",
+      "--ui-nightBg": "#f2edff",
+      "--ui-weekend": "#735019",
+      "--ui-weekendBg": "#fff6df",
+      "--ui-app": "#115a55",
+      "--ui-appBg": "#e2f5f2",
+      "--ui-warning": "#913c0e",
+      "--ui-warningBg": "#fff0e5",
+      "--ui-live": "#10613e",
+      "--ui-liveBg": "#e4f6eb"
+    }),
+    dark: Object.freeze({
+      "--ui-paper": "#191e23",
+      "--ui-page": "#0c0f12",
+      "--ui-ink": "#f5f8fa",
+      "--ui-muted": "#becad4",
+      "--ui-line": "#37434c",
+      "--ui-accent": "#e0ecf4",
+      "--ui-action": "#64727e",
+      "--ui-white": "#ffffff",
+      "--ui-badge": "#b02036",
+      "--ui-service": "#99d9ff",
+      "--ui-serviceBg": "#162e40",
+      "--ui-night": "#d4bbff",
+      "--ui-nightBg": "#2d2340",
+      "--ui-weekend": "#f1cd88",
+      "--ui-weekendBg": "#352b16",
+      "--ui-app": "#91e4dd",
+      "--ui-appBg": "#143735",
+      "--ui-warning": "#ffba83",
+      "--ui-warningBg": "#38261c",
+      "--ui-live": "#83e3b5",
+      "--ui-liveBg": "#133628"
+    })
+  }),
+  light: Object.freeze({
+    "#f0f2f5": "#f0f3f5",
+    "#1a2a3a": "#141b21",
+    "#2c3e50": "#28323b",
+    "#3a4a58": "#343f49",
+    "#3e4e5e": "#343f49",
+    "#4a5a68": "#343f49",
+    "#4a5a6a": "#343f49",
+    "#5a6878": "#44525f",
+    "#5a6a78": "#44525f",
+    "#5f6e7b": "#4c5964",
+    "#627280": "#44525f",
+    "#677684": "#4c5964",
+    "#5d6b78": "#44525f",
+    "#4a5868": "#35444e",
+    "#566a89": "#425363",
+    "#f8f9fb": "#fafbfc",
+    "#e4e7ec": "#e0e6ea",
+    "#1a6fa8": "#12537d",
+    "#2488c8": "#1c658f",
+    "#2c5a80": "#12537d",
+    "#2b7296": "#165979",
+    "#1a6e3c": "#10613e",
+    "#1a8040": "#12643d",
+    "#8a6a10": "#765409",
+    "#7a6030": "#735019",
+    "#776a42": "#745411",
+    "#8a6410": "#765409",
+    "#8a5a10": "#78490d",
+    "#7a5a18": "#704d0d",
+    "#9a4a12": "#8a390d",
+    "#a04810": "#913c0e",
+    "#a5501a": "#8d3b0c",
+    "#6030a0": "#553392",
+    "#6850a0": "#5a3a94",
+    "#c04040": "#ad2834",
+    "#a83232": "#a32735",
+    "#f0f8ff": "#e7f4fe",
+    "#f8f0ff": "#f2edff",
+    "#faf8f0": "#fff6df",
+    "#fef0e8": "#fff0e5",
+    "#dce2e8": "#cbd3d9",
+    "#c8d0d8": "#bcc7ce",
+    "#d0d8e0": "#cbd3d9",
+    "#e0e4ea": "#cbd3d9",
+    "#e8ecf0": "#d8dfe4",
+    "#edf0f4": "#e9eef2",
+    "#dee1e6": "#cfd6db",
+    "#d0dce8": "#cbd3d9",
+    "#e0d8c0": "#e0c988",
+    "#c0d8f0": "#b8d8ee",
+    "#d0c0f0": "#d4c4f3",
+    "#e0a868": "#e6b78f",
+    "#f4f0f8": "#f6f2ff",
+    "#fef8e8": "#fff7df",
+    "#e8c0c0": "#edb6b9",
+    "#eaf4fb": "#e7edf1",
+    "#a8cce8": "#bcc7ce",
+    "#155a8a": "#12537d"
+  }),
+  dark: Object.freeze({
+    "#f0f2f5": "#0c0f12",
+    "#1a2a3a": "#f5f8fa",
+    "#2c3e50": "#e0e6ec",
+    "#3a4a58": "#ced7df",
+    "#3e4e5e": "#ced7df",
+    "#4a5a68": "#ced7df",
+    "#4a5a6a": "#ced7df",
+    "#5a6878": "#becad4",
+    "#5a6a78": "#becad4",
+    "#5f6e7b": "#afbdc9",
+    "#627280": "#becad4",
+    "#677684": "#afbdc9",
+    "#5d6b78": "#becad4",
+    "#4a5868": "#d8e2ea",
+    "#566a89": "#c8d6e2",
+    "#f4f6f8": "#1f252a",
+    "#f8f9fb": "#1e252a",
+    "#e4e7ec": "#333f49",
+    "#1a6fa8": "#99d9ff",
+    "#2488c8": "#96ccf5",
+    "#2c5a80": "#99d9ff",
+    "#2b7296": "#91d4fa",
+    "#1a6e3c": "#83e3b5",
+    "#1a8040": "#81dfac",
+    "#8a6a10": "#f6d17d",
+    "#7a6030": "#f1cd88",
+    "#776a42": "#f1cf87",
+    "#8a6410": "#f6d17d",
+    "#8a5a10": "#ffd18b",
+    "#7a5a18": "#f5cc7c",
+    "#9a4a12": "#ffb17f",
+    "#a04810": "#ffba83",
+    "#a5501a": "#ffba83",
+    "#6030a0": "#d4bbff",
+    "#6850a0": "#d1baff",
+    "#c04040": "#ff9c9e",
+    "#a83232": "#ffacae",
+    "#f0f8ff": "#162e40",
+    "#f8f0ff": "#2d2340",
+    "#faf8f0": "#352b16",
+    "#fef0e8": "#38261c",
+    "#ffffff": "#191e23",
+    "#16213e": "#191e23",
+    "#1a2a48": "#1f252a",
+    "#2a4a70": "#37434c",
+    "#e0e0f0": "#f5f8fa",
+    "#8a8aaa": "#afbdc9",
+    "#1f2a44": "#1e252a",
+    "#243150": "#2b343c",
+    "#23262d": "#11161a",
+    "#2e3c5e": "#364149",
+    "#c8d0e0": "#d8e2ea",
+    "#a8b8d8": "#c8d6e2",
+    "#2e3a52": "#333f49",
+    "#c8d0dc": "#ced7df",
+    "#9aa4b8": "#becad4",
+    "#eaf4fb": "#2b363f",
+    "#6ad08a": "#83e3b5",
+    "#d8b860": "#f6d17d",
+    "#7ab8e8": "#99d9ff",
+    "#1c2c48": "#162e40",
+    "#24324f": "#1a3042",
+    "#3a5070": "#345575",
+    "#3a5a80": "#3b6286",
+    "#6ab4dc": "#91d4fa",
+    "#2a2448": "#2d2340",
+    "#2c2648": "#2b2341",
+    "#4a3f70": "#574673",
+    "#b8a0f0": "#d4bbff",
+    "#33301f": "#352b16",
+    "#5a5030": "#65502a",
+    "#d0b070": "#f1cd88",
+    "#3e2a1c": "#38261c",
+    "#f0a060": "#ffba83"
+  }),
+  grads: Object.freeze([[135, "#16213e", "#1a2a48"], [135, "#1a6fa8", "#2488c8"], [180, "#16213e", "#1a1a2e"], [180, "#ffffff", "#f8f9fb"], [135, "#7a4a00", "#8a5a10"], [135, "#f4f6f8", "#f0f2f5"], [135, "#155a8a", "#1a6fa8"], [135, "#ffffff", "#f0f8ff"], [135, "#f8f0ff", "#f4f0f8"], [135, "#6030a0", "#8050c0"], [135, "#f8f9fb", "#f0f2f5"], [90, "#fef8e8", "#fdf0d0"]]),
+  lightExtra: Object.freeze(["#root > div[style*='min-height: 100vh'] { background: var(--ui-page) !important; color: #28323b !important; }", "#root button:is([style*='background: linear-gradient(135deg, rgb(26, 111, 168)'], [style*='background: linear-gradient(135deg, rgb(21, 90, 138)'], [style*='background: linear-gradient(135deg, rgb(18, 83, 125)'], [style*='background: rgb(26, 111, 168);'], [style*='background: rgb(18, 83, 125);']) { color: var(--ui-white) !important; background: var(--ui-action) !important; border-color: var(--ui-action) !important; }", "#root .member-header { background: linear-gradient(160deg, #232e37, #141b21) !important; border-color: #576672 !important; }", "#root .member-header > div:first-child > div:first-child { background: #e5edf3 !important; box-shadow: 0 2px 6px rgba(0,0,0,.12) !important; }", "#root .member-header > div:first-child > div:first-child > span { color: #18222a !important; }", "#root .member-header .schedule-identity h1 { color: #ffffff !important; }", "#root .member-header .schedule-identity > p { color: #d1dbe3 !important; }", "#root .member-header .schedule-tabs > button:not([aria-current]) { color: #d1dbe3 !important; border-color: #576672 !important; }", "#root .member-header .schedule-tabs > [aria-current] { color: #18222a !important; background: #ffffff !important; border-color: #ffffff !important; }", "#root .member-header .schedule-identity > p > span:not([role='status']) { color: #d1dbe3 !important; }", "#root .member-header .schedule-identity > p > span[role='status'], #root .member-header .schedule-tools > button:not([data-notif-bell]) { color: #ffda91 !important; }", "#root .member-header .schedule-identity > p > span[role='status']:is([style*='color: rgb(192, 64, 64)'], [style*='color: rgb(173, 40, 52)']), #root .member-header .hdr-errors [data-testid='hdr-errors-pill'] { color: #ffaaaa !important; }", "#root .member-header .schedule-identity > p > span[role='status']:is([style*='color: rgb(26, 128, 64)'], [style*='color: rgb(18, 100, 61)']) { color: #87e2ba !important; }", "#root div[style*='letter-spacing: 1.2px'][style*='font-size: 13px'] { color: #1b2832 !important; }", "#root button[aria-pressed='true']:is([style*='background: rgb(234, 244, 251)'], [style*='background: rgb(231, 237, 241);']) { color: #273742 !important; background: #e7edf1 !important; border-color: #bcc7ce !important; }", "#root .mine-next > div:first-child { color: #1b2832 !important; background: #e7edf1 !important; border-color: #cbd3d9 !important; }", "#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; border-left-color: transparent !important; border-right-color: transparent !important; }", "#root .month-days > [data-cal-today] > div:first-of-type > span:first-child { color: var(--ui-white) !important; background: var(--ui-action) !important; }"]),
+  darkExtra: Object.freeze(["#root > div[style*='min-height: 100vh'] { background: var(--ui-page) !important; color: #e0e6ec !important; }", "#root button:is([style*='background: linear-gradient(135deg, rgb(26, 111, 168)'], [style*='background: linear-gradient(135deg, rgb(21, 90, 138)'], [style*='background: linear-gradient(135deg, rgb(153, 217, 255)'], [style*='background: rgb(26, 111, 168);'], [style*='background: rgb(153, 217, 255);']) { color: var(--ui-white) !important; background: var(--ui-action) !important; border-color: var(--ui-action) !important; }", "#root .member-header { background: linear-gradient(160deg, #1d252c, #11161a) !important; border-color: #53626d !important; }", "#root .member-header > div:first-child > div:first-child { background: #e5edf3 !important; box-shadow: 0 2px 6px rgba(0,0,0,.12) !important; }", "#root .member-header > div:first-child > div:first-child > span { color: #18222a !important; }", "#root .member-header .schedule-identity h1 { color: #ffffff !important; }", "#root .member-header .schedule-identity > p { color: #d1dbe3 !important; }", "#root .member-header .schedule-tabs > button:not([aria-current]) { color: #d1dbe3 !important; border-color: #53626d !important; }", "#root .member-header .schedule-tabs > [aria-current] { color: #131c23 !important; background: #f0f6fa !important; border-color: #f0f6fa !important; }", "#root .member-header .schedule-identity > p > span:not([role='status']) { color: #d1dbe3 !important; }", "#root .member-header .schedule-identity > p > span[role='status'], #root .member-header .schedule-tools > button:not([data-notif-bell]) { color: #ffda91 !important; }", "#root .member-header .schedule-identity > p > span[role='status']:is([style*='color: rgb(192, 64, 64)'], [style*='color: rgb(255, 156, 158)']), #root .member-header .hdr-errors [data-testid='hdr-errors-pill'] { color: #ffaaaa !important; }", "#root .member-header .schedule-identity > p > span[role='status']:is([style*='color: rgb(26, 128, 64)'], [style*='color: rgb(129, 223, 172)']) { color: #87e2ba !important; }", "#root div[style*='letter-spacing: 1.2px'][style*='font-size: 13px'] { color: #e3edf5 !important; }", "#root button[aria-pressed='true']:is([style*='background: rgb(234, 244, 251)'], [style*='background: rgb(43, 54, 63);']) { color: #e0ecf4 !important; background: #2b363f !important; border-color: #495965 !important; }", "#root .mine-next > div:first-child { color: #e3edf5 !important; background: #2b363f !important; border-color: #37434c !important; }", "#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; border-left-color: transparent !important; border-right-color: transparent !important; }", "#root .month-days > [data-cal-today] > div:first-of-type > span:first-child { color: #131c23 !important; background: #f0f6fa !important; }", "#root .member-header .schedule-tools > button, #root .month-head > div { border-color: #53626d !important; }", "#root .month-days > div[style*='rgb(46, 60, 94)'] { border-color: #364149 !important; }", "#root :is(select, input[type='date'], input[type='text'], input[type='number'], input[type='email'], input[type='password']) { color: #f5f8fa !important; background: #1f252a !important; border-color: #495965 !important; }"]),
+  darkSurface: Object.freeze({
+    fills: Object.freeze({
+      "#16213e": "#191e23",
+      "#1a2030": "#191e23",
+      "#1f2a44": "#1e252a"
+    }),
+    borders: Object.freeze({
+      "#2a3a5e": "#37434c",
+      "#2e3c5e": "#364149",
+      "#3a4a6e": "#495965"
+    }),
+    raised: "#232a30",
+    body: "#0c0f12"
+  })
+});
+const themeHex = h => {
+  let x = String(h).trim().toLowerCase().replace("#", "");
+  if (x.length === 3) x = x.split("").map(c => c + c).join("");
+  return "#" + x;
+};
+const themeLum = h => {
+  const x = themeHex(h);
+  return [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+};
+const THEME_CSS = !THEME ? ["", ""] : ["light", "dark"].map(mode => {
+  const map = {},
+    surf = to => mode === "light" || themeLum(to) < 0.15,
+    ink = to => mode === "light" || themeLum(to) > 0.3;
+  Object.entries(THEME[mode]).forEach(([k, v]) => {
+    map[themeHex(k)] = v;
+  });
+  const out = ["html:root { " + Object.entries(THEME.ui[mode]).map(([k, v]) => k + ": " + v + " !important;").join(" ") + " }"];
+  Object.entries(map).forEach(([from, to]) => {
+    const c = dkRgb(from);
+    if (surf(to)) out.push(`[style*="background: ${c}"], [style*="background-color: ${c}"] { background: ${to} !important; }`);
+    if (ink(to)) out.push(`[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${to} !important; }`);
+    if (surf(to)) out.push(`[style*="solid ${c}"], [style*="dashed ${c}"] { border-color: ${to} !important; }`);
+  });
+  THEME.grads.forEach(([deg, a, b]) => {
+    const ta = map[themeHex(a)],
+      tb = map[themeHex(b)],
+      na = ta && surf(ta) ? ta : null,
+      nb = tb && surf(tb) ? tb : null;
+    if (na || nb) out.push(`[style*="linear-gradient(${deg}deg, ${dkRgb(a)}, ${dkRgb(b)})"] { background: linear-gradient(${deg}deg, ${na || themeHex(a)}, ${nb || themeHex(b)}) !important; }`);
+  });
+  const S = mode === "dark" && THEME.darkSurface,
+    T = ":not(button):not(select):not(input):not(textarea)";
+  if (S) {
+    DK_SHEET.fills.forEach(([l, d, b]) => {
+      if (S.fills[d]) out.push(`html ${T}[style*="background: ${dkRgb(l)}"] { background: ${S.fills[d]} !important; border-color: ${S.borders[b] || b} !important; }`, `html button[style*="background: ${dkRgb(l)}"] { background: ${S.raised} !important; }`);
+    });
+    DK_SHEET.grads.forEach(([l, d]) => {
+      if (S.fills[d]) out.push(`html ${T}[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${S.fills[d]} !important; }`, `html button[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${S.raised} !important; }`);
+    });
+    out.push(`html body { background: ${S.body} !important; }`, `html div[style*="background: linear-gradient"] { border-color: ${S.borders["#2a3a5e"]} !important; }`, `html div[style*="border: 1px dashed"] { border-color: ${S.borders["#3a4a6e"]} !important; }`, `html div[style*="grid-template-columns: repeat(7"] > div { border-color: ${S.borders["#2a3a5e"]} !important; }`, `html button[style*="background: rgb(240, 242, 245)"][style*="rgb(200, 208, 216)"] { border-color: ${S.borders["#3a4a6e"]} !important; }`);
+  }
+  return out.concat(THEME[mode + "Extra"]).join("\n");
+});
+const themePrint = html => !THEME ? html : String(html).replace(/<style>([\s\S]*?)<\/style>/, (m, css) => "<style>" + css.replace(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g, h => THEME.light[themeHex(h)] || h) + "</style>");
 const DSG_KEEP = Object.freeze({
   V: 1,
   key: who => "dsg-offline:" + who,
@@ -10682,7 +10930,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, React.createElement("link", {
     href: "https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap",
     rel: "stylesheet"
-  }), React.createElement("style", null, UI_VARS[darkMode ? 1 : 0]), paintSheet && React.createElement(MonthPainterSheet, {
+  }), React.createElement("style", null, UI_VARS[darkMode ? 1 : 0]), React.createElement("style", null, THEME_CSS[darkMode ? 1 : 0]), paintSheet && React.createElement(MonthPainterSheet, {
     key: paintSheet,
     mode: paintSheet,
     css: css,
@@ -15223,7 +15471,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           const startY = firstMon.getFullYear();
           const startM = firstMon.getMonth();
           const monthsSpan = (lastSun.getFullYear() - startY) * 12 + (lastSun.getMonth() - startM) + 1;
-          const html = buildPrintableCalendarHTML({
+          const html = themePrint(buildPrintableCalendarHTML({
             startYear: startY,
             startMonth: startM,
             numMonths: monthsSpan,
@@ -15233,7 +15481,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
             apps,
             appShifts,
             fierceBackupSet
-          });
+          }));
           const w = window.open("", "_blank");
           if (!w) {
             alert("Popup blocked. Please allow popups.");
@@ -18496,7 +18744,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
   }, n)))), React.createElement("button", {
     onClick: () => {
       try {
-        const html = buildPrintableCalendarHTML({
+        const html = themePrint(buildPrintableCalendarHTML({
           startYear: printStartYear,
           startMonth: printStartMonth,
           numMonths: printNumMonths,
@@ -18506,7 +18754,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
           apps,
           appShifts,
           fierceBackupSet
-        });
+        }));
         const w = window.open("", "_blank");
         if (!w) {
           alert("Popup blocked. Please allow popups for this site and try again.");
