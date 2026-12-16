@@ -23365,8 +23365,10 @@ await (async () => {
   };
   // (changed ON PURPOSE 2026-12-05, release E: each handler then wires the printed page's toolbar — wirePrintWindow, a
   // no-op here; XE3 runs the real one — under the CSP its inline handlers don't run)
-  const calBtn = btnZ("startYear: printStartYear,", "printStartYear, printStartMonth, printNumMonths, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, wirePrintWindow = () => {}");
-  const prevBtn = btnZ("const previewMondays = Object.keys(previewSchedule).sort();", "previewSchedule, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, parse, addD, wirePrintWindow = () => {}");
+  // (changed ON PURPOSE 2026-12-15, Graphite: each handler runs its document through themePrint, which recolours the
+  // sheet's own <style> block only — the identity here, so these documents stay main's; TH5 pins the real one)
+  const calBtn = btnZ("startYear: printStartYear,", "printStartYear, printStartMonth, printNumMonths, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, wirePrintWindow = () => {}, themePrint = (h) => h");
+  const prevBtn = btnZ("const previewMondays = Object.keys(previewSchedule).sort();", "previewSchedule, schedule, vacations, surgeons, apps, appShifts, fierceBackupSet, buildPrintableCalendarHTML, window, alert, console, parse, addD, wirePrintWindow = () => {}, themePrint = (h) => h");
   const press = (btn, env) => {
     const r = { docs: [], opened: 0, closed: 0, alerts: [], errors: [] };
     const win = { document: { open: () => {}, write: (h) => r.docs.push(String(h)), close: () => { r.closed++; } } };
@@ -29524,7 +29526,10 @@ await (async () => {
       && PALS.every((c) => cr(c.dk, "#263450") >= 4.5 || cr(c.dk, RAISED(c.tg) || "#263450") >= 4.5) && DARKS.every((x) => cr(th, x) >= 4.5) && DARKS.every((x) => cr(sm, x) >= 4.5) && cr(sm, "#1a1f2a") >= 4.5;
     // RI4: made from the source, as the table was
     const inks = new Map(DK_SHEET.inks.map(([l, d]) => [hx(l), d])), fills = new Set(DK_SHEET.fills.map((f) => hx(f[0]))), grads = new Set(DK_SHEET.grads.map((g) => hx(g[0])));
-    const src = IS + "\n" + AS;
+    // (changed ON PURPOSE 2026-12-15, Graphite) THEME's rules are CSS already made for one mode each (THEME_CSS[0] light,
+    // [1] dark), not inline colours the dark sheet must answer: its block is left out of this scan; TH measures it.
+    const t0 = IS.indexOf("const THEME = Object.freeze({"), t1 = IS.indexOf("const themeHex = ", t0);
+    const src = (t0 >= 0 && t1 > t0 ? IS.slice(0, t0) + IS.slice(t1) : IS) + "\n" + AS;
     const needInk = new Set(), needFill = new Set(), needGrad = new Set();
     for (const m of src.matchAll(/(?<![-\w])color\s*:\s*([^,;}\n]{0,140})/g)) for (const h of (m[1].match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])) if (cr(h, CARD) < 4.5) needInk.add(hx(h));
     for (const g of src.matchAll(/linear-gradient\(\s*\d+deg\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/g)) if (lum(g[1]) > 0.5) needGrad.add(hx(g[1]));
@@ -29594,6 +29599,191 @@ await (async () => {
   check("RI5 every mutant of release I-a (" + MUTANTS.length + ": each anchor found exactly once) turns an RI check red",
     allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
 })().catch(ex => check("RI harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── TH. Graphite, the colour theme (2026-12-15; Astra's design, Faraz 19:32 CT "graphite sounds good") ───
+// A layer over the source's own colours, built as the dark sheet is (THEME beside DK_SHEET; THEME_CSS[0] light, [1]
+// dark). Faraz picked it from renders of six screens in light and dark; the build's own renders match them pixel for pixel.
+//   TH1 THEME holds every --ui-* variable UI_VARS writes, in both modes, and maps hex to hex; its <style> comes right
+//       after UI_VARS' and before the dark sheet's (the dark sheet's more specific rules keep their dark-mode inks, as
+//       in the renders); the page's theme-color and manifest.json's theme_color are both the header's #232e37; the
+//       month caret keeps its transparent sides.
+//   TH2 THEME_CSS writes every pair in the form the browser writes (rgb(r, g, b); no hex in an attribute selector): the
+//       fill, the ink's two forms and the border, and each listed gradient that has a mapped stop - in dark mode by role
+//       (a surface rule only toward a dark value, an ink rule only toward a light one); THEME.grads is exactly the
+//       source's gradients with a mapped stop (a new one must be listed, a gone one taken off).
+//   TH3 the theme's own pairs read >= 4.5:1 in both modes: ink, muted and accent on paper and page; white on action and
+//       badge; each role on its tint and on paper; every header text on both header stops; the current tab; the logo.
+//       And dark mode never lightens a surface or darkens a text (Astra's review: white text on Propose Trade's and the
+//       offline Retry's lightened stops read 1.70 and 1.42:1; the update banner and the alert would have lost theirs).
+//   TH4 every mutant (each anchor once) turns a TH check red.
+console.log("\nTH. Graphite (2026-12-15)");
+await (async () => {
+  const J = JSON.stringify;
+  const IS0 = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const AS0 = fs.readFileSync(path.join(ROOT, "app-styles.js"), "utf8").replace(/\r\n/g, "\n");
+  const CF0 = fs.readFileSync(path.join(ROOT, "config.js"), "utf8").replace(/\r\n/g, "\n");
+  const MF0 = fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8").replace(/\r\n/g, "\n");
+  const hx = (h) => { let x = String(h).replace("#", "").toLowerCase(); if (x.length === 3) x = x.split("").map((c) => c + c).join(""); return "#" + x; };
+  const isHex = (h) => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(h));
+  const lum = (h) => { h = hx(h); const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const cr = (a, b) => (isHex(a) && isHex(b) ? +((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)).toFixed(2) : 0);
+  const cnt = (s, n) => s.split(n).length - 1;
+  const HEX6 = /^#[0-9a-f]{6}$/;
+  const RENDER = "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n      <style>{THEME_CSS[darkMode ? 1 : 0]}</style>\n";
+  const run = (IS, AS, MF) => {
+    const r = {};
+    const a = IS.indexOf("const CAL_DK = Object.freeze({"), b = IS.indexOf("// ─── Offline: the copy kept on this device", a);
+    let D = null;
+    try { const sb = {}; vm.createContext(sb); vm.runInContext(CF0 + "\n" + (a >= 0 && b > a ? IS.slice(a, b) : "") + "\n;this.__d = { DK_SHEET, dkRgb, THEME, THEME_CSS, themePrint: typeof themePrint === \"function\" ? themePrint : null };", sb); D = sb.__d; } catch (e) { r.err = String(e).slice(0, 200); }
+    if (!D || !D.THEME) return r;
+    const { DK_SHEET, dkRgb, THEME, THEME_CSS } = D;
+    // TH1
+    const uiKeys = Object.keys(DK_SHEET.ui).map((k) => "--ui-" + k);
+    const code = IS.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+    const meta = (IS.match(/<meta name="theme-color" content="(#[0-9a-f]{6})">/i) || [])[1];
+    let mf = null; try { mf = JSON.parse(MF).theme_color; } catch (e) { mf = null; }
+    r.meta = [meta, mf];
+    r.TH1 = ["light", "dark"].every((m) => J(Object.keys(THEME.ui[m])) === J(uiKeys) && Object.values(THEME.ui[m]).every((v) => HEX6.test(v))
+        && Object.entries(THEME[m]).every(([k, v]) => HEX6.test(k) && HEX6.test(v)) && Array.isArray(THEME[m + "Extra"]) && THEME[m + "Extra"].length > 0)
+      && Array.isArray(THEME_CSS) && THEME_CSS.length === 2 && cnt(IS, RENDER) === 1 && IS.indexOf(RENDER) < IS.indexOf("{darkMode && <style>{`")
+      && cnt(code, "THEME_CSS") === 2 && meta === "#232e37" && mf === meta
+      // the month caret is a border triangle: the map's border rule would colour its transparent sides (Astra's review)
+      && ["lightExtra", "darkExtra"].every((k) => THEME[k].some((l) => l.startsWith("#root .cal-tools-row .cal-caret {") && l.includes("border-left-color: transparent !important; border-right-color: transparent !important;")));
+    // TH2
+    const miss = [];
+    ["light", "dark"].forEach((m, i) => {
+      const css = String(THEME_CSS[i]);
+      // dark mode by role (Astra's review, 20:10 CT): a surface rule (fill, border, gradient stop) only toward a dark
+      // value, an ink rule only toward a light one; light mode keeps all three for every pair
+      const surf = (t) => m === "light" || lum(t) < 0.15, ink = (t) => m === "light" || lum(t) > 0.3;
+      if (!css.startsWith("html:root { " + Object.entries(THEME.ui[m]).map(([k, v]) => k + ": " + v + " !important;").join(" ") + " }\n")) miss.push(m + " vars");
+      Object.entries(THEME[m]).forEach(([f, t]) => {
+        const c = dkRgb(f);
+        const fill = `[style*="background: ${c}"], [style*="background-color: ${c}"] { background: ${t} !important; }`;
+        const inkRule = `[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${t} !important; }`;
+        const border = `[style*="solid ${c}"], [style*="dashed ${c}"] { border-color: ${t} !important; }`;
+        if (cnt(css, fill) !== (surf(t) ? 1 : 0) || cnt(css, border) !== (surf(t) ? 1 : 0) || cnt(css, inkRule) !== (ink(t) ? 1 : 0)) miss.push(m + " " + f);
+      });
+      THEME.grads.forEach(([deg, ga, gb]) => {
+        const ta = THEME[m][ga], tb = THEME[m][gb], na = ta && surf(ta) ? ta : null, nb = tb && surf(tb) ? tb : null, key = `linear-gradient(${deg}deg, ${dkRgb(ga)}, ${dkRgb(gb)})`;
+        const rule = `[style*="${key}"] { background: linear-gradient(${deg}deg, ${na || ga}, ${nb || gb}) !important; }`;
+        if ((na || nb) ? cnt(css, rule) !== 1 : css.includes(key)) miss.push(m + " gradient " + deg + " " + ga);
+      });
+      if (/\[[a-z-]+[*^$|~]?=["'][^"'\]]*#[0-9a-f]{3,6}/i.test(css)) miss.push(m + " a hex in a selector");
+    });
+    const t0 = IS.indexOf("const THEME = Object.freeze({"), t1 = IS.indexOf("const themeHex = ", t0);
+    const src = (t0 >= 0 && t1 > t0 ? IS.slice(0, t0) + IS.slice(t1) : IS) + "\n" + AS;
+    const mapped = (h) => !!(THEME.light[h] || THEME.dark[h]);
+    const want = new Set(), have = new Set(THEME.grads.map(([d, ga, gb]) => d + " " + ga + " " + gb));
+    for (const g of src.matchAll(/linear-gradient\(\s*(\d+)deg\s*,\s*(#[0-9a-fA-F]{3,6})\s*,\s*(#[0-9a-fA-F]{3,6})\s*\)/g)) if (mapped(hx(g[2])) || mapped(hx(g[3]))) want.add(g[1] + " " + hx(g[2]) + " " + hx(g[3]));
+    r.miss = miss;
+    r.grads = { unlisted: [...want].filter((k) => !have.has(k)), gone: [...have].filter((k) => !want.has(k)) };
+    r.TH2 = miss.length === 0 && r.grads.unlisted.length === 0 && r.grads.gone.length === 0 && have.size >= 10;
+    // TH3
+    const weak = [];
+    ["light", "dark"].forEach((m) => {
+      const u = Object.fromEntries(Object.entries(THEME.ui[m]).map(([k, v]) => [k.replace("--ui-", ""), v]));
+      const pairs = [];
+      ["ink", "muted", "accent"].forEach((t) => ["paper", "page"].forEach((bg) => pairs.push([t + "/" + bg, u[t], u[bg]])));
+      pairs.push(["white/action", u.white, u.action], ["white/badge", u.white, u.badge]);
+      ["service", "night", "weekend", "app", "warning", "live"].forEach((k) => pairs.push([k + "/" + k + "Bg", u[k], u[k + "Bg"]], [k + "/paper", u[k], u.paper]));
+      const ex = THEME[m + "Extra"];
+      const hdr = ((ex.find((l) => l.startsWith("#root .member-header {")) || "").match(/linear-gradient\(160deg, (#[0-9a-f]{6}), (#[0-9a-f]{6})\)/i) || []).slice(1);
+      if (hdr.length !== 2) weak.push(m + " the header's stops not found");
+      ex.filter((l) => l.startsWith("#root .member-header ") && !l.includes("> span {") && !l.includes("[aria-current] {"))
+        .forEach((l) => { for (const c of l.matchAll(/(?<![-\w])color: (#[0-9a-f]{6})/gi)) hdr.forEach((h) => pairs.push(["header " + c[1] + " on " + h, c[1], h])); });
+      const cur = (ex.find((l) => l.includes(".schedule-tabs > [aria-current] {")) || "").match(/color: (#[0-9a-f]{6}).*background: (#[0-9a-f]{6})/i) || [];
+      const logoBg = ((ex.find((l) => l.includes("> div:first-child > div:first-child {")) || "").match(/background: (#[0-9a-f]{6})/i) || [])[1];
+      const logoInk = ((ex.find((l) => l.includes("> div:first-child > div:first-child > span {")) || "").match(/color: (#[0-9a-f]{6})/i) || [])[1];
+      pairs.push(["current tab", cur[1], cur[2]], ["logo", logoInk, logoBg]);
+      r[m + "Pairs"] = pairs.length;
+      pairs.forEach(([n, x, y]) => { if (!(cr(x, y) >= 4.5)) weak.push(m + " " + n + " " + cr(x, y)); });
+    });
+    // dark mode never lightens a surface or darkens a text (Astra's review, 20:10 CT): every rule made from the map
+    // (its lines start "[style"; the …Extra rules start "#root") paints a fill, border or gradient stop dark (< 0.15)
+    // or keeps the stop it had, and an ink light (> 0.3). Named: the update banner (#1a2a3a) and the alert (#a83232)
+    // keep their fills, white text stays white, and Propose Trade's / Find Swap Options' and the offline Retry's
+    // gradients keep both stops (white text read 1.70 and 1.42:1 on the lightened stops).
+    const dk = String(THEME_CSS[1]);
+    for (const line of dk.split("\n").filter((l) => l.startsWith("[style"))) {
+      const bg = line.match(/\{ background: (#[0-9a-f]{6}) !important; \}$/i), ik = line.match(/\{ color: (#[0-9a-f]{6}) !important; \}$/i), bd = line.match(/\{ border-color: (#[0-9a-f]{6}) !important; \}$/i);
+      const gr = line.match(/^\[style\*="linear-gradient\((\d+)deg, (rgb\([^)]*\)), (rgb\([^)]*\))\)"\] \{ background: linear-gradient\(\1deg, (#[0-9a-f]{6}), (#[0-9a-f]{6})\) !important; \}$/i);
+      const keeps = (stop, was) => lum(stop) < 0.15 || dkRgb(stop) === was;
+      if ((bg && !(lum(bg[1]) < 0.15)) || (bd && !(lum(bd[1]) < 0.15)) || (ik && !(lum(ik[1]) > 0.3)) || (line.includes("linear-gradient(") && (!gr || !keeps(gr[4], gr[2]) || !keeps(gr[5], gr[3])))
+        || (!bg && !ik && !bd && !line.includes("linear-gradient("))) weak.push("dark rule " + line.slice(0, 90));
+    }
+    ['[style*="background: rgb(26, 42, 58)"]', '[style*="background: rgb(168, 50, 50)"]', '[style^="color: rgb(255, 255, 255)"]', "linear-gradient(135deg, rgb(96, 48, 160), rgb(128, 80, 192))", "linear-gradient(135deg, rgb(122, 74, 0), rgb(138, 90, 16))"]
+      .forEach((s) => { if (dk.includes(s)) weak.push("dark mode still remaps " + s); });
+    r.weak = weak;
+    r.TH3 = weak.length === 0 && r.lightPairs >= 30 && r.darkPairs >= 30;
+    // TH5 the leftovers (2026-12-15 night): dark mode's cards in charcoal, the printed calendar in the light theme
+    const S = THEME.darkSurface, T = ":not(button):not(select):not(input):not(textarea)", five = [];
+    if (!S) five.push("no darkSurface");
+    else {
+      const sheet = (IS.match(/\{darkMode && <style>\{`([\s\S]*?)`\}<\/style>\}/) || [])[1] || "";
+      const own = ["th", "td", "details summary", "details div", "table"].map((sel) => (sheet.match(new RegExp("\\n\\s*" + sel + " \\{ color: (#[0-9a-f]{6}) !important; \\}", "i")) || [])[1]);
+      const fills = Object.values(S.fills), inks = DK_SHEET.inks.map((p) => p[1]).concat(own);
+      if (own.some((x) => !x)) five.push("the sheet's own th/td/details/table inks not found");
+      fills.concat([S.raised, S.body]).forEach((f) => { if (!(lum(f) < 0.06)) five.push("not dark: " + f); });
+      ["#16213e", "#1a2030", "#1f2a44"].forEach((k) => { if (!S.fills[k]) five.push("the navy family's " + k + " not in the pass"); });
+      fills.forEach((f) => inks.forEach((i) => { if (!(cr(i, f) >= 4.5)) five.push(i + " on " + f + " " + cr(i, f)); }));
+      ["#c0c8d8", "#8a90a8"].forEach((i) => { if (!(cr(i, S.raised) >= 4.5)) five.push(i + " on raised " + S.raised + " " + cr(i, S.raised)); });
+      const dk = String(THEME_CSS[1]), lt = String(THEME_CSS[0]);
+      DK_SHEET.fills.forEach(([l, d, b]) => { if (S.fills[d] && (cnt(dk, `html ${T}[style*="background: ${dkRgb(l)}"] { background: ${S.fills[d]} !important; border-color: ${S.borders[b] || b} !important; }`) !== 1
+        || cnt(dk, `html button[style*="background: ${dkRgb(l)}"] { background: ${S.raised} !important; }`) !== 1)) five.push("fill rule " + l); });
+      DK_SHEET.grads.forEach(([l, d]) => { if (S.fills[d] && (cnt(dk, `html ${T}[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${S.fills[d]} !important; }`) !== 1
+        || cnt(dk, `html button[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${S.raised} !important; }`) !== 1)) five.push("gradient rule " + l); });
+      if (["html body {", "html div[style*=\"background: linear-gradient\"] {", "html div[style*=\"border: 1px dashed\"] {", "html div[style*=\"grid-template-columns: repeat(7\"] > div {"].some((s) => cnt(dk, s) !== 1)) five.push("a sheet rule missing");
+      if (lt.includes("html ")) five.push("a charcoal rule in light mode");
+      const tp = D.themePrint, sample = '<style>.a{color:#1a6fa8;background:#f0f2f5}</style><p style="color:#1a6fa8">';
+      if (!tp || tp(sample) !== '<style>.a{color:#12537d;background:#f0f3f5}</style><p style="color:#1a6fa8">') five.push("themePrint");
+      if (cnt(code, "themePrint(buildPrintableCalendarHTML({") !== 2 || /=\s*buildPrintableCalendarHTML\(\{/.test(code)) five.push("a print call without themePrint");
+    }
+    r.five = five;
+    r.TH5 = five.length === 0;
+    return r;
+  };
+  const R = run(IS0, AS0, MF0);
+  check("TH1 THEME holds every --ui-* variable in both modes and maps hex to hex; its <style> comes right after UI_VARS' and before the dark sheet's; the theme-color and the manifest's theme_color are the header's #232e37",
+    R.TH1, J({ err: R.err, meta: R.meta }));
+  check("TH2 THEME_CSS writes every pair as the browser writes it (rgb(); fill, both ink forms, border, each listed gradient with a mapped stop; no hex in a selector), and THEME.grads is exactly the source's gradients with a mapped stop",
+    R.TH2, J({ err: R.err, miss: R.miss, grads: R.grads }));
+  check("TH3 the theme's own pairs read >= 4.5:1 in light and dark: ink, muted and accent on paper and page, white on action and badge, each role on its tint and on paper, every header text on both header stops, the current tab and the logo",
+    R.TH3, J({ err: R.err, weak: R.weak, pairs: [R.lightPairs, R.darkPairs] }));
+  // TH4 the mutants: each anchor exactly once in its file, and each turns at least one TH check red
+  check("TH5 dark mode's cards are charcoal: every dark-sheet fill and gradient of the navy family has its more specific rule (and its raised button), every dark-sheet ink and the sheet's own th/td/details read >= 4.5:1 on each charcoal fill, the sheet's button texts on the raised one; none of it in light mode; and both printed calendars go through themePrint (its <style> only)",
+    R.TH5, J({ err: R.err, five: R.five }));
+  const allOk = (x) => x.TH1 && x.TH2 && x.TH3 && x.TH5;
+  const MUTANTS = [
+    ["the theme's style left out", [["is", RENDER, "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n"]]],
+    ["the theme's style after the dark sheet's (its rules would outrank the dark sheet's inks)", [["is", RENDER, "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n"],
+      ["is", "      {/* ─── Auth Gate ─── */}", "      <style>{THEME_CSS[darkMode ? 1 : 0]}</style>\n      {/* ─── Auth Gate ─── */}"]]],
+    ["an ink rule written with the hex (no element's style could match)", [["is", '    if (ink(to)) out.push(`[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${to} !important; }`);', '    if (ink(to)) out.push(`[style^="color: ${from}"], [style*=" color: ${from}"] { color: ${to} !important; }`);']]],
+    ["a source gradient with a mapped stop taken off the list", [["is", '[135, "#155a8a", "#1a6fa8"], ', ""]]],
+    ["a new gradient with a mapped stop, not listed", [["as", 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"#f0f2f5",', 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2a90d0)":"#f0f2f5",']]],
+    ["a --ui variable missing from the dark theme", [["is", '"--ui-liveBg": "#133628",', ""]]],
+    ["the manifest's theme_color out of step", [["mf", '"theme_color": "#232e37"', '"theme_color": "#1a6fa8"']]],
+    ["the header's tab text too faint", [["is", "button:not([aria-current]) { color: #d1dbe3 !important; border-color: #576672", "button:not([aria-current]) { color: #6b7884 !important; border-color: #576672"]]],
+    ["a role colour too light on its tint", [["is", '"--ui-live": "#10613e",', '"--ui-live": "#5fae8a",']]],
+    ["dark mode lightens surfaces again (white text on pale stops: Astra's review)", [["is", 'surf = (to) => mode === "light" || themeLum(to) < 0.15,', 'surf = (to) => true,']]],
+    ["dark mode darkens texts again (white text turned charcoal)", [["is", 'ink = (to) => mode === "light" || themeLum(to) > 0.3;', 'ink = (to) => true;']]],
+    ["the raised charcoal too light for the off filter chip (#2b343c: 4.0:1)", [["is", 'raised: "#232a30", body: "#0c0f12",', 'raised: "#2b343c", body: "#0c0f12",']]],
+    ["a navy card left out of the charcoal pass (#1f2a44)", [["is", '"#1f2a44": "#1e252a" }),', '}),']]],
+    ["the preview's Print without the theme", [["is", "const html = themePrint(buildPrintableCalendarHTML({\n                          startYear: startY,", "const html = (buildPrintableCalendarHTML({\n                          startYear: startY,"]]],
+    ["themePrint reaching past the <style> block", [["is", 'String(html).replace(/<style>([\\s\\S]*?)<\\/style>/, (m, css) => "<style>" + css.replace(', 'String(html).replace(/^([\\s\\S]*)$/, (m, css) => "" + css.replace(']]],
+    ["the month caret's sides lose their transparency (the border rule squares the triangle)", [["is", '"#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; border-left-color: transparent !important; border-right-color: transparent !important; }",\n    "#root .month-days > [data-cal-today] > div:first-of-type > span:first-child { color: var(--ui-white)', '"#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; }",\n    "#root .month-days > [data-cal-today] > div:first-of-type > span:first-child { color: var(--ui-white)']]],
+  ];
+  const unanchored = [], survived = [], killed = [];
+  for (const [name, edits] of MUTANTS) {
+    const f = { is: IS0, as: AS0, mf: MF0 };
+    let ok = true;
+    for (const [where, from, to] of edits) { if (cnt(f[where], from) !== 1) { ok = false; break; } f[where] = f[where].replace(from, () => to); }
+    if (!ok) { unanchored.push(name); continue; }
+    (allOk(run(f.is, f.as, f.mf)) ? survived : killed).push(name);
+  }
+  check("TH4 every mutant of the theme (" + MUTANTS.length + ": each anchor found exactly once) turns a TH check red",
+    allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
+})().catch(ex => check("TH harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── RJ. Release I-b (2026-12-07, SEC): light mode's faint inks (SEC 1536; SIL 1526 GO with notes 2 and 4, SIL 1527) ───
 // A scheduler's views from fixtures, light mode: 185 texts under 4.5:1, 259 with the week editor, the swap options and
