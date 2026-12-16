@@ -29471,7 +29471,10 @@ await (async () => {
       && PALS.every((c) => cr(c.dk, "#263450") >= 4.5 || cr(c.dk, RAISED(c.tg) || "#263450") >= 4.5) && DARKS.every((x) => cr(th, x) >= 4.5) && DARKS.every((x) => cr(sm, x) >= 4.5) && cr(sm, "#1a1f2a") >= 4.5;
     // RI4: made from the source, as the table was
     const inks = new Map(DK_SHEET.inks.map(([l, d]) => [hx(l), d])), fills = new Set(DK_SHEET.fills.map((f) => hx(f[0]))), grads = new Set(DK_SHEET.grads.map((g) => hx(g[0])));
-    const src = IS + "\n" + AS;
+    // (changed ON PURPOSE 2026-12-15, Graphite) THEME's rules are CSS already made for one mode each (THEME_CSS[0] light,
+    // [1] dark), not inline colours the dark sheet must answer: its block is left out of this scan; TH measures it.
+    const t0 = IS.indexOf("const THEME = Object.freeze({"), t1 = IS.indexOf("const themeHex = ", t0);
+    const src = (t0 >= 0 && t1 > t0 ? IS.slice(0, t0) + IS.slice(t1) : IS) + "\n" + AS;
     const needInk = new Set(), needFill = new Set(), needGrad = new Set();
     for (const m of src.matchAll(/(?<![-\w])color\s*:\s*([^,;}\n]{0,140})/g)) for (const h of (m[1].match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])) if (cr(h, CARD) < 4.5) needInk.add(hx(h));
     for (const g of src.matchAll(/linear-gradient\(\s*\d+deg\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/g)) if (lum(g[1]) > 0.5) needGrad.add(hx(g[1]));
@@ -29541,6 +29544,132 @@ await (async () => {
   check("RI5 every mutant of release I-a (" + MUTANTS.length + ": each anchor found exactly once) turns an RI check red",
     allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
 })().catch(ex => check("RI harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
+
+// ─── TH. Graphite, the colour theme (2026-12-15; Astra's design, Faraz 19:32 CT "graphite sounds good") ───
+// A layer over the source's own colours, built as the dark sheet is (THEME beside DK_SHEET; THEME_CSS[0] light, [1]
+// dark). Faraz picked it from renders of six screens in light and dark; the build's own renders match them pixel for pixel.
+//   TH1 THEME holds every --ui-* variable UI_VARS writes, in both modes, and maps hex to hex; its <style> comes right
+//       after UI_VARS' and before the dark sheet's (the dark sheet's more specific rules keep their dark-mode inks, as
+//       in the renders); the page's theme-color and manifest.json's theme_color are both the header's #232e37.
+//   TH2 THEME_CSS writes every pair in the form the browser writes (rgb(r, g, b); no hex in an attribute selector): the
+//       fill, the ink's two forms and the border, and each listed gradient that has a mapped stop; THEME.grads is
+//       exactly the source's gradients with a mapped stop (a new one must be listed, a gone one taken off).
+//   TH3 the theme's own pairs read >= 4.5:1 in both modes: ink, muted and accent on paper and page; white on action and
+//       badge; each role on its tint and on paper; every header text on both header stops; the current tab; the logo.
+//   TH4 every mutant (each anchor once) turns a TH check red.
+console.log("\nTH. Graphite (2026-12-15)");
+await (async () => {
+  const J = JSON.stringify;
+  const IS0 = fs.readFileSync(path.join(ROOT, "index-source.html"), "utf8").replace(/\r\n/g, "\n");
+  const AS0 = fs.readFileSync(path.join(ROOT, "app-styles.js"), "utf8").replace(/\r\n/g, "\n");
+  const CF0 = fs.readFileSync(path.join(ROOT, "config.js"), "utf8").replace(/\r\n/g, "\n");
+  const MF0 = fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8").replace(/\r\n/g, "\n");
+  const hx = (h) => { let x = String(h).replace("#", "").toLowerCase(); if (x.length === 3) x = x.split("").map((c) => c + c).join(""); return "#" + x; };
+  const isHex = (h) => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(h));
+  const lum = (h) => { h = hx(h); const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const cr = (a, b) => (isHex(a) && isHex(b) ? +((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)).toFixed(2) : 0);
+  const cnt = (s, n) => s.split(n).length - 1;
+  const HEX6 = /^#[0-9a-f]{6}$/;
+  const RENDER = "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n      <style>{THEME_CSS[darkMode ? 1 : 0]}</style>\n";
+  const run = (IS, AS, MF) => {
+    const r = {};
+    const a = IS.indexOf("const CAL_DK = Object.freeze({"), b = IS.indexOf("// ─── Offline: the copy kept on this device", a);
+    let D = null;
+    try { const sb = {}; vm.createContext(sb); vm.runInContext(CF0 + "\n" + (a >= 0 && b > a ? IS.slice(a, b) : "") + "\n;this.__d = { DK_SHEET, dkRgb, THEME, THEME_CSS };", sb); D = sb.__d; } catch (e) { r.err = String(e).slice(0, 200); }
+    if (!D || !D.THEME) return r;
+    const { DK_SHEET, dkRgb, THEME, THEME_CSS } = D;
+    // TH1
+    const uiKeys = Object.keys(DK_SHEET.ui).map((k) => "--ui-" + k);
+    const code = IS.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+    const meta = (IS.match(/<meta name="theme-color" content="(#[0-9a-f]{6})">/i) || [])[1];
+    let mf = null; try { mf = JSON.parse(MF).theme_color; } catch (e) { mf = null; }
+    r.meta = [meta, mf];
+    r.TH1 = ["light", "dark"].every((m) => J(Object.keys(THEME.ui[m])) === J(uiKeys) && Object.values(THEME.ui[m]).every((v) => HEX6.test(v))
+        && Object.entries(THEME[m]).every(([k, v]) => HEX6.test(k) && HEX6.test(v)) && Array.isArray(THEME[m + "Extra"]) && THEME[m + "Extra"].length > 0)
+      && Array.isArray(THEME_CSS) && THEME_CSS.length === 2 && cnt(IS, RENDER) === 1 && IS.indexOf(RENDER) < IS.indexOf("{darkMode && <style>{`")
+      && cnt(code, "THEME_CSS") === 2 && meta === "#232e37" && mf === meta;
+    // TH2
+    const miss = [];
+    ["light", "dark"].forEach((m, i) => {
+      const css = String(THEME_CSS[i]);
+      if (!css.startsWith("html:root { " + Object.entries(THEME.ui[m]).map(([k, v]) => k + ": " + v + " !important;").join(" ") + " }\n")) miss.push(m + " vars");
+      Object.entries(THEME[m]).forEach(([f, t]) => {
+        const c = dkRgb(f);
+        [`[style*="background: ${c}"], [style*="background-color: ${c}"] { background: ${t} !important; }`,
+          `[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${t} !important; }`,
+          `[style*="solid ${c}"], [style*="dashed ${c}"] { border-color: ${t} !important; }`].forEach((rule) => { if (cnt(css, rule) !== 1) miss.push(m + " " + f); });
+      });
+      THEME.grads.forEach(([deg, ga, gb]) => {
+        const na = THEME[m][ga], nb = THEME[m][gb], key = `linear-gradient(${deg}deg, ${dkRgb(ga)}, ${dkRgb(gb)})`;
+        const rule = `[style*="${key}"] { background: linear-gradient(${deg}deg, ${na || ga}, ${nb || gb}) !important; }`;
+        if ((na || nb) ? cnt(css, rule) !== 1 : css.includes(key)) miss.push(m + " gradient " + deg + " " + ga);
+      });
+      if (/\[[a-z-]+[*^$|~]?=["'][^"'\]]*#[0-9a-f]{3,6}/i.test(css)) miss.push(m + " a hex in a selector");
+    });
+    const t0 = IS.indexOf("const THEME = Object.freeze({"), t1 = IS.indexOf("const themeHex = ", t0);
+    const src = (t0 >= 0 && t1 > t0 ? IS.slice(0, t0) + IS.slice(t1) : IS) + "\n" + AS;
+    const mapped = (h) => !!(THEME.light[h] || THEME.dark[h]);
+    const want = new Set(), have = new Set(THEME.grads.map(([d, ga, gb]) => d + " " + ga + " " + gb));
+    for (const g of src.matchAll(/linear-gradient\(\s*(\d+)deg\s*,\s*(#[0-9a-fA-F]{3,6})\s*,\s*(#[0-9a-fA-F]{3,6})\s*\)/g)) if (mapped(hx(g[2])) || mapped(hx(g[3]))) want.add(g[1] + " " + hx(g[2]) + " " + hx(g[3]));
+    r.miss = miss;
+    r.grads = { unlisted: [...want].filter((k) => !have.has(k)), gone: [...have].filter((k) => !want.has(k)) };
+    r.TH2 = miss.length === 0 && r.grads.unlisted.length === 0 && r.grads.gone.length === 0 && have.size >= 10;
+    // TH3
+    const weak = [];
+    ["light", "dark"].forEach((m) => {
+      const u = Object.fromEntries(Object.entries(THEME.ui[m]).map(([k, v]) => [k.replace("--ui-", ""), v]));
+      const pairs = [];
+      ["ink", "muted", "accent"].forEach((t) => ["paper", "page"].forEach((bg) => pairs.push([t + "/" + bg, u[t], u[bg]])));
+      pairs.push(["white/action", u.white, u.action], ["white/badge", u.white, u.badge]);
+      ["service", "night", "weekend", "app", "warning", "live"].forEach((k) => pairs.push([k + "/" + k + "Bg", u[k], u[k + "Bg"]], [k + "/paper", u[k], u.paper]));
+      const ex = THEME[m + "Extra"];
+      const hdr = ((ex.find((l) => l.startsWith("#root .member-header {")) || "").match(/linear-gradient\(160deg, (#[0-9a-f]{6}), (#[0-9a-f]{6})\)/i) || []).slice(1);
+      if (hdr.length !== 2) weak.push(m + " the header's stops not found");
+      ex.filter((l) => l.startsWith("#root .member-header ") && !l.includes("> span {") && !l.includes("[aria-current] {"))
+        .forEach((l) => { for (const c of l.matchAll(/(?<![-\w])color: (#[0-9a-f]{6})/gi)) hdr.forEach((h) => pairs.push(["header " + c[1] + " on " + h, c[1], h])); });
+      const cur = (ex.find((l) => l.includes(".schedule-tabs > [aria-current] {")) || "").match(/color: (#[0-9a-f]{6}).*background: (#[0-9a-f]{6})/i) || [];
+      const logoBg = ((ex.find((l) => l.includes("> div:first-child > div:first-child {")) || "").match(/background: (#[0-9a-f]{6})/i) || [])[1];
+      const logoInk = ((ex.find((l) => l.includes("> div:first-child > div:first-child > span {")) || "").match(/color: (#[0-9a-f]{6})/i) || [])[1];
+      pairs.push(["current tab", cur[1], cur[2]], ["logo", logoInk, logoBg]);
+      r[m + "Pairs"] = pairs.length;
+      pairs.forEach(([n, x, y]) => { if (!(cr(x, y) >= 4.5)) weak.push(m + " " + n + " " + cr(x, y)); });
+    });
+    r.weak = weak;
+    r.TH3 = weak.length === 0 && r.lightPairs >= 30 && r.darkPairs >= 30;
+    return r;
+  };
+  const R = run(IS0, AS0, MF0);
+  check("TH1 THEME holds every --ui-* variable in both modes and maps hex to hex; its <style> comes right after UI_VARS' and before the dark sheet's; the theme-color and the manifest's theme_color are the header's #232e37",
+    R.TH1, J({ err: R.err, meta: R.meta }));
+  check("TH2 THEME_CSS writes every pair as the browser writes it (rgb(); fill, both ink forms, border, each listed gradient with a mapped stop; no hex in a selector), and THEME.grads is exactly the source's gradients with a mapped stop",
+    R.TH2, J({ err: R.err, miss: R.miss, grads: R.grads }));
+  check("TH3 the theme's own pairs read >= 4.5:1 in light and dark: ink, muted and accent on paper and page, white on action and badge, each role on its tint and on paper, every header text on both header stops, the current tab and the logo",
+    R.TH3, J({ err: R.err, weak: R.weak, pairs: [R.lightPairs, R.darkPairs] }));
+  // TH4 the mutants: each anchor exactly once in its file, and each turns at least one TH check red
+  const allOk = (x) => x.TH1 && x.TH2 && x.TH3;
+  const MUTANTS = [
+    ["the theme's style left out", [["is", RENDER, "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n"]]],
+    ["the theme's style after the dark sheet's (its rules would outrank the dark sheet's inks)", [["is", RENDER, "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n"],
+      ["is", "      {/* ─── Auth Gate ─── */}", "      <style>{THEME_CSS[darkMode ? 1 : 0]}</style>\n      {/* ─── Auth Gate ─── */}"]]],
+    ["an ink rule written with the hex (no element's style could match)", [["is", '    out.push(`[style^="color: ${c}"], [style*=" color: ${c}"] { color: ${to} !important; }`);', '    out.push(`[style^="color: ${from}"], [style*=" color: ${from}"] { color: ${to} !important; }`);']]],
+    ["a source gradient with a mapped stop taken off the list", [["is", '[135, "#155a8a", "#1a6fa8"], ', ""]]],
+    ["a new gradient with a mapped stop, not listed", [["as", 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2488c8)":"#f0f2f5",', 'btn: a => ({ background:a?"linear-gradient(135deg,#1a6fa8,#2a90d0)":"#f0f2f5",']]],
+    ["a --ui variable missing from the dark theme", [["is", '"--ui-liveBg": "#133628",', ""]]],
+    ["the manifest's theme_color out of step", [["mf", '"theme_color": "#232e37"', '"theme_color": "#1a6fa8"']]],
+    ["the header's tab text too faint", [["is", "button:not([aria-current]) { color: #d1dbe3 !important; border-color: #576672", "button:not([aria-current]) { color: #6b7884 !important; border-color: #576672"]]],
+    ["a role colour too light on its tint", [["is", '"--ui-live": "#10613e",', '"--ui-live": "#5fae8a",']]],
+  ];
+  const unanchored = [], survived = [], killed = [];
+  for (const [name, edits] of MUTANTS) {
+    const f = { is: IS0, as: AS0, mf: MF0 };
+    let ok = true;
+    for (const [where, from, to] of edits) { if (cnt(f[where], from) !== 1) { ok = false; break; } f[where] = f[where].replace(from, () => to); }
+    if (!ok) { unanchored.push(name); continue; }
+    (allOk(run(f.is, f.as, f.mf)) ? survived : killed).push(name);
+  }
+  check("TH4 every mutant of the theme (" + MUTANTS.length + ": each anchor found exactly once) turns a TH check red",
+    allOk(R) && unanchored.length === 0 && survived.length === 0 && killed.length === MUTANTS.length, J({ unanchored, survived, killed: killed.length }));
+})().catch(ex => check("TH harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── RJ. Release I-b (2026-12-07, SEC): light mode's faint inks (SEC 1536; SIL 1526 GO with notes 2 and 4, SIL 1527) ───
 // A scheduler's views from fixtures, light mode: 185 texts under 4.5:1, 259 with the week editor, the swap options and
