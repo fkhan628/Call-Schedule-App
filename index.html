@@ -10,7 +10,7 @@
        scripts (SheetJS is served from vendor/ since release G), this project's Supabase and OneSignal for connections. An injected script cannot run here, nor send a
        sign-in anywhere else — and both apps share this origin, so that guards Silvis's sign-ins too. A meta CSP cannot
        be report-only: a new host the app needs must be added in build.js (CSP_HOSTS), then tested on a local serve. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-fmiZuagAA3Fc/P50NPMFl7yg3uGCbCFmWwAaYU/imqw=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-wWpqSoRZrOWw+PLadGXrh15ZHdvzBnwVyejRPyz+Ed8=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://fkhan628.github.io/Call-Schedule-App/ 'sha256-Aadm5MSND+mp85iL6lyMih4hdlk7WEeMll16SkN6sZY=' 'sha256-H40LRjDdjWl1M7sQNbeiN2XwYlZIh+e3wLpZryfiLlo=' 'sha256-np13FMTHFIxPDoQB8z3jEnEvJ2AGGooj9BJp/EEy0is=' https://cdn.onesignal.com https://api.onesignal.com https://onesignal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.onesignal.com https://onesignal.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://xqongyahdnkozqunpwmu.supabase.co https://onesignal.com https://*.onesignal.com; worker-src https://fkhan628.github.io/Call-Schedule-App/ https://fkhan628.github.io/OneSignalSDKWorker.js; frame-src https://onesignal.com https://*.onesignal.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -347,7 +347,7 @@
     // ─── Auto-update: bump this version string each deploy ───
     // SINGLE SOURCE OF TRUTH for the app version. The cache-bust script
     // below (line ~102) reads APP_VERSION directly — do not duplicate.
-    var APP_VERSION = "2026.12.15o";
+    var APP_VERSION = "2026.12.15p";
     // ─── Framing guard (clickjacking — security review 2026-12-06, Faraz's go at 10:53 CT) ───
     // GitHub Pages can't send X-Frame-Options or a frame-ancestors header, and a <meta> CSP ignores frame-ancestors,
     // so the page guards itself. Inside ANY frame — another site's, or another page of this origin — it hides the whole
@@ -946,6 +946,122 @@ function revealScheduleTab(button) {
     right = button.offsetLeft + button.offsetWidth + 5;
   if (left < row.scrollLeft) row.scrollLeft = Math.max(0, left);else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
 }
+function createAppCalls(epoch, job, display) {
+  let revision = 0,
+    queue;
+  const current = () => {
+    if ((queue === null || queue === void 0 ? void 0 : queue.ep) !== epoch.current) queue = {
+      ep: epoch.current,
+      tail: Promise.resolve(),
+      pending: 0
+    };
+    return queue;
+  };
+  const busy = () => {
+    var _job$current;
+    return ((_job$current = job.current) === null || _job$current === void 0 ? void 0 : _job$current.what) === "reset";
+  };
+  const beginRead = () => {
+    const ticket = ++revision,
+      ep = epoch.current,
+      blocked = busy();
+    return row => {
+      if (ep !== epoch.current || ticket !== revision || current().pending || blocked || busy()) return;
+      if (row !== null && row !== void 0 && row.data && typeof row.data === "object") display(row.data);
+    };
+  };
+  const save = (base, next, retry) => {
+    const ep = epoch.current,
+      blocked = busy(),
+      live = () => !blocked && epoch.current === ep && !busy();
+    const dates = [...new Set([...Object.keys(base), ...Object.keys(next)])].filter(d => base[d] !== next[d]);
+    const url = SUPABASE_URL + "/rest/v1/app_shifts_data";
+    const list = dates.map(d => d + " → " + (next[d] || "clear")).join(", ");
+    const request = async (suffix, init) => {
+      const ctrl = new AbortController(),
+        timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const r = await fetch(url + suffix, _objectSpread(_objectSpread({}, init), {}, {
+          signal: ctrl.signal,
+          cache: "no-store",
+          headers: _objectSpread(_objectSpread({}, dbAuthHeaders()), {}, {
+            "Content-Type": "application/json",
+            Prefer: "return=representation"
+          })
+        }));
+        if (!r.ok) throw new Error("APP request failed");
+        const rows = await r.json();
+        if (!Array.isArray(rows) || rows.length > 1 || rows.length && !rows[0]) throw new Error("Invalid APP reply");
+        return rows[0];
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const q = current();
+    if (!q.pending) q.last = base;
+    q.pending++;
+    revision++;
+    const run = async () => {
+      const failure = "Couldn't confirm APP changes for " + list;
+      while (live()) {
+        try {
+          for (let n = 0; n < 3 && live(); n++) {
+            const row = await request("?id=eq.main&select=data,updated_at");
+            if (!live()) break;
+            if (row && (!row.updated_at || !row.data || typeof row.data !== "object" || Array.isArray(row.data))) break;
+            const stored = row ? row.data : q.last;
+            q.last = stored;
+            const data = _objectSpread({}, stored);
+            for (const d of dates) {
+              if (stored[d] !== base[d] && stored[d] !== next[d]) return {
+                error: "APP call changed elsewhere on " + d + ". Check the latest assignment before retrying. Draft " + list
+              };
+              if (next[d]) data[d] = next[d];else delete data[d];
+            }
+            if (row && dates.every(d => stored[d] === next[d])) return {
+              ok: true
+            };
+            const updated_at = new Date(Math.max(Date.now(), row ? Date.parse(row.updated_at) + 1 : 0)).toISOString();
+            const saved = await request(row ? "?id=eq.main&updated_at=eq." + encodeURIComponent(row.updated_at) : "", {
+              method: row ? "PATCH" : "POST",
+              body: JSON.stringify({
+                id: "main",
+                data,
+                updated_at
+              })
+            });
+            if (!saved) continue;
+            if (!saved.data || typeof saved.data !== "object" || Array.isArray(saved.data) || !dates.every(d => saved.data[d] === next[d])) break;
+            q.last = saved.data;
+            return {
+              ok: true
+            };
+          }
+        } catch (_unused) {}
+        if (!live() || !retry || !confirm(failure + "\n\nRetry? Cancel stops retrying. Check the saved schedule before re-entering.")) break;
+      }
+      return {
+        error: failure
+      };
+    };
+    const result = q.tail.then(run).finally(() => {
+      if (! --q.pending && live()) {
+        revision++;
+        display(q.last);
+      }
+    });
+    q.tail = result.catch(() => {});
+    return result;
+  };
+  return {
+    save,
+    beginRead,
+    canReset: () => {
+      revision++;
+      return !current().pending;
+    }
+  };
+}
 function CallSchedule() {
   var _sMap$callNow$sid, _aMap$appNow$aid, _sMap$mineViewId, _find, _surgeons$find18;
   const urlPublicMode = useMemo(() => {
@@ -1509,6 +1625,7 @@ function CallSchedule() {
   const allowWipeSaveRef = useRef(false);
   const resetBusyRef = useRef(false);
   const jobClaimRef = useRef(null);
+  const appCalls = useMemo(() => createAppCalls(sessionEpochRef, jobClaimRef, setAppShifts), []);
   const flipSettlesRef = useRef(0);
   const flipSettlesSeen = flipSettlesRef.current;
   const flipSavesRef = useRef({});
@@ -2311,7 +2428,7 @@ function CallSchedule() {
           } = await db.insert("audit_log", row);
           if (error != null || status != null && (status < 200 || status >= 300)) failed(status);
         }
-      } catch (_unused) {
+      } catch (_unused2) {
         failed();
       }
     })();
@@ -2733,7 +2850,7 @@ function CallSchedule() {
         if (ep !== sessionEpochRef.current) return false;
         if (!found || id != null && found !== id) return failed(false, res.status);
         id = found;
-      } catch (_unused2) {
+      } catch (_unused3) {
         return failed(false);
       }
     }
@@ -2754,7 +2871,7 @@ function CallSchedule() {
           if ((await one(res, newStart, newEnd)) !== id) return failed(true, res.status);
           if (ep !== sessionEpochRef.current) return false;
           timeOffLoadSeqRef.current.del++;
-        } catch (_unused3) {
+        } catch (_unused4) {
           return failed(true);
         }
       }
@@ -3106,11 +3223,12 @@ function CallSchedule() {
           console.error("Edge-function URL load failed:", e);
         }
         try {
+          const adopt = appCalls.beginRead();
           const {
             data: appRow
           } = await supabase.from("app_shifts_data").select("data").eq("id", "main").single();
           setAppShiftsLoaded(true);
-          if (appRow !== null && appRow !== void 0 && appRow.data && typeof appRow.data === "object") setAppShifts(appRow.data);
+          adopt(appRow);
         } catch (e) {
           console.error("APP shifts load failed:", e);
         }
@@ -3249,11 +3367,12 @@ function CallSchedule() {
     };
     const refreshAppShifts = async () => {
       try {
+        const adopt = appCalls.beginRead();
         const {
           data: appRow
         } = await supabase.from("app_shifts_data").select("data").eq("id", "main").single();
         setAppShiftsLoaded(true);
-        if (appRow !== null && appRow !== void 0 && appRow.data && typeof appRow.data === "object") setAppShifts(appRow.data);
+        adopt(appRow);
         if (appOffVisible) {
           const {
             data: offRow
@@ -6514,38 +6633,31 @@ function CallSchedule() {
     }
     toClearAll("vacation");
   };
-  const saveAppShifts = async (next, said) => {
+  const saveAppShifts = async (next, said, done) => {
     const ep = sessionEpochRef.current;
+    const fallback = "Check the schedule and try again.";
+    let result;
     try {
-      const {
-        error
-      } = await supabase.from("app_shifts_data").upsert({
-        id: "main",
-        data: next,
-        updated_at: new Date().toISOString()
-      });
-      if (sessionEpochRef.current !== ep) {
-        if (error) console.error("APP shift save failed (the session changed meanwhile):", error);
-        return;
-      }
-      if (error) {
-        setSaveError(true);
-        setSaveStatus("⚠ APP shift save failed");
-        showToast("Couldn't save APP shifts — check your connection (or your permission to assign APPs) and try again.", "error");
-      } else {
-        setSaveStatus("APP shifts saved");
-        setTimeout(() => setSaveStatus(""), 1500);
-        if (said) showToast(said, "success");
-      }
-    } catch (e) {
-      if (sessionEpochRef.current !== ep) {
-        console.error("APP shift save failed (the session changed meanwhile):", e);
-        return;
-      }
+      result = await appCalls.save(appShifts, next, true);
+    } catch (_unused5) {
+      result = {
+        error: fallback
+      };
+    }
+    if (sessionEpochRef.current !== ep) return;
+    if (result.error) {
       setSaveError(true);
       setSaveStatus("⚠ APP shift save failed");
-      showToast("Couldn't save APP shifts — check your connection and try again.", "error");
+      const detail = typeof result.error === "string" && result.error.trim() ? result.error : fallback;
+      showToast("Couldn't save APP shifts — " + detail, "error");
+    } else {
+      setSaveStatus("APP shifts saved");
+      setTimeout(() => {
+        if (sessionEpochRef.current === ep) setSaveStatus("");
+      }, 1500);
+      if (said) showToast(said, "success");
     }
+    if (done) done(!result.error);
   };
   const APP_SHIFTS_NOT_LOADED = "APP shifts haven't loaded yet — editing is disabled so saved assignments can't be overwritten. Retries automatically (~1 min); reload if it persists.";
   const addAppShift = () => {
@@ -6565,15 +6677,14 @@ function CallSchedule() {
       [appDate]: appPerson
     });
     setAppShifts(next);
-    saveAppShifts(next, `Assigned ${nameOf(appPerson)} to the APP call ${day}${was ? ` (was ${nameOf(was)}'s)` : ""}`);
-    logAudit("app_shift.assign", `Assigned APP ${nameOf(appPerson)} to ${appDate}${was ? ` (replacing ${nameOf(was)})` : ""}`, was ? {
+    saveAppShifts(next, `Assigned ${nameOf(appPerson)} to the APP call ${day}${was ? ` (was ${nameOf(was)}'s)` : ""}`, ok => ok && logAudit("app_shift.assign", `Assigned APP ${nameOf(appPerson)} to ${appDate}${was ? ` (replacing ${nameOf(was)})` : ""}`, was ? {
       date: appDate,
       app_id: appPerson,
       replaced: was
     } : {
       date: appDate,
       app_id: appPerson
-    });
+    }));
     setAppDate(fmt(new Date()));
   };
   const rmAppShift = ds => {
@@ -6586,10 +6697,9 @@ function CallSchedule() {
     const next = _objectSpread({}, appShifts);
     delete next[ds];
     setAppShifts(next);
-    saveAppShifts(next);
-    logAudit("app_shift.remove", `Removed APP assignment on ${ds}${prevId ? " (" + nameOf(prevId) + ")" : ""}`, {
+    saveAppShifts(next, null, ok => ok && logAudit("app_shift.remove", `Removed APP assignment on ${ds}${prevId ? " (" + nameOf(prevId) + ")" : ""}`, {
       date: ds
-    });
+    }));
   };
   const [paintSheet, setPaintSheet] = useState(null);
   const commitAppPaint = async draft => {
@@ -6612,16 +6722,12 @@ function CallSchedule() {
       }
     }
     try {
-      const {
-        error
-      } = await supabase.from("app_shifts_data").upsert({
-        id: "main",
-        data: next,
-        updated_at: new Date().toISOString()
-      });
-      if (error) throw new Error(String(error).slice(0, 200));
+      const result = await appCalls.save(appShifts, next, false);
+      if (result.error) return {
+        ok: false,
+        error: result.error
+      };
       const here = sessionEpochRef.current === ep;
-      if (here) setAppShifts(next);
       logAudit("app_shift.paint", `Painted APP call shifts: ${assigns} assigned, ${clears} cleared`, {
         assigns,
         clears,
@@ -9052,18 +9158,28 @@ function CallSchedule() {
         [mondayStr]: next
       }));
     }
+    const report = ok => {
+      const kept = changes.filter(c => c.isApp ? ok : !(undoStep !== null && undoStep !== void 0 && undoStep.undone));
+      if (kept.length) tellWeekEdits(mondayStr, draft, kept, undoStep);
+    };
     if (appRefused) {
       showToast("The surgeon changes went through, but the APP changes were NOT saved: " + APP_SHIFTS_NOT_LOADED, "error");
-    } else if (appEdits.length) {
-      setAppShifts(p => {
-        const n = _objectSpread({}, p);
-        appEdits.forEach(([ds, aid]) => {
-          if (aid) n[ds] = aid;else delete n[ds];
-        });
-        saveAppShifts(n);
-        return n;
-      });
     }
+    if (!appRefused && appEdits.length) {
+      const apply = prior => {
+        const n = _objectSpread({}, prior);
+        for (const [ds, aid] of appEdits) {
+          if (aid) n[ds] = aid;else delete n[ds];
+        }
+        return n;
+      };
+      setAppShifts(apply);
+      saveAppShifts(apply(appShifts), null, report);
+    } else report(false);
+    setEditWeekModal(null);
+    if (openAfter) setTimeout(() => openWeekEditor(openAfter), 0);
+  }, [editWeekModal, schedule, appShifts, appShiftsLoaded, surgeons, sMap, aMap, addNotification, sendEmailNotif, pushUndo, schedulerAdminIds, openWeekEditor, backupMondaySet, fierceBackupSet, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse]);
+  function tellWeekEdits(mondayStr, draft, changes, undoStep) {
     logAudit("schedule.week_edit", `Edited ${changes.length} shift${changes.length === 1 ? "" : "s"} in week of ${mondayStr}${draft.reason ? " (" + draft.reason + ")" : ""}`, {
       mondayStr,
       changes: changes.map(c => ({
@@ -9159,16 +9275,12 @@ function CallSchedule() {
         }],
         targets: [...new Set([...ids, ...schedulerAdminIds])],
         names: ids.map(nameOf),
-        apps: !appRefused && appEdits.length > 0
+        apps: changes.some(c => c.isApp)
       };
     }
     const notified = [...new Set(changes.flatMap(c => [c.oldId, c.newId]).filter(Boolean))].map(nameOf);
     showToast(`Saved — ${notified.length > 1 ? notified.slice(0, -1).join(", ") + " and " + notified[notified.length - 1] : notified[0]} ${notified.length > 1 ? "were" : "was"} notified`, "success");
-    setEditWeekModal(null);
-    if (openAfter) {
-      setTimeout(() => openWeekEditor(openAfter), 0);
-    }
-  }, [editWeekModal, schedule, appShifts, appShiftsLoaded, surgeons, sMap, aMap, addNotification, sendEmailNotif, pushUndo, schedulerAdminIds, openWeekEditor, backupMondaySet, fierceBackupSet, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse]);
+  }
   const setWeekFlag = (monday, flagKey, val) => {
     updateSchedule(p => {
       const wk = p[monday];
@@ -24730,7 +24842,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
       lineHeight: 1.4
     }
   }, "Clears the entire saved schedule for everyone. A snapshot is saved automatically, but export a backup above first to be safe. Requires typing ", React.createElement("strong", null, "RESET"), " to confirm."), React.createElement("button", {
-    onClick: resetAllData,
+    onClick: () => appCalls.canReset() ? resetAllData() : showToast("Wait for the APP shifts to finish saving before resetting.", "error"),
     style: {
       background: "none",
       border: "1px solid #e8c0c0",
