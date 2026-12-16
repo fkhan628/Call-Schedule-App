@@ -6378,8 +6378,7 @@ console.log("\nCG. Stats → Billing: this month until the next period open, the
   }
 
   // CG3 — the REAL card block, the clock pinned at Tue 10/20/2026
-  const ba = src.indexOf("const monthly = {};"), bb = ba < 0 ? -1 : src.indexOf("const billMonth = (mk) => {", ba);
-  const block = ba < 0 || bb < 0 || src.indexOf("const monthly = {};", ba + 1) !== -1 ? null : src.slice(ba, bb);
+  const block = billingBlockB2(src);
   let runCard = null;
   // (2026-12-04, section DH: the block also gathers the notes Billing lists under each month — who sees one follows the rows,
   // so canSeeAllBilling and ownBillId are handed in as the card holds them: every surgeon shown = the scheduler's view)
@@ -9051,8 +9050,7 @@ console.log("\nBC. Generate & Publish asks once; Billing opens on the newest mon
   const FIXB = path.join(ROOT, "test", "fixtures");
   const liveB = JSON.parse(fs.readFileSync(path.join(FIXB, "billing-live-weeks-2026-10-01.json"), "utf8"));
   const oldBlockB = fs.readFileSync(path.join(FIXB, "billing-block-main-591391f.txt"), "utf8");
-  const ba = src.indexOf("const monthly = {};"), bb = ba < 0 ? -1 : src.indexOf("const billMonth = (mk) => {", ba);
-  const billBlock = ba < 0 || bb < 0 ? null : src.slice(ba, bb);
+  const billBlock = billingBlockB2(src);
   // new Date() inside the block is the device clock: a stand-in returns 2026-05-15 (helpers' own Date is untouched)
   function PinnedDate() { return new H.RealDate(2026, 4, 15); }
   let runBill = null;
@@ -9793,6 +9791,33 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
   check("AM4 control — the same run without the reset effect leaves RPC on REH's Mine (so the check above has teeth)",
     !!D && !D.threw && D.control.inn.view === "s3" && D.control.inn.shown === "s3", JSON.stringify(D && (D.threw || D.control)) + amWhy);
 }
+
+// B2. Join the two real portions for the existing month grouping tests, still with their pinned clocks.
+function billingBlockB2(text) {
+  const a=text.indexOf("const monthly = {};"), b=text.indexOf("return { monthly, sortedMonths, billNotes };",a);
+  const c=text.indexOf("const moLabel = (mk) => {",b), d=text.indexOf("const billMonth = (mk) => {",c);
+  return a>0 && b>a && c>b && d>c && text.indexOf("const monthly = {};",a+1)<0 ? text.slice(a,b)+"\n"+text.slice(c,d) : null;
+}
+// B2 memo
+{
+  const block=src.replace(/\r/g,"").match(/  const canSeeAllBilling = [\s\S]*?\n  }, \[view, isPublicMode, statsTabShown,[^\n]+;/)[0];
+  const run=vm.runInContext("(function(view,isPublicMode,statsTabShown,schedule,surgeons,isScheduler,userProfile,useMemo,weekBillingUnits,weekBillingNotes){"+
+    block+"\nreturn billingModel;})",sandbox);
+  const data={"2026-11-30":{dayCall:"s1",nights:{wknd:"s2"}}}, roster=[{id:"s1",name:"AAA"},{id:"s2",name:"BBB"}];
+  let deps, value, calls=0;
+  const memo=(f,d)=>{if(!deps || d.some((x,i)=>!Object.is(x,deps[i]))){deps=d;value=f();calls++;}return value;};
+  const helpers=vm.runInContext("[weekBillingUnits,weekBillingNotes]",sandbox);
+  const read=(who,admin=false,s=data,r=roster,tab="billing",h=helpers)=>run("stats",false,tab,s,r,admin,{person_id:who},memo,...h);
+  const all=read("s1",true), same=read("s1",true), member=read("s1"), other=read("s2"), named=read("s2",false,data,[...roster]);
+  const backup=read("s2",false,{"2026-11-30":{...data["2026-11-30"],isBackup:true}});
+  check("B2 unrelated renders reuse totals. Viewer, privilege, roster and backup changes invalidate them",
+    all===same && calls===5 && all!==member && member!==other && other!==named && named!==backup &&
+    all.monthly["2026-11"].s1.dc===1 && !backup.monthly["2026-11"].s1.dc,JSON.stringify({calls,all,backup}));
+  check("B2 no model off Billing or when either cached helper is missing",
+    !read("s2",false,data,roster,"monthly") && !read("s2",false,data,roster,"billing",[undefined,helpers[1]]) &&
+    !read("s2",false,data,roster,"monthly") && !read("s2",false,data,roster,"billing",[helpers[0],undefined]));
+}
+// End B2
 
 // ─── V. Stats → Billing honors holiday coverage (owner rule + decisions 2026-10-01) ───
 // A holiday 24h bills the COVERING surgeon 2 days (the day and the night) on
@@ -10545,13 +10570,14 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
       && count("weekBillingUnits(mStr, wk).forEach(c => {") === 1 && count("weekBillingUnits(") === 1 && count(NOTES_CALL) === 1 && count("weekBillingNotes(") === 1
       && count("weekBillingCredits(") === 0 && hsrc.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && /\bweekBillingCredits\(/.test(l)).length === 1,
     `page: units ${count("weekBillingUnits(")}, notes ${count("weekBillingNotes(")}, credits ${count("weekBillingCredits(")}; helpers lines naming weekBillingCredits( outside comments: ${hsrc.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && /\bweekBillingCredits\(/.test(l)).length} (its definition alone)`);
-  const GUARD = 'if (typeof weekBillingUnits !== "function" || typeof weekBillingNotes !== "function") return (';
+  const GUARD = 'if (typeof weekBillingUnits !== "function" || typeof weekBillingNotes !== "function") return null;';
   const iCard = src.indexOf('{statsTabShown==="billing" && Object.keys(schedule).length > 0 && (()=>{'), iGuard = src.indexOf(GUARD), iNums = src.indexOf("const monthly = {};");
   const noHelper = (() => { const run = runner(cardBlock, "schedule, surgeons, weekBillingUnits"); try { run(clone(live), SURG, undefined); return "ran"; } catch (ex) { return String(ex); } })();
-  const guardJsx = iGuard < 0 || iNums < iGuard ? "" : src.slice(iGuard, iNums);
-  check("DH10 an old cached helpers.js (no weekBillingUnits, or no weekBillingNotes): the month block cannot run without the first (executed: it throws) — and the card never reaches it: the typeof guard on both sits in the Billing card before the block and returns a status line in place of any number, pointing at Settings' Refresh Now (no reload path of its own: SE-W's count of guarded reloads stands); nothing falls back to the by-date credits",
-    count(GUARD) === 1 && iCard > 0 && iGuard > iCard && iNums > iGuard && /is not a function/.test(noHelper)
-      && /^if \(typeof weekBillingUnits !== "function" \|\| typeof weekBillingNotes !== "function"\) return \(\s*<div role="status" style=\{css\.card\}>\s*<div style=\{css\.cardT\}>💰 Billing Summary<\/div>\s*<p style=\{\{[^}]*\}\}>Billing can't be counted with the copy of the app this device is holding — it is out of date\. Open Settings, tap Refresh Now under Refresh App, then come back to this tab\.<\/p>\s*<\/div>\s*\);\s*$/.test(guardJsx)
+  const fallback=src.indexOf("if (!billingModel) return (",iCard), used=src.indexOf("const { monthly, sortedMonths, billNotes } = billingModel;",fallback);
+  const guardJsx = fallback<iCard || used<fallback ? "" : src.slice(fallback,used);
+  check("DH10 the memo guards both helpers before counting. Its null result shows only the existing refresh guidance",
+    count(GUARD)===1 && iGuard>0 && iGuard<iNums && iNums<iCard && fallback>iCard && used>fallback && /is not a function/.test(noHelper)
+      && /^if \(!billingModel\) return \(\s*<div role="status" style=\{css\.card\}>\s*<div style=\{css\.cardT\}>💰 Billing Summary<\/div>\s*<p style=\{\{[^}]*\}\}>Billing can't be counted with the copy of the app this device is holding — it is out of date\. Open Settings, tap Refresh Now under Refresh App, then come back to this tab\.<\/p>\s*<\/div>\s*\);\s*$/.test(guardJsx)
       // …and the place it points at is there: Settings' "🔄 Refresh App" card with its "Refresh Now" button (the guarded hard reload)
       && !/reload|onClick|weekBillingCredits|<table/i.test(guardJsx) && count("🔄 Refresh App") === 1 && /<div style=\{css\.cardT\}>🔄 Refresh App<\/div>[^]{0,1200}?window\.__dsgHardReset\(\);[^]{0,300}?Refresh Now\s*<\/button>/.test(src)
       && count("confirmReloadWithPending(") === 3,
@@ -10728,7 +10754,8 @@ console.log("\nDH. Stats → Billing counts by shift, each in the month it start
     const textH = (n) => (n == null ? "" : typeof n !== "object" ? String(n) : n.kids.map(textH).join(""));
     let drawCard = null, compileErr = "";
     try {
-      drawCard = cardIife ? vm.runInContext(`(function (env) { const { h, schedule, surgeons, isScheduler, userProfile, css, dk, thS2, tdS, Date, weekBillingUnits, weekBillingNotes, publishedThrough, billingMonthGroups, billingMonthOrder } = env;\nreturn ${jsxH(stripH(cardIife))};\n})`, sandbox, { filename: "dh12-billing-card.js" }) : null;
+      const model = nsrcH.match(/  const canSeeAllBilling = [\s\S]*?\n  }, \[view, isPublicMode, statsTabShown,[^\n]+;/)[0];
+      drawCard = cardIife ? vm.runInContext(`(function (env) { const { h, schedule, surgeons, isScheduler, userProfile, css, dk, thS2, tdS, Date, weekBillingUnits, weekBillingNotes, publishedThrough, billingMonthGroups, billingMonthOrder } = env;\nconst view='stats',isPublicMode=false,statsTabShown='billing',useMemo=f=>f();\n${model}\nreturn ${jsxH(stripH(cardIife))};\n})`, sandbox, { filename: "dh12-billing-card.js" }) : null;
     } catch (ex) { compileErr = String(ex).slice(0, 300); }
     const G = vm.runInContext("({ pt: publishedThrough, bmg: billingMonthGroups, bmo: billingMonthOrder, RealDate: Date })", sandbox);
     function PinnedH() { return new G.RealDate(2026, 11, 4); } // the device clock: Fri 12/4/2026
