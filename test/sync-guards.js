@@ -29531,7 +29531,8 @@ await (async () => {
     for (const g of src.matchAll(/linear-gradient\(\s*(to\s+[a-z]+(?:\s+[a-z]+)?|[0-9.]+(?:turn|rad|grad))\s*,\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b/gi)) if (lum(g[2]) > 0.5) unmatched.push(g[1] + " " + hx(g[2]) + " (write its angle in deg)");
     r.miss = { inks: [...needInk].filter((k) => !inks.has(k)), fills: [...needFill].filter((k) => !fills.has(k)), grads: [...needGrad].filter((k) => !grads.has(k)),
       palDk: PALS.filter((c) => cr(c.tx, CARD) < 4.5 && inks.has(hx(c.tx)) && Math.min(...DARKS.map((x) => cr(inks.get(hx(c.tx)), x))) < 4.5).map((c) => c.tx), unmatched };
-    r.RI4 = r.miss.inks.length === 0 && r.miss.fills.length === 0 && r.miss.grads.length === 0 && r.miss.palDk.length === 0 && needInk.size >= 100 && needFill.size >= 80
+    // B6 retired the only use of three light fills in the unused HTML export (81 → 78). Keep every coverage check.
+    r.RI4 = r.miss.inks.length === 0 && r.miss.fills.length === 0 && r.miss.grads.length === 0 && r.miss.palDk.length === 0 && needInk.size >= 100 && needFill.size >= 78
       && unmatched.length === 0 && angles.size >= 2 && ["90", "135", "180"].every((a) => meets(`background: linear-gradient(${a}deg, ${dkRgb(DK_SHEET.grads[0][0])}, rgb(0, 0, 0));`))
       && !meets("background: linear-gradient(135deg, rgb(26, 111, 168), rgb(36, 136, 200));") && !meets(`background: linear-gradient(135deg, rgb(26, 111, 168), ${dkRgb(DK_SHEET.grads[0][0])});`);
     return r;
