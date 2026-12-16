@@ -915,6 +915,83 @@ function revealScheduleTab(button) {
   else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
 }
 
+// A7: one writer per tab for the APP call row. Keep the read gate separate.
+// Poll tickets expire at both ends of every save, even after the queue drains.
+function createAppCalls(epoch, job, display) {
+  let revision = 0, queue;
+  const current = () => {
+    if (queue?.ep !== epoch.current) queue = { ep:epoch.current, tail:Promise.resolve(), pending:0 };
+    return queue;
+  };
+  const busy = () => job.current?.what === "reset";
+  const beginRead = () => {
+    const ticket = ++revision, ep = epoch.current, blocked = busy();
+    return row => {
+      if (ep !== epoch.current || ticket !== revision || current().pending || blocked || busy()) return;
+      if (row?.data && typeof row.data === "object") display(row.data);
+    };
+  };
+  const save = (base, next, retry) => {
+    const ep = epoch.current, blocked = busy(), live = () => !blocked && epoch.current === ep && !busy();
+    const dates = [...new Set([...Object.keys(base), ...Object.keys(next)])].filter(d => base[d] !== next[d]);
+    const url = SUPABASE_URL + "/rest/v1/app_shifts_data";
+    const list = dates.map(d => d + " → " + (next[d] || "clear")).join(", ");
+    const request = async (suffix, init) => {
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const r = await fetch(url + suffix, { ...init, signal:ctrl.signal, cache:"no-store",
+          headers:{...dbAuthHeaders(), "Content-Type":"application/json", Prefer:"return=representation"} });
+        if (!r.ok) throw new Error("APP request failed");
+        const rows = await r.json();
+        if (!Array.isArray(rows) || rows.length > 1 || (rows.length && !rows[0])) throw new Error("Invalid APP reply");
+        return rows[0];
+      } finally { clearTimeout(timer); }
+    };
+    const q = current();
+    if (!q.pending) q.last = base;
+    q.pending++;
+    revision++;
+    const run = async () => {
+      const failure = "Couldn't confirm APP changes for " + list;
+      while (live()) {
+        try {
+          for (let n = 0; n < 3 && live(); n++) {
+            const row = await request("?id=eq.main&select=data,updated_at");
+            if (!live()) break;
+            if (row && (!row.updated_at || !row.data || typeof row.data !== "object" || Array.isArray(row.data))) break;
+            // No row yet: preserve the loaded legacy map and INSERT only.
+            // On a competing insert or a changed stamp, read and merge again.
+            const stored = row ? row.data : q.last;
+            q.last = stored;
+            const data = { ...stored };
+            for (const d of dates) {
+              if (stored[d] !== base[d] && stored[d] !== next[d])
+                return { error:"APP call changed elsewhere on " + d + ". Check the latest assignment before retrying. Draft " + list };
+              if (next[d]) data[d] = next[d]; else delete data[d];
+            }
+            if (row && dates.every(d => stored[d] === next[d])) return { ok:true };
+            const updated_at = new Date(Math.max(Date.now(), row ? Date.parse(row.updated_at) + 1 : 0)).toISOString();
+            const saved = await request(row ? "?id=eq.main&updated_at=eq." + encodeURIComponent(row.updated_at) : "",
+              {method:row ? "PATCH" : "POST", body:JSON.stringify({id:"main", data, updated_at})});
+            if (!saved) continue;
+            if (!saved.data || typeof saved.data !== "object" || Array.isArray(saved.data) || !dates.every(d => saved.data[d] === next[d])) break;
+            q.last = saved.data;
+            return { ok:true };
+          }
+        } catch { /* On retry a fresh read also detects a lost reply after commit. */ }
+        if (!live() || !retry || !confirm(failure + "\n\nRetry? Cancel stops retrying. Check the saved schedule before re-entering.")) break;
+      }
+      return { error:failure };
+    };
+    const result = q.tail.then(run).finally(() => {
+      if (!--q.pending && live()) { revision++; display(q.last); }
+    });
+    q.tail = result.catch(() => {});
+    return result;
+  };
+  return { save, beginRead, canReset:() => { revision++; return !current().pending; } };
+}
+
 function CallSchedule() {
   // ─── Public mode detection ───
   // When the URL contains ?public=1, render a stripped-down read-only
@@ -1003,13 +1080,8 @@ function CallSchedule() {
   const [appShifts, setAppShifts] = useState({}); // { "2026-05-06": "a1", ... }
   const appShiftsKeepRef = useRef(appShifts); // the latest render's APP shifts, for the offline copy (keepOfflineCopy)
   appShiftsKeepRef.current = appShifts;
-  // WIPE GUARD for the APP call-shift row (2026-10-11, the day-off guard's
-  // twin): every APP write upserts the WHOLE map (no CAS, no snapshot, no
-  // restore path), so a write from a session whose read FAILED would replace
-  // every APP's assignments with the near-empty initial map — and the week
-  // editor writes its APP draft back on every save. Any successful read of the
-  // main row arms it (a missing row included); only failures leave it disarmed,
-  // and the 60-s poll re-arms on its next successful read.
+  // APP call edits still require a successful main-row read, including a
+  // genuine missing row. A failed read never arms editing. The poll retries.
   const [appShiftsLoaded, setAppShiftsLoaded] = useState(false);
   // APP weekday day-offs — DISPLAY-ONLY (never read by assignment/generation;
   // an APP can be off during the day and still take call that night). Stored
@@ -1695,6 +1767,7 @@ function CallSchedule() {
   // publish tapped meanwhile is refused at its tap. The holder's own
   // re-checks hand it in as `own`.
   const jobClaimRef = useRef(null);
+  const appCalls = useMemo(() => createAppCalls(sessionEpochRef, jobClaimRef, setAppShifts), []);
   // A Backup flip's counts and the jobs (2026-11-01 review fix, round 2):
   // flipSettlesRef counts the settles that moved them (settleFlips), and
   // flipSettlesSeen is its value at THIS render. The job gate refuses a tap or
@@ -3367,10 +3440,11 @@ function CallSchedule() {
         // schedule blob. If a row exists it is authoritative; otherwise we keep
         // whatever the legacy blob set above (migration safety).
         try {
+          const adopt = appCalls.beginRead();
           const { data: appRow } = await supabase
             .from("app_shifts_data").select("data").eq("id", "main").single();
           setAppShiftsLoaded(true); // .single() throws on failure: reaching here IS a successful read
-          if (appRow?.data && typeof appRow.data === "object") setAppShifts(appRow.data);
+          adopt(appRow);
         } catch(e) { console.error("APP shifts load failed:", e); }
 
         // APP day-offs (display-only) — second row of the same table
@@ -3534,9 +3608,10 @@ function CallSchedule() {
 
     const refreshAppShifts = async () => {
       try {
+        const adopt = appCalls.beginRead();
         const { data: appRow } = await supabase.from("app_shifts_data").select("data").eq("id", "main").single();
         setAppShiftsLoaded(true); // a successful read (re-)arms the APP wipe guard
-        if (appRow?.data && typeof appRow.data === "object") setAppShifts(appRow.data);
+        adopt(appRow);
         // Same table, second row: the realtime subscription and poll both land
         // here, so day-off edits propagate on the same channel. Plain public
         // mode never renders day-offs — skip the fetch; the OR board does.
@@ -7005,27 +7080,24 @@ function CallSchedule() {
   // change during it, nothing of it is said on the next session's screen.
   // said (+ Assign, UX audit 2026-11-01, QW15): the line that says the
   // assignment was saved — once it has; a failure says so instead.
-  const saveAppShifts = async (next, said) => {
+  const saveAppShifts = async (next, said, done) => {
     const ep = sessionEpochRef.current;
-    try {
-      const { error } = await supabase.from("app_shifts_data")
-        .upsert({ id: "main", data: next, updated_at: new Date().toISOString() });
-      if (sessionEpochRef.current !== ep) { if (error) console.error("APP shift save failed (the session changed meanwhile):", error); return; } // another session now
-      if (error) {
-        setSaveError(true);
-        setSaveStatus("⚠ APP shift save failed");
-        showToast("Couldn't save APP shifts — check your connection (or your permission to assign APPs) and try again.", "error");
-      } else {
-        setSaveStatus("APP shifts saved");
-        setTimeout(() => setSaveStatus(""), 1500);
-        if (said) showToast(said, "success");
-      }
-    } catch(e) {
-      if (sessionEpochRef.current !== ep) { console.error("APP shift save failed (the session changed meanwhile):", e); return; } // another session now
+    const fallback = "Check the schedule and try again.";
+    let result;
+    try { result = await appCalls.save(appShifts, next, true); }
+    catch { result = { error: fallback }; }
+    if (sessionEpochRef.current !== ep) return;
+    if (result.error) {
       setSaveError(true);
       setSaveStatus("⚠ APP shift save failed");
-      showToast("Couldn't save APP shifts — check your connection and try again.", "error");
+      const detail = typeof result.error === "string" && result.error.trim() ? result.error : fallback;
+      showToast("Couldn't save APP shifts — " + detail, "error");
+    } else {
+      setSaveStatus("APP shifts saved");
+      setTimeout(() => { if (sessionEpochRef.current === ep) setSaveStatus(""); }, 1500);
+      if (said) showToast(said, "success");
     }
+    if (done) done(!result.error);
   };
   const APP_SHIFTS_NOT_LOADED = "APP shifts haven't loaded yet — editing is disabled so saved assignments can't be overwritten. Retries automatically (~1 min); reload if it persists.";
 
@@ -7041,8 +7113,8 @@ function CallSchedule() {
     if (was && !confirm(`${day} is ${nameOf(was)}'s APP call. Give it to ${nameOf(appPerson)} instead?`)) return;
     const next = {...appShifts,[appDate]:appPerson};
     setAppShifts(next);
-    saveAppShifts(next, `Assigned ${nameOf(appPerson)} to the APP call ${day}${was ? ` (was ${nameOf(was)}'s)` : ""}`); // said once saved (QW15)
-    logAudit("app_shift.assign", `Assigned APP ${nameOf(appPerson)} to ${appDate}${was ? ` (replacing ${nameOf(was)})` : ""}`, was ? { date: appDate, app_id: appPerson, replaced: was } : { date: appDate, app_id: appPerson });
+    saveAppShifts(next, `Assigned ${nameOf(appPerson)} to the APP call ${day}${was ? ` (was ${nameOf(was)}'s)` : ""}`,
+      ok => ok && logAudit("app_shift.assign", `Assigned APP ${nameOf(appPerson)} to ${appDate}${was ? ` (replacing ${nameOf(was)})` : ""}`, was ? { date: appDate, app_id: appPerson, replaced: was } : { date: appDate, app_id: appPerson }));
     setAppDate(fmt(new Date()));
   };
   const rmAppShift = (ds) => {
@@ -7051,8 +7123,7 @@ function CallSchedule() {
     if (prevId && !confirm(`Remove ${nameOf(prevId)}'s APP call ${typeof rangeDayLabel === "function" ? rangeDayLabel(ds, fmt(new Date())) : ds}?`)) return;
     const next={...appShifts}; delete next[ds];
     setAppShifts(next);
-    saveAppShifts(next);
-    logAudit("app_shift.remove", `Removed APP assignment on ${ds}${prevId ? " (" + nameOf(prevId) + ")" : ""}`, { date: ds });
+    saveAppShifts(next, null, ok => ok && logAudit("app_shift.remove", `Removed APP assignment on ${ds}${prevId ? " (" + nameOf(prevId) + ")" : ""}`, { date: ds }));
   };
 
   // ─── Month painter (bulk entry) — full-screen sheet, two mounts ───
@@ -7060,18 +7131,11 @@ function CallSchedule() {
   // TOP-LEVEL component — defined inside CallSchedule its identity would
   // change every render and silently reset the draft) holds the unsaved
   // draft; these commit handlers are the ONLY write paths it uses. Contract:
-  // one network write per commit, one audit entry AFTER the write is known
-  // good (the existing per-tap paths audit before/regardless — deliberate
-  // upgrade here), failure returns {ok:false, error} and writes NOTHING
-  // (the app-shift upsert is a single request; the time_off bulk insert is
-  // atomic all-or-nothing), so the sheet keeps the draft and reports.
+  // APP edits use the same writer as Setup. A failure keeps the draft in
+  // the painter for retry. Audit the batch only after confirmation.
   const [paintSheet, setPaintSheet] = useState(null);
   const commitAppPaint = async (draft) => {
     // draft: { "YYYY-MM-DD": appId | null }  (null = clear the date).
-    // Merge onto the LATEST adopted appShifts at commit time — the main row
-    // is whole-map last-writer-wins with unconditional realtime adoption, so
-    // basing on current state (not a sheet-open-time snapshot) keeps the
-    // clobber window no wider than the existing per-tap path's.
     if (!appShiftsLoaded) return { ok: false, error: APP_SHIFTS_NOT_LOADED }; // the sheet keeps its draft
     // (review r5 fix-1) The session at the commit, and its headers: after a
     // session change during the write, its audit line is written as this
@@ -7085,11 +7149,9 @@ function CallSchedule() {
       else { if (ds in next) clears++; delete next[ds]; }
     }
     try {
-      const { error } = await supabase.from("app_shifts_data")
-        .upsert({ id: "main", data: next, updated_at: new Date().toISOString() });
-      if (error) throw new Error(String(error).slice(0, 200));
+      const result = await appCalls.save(appShifts, next, false);
+      if (result.error) return { ok:false, error:result.error };
       const here = sessionEpochRef.current === ep;
-      if (here) setAppShifts(next);
       logAudit("app_shift.paint",
         `Painted APP call shifts: ${assigns} assigned, ${clears} cleared`,
         { assigns, clears, dates: Object.keys(draft).sort() }, here ? undefined : tapH);
@@ -9399,24 +9461,27 @@ function CallSchedule() {
       undoStep = pushUndo(); if (undoStep) undoStep.what = "edit"; // (↩ Undo names what it takes back — QW4)
       updateSchedule(p => ({ ...p, [mondayStr]: next }));
     }
-    // APP changes (2026-10-11): only the days edited in this editor, applied to
-    // the LATEST map; never before the APP-shift row has loaded this session —
-    // the whole map is upserted, so a write from a failed load would replace
-    // every APP's assignments. The surgeon edits above save either way (3a).
+    const report = ok => {
+      const kept = changes.filter(c => c.isApp ? ok : !undoStep?.undone);
+      if (kept.length) tellWeekEdits(mondayStr, draft, kept, undoStep);
+    };
     if (appRefused) {
       showToast("The surgeon changes went through, but the APP changes were NOT saved: " + APP_SHIFTS_NOT_LOADED, "error");
-    } else if (appEdits.length) {
-      setAppShifts(p => {
-        const n = { ...p };
-        appEdits.forEach(([ds, aid]) => {
-          if (aid) n[ds] = aid;
-          else delete n[ds];
-        });
-        saveAppShifts(n); // persist APP changes to their own table
-        return n;
-      });
     }
+    if (!appRefused && appEdits.length) {
+      const apply = prior => {
+        const n = { ...prior };
+        for (const [ds, aid] of appEdits) { if (aid) n[ds] = aid; else delete n[ds]; }
+        return n;
+      };
+      setAppShifts(apply); // pure if React replays this updater
+      saveAppShifts(apply(appShifts), null, report);
+    } else report(false);
+    setEditWeekModal(null);
+    if (openAfter) setTimeout(() => openWeekEditor(openAfter), 0);
+  }, [editWeekModal, schedule, appShifts, appShiftsLoaded, surgeons, sMap, aMap, addNotification, sendEmailNotif, pushUndo, schedulerAdminIds, openWeekEditor, backupMondaySet, fierceBackupSet, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse]);
 
+  function tellWeekEdits(mondayStr, draft, changes, undoStep) {
     logAudit("schedule.week_edit", `Edited ${changes.length} shift${changes.length === 1 ? "" : "s"} in week of ${mondayStr}${draft.reason ? " (" + draft.reason + ")" : ""}`, { mondayStr, changes: changes.map(c => ({ slot: c.slotLabel, from: nameOf(c.oldId), to: nameOf(c.newId) })) });
 
     // Notifications — COALESCED per recipient so a bulk save of 4 shifts
@@ -9500,19 +9565,13 @@ function CallSchedule() {
     if (undoStep) {
       const moved = enrichedChanges.filter((_, i) => !changes[i].isApp);
       const ids = [...new Set(moved.flatMap(c => [c.oldId, c.newId]).filter(Boolean))];
-      undoStep.tell = { parts: [{ week: mondayStr, changes: moved }], targets: [...new Set([...ids, ...schedulerAdminIds])], names: ids.map(nameOf), apps: !appRefused && appEdits.length > 0 };
+      undoStep.tell = { parts: [{ week: mondayStr, changes: moved }], targets: [...new Set([...ids, ...schedulerAdminIds])], names: ids.map(nameOf), apps: changes.some(c => c.isApp) };
     }
     // Saved, and who was told (UX audit 2026-11-01, QW16): the editor closed with nothing said, though the people
     // whose shifts changed had just been sent a push and an e-mail. They are named in the order of the changes.
     const notified = [...new Set(changes.flatMap(c => [c.oldId, c.newId]).filter(Boolean))].map(nameOf);
     showToast(`Saved — ${notified.length > 1 ? notified.slice(0, -1).join(", ") + " and " + notified[notified.length - 1] : notified[0]} ${notified.length > 1 ? "were" : "was"} notified`, "success");
-
-    setEditWeekModal(null);
-    if (openAfter) {
-      // Defer to next tick so state updates flush before re-opening
-      setTimeout(() => openWeekEditor(openAfter), 0);
-    }
-  }, [editWeekModal, schedule, appShifts, appShiftsLoaded, surgeons, sMap, aMap, addNotification, sendEmailNotif, pushUndo, schedulerAdminIds, openWeekEditor, backupMondaySet, fierceBackupSet, silvisActive, silvisFakId, silvisDays, silvisBlock, silvisRefuse]);
+  }
 
   // ─── Backup / Fierce week marking (Settings card) ───
   // backupMondaySet/fierceBackupSet (persisted as blob arrays) and the
@@ -16996,7 +17055,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
               <p style={{fontSize:11,color:"#965a5a",marginBottom:10,lineHeight:1.4}}>
                 Clears the entire saved schedule for everyone. A snapshot is saved automatically, but export a backup above first to be safe. Requires typing <strong>RESET</strong> to confirm.
               </p>
-              <button onClick={resetAllData} style={{background:"none",border:"1px solid #e8c0c0",color:"#804040",borderRadius:6,padding:"6px 14px",fontSize:12,cursor:"pointer",fontFamily:font}}>
+              <button onClick={() => appCalls.canReset() ? resetAllData() : showToast("Wait for the APP shifts to finish saving before resetting.", "error")} style={{background:"none",border:"1px solid #e8c0c0",color:"#804040",borderRadius:6,padding:"6px 14px",fontSize:12,cursor:"pointer",fontFamily:font}}>
                 Reset All Data
               </button>
             </div>
