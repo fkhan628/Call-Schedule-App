@@ -10603,6 +10603,69 @@ function CallSchedule() {
     return <span style={{...css.appBadge(a.idx),fontSize:small?10:11,padding:small?"1px 6px":"2px 9px"}}>{a.name}</span>;
   };
 
+  // B3. Only role construction is static. The selected person, both rosters (nameOf)
+  // and schedule determine the labels. Keep the clock and eligibility in the live view.
+  const mineRoleWeeks = useMemo(() => {
+    if (view !== "myschedule" || isPublicMode || !mineId) return [];
+    const myId = mineId;
+    // Build my shifts. Who holds each date comes from weekHolders (helpers.js), the
+    // calendar's rule: a covered holiday or a single-day override takes that date from
+    // its regular holder. Keep a service or weekend role only for dates still held.
+    // A covered night is omitted. The surgeon covering a holiday or
+    // a single service day gets a role with a date (it ends that day, no swap).
+    const myShifts = [];
+    Object.entries(schedule).forEach(([mStr, wk]) => {
+      const mon = parse(mStr);
+      const endStr = fmt(addD(mon, 6));
+      const hw = weekHolders(mStr, wk);
+      const svcOf = (d) => (d.i <= 4 ? d.svc : d.sat);
+      const svcDays = hw.days.slice(0, 6);
+      const roles = [];
+      if (wk.dayCall === myId) {
+        // A day this surgeon still holds as its holiday coverer was not given away: no note
+        const notes = svcDays.filter(d => svcOf(d) !== myId && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : svcOf(d), nameOf));
+        const held = svcDays.filter(d => svcOf(d) === myId).map(d => d.ds);
+        if (held.length) roles.push({type: "Service Week (incl. Sat)", icon: "🏥", detail: ["M–F 7a–5p + Sat 7a–Sun 7a", ...notes].join(" · "), color: "#1a6fa8", shiftKey: "dayCall", held});
+      }
+      NIGHT_KEYS.forEach((sk, i) => {
+        if (hw.days[i].night === myId) roles.push({type: SHIFT_LABELS[sk], icon: "🌙", detail: SHIFT_TIMES[sk], color: "#6030a0", shiftKey: sk});
+      });
+      // A Sunday handed off at an hour (helpers.js handoffOn, owner 2026-11-02: KJH 7a–5p, DJA 5p–Mon 7a). The
+      // weekend keeps its role and its Sunday (the chip reads the days held); the detail ends that Sunday at the
+      // hour and names who has the rest. The taker gets a dated role for the Sunday, below. (A handoff exists
+      // only with a helpers.js that has hourLabel.)
+      const ho = hw.days[6].handoff, hoAt = ho ? hourLabel(ho.hour) : "";
+      if (wk.nights?.wknd === myId) {
+        const legs = [hw.days[4], hw.days[6]];
+        const mine = (d) => (d.i === 4 ? d.wkndFri : d.wkndSun) === myId;
+        const notes = legs.filter(d => !mine(d) && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : null, nameOf));
+        if (ho) notes.push(`${dayMonthLabel(hw.days[6].ds)} ${hoAt}–Mon 7a: ${nameOf(ho.to)}`);
+        const held = legs.filter(mine).map(d => d.ds);
+        const hours = SHIFT_TIMES.wknd.split(" & ").filter((_,i) => mine(legs[i])).join(" & ");
+        if (held.length) roles.push({type: "Weekend", icon: "🌗", detail: [ho ? hours.replace(/–Mon 7a$/, `–${hoAt}`) : hours, ...notes].join(" · "), color: "#7a6030", shiftKey: "wknd", held});
+      }
+      svcDays.forEach(d => {
+        if (wk.dayCall === myId || svcOf(d) !== myId) return;
+        roles.push({type: "Service Day", icon: "🏥", detail: `${dayMonthLabel(d.ds)} · ${d.i === 5 ? "7a–7a" : "7a–5p"}`, color: "#1a6fa8", shiftKey: null, date: d.ds});
+      });
+      hw.covers.forEach(c => {
+        if (c.sid !== myId) return;
+        roles.push({type: `${c.type === "swap" ? (c.label || "Coverage") : holidayTitleName(c)} 24h`, icon: holidayEmoji(c.holiday || c.label), detail: `${dayMonthLabel(c.ds)} · 7a–7a`, color: "#a5501a", shiftKey: null, date: c.ds});
+      });
+      // The Sunday's taker: that day as a dated role, as a holiday 24h — no chip, no Find Swap (it is not a
+      // tradable unit), listed through its date. "from 5p" is in its name: the Next call card's later rows
+      // show no detail. Its detail leads with the date, as every dated role's (the row has no chip). handoff:
+      // those rows put its date on a line of its own, so a 320px phone keeps "from 5p" (review fix 2026-11-02).
+      if (ho && ho.to === myId) roles.push({type: `Weekend — from ${hoAt}`, icon: "🌗", detail: `${dayMonthLabel(hw.days[6].ds)} · ${hoAt}–Mon 7a · from ${nameOf(ho.from)}`, color: "#7a6030", shiftKey: null, date: hw.days[6].ds, handoff: true});
+      // "No call this week" would contradict a holiday 24h, a service day or a handed-off Sunday this surgeon holds
+      if (wk.off === myId && !roles.some(r => r.date)) roles.push({type: "OFF", icon: "✅", detail: "No call this week", color: "#2a7a40", shiftKey: null});
+      if (roles.length > 0) {
+        myShifts.push({ mStr, endStr, roles, isBackup: wk.isBackup, isFierceBackup: wk.isFierceBackup });
+      }
+    });
+    return myShifts;
+  }, [view, isPublicMode, mineId, schedule, surgeons, apps]);
+
   // The read-only header's "Last updated" (UI review U6 / M106, 2026-12-05): it showed the SETUP's save time (the
   // roster row's updated_at), not the schedule's — a week published since read as older. Now the newer of the two:
   // the setup's, and the newest week the engine holds as confirmed (knownUpdatedAt; an older cached engine has none:
@@ -14947,61 +15010,7 @@ function CallSchedule() {
               try { addNotification("vacation_revoked", "Vacation Removed", `${myName} removed their vacation ${r[0]} → ${r[1]} (gave days back).`, { surgeon_id: myId }, [...schedulerAdminIds]); } catch(e) { console.error("Vacation-removal notification failed:", e); }
             };
 
-            // Build my shifts. Who holds each date comes from weekHolders (helpers.js), the
-            // calendar's rule: a covered holiday or a single-day override takes that date from
-            // its regular holder. Keep a service or weekend role only for dates still held.
-            // A covered night is omitted. The surgeon covering a holiday or
-            // a single service day gets a role with a date (it ends that day, no swap).
-            const myShifts = [];
-            Object.entries(schedule).forEach(([mStr, wk]) => {
-              const mon = parse(mStr);
-              const endStr = fmt(addD(mon, 6));
-              const hw = weekHolders(mStr, wk);
-              const svcOf = (d) => (d.i <= 4 ? d.svc : d.sat);
-              const svcDays = hw.days.slice(0, 6);
-              const roles = [];
-              if (wk.dayCall === myId) {
-                // A day this surgeon still holds as its holiday coverer was not given away: no note
-                const notes = svcDays.filter(d => svcOf(d) !== myId && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : svcOf(d), nameOf));
-                const held = svcDays.filter(d => svcOf(d) === myId).map(d => d.ds);
-                if (held.length) roles.push({type: "Service Week (incl. Sat)", icon: "🏥", detail: ["M–F 7a–5p + Sat 7a–Sun 7a", ...notes].join(" · "), color: "#1a6fa8", shiftKey: "dayCall", held});
-              }
-              NIGHT_KEYS.forEach((sk, i) => {
-                if (hw.days[i].night === myId) roles.push({type: SHIFT_LABELS[sk], icon: "🌙", detail: SHIFT_TIMES[sk], color: "#6030a0", shiftKey: sk});
-              });
-              // A Sunday handed off at an hour (helpers.js handoffOn, owner 2026-11-02: KJH 7a–5p, DJA 5p–Mon 7a). The
-              // weekend keeps its role and its Sunday (the chip reads the days held); the detail ends that Sunday at the
-              // hour and names who has the rest. The taker gets a dated role for the Sunday, below. (A handoff exists
-              // only with a helpers.js that has hourLabel.)
-              const ho = hw.days[6].handoff, hoAt = ho ? hourLabel(ho.hour) : "";
-              if (wk.nights?.wknd === myId) {
-                const legs = [hw.days[4], hw.days[6]];
-                const mine = (d) => (d.i === 4 ? d.wkndFri : d.wkndSun) === myId;
-                const notes = legs.filter(d => !mine(d) && !(d.cover && d.cover.sid === myId)).map(d => coverNote(d, d.cover ? d.cover.sid : null, nameOf));
-                if (ho) notes.push(`${dayMonthLabel(hw.days[6].ds)} ${hoAt}–Mon 7a: ${nameOf(ho.to)}`);
-                const held = legs.filter(mine).map(d => d.ds);
-                const hours = SHIFT_TIMES.wknd.split(" & ").filter((_,i) => mine(legs[i])).join(" & ");
-                if (held.length) roles.push({type: "Weekend", icon: "🌗", detail: [ho ? hours.replace(/–Mon 7a$/, `–${hoAt}`) : hours, ...notes].join(" · "), color: "#7a6030", shiftKey: "wknd", held});
-              }
-              svcDays.forEach(d => {
-                if (wk.dayCall === myId || svcOf(d) !== myId) return;
-                roles.push({type: "Service Day", icon: "🏥", detail: `${dayMonthLabel(d.ds)} · ${d.i === 5 ? "7a–7a" : "7a–5p"}`, color: "#1a6fa8", shiftKey: null, date: d.ds});
-              });
-              hw.covers.forEach(c => {
-                if (c.sid !== myId) return;
-                roles.push({type: `${c.type === "swap" ? (c.label || "Coverage") : holidayTitleName(c)} 24h`, icon: holidayEmoji(c.holiday || c.label), detail: `${dayMonthLabel(c.ds)} · 7a–7a`, color: "#a5501a", shiftKey: null, date: c.ds});
-              });
-              // The Sunday's taker: that day as a dated role, as a holiday 24h — no chip, no Find Swap (it is not a
-              // tradable unit), listed through its date. "from 5p" is in its name: the Next call card's later rows
-              // show no detail. Its detail leads with the date, as every dated role's (the row has no chip). handoff:
-              // those rows put its date on a line of its own, so a 320px phone keeps "from 5p" (review fix 2026-11-02).
-              if (ho && ho.to === myId) roles.push({type: `Weekend — from ${hoAt}`, icon: "🌗", detail: `${dayMonthLabel(hw.days[6].ds)} · ${hoAt}–Mon 7a · from ${nameOf(ho.from)}`, color: "#7a6030", shiftKey: null, date: hw.days[6].ds, handoff: true});
-              // "No call this week" would contradict a holiday 24h, a service day or a handed-off Sunday this surgeon holds
-              if (wk.off === myId && !roles.some(r => r.date)) roles.push({type: "OFF", icon: "✅", detail: "No call this week", color: "#2a7a40", shiftKey: null});
-              if (roles.length > 0) {
-                myShifts.push({ mStr, endStr, roles, isBackup: wk.isBackup, isFierceBackup: wk.isFierceBackup });
-              }
-            });
+            const myShifts = mineRoleWeeks;
             // The My Shifts list shows only shifts not yet done, and offers Find Swap only before a
             // shift starts (the helper owns both rules). Next call uses the same live roles.
             // The clock handles a Friday-only weekend ending Sat 7a and service ending Sun 7a.

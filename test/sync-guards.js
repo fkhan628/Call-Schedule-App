@@ -9657,8 +9657,8 @@ console.log("\nAM. Mine's name picker is a view, not a sign-in");
   const srcAM = src.split(AM_EDIT_RESET).join("");
   const amDeps = []; { const re = /[})]\s*,\s*\[([^\]]*)\]\s*\)/g; let m; while ((m = re.exec(srcAM)) !== null) amDeps.push(m[1]); }
   const amInDeps = amDeps.filter((d) => /\b(mineViewId|mineId)\b/.test(d));
-  check("AM1 neither mineViewId nor mineId is in any hook deps array (a view pick moves no effect — except the one that closes an open My Vacations edit) and neither is written to storage",
-    iState > 0 && amDeps.length >= 40 && amInDeps.length === 0 && count(AM_EDIT_RESET) <= 1 && !/setItem\([^)]*\b(mineViewId|mineId)\b/.test(src), amInDeps.join(" | ") || `${amDeps.length} deps arrays`);
+  check("AM1 only the static Mine memo depends on the view pick beyond closing an open edit. No storage writes",
+    iState > 0 && amDeps.length >= 40 && amInDeps.length === 1 && amInDeps[0] === "view, isPublicMode, mineId, schedule, surgeons, apps" && count(AM_EDIT_RESET) <= 1 && !/setItem\([^)]*\b(mineViewId|mineId)\b/.test(src), amInDeps.join(" | ") || `${amDeps.length} deps arrays`);
 
   // AM2–AM4 — the real code, executed. Each effect is sliced verbatim, from its useEffect( through its "])".
   const effectAt = (anchor) => { const i = src.indexOf(anchor); if (i < 0 || src.indexOf(anchor, i + 1) >= 0) return null; const a = src.lastIndexOf("useEffect(", i), b = src.indexOf("]);", i); return a >= 0 && b > i && b - a < 900 ? src.slice(a, b + 2) : null; };
@@ -11673,6 +11673,40 @@ console.log("\nAO. On Call Today banner on a covered holiday");
     ['background:dk?CAL_DK.tile.hol[0]:"#fef0e8"', 'border:`1px solid ${dk?CAL_DK.tile.hol[1]:"#e0a868"}`', 'color:dk?CAL_DK.tile.hol[2]:"#a04810"', "{todayCall.holiday.label} · 24h 7a–7a", "{todayCall.holiday.emoji}", '{todayCall.holiday.who || "Unassigned"}'].every((s) => chip.includes(s)), chip.slice(0, 200));
 }
 
+// B3. Exercise the same role-building and live-filter code at their two actual sites.
+function mineBuilderB3(text) {
+  const body = text.replace(/\r/g,"");
+  const build = body.match(/  const mineRoleWeeks = useMemo\(\(\) => \{[\s\S]*?(    const myShifts = \[\];[\s\S]*?)\n    return myShifts;/);
+  const filter = body.match(/            const myShiftsView = mineUpcoming\(myShifts, myToday, [^\n]+;/);
+  return build && filter ? build[1]+"\n"+filter[0] : "";
+}
+{
+  const code=src.replace(/\r/g,""), block=code.match(/  const mineRoleWeeks = useMemo\([\s\S]*?\n  }, \[[^\n]+;/);
+  const name=code.match(/^  const nameOf = \(id\) => [^\n]+;/m);
+  const emoji=code.match(/  const holidayEmoji = [\s\S]*?\n  };/);
+  const run=vm.runInContext("(function(useMemo,view,isPublicMode,mineId,schedule,surgeons,apps){\n"+name[0]+"\n"+emoji[0]+"\n"+block[0]+"\nreturn mineRoleWeeks;})",sandbox);
+  let deps, saved, builds=0;
+  const memo=(fn,d)=>{
+    if(!deps || d.length!==deps.length || !d.every((v,i)=>Object.is(v,deps[i]))) {deps=d;saved=fn();builds++;}
+    return saved;
+  };
+  const schedule={"2026-10-19":{dayCall:"s1",nights:{wknd:"s2"},dayCallOverrides:{"2026-10-20":"s2"}}};
+  const doctors=[{id:"s1",name:"ONE"},{id:"s2",name:"TWO"}], apps=[];
+  const mine=(id,sch=schedule,docs=doctors,ap=apps)=>run(memo,"myschedule",false,id,sch,docs,ap);
+  const x=mine("s1"), same=mine("s1"), y=mine("s2"), renamed=mine("s1",schedule,[doctors[0],{id:"s2",name:"ALT"}]);
+  const moved=mine("s1",{"2026-10-19":{dayCall:"s2",nights:{}}});
+  const a=mine("s1",schedule,[doctors[0]],[{id:"s2",name:"APP"}]);
+  const filter=vm.runInContext("mineUpcoming",sandbox);
+  check("B3 static weeks survive a rerender, changing person, roster or schedule rebuilds, and Sunday 07:00 remains live",
+    x===same && builds===5 && y!==x && !moved.length && JSON.stringify(x).includes("TWO") && JSON.stringify(renamed).includes("ALT")
+      && JSON.stringify(a).includes("APP") && filter(x,"2026-10-25","06:59").length===1 && !filter(same,"2026-10-25","07:00").length,
+    JSON.stringify({x,y,renamed,moved,a,builds}));
+  check("B3 only active private Mine computes weeks and the memo precedes the render",
+    !run(memo,"calendar",false,"s1",schedule,doctors,apps).length && !run(memo,"myschedule",true,"s1",schedule,doctors,apps).length &&
+      !mine("").length && block.index<code.indexOf("            const myShifts = mineRoleWeeks;") && !/new Date|myToday|mineUpcoming/.test(block[0]));
+}
+// End B3
+
 // ─── X. Holidays + single-day coverage in the downloads and the Mine tab (2 of 3, 2026-10-02) ───
 // The calendar (calData) already shows who really holds each date: a
 // holidayCoverage entry (any type, backup weeks included) replaces that date's
@@ -11779,12 +11813,11 @@ console.log("\nAO. On Call Today banner on a covered holiday");
     fullRPC.length === 1 && fullRPC[0].summary === "DSG Holiday — Labor Day — RPC" && [FAK, RPC, REH, KJH, ARW, DJA].every((l) => l.length > 0 && l.every((e) => e.transparent === true && e.allDay === true)),
     JSON.stringify(fullRPC));
 
-  // X3 — the Mine roles from the REAL builder (sliced) + mineUpcoming
-  const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
-  const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
+  // X3 — the Mine roles from the REAL builder plus mineUpcoming
+  const rolesB3 = mineBuilderB3(src);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
   const holidayEmoji = ha > 0 && hb > 0 ? vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sandbox) : null;
-  const mineRun = ma > 0 && mb > 0 ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return { myShifts, myShiftsView }; })`, sandbox) : null;
+  const mineRun = rolesB3 ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return { myShifts, myShiftsView }; })`, sandbox) : null;
   const mine = (sid, today, sched) => (mineRun ? clone(mineRun(sched || LIVE, sid, nameOf, holidayEmoji, today)) : null);
   const wkOf = (res, m, which) => (res ? (res[which].find((w) => w.mStr === m) || { roles: [] }).roles : []);
   const rpcM = mine("s3", "2026-09-01"), fakM = mine("s6", "2026-09-01");
@@ -13391,7 +13424,7 @@ const tellA7 = (src.replace(/\r/g, "").match(/  function tellWeekEdits\([\s\S]*?
   const config=read("config.js"), m="2026-12-14", fri="2026-12-18", sat="2026-12-19", sun="2026-12-20";
   const ctx=vm.createContext({aMap:{},nameOf:id=>id,holidayEmoji:()=>"H",dk:false});
   vm.runInContext(config.slice(config.indexOf("const NIGHT_KEYS ="),config.indexOf("\n",config.indexOf("const MO =")))+"\n"+read("helpers.js"),ctx);
-  const mine=source.slice(source.indexOf("            const myShifts = [];"),source.indexOf("            // Mine dates (UX audit"));
+  const mine=mineBuilderB3(source)+"\n"+source.slice(source.indexOf("            // An APP (UX audit 2026-10-19; two of"),source.indexOf("            // Mine dates (UX audit"));
   const picker=source.match(/  const slotTradable = [^\n]+;/)[0];
   const view=vm.runInContext("(function(schedule,myId,myToday,now){ const todayStr=myToday;\n"+picker+"\n"+mine.replaceAll("new Date()","new Date(now)")+
     "\nreturn {raw:myShifts.flatMap(w=>w.roles),list:myShiftsView.flatMap(w=>w.roles),next:_upNext.map(r=>({...r,label:_range(r),single:_nice(r.start),ds:fmt(r.end)})),"+
@@ -13490,15 +13523,14 @@ await (async () => {
   // _whenTxt (sliced, as X8 does); the card's date line, as the page writes it (twice: {_range(e)} since the review
   // fixes — the runs, PH-6). Both views use the clock passed to mineUpcoming.
   // 'at' below defaults to midnight.
-  const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
-  const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
+  const rolesB3 = mineBuilderB3(src);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
   const NA = "            const _nextUp = [];", NB = "_nextUp.sort((a, b) => a.start - b.start);";
   const na = src.indexOf(NA), nb = na < 0 ? -1 : src.indexOf(NB, na);
   const lineOf = (head) => { const i = src.indexOf(head), j = i < 0 ? -1 : src.indexOf("\n", i); return i < 0 || j < 0 || count(head) !== 1 ? null : src.slice(i, j).trim(); };
   const SO = lineOf("const _startOff = "), NI = lineOf("const _nice = "), WT = lineOf("const _whenTxt = "), RG = lineOf("const _range = ");
   const LINE = "{_range(e)}", OLD_LINE = "{e.span ? `${_nice(e.start)} – ${_nice(e.end)}` : _nice(e.start)}";
-  const MINE_SRC = ma > 0 && mb > 0 ? `(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })` : null;
+  const MINE_SRC = rolesB3 ? `(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return myShifts; })` : null;
   const CARD_SRC = na > 0 && nb > 0 ? `(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + NB.length)}\n return _nextUp; })` : null;
   const HE_SRC = ha > 0 && hb > 0 ? `(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()` : null;
   // The card's builder as main had it (0839440), byte for byte but the indentation — CF2 holds the new one to it
@@ -13956,13 +13988,12 @@ console.log("\nAU. Mine: readable dates, Published through, empty states by role
   // AU2 — the REAL Mine builder's roles (sliced, as X3 does)
   const SURG = ["DJA", "MCC", "RPC", "KJH", "REH", "FAK", "ARW"].map((name, i) => ({ id: "s" + (i + 1), name }));
   const nameOf = (id) => (SURG.find((s) => s.id === id) || {}).name || id || "?";
-  const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
-  const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
+  const rolesB3 = mineBuilderB3(src);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
   let mineRun = null;
   try {
     const holidayEmoji = ha > 0 && hb > 0 ? vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sandbox) : null;
-    const build = ma > 0 && mb > 0 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })`, sandbox) : null;
+    const build = rolesB3 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return myShifts; })`, sandbox) : null;
     mineRun = build ? (sched, sid) => JSON.parse(JSON.stringify(build(sched, sid, nameOf, holidayEmoji, "2016-01-01"))) : null;
   } catch (ex) { mineRun = null; }
   const roleOf = (sid, sched, mStr, pred) => { const w = mineRun ? mineRun(sched, sid).find((x) => x.mStr === mStr) : null; return w ? w.roles.find(pred) || null : null; };
@@ -18418,8 +18449,8 @@ console.log("\nAZ. Mine works for an APP");
   const MBz = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
   const iX3 = nsrcZ.indexOf(MBz), iApp = nsrcZ.indexOf("const mineApp = !!aMap[myId];"), iDays = nsrcZ.indexOf("appUpcoming(appShifts, myId, myToday)");
   const iChip = nsrcZ.indexOf("const mineDateChip = {"), iRet = iChip < 0 ? -1 : nsrcZ.indexOf("return (", iChip);
-  const x3a = nsrcZ.indexOf("            const myShifts = [];"), x3slice = x3a >= 0 && iX3 > x3a ? nsrcZ.slice(x3a, iX3 + MBz.length) : "";
-  check("AZ4 the APP lines come right after X3's anchor (the surgeon builder line) and before the page's return; X3's slice (const myShifts = [] through that line) holds no APP name, so X3/X4/AU2 run the same builder",
+  const x3slice = mineBuilderB3(nsrcZ);
+  check("AZ4 APP dates still follow the clock filter and remain outside the static role builder",
     count("const mineApp = !!aMap[myId];") === 1 && count("appUpcoming(appShifts, myId, myToday)") === 1 && iX3 > 0 && iApp > iX3 && iApp - iX3 < 600 && iDays > iApp && iRet > iDays
       && !!x3slice && !/mineApp|myAppDays|appUpcoming/.test(x3slice), J({ iX3, iApp, iDays, iRet, x3: x3slice.length }));
   const SEQ = [
@@ -22393,10 +22424,8 @@ await (async () => {
   const nameOf = (id) => (SURG.find((s) => s.id === id) || {}).name || id || "?";
   const fmtD = vm.runInContext("fmt", sandbox), P = vm.runInContext("parse", sandbox), addDs = vm.runInContext("addD", sandbox);
   const nextDay = (ds) => fmtD(addDs(P(ds), 1));
-  // X3's slices (the Mine builder, const myShifts = [] through the myShiftsView line; holidayEmoji), CF's (the card's
-  // builder, _nextUp through its sort, and the lines it reads) and AU5's (the row's date code, mineDates … mineDateChip)
-  const MA = "            const myShifts = [];", MB = "            const myShiftsView = mineUpcoming(myShifts, myToday, new Date().toTimeString().slice(0, 5));";
-  const ma = src.indexOf(MA), mb = ma < 0 ? -1 : src.indexOf(MB, ma);
+  // Run the static role builder and the live filter together, as in X3.
+  const rolesB3 = mineBuilderB3(src);
   const ha = src.indexOf("const holidayEmoji = (label) => {"), hb = ha < 0 ? -1 : src.indexOf("\n  };", ha);
   const NA = "            const _nextUp = [];", NB = "_nextUp.sort((a, b) => a.start - b.start);";
   const na = src.indexOf(NA), nb = na < 0 ? -1 : src.indexOf(NB, na);
@@ -22406,7 +22435,7 @@ await (async () => {
   let build = null, card = null, H = null, rowDateOf = null;
   try {
     const holidayEmoji = ha > 0 && hb > 0 ? vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sandbox) : null;
-    const mineFn = ma > 0 && mb > 0 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })`, sandbox) : null;
+    const mineFn = rolesB3 && holidayEmoji ? vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return myShifts; })`, sandbox) : null;
     build = mineFn ? (sched, sid) => JSON.parse(J(mineFn(sched, sid, nameOf, holidayEmoji, "2016-01-01"))) : null;
     card = na > 0 && nb > 0 ? vm.runInContext(`(function (myShifts, _today0, _DAY, _startOff, _now) { const myShiftsView = mineUpcoming(myShifts, fmt(_today0), _now.toTimeString().slice(0,5)); ${src.slice(na, nb + NB.length)}\n return _nextUp; })`, sandbox) : null;
     H = SO && NI && WT && RG ? vm.runInContext(`(function () { ${SO} ${NI} ${RG} ${WT} return { _startOff, _nice, _range, _whenTxt }; })()`, sandbox) : null;
@@ -22485,7 +22514,7 @@ await (async () => {
     vm.runInContext(h, sb, { filename: "helpers-before-handoff.js" });
     vm.runInContext(fs.readFileSync(path.join(ROOT, "config.js"), "utf8"), sb, { filename: "config.js" });
     const heOld = vm.runInContext(`(function () { ${src.slice(ha, hb + 4)}\n return holidayEmoji; })()`, sb);
-    const mineOld = vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${src.slice(ma, mb + MB.length)}\n return myShifts; })`, sb);
+    const mineOld = vm.runInContext(`(function (schedule, myId, nameOf, holidayEmoji, myToday) { ${rolesB3}\n return myShifts; })`, sb);
     const noLabel = vm.runInContext('typeof hourLabel === "undefined"', sb);
     oldOut = noLabel ? Object.fromEntries(SURG.map((s) => [s.name, JSON.parse(J(mineOld(SPLIT, s.id, nameOf, heOld, "2016-01-01"))).map((w) => Object.assign({}, w, { roles: w.roles.map(line) }))])) : "hourLabel still defined";
   } catch (ex) { oldOut = "threw: " + String((ex && ex.message) || ex).slice(0, 160); }
