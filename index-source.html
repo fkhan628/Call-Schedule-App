@@ -820,6 +820,15 @@ const THEME = Object.freeze({
     "#root .month-days > div[style*='rgb(46, 60, 94)'] { border-color: #364149 !important; }",
     "#root :is(select, input[type='date'], input[type='text'], input[type='number'], input[type='email'], input[type='password']) { color: #f5f8fa !important; background: #1f252a !important; border-color: #495965 !important; }",
   ]),
+  // Dark mode's cards in charcoal (Astra's review, 20:10 CT: "a targeted charcoal-card pass tonight"). The dark sheet
+  // paints a light card or button in its navy family (#16213e, #1a2030, #1f2a44; raised #22304e / #263450); these rules,
+  // a step more specific than its own (html …), paint the same elements Graphite's. Only the neutral family moves: the
+  // green, warm, red and purple tints keep their meaning. Every dark-sheet ink reads >= 4.5:1 on each (TH5).
+  darkSurface: Object.freeze({
+    fills: Object.freeze({ "#16213e": "#191e23", "#1a2030": "#191e23", "#1f2a44": "#1e252a" }),
+    borders: Object.freeze({ "#2a3a5e": "#37434c", "#2e3c5e": "#364149", "#3a4a6e": "#495965" }),
+    raised: "#232a30", body: "#0c0f12",
+  }),
 });
 const themeHex = (h) => { let x = String(h).trim().toLowerCase().replace("#", ""); if (x.length === 3) x = x.split("").map((c) => c + c).join(""); return "#" + x; };
 const themeLum = (h) => { const x = themeHex(h); return [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0); };
@@ -841,8 +850,25 @@ const THEME_CSS = !THEME ? ["", ""] : ["light", "dark"].map((mode) => {
     const ta = map[themeHex(a)], tb = map[themeHex(b)], na = ta && surf(ta) ? ta : null, nb = tb && surf(tb) ? tb : null;
     if (na || nb) out.push(`[style*="linear-gradient(${deg}deg, ${dkRgb(a)}, ${dkRgb(b)})"] { background: linear-gradient(${deg}deg, ${na || themeHex(a)}, ${nb || themeHex(b)}) !important; }`);
   });
+  const S = mode === "dark" && THEME.darkSurface, T = ":not(button):not(select):not(input):not(textarea)";
+  if (S) {
+    DK_SHEET.fills.forEach(([l, d, b]) => { if (S.fills[d]) out.push(
+      `html ${T}[style*="background: ${dkRgb(l)}"] { background: ${S.fills[d]} !important; border-color: ${S.borders[b] || b} !important; }`,
+      `html button[style*="background: ${dkRgb(l)}"] { background: ${S.raised} !important; }`); });
+    DK_SHEET.grads.forEach(([l, d]) => { if (S.fills[d]) out.push(
+      `html ${T}[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${S.fills[d]} !important; }`,
+      `html button[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${S.raised} !important; }`); });
+    out.push(`html body { background: ${S.body} !important; }`,
+      `html div[style*="background: linear-gradient"] { border-color: ${S.borders["#2a3a5e"]} !important; }`,
+      `html div[style*="border: 1px dashed"] { border-color: ${S.borders["#3a4a6e"]} !important; }`,
+      `html div[style*="grid-template-columns: repeat(7"] > div { border-color: ${S.borders["#2a3a5e"]} !important; }`,
+      `html button[style*="background: rgb(240, 242, 245)"][style*="rgb(200, 208, 216)"] { border-color: ${S.borders["#3a4a6e"]} !important; }`);
+  }
   return out.concat(THEME[mode + "Extra"]).join("\n");
 });
+// The printed calendar (Print, and Generate's preview Print) in the theme's light colours: its own <style> block's
+// hexes through THEME.light; the page body and its inline colours are left as buildPrintableCalendarHTML writes them.
+const themePrint = (html) => !THEME ? html : String(html).replace(/<style>([\s\S]*?)<\/style>/, (m, css) => "<style>" + css.replace(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g, (h) => THEME.light[themeHex(h)] || h) + "</style>");
 
 // ─── Offline: the copy kept on this device (item 1 of the improvement round; Faraz 2026-12-06 14:52, "1 yes") ───
 // The last good read of what the calendar shows is kept in localStorage, with its time. When the app opens and the
@@ -12827,7 +12853,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                         const startY = firstMon.getFullYear();
                         const startM = firstMon.getMonth();
                         const monthsSpan = (lastSun.getFullYear() - startY) * 12 + (lastSun.getMonth() - startM) + 1;
-                        const html = buildPrintableCalendarHTML({
+                        const html = themePrint(buildPrintableCalendarHTML({
                           startYear: startY,
                           startMonth: startM,
                           numMonths: monthsSpan,
@@ -12837,7 +12863,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                           apps,
                           appShifts,
                           fierceBackupSet,
-                        });
+                        }));
                         const w = window.open("", "_blank");
                         if (!w) { alert("Popup blocked. Please allow popups."); return; }
                         w.document.write(html); w.document.close();
@@ -14379,7 +14405,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                 </label>
                 <button onClick={()=>{
                   try {
-                    const html = buildPrintableCalendarHTML({
+                    const html = themePrint(buildPrintableCalendarHTML({
                       startYear: printStartYear,
                       startMonth: printStartMonth,
                       numMonths: printNumMonths,
@@ -14389,7 +14415,7 @@ ${"</"}script>${"</"}body>${"</"}html>`;
                       apps,
                       appShifts,
                       fierceBackupSet,
-                    });
+                    }));
                     const w = window.open("", "_blank");
                     if (!w) {
                       alert("Popup blocked. Please allow popups for this site and try again.");

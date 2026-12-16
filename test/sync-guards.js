@@ -29579,7 +29579,7 @@ await (async () => {
     const r = {};
     const a = IS.indexOf("const CAL_DK = Object.freeze({"), b = IS.indexOf("// ─── Offline: the copy kept on this device", a);
     let D = null;
-    try { const sb = {}; vm.createContext(sb); vm.runInContext(CF0 + "\n" + (a >= 0 && b > a ? IS.slice(a, b) : "") + "\n;this.__d = { DK_SHEET, dkRgb, THEME, THEME_CSS };", sb); D = sb.__d; } catch (e) { r.err = String(e).slice(0, 200); }
+    try { const sb = {}; vm.createContext(sb); vm.runInContext(CF0 + "\n" + (a >= 0 && b > a ? IS.slice(a, b) : "") + "\n;this.__d = { DK_SHEET, dkRgb, THEME, THEME_CSS, themePrint: typeof themePrint === \"function\" ? themePrint : null };", sb); D = sb.__d; } catch (e) { r.err = String(e).slice(0, 200); }
     if (!D || !D.THEME) return r;
     const { DK_SHEET, dkRgb, THEME, THEME_CSS } = D;
     // TH1
@@ -29661,6 +29661,31 @@ await (async () => {
       .forEach((s) => { if (dk.includes(s)) weak.push("dark mode still remaps " + s); });
     r.weak = weak;
     r.TH3 = weak.length === 0 && r.lightPairs >= 30 && r.darkPairs >= 30;
+    // TH5 the leftovers (2026-12-15 night): dark mode's cards in charcoal, the printed calendar in the light theme
+    const S = THEME.darkSurface, T = ":not(button):not(select):not(input):not(textarea)", five = [];
+    if (!S) five.push("no darkSurface");
+    else {
+      const sheet = (IS.match(/\{darkMode && <style>\{`([\s\S]*?)`\}<\/style>\}/) || [])[1] || "";
+      const own = ["th", "td", "details summary", "details div", "table"].map((sel) => (sheet.match(new RegExp("\\n\\s*" + sel + " \\{ color: (#[0-9a-f]{6}) !important; \\}", "i")) || [])[1]);
+      const fills = Object.values(S.fills), inks = DK_SHEET.inks.map((p) => p[1]).concat(own);
+      if (own.some((x) => !x)) five.push("the sheet's own th/td/details/table inks not found");
+      fills.concat([S.raised, S.body]).forEach((f) => { if (!(lum(f) < 0.06)) five.push("not dark: " + f); });
+      ["#16213e", "#1a2030", "#1f2a44"].forEach((k) => { if (!S.fills[k]) five.push("the navy family's " + k + " not in the pass"); });
+      fills.forEach((f) => inks.forEach((i) => { if (!(cr(i, f) >= 4.5)) five.push(i + " on " + f + " " + cr(i, f)); }));
+      ["#c0c8d8", "#8a90a8"].forEach((i) => { if (!(cr(i, S.raised) >= 4.5)) five.push(i + " on raised " + S.raised + " " + cr(i, S.raised)); });
+      const dk = String(THEME_CSS[1]), lt = String(THEME_CSS[0]);
+      DK_SHEET.fills.forEach(([l, d, b]) => { if (S.fills[d] && (cnt(dk, `html ${T}[style*="background: ${dkRgb(l)}"] { background: ${S.fills[d]} !important; border-color: ${S.borders[b] || b} !important; }`) !== 1
+        || cnt(dk, `html button[style*="background: ${dkRgb(l)}"] { background: ${S.raised} !important; }`) !== 1)) five.push("fill rule " + l); });
+      DK_SHEET.grads.forEach(([l, d]) => { if (S.fills[d] && (cnt(dk, `html ${T}[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${S.fills[d]} !important; }`) !== 1
+        || cnt(dk, `html button[style*="background: linear-gradient("][style*="deg, ${dkRgb(l)}"] { background: ${S.raised} !important; }`) !== 1)) five.push("gradient rule " + l); });
+      if (["html body {", "html div[style*=\"background: linear-gradient\"] {", "html div[style*=\"border: 1px dashed\"] {", "html div[style*=\"grid-template-columns: repeat(7\"] > div {"].some((s) => cnt(dk, s) !== 1)) five.push("a sheet rule missing");
+      if (lt.includes("html ")) five.push("a charcoal rule in light mode");
+      const tp = D.themePrint, sample = '<style>.a{color:#1a6fa8;background:#f0f2f5}</style><p style="color:#1a6fa8">';
+      if (!tp || tp(sample) !== '<style>.a{color:#12537d;background:#f0f3f5}</style><p style="color:#1a6fa8">') five.push("themePrint");
+      if (cnt(code, "themePrint(buildPrintableCalendarHTML({") !== 2 || /=\s*buildPrintableCalendarHTML\(\{/.test(code)) five.push("a print call without themePrint");
+    }
+    r.five = five;
+    r.TH5 = five.length === 0;
     return r;
   };
   const R = run(IS0, AS0, MF0);
@@ -29671,7 +29696,9 @@ await (async () => {
   check("TH3 the theme's own pairs read >= 4.5:1 in light and dark: ink, muted and accent on paper and page, white on action and badge, each role on its tint and on paper, every header text on both header stops, the current tab and the logo",
     R.TH3, J({ err: R.err, weak: R.weak, pairs: [R.lightPairs, R.darkPairs] }));
   // TH4 the mutants: each anchor exactly once in its file, and each turns at least one TH check red
-  const allOk = (x) => x.TH1 && x.TH2 && x.TH3;
+  check("TH5 dark mode's cards are charcoal: every dark-sheet fill and gradient of the navy family has its more specific rule (and its raised button), every dark-sheet ink and the sheet's own th/td/details read >= 4.5:1 on each charcoal fill, the sheet's button texts on the raised one; none of it in light mode; and both printed calendars go through themePrint (its <style> only)",
+    R.TH5, J({ err: R.err, five: R.five }));
+  const allOk = (x) => x.TH1 && x.TH2 && x.TH3 && x.TH5;
   const MUTANTS = [
     ["the theme's style left out", [["is", RENDER, "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n"]]],
     ["the theme's style after the dark sheet's (its rules would outrank the dark sheet's inks)", [["is", RENDER, "      <style>{UI_VARS[darkMode ? 1 : 0]}</style>\n"],
@@ -29685,6 +29712,10 @@ await (async () => {
     ["a role colour too light on its tint", [["is", '"--ui-live": "#10613e",', '"--ui-live": "#5fae8a",']]],
     ["dark mode lightens surfaces again (white text on pale stops: Astra's review)", [["is", 'surf = (to) => mode === "light" || themeLum(to) < 0.15,', 'surf = (to) => true,']]],
     ["dark mode darkens texts again (white text turned charcoal)", [["is", 'ink = (to) => mode === "light" || themeLum(to) > 0.3;', 'ink = (to) => true;']]],
+    ["the raised charcoal too light for the off filter chip (#2b343c: 4.0:1)", [["is", 'raised: "#232a30", body: "#0c0f12",', 'raised: "#2b343c", body: "#0c0f12",']]],
+    ["a navy card left out of the charcoal pass (#1f2a44)", [["is", '"#1f2a44": "#1e252a" }),', '}),']]],
+    ["the preview's Print without the theme", [["is", "const html = themePrint(buildPrintableCalendarHTML({\n                          startYear: startY,", "const html = (buildPrintableCalendarHTML({\n                          startYear: startY,"]]],
+    ["themePrint reaching past the <style> block", [["is", 'String(html).replace(/<style>([\\s\\S]*?)<\\/style>/, (m, css) => "<style>" + css.replace(', 'String(html).replace(/^([\\s\\S]*)$/, (m, css) => "" + css.replace(']]],
     ["the month caret's sides lose their transparency (the border rule squares the triangle)", [["is", '"#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; border-left-color: transparent !important; border-right-color: transparent !important; }",\n    "#root .month-days > [data-cal-today] > div:first-of-type > span:first-child { color: var(--ui-white)', '"#root .cal-tools-row .cal-caret { border-top-color: var(--ui-accent) !important; }",\n    "#root .month-days > [data-cal-today] > div:first-of-type > span:first-child { color: var(--ui-white)']]],
   ];
   const unanchored = [], survived = [], killed = [];
