@@ -13210,6 +13210,32 @@ console.log("\nAT. A trade waiting on your answer");
     count(ACC7) === 1 && count("<button onClick={()=>acceptTradeRequest(r)}") === 1 && iCan7 > 0 && iAcc7 > iCan7 && iDec7 > iAcc7 && iDec7 - iCan7 < 900, JSON.stringify({ iCan7, iAcc7, iDec7 }));
 }
 
+// B4. Use the real poll ticket and component setter. Retaining an object is safe only for an identical map.
+{
+  const html=src.replace(/\r/g,""), epoch={current:0}, job={current:null};
+  const make=html.match(/function createAppCalls\([\s\S]*?\n\}/)[0];
+  const wire=html.match(/  const appCalls = useMemo\(\(\) => createAppCalls\([\s\S]*?\n  }\), \[\]\);/)[0];
+  const initial={"2026-12-18":"a1","2026-12-19":"a2"};
+  let state=initial, calls=0;
+  const api=vm.runInNewContext(make+"\n"+wire+"\nappCalls",{sessionEpochRef:epoch,jobClaimRef:job,useMemo:f=>f(),
+    setAppShifts:f=>{calls++;state=typeof f==="function"?f(state):f;}});
+  const read=data=>api.beginRead()({data});
+  read({...initial});
+  const same=state===initial, stale=api.beginRead(), next={...initial,"2026-12-19":"a3"};
+  read(next); stale({data:initial});
+  const late=api.beginRead();epoch.current++;late({data:initial});
+  job.current={what:"reset"};read({});job.current=null;
+  check("B4 unchanged poll reuses APP shifts. Changed day lands. Old ticket, expired session and reset do not",
+    same && state===next && calls===2,JSON.stringify({state,calls}));
+  const reordered={"2026-12-19":"a3","2026-12-18":"a1"};
+  read(reordered);
+  const order=state===reordered, fewer={"2026-12-18":"a1"};
+  read(fewer);
+  check("B4 key order, removals and explicit blanks are never hidden by equality",order && state===fewer &&
+    (read({"2026-12-18":""}),state["2026-12-18"]==="") && (read({}),Object.keys(state).length===0));
+}
+// End B4
+
 // A7 APP call row. Real writer, fake REST endpoint. Reorder the two commits if allowed.
 {
   const html = src.replace(/\r/g, ""), factory = html.match(/function createAppCalls\([\s\S]*?\n\}/);

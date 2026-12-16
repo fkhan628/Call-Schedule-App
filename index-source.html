@@ -928,7 +928,7 @@ function createAppCalls(epoch, job, display) {
     const ticket = ++revision, ep = epoch.current, blocked = busy();
     return row => {
       if (ep !== epoch.current || ticket !== revision || current().pending || blocked || busy()) return;
-      if (row?.data && typeof row.data === "object") display(row.data);
+      if (row?.data && typeof row.data === "object") display(row.data, true);
     };
   };
   const save = (base, next, retry, { day, code }) => {
@@ -1771,7 +1771,15 @@ function CallSchedule() {
   // publish tapped meanwhile is refused at its tap. The holder's own
   // re-checks hand it in as `own`.
   const jobClaimRef = useRef(null);
-  const appCalls = useMemo(() => createAppCalls(sessionEpochRef, jobClaimRef, setAppShifts), []);
+  // B4. Only an adopted read can reuse the displayed APP map. Save results still publish directly.
+  const appCalls = useMemo(() => createAppCalls(sessionEpochRef, jobClaimRef, (next, fromRead) => {
+    if (!fromRead) { setAppShifts(next); return; }
+    setAppShifts(prev => {
+      if (!prev || Array.isArray(prev) || Array.isArray(next)) return next;
+      const keys = Object.keys(next), old = Object.keys(prev);
+      return keys.length === old.length && keys.every((k,i) => old[i] === k && Object.is(prev[k], next[k])) ? prev : next;
+    });
+  }), []);
   // A Backup flip's counts and the jobs (2026-11-01 review fix, round 2):
   // flipSettlesRef counts the settles that moved them (settleFlips), and
   // flipSettlesSeen is its value at THIS render. The job gate refuses a tap or
