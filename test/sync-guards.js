@@ -1574,9 +1574,7 @@ const periodTextIn = (ctx) => { const m = src.replace(/\r\n/g, "\n").match(/\n  
 //       published; otherwise the latest published run — the last weeks published back to back, at most the Generate
 //       period's length (the Generate tab set up for the NEXT, unpublished period no longer names it)
 //   BD8 the period's ONE line (periodText, guarded) and every period call site run against an OLD cached helpers.js
-//       (OLD_SB): a plain label, no seam lines, no holiday banner or Setup issue — never a throw; the HTML export and
-//       the publish audit lines name the real weeks (periodText / their own Mondays), not the start month/year
-//       selects; the export downloads as downloadICS does (in the document, revoked ~1 s later)
+//       (OLD_SB): a plain label, no seam lines, no holiday banner or Setup issue. Audit the weeks actually published.
 console.log("\nBD. Generate: one period label, the period's seam, holidays with no card");
 {
   const nsrc = src.replace(/\r\n/g, "\n");
@@ -1845,26 +1843,19 @@ console.log("\nBD. Generate: one period label, the period's seam, holidays with 
   const oldSetup = runSetupOld ? tryRun(() => J(runSetupOld({ mondays: NOV.map(H.parse), holidayAssignments: {} }))) : null;
   check("BD8 the REAL Generate panel and Setup Issues with an OLD cached helpers.js (no periodSeam / periodHolidayGaps): no seam lines, no holiday banner, no holiday issue — not a throw (the same inputs give a gap line and three holidays with this helpers.js, BD6)",
     oldPanel === J({ l: [], g: [], t: "" }) && oldSetup === "[]" && lines(pub(weeksFrom("2026-08-03", 13)), NOV) !== "[]", J({ oldPanel, oldSetup }));
-  // the HTML export (generateShareHTML) and the publish audit lines: the real weeks, not the start month / year selects
-  const shareSrc = span("  const generateShareHTML = () => {", "\n  };\n");
-  // (changed ON PURPOSE 2026-12-05, U8: the export saves through saveAppFile — the share sheet on an iPhone, the link
-  // elsewhere, in the document for the click and revoked ~1 s later: UE1–UE3 run those steps; its own copy of them is gone)
-  check("BD8 the HTML export names the period's real weeks — title and heading periodText, the file dsg-call-schedule-<first Monday>-to-<last Sunday>.html — not the start month/year selects (\"May to April 2026\" for a Jan 4, 2027 period); it saves through saveAppFile, as every file does (UE: the link in the document for the click, the URL revoked ~1 s later; the share sheet on an iPhone) — the page's own dlCal keeps its link in the document too",
-    !!shareSrc && shareSrc.includes("<title>DSG Call Schedule — ${periodText}</title>") && shareSrc.includes("<p>Call Schedule · ${periodText} · ${mondays.length} Weeks</p>")
-      && shareSrc.includes("saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : \"dsg-call-schedule.html\", \"text/html\", showToast);") // (saveAppFile: changed ON PURPOSE 2026-12-05, U8 — the same name, saved the one way every file is)
-      && shareSrc.includes("document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u);},1000);")
-      && !/MO\[startMonth\]|MO\[endMoIdx\]|startYear/.test(shareSrc) && !/a\.click\(\);\s*URL\.revokeObjectURL/.test(shareSrc), shareSrc ? "" : "generateShareHTML not found");
-  // …the export's file name, its own expression run: Jan 4, 2027 × 14 → dsg-call-schedule-2027-01-04-to-2027-04-11.html
-  const fnM = shareSrc ? shareSrc.match(/saveAppFile\(html, (mondays\.length \? `[^`]*` : "dsg-call-schedule\.html"), "text\/html", showToast\);/) : null; // (saveAppFile: changed ON PURPOSE 2026-12-05, U8)
-  let fileName = null; try { fileName = fnM ? vm.runInContext(`(function (mondays) { return (${fnM[1]}); })`, sandbox)(weeksFrom("2027-01-04", 14).map(H.parse)) : null; } catch (ex) { fileName = "threw " + ex; }
+  // B6. Guard both live Print paths and today's share action. UE covers file saving, T covers ICS contents.
+  check("BD8 the active exports still print both calendars and share today's call",
+    count("buildPrintableCalendarHTML({") === 2 && count("onClick={shareTonightMsg}") === 1 &&
+    count("await navigator.share({ text: msg })") === 1 && count("await navigator.clipboard.writeText(msg)") === 1 &&
+    !nsrc.includes("generateShareHTML") && !nsrc.includes("function dlCal("));
   const pubLbl = [...nsrc.matchAll(/\n\s*const pubPeriod = (typeof periodLabel === "function" \? periodLabel\(pubMs\[0\], pubMs\[pubMs\.length - 1\]\) : [^\n]*);\n/g)];
   const lbl = (ctx) => { try { return vm.runInContext(`(function (pubMs) { return (${pubLbl[0][1]}); })`, ctx)(weeksFrom("2027-01-04", 14)); } catch (ex) { return "threw " + ex; } };
-  check("BD8 …its file name, run: dsg-call-schedule-2027-01-04-to-2027-04-11.html; the Generate & Publish and Accept & Publish audit lines name the weeks they publish (\"14 weeks, Jan 4 – Apr 11, 2027, Generate & Publish\" — they said \"14 weeks from May 2026\" from the selects), plain dates with an old helpers.js",
-    fileName === "dsg-call-schedule-2027-01-04-to-2027-04-11.html" && pubLbl.length === 2 && lbl(sandbox) === "Jan 4 – Apr 11, 2027" && lbl(OLD_SB) === "weeks of 2027-01-04 – 2027-04-05"
+  check("BD8 both publish audit lines name the weeks published, with a plain date fallback for older helpers",
+    pubLbl.length === 2 && lbl(sandbox) === "Jan 4 – Apr 11, 2027" && lbl(OLD_SB) === "weeks of 2027-01-04 – 2027-04-05"
       // (its last words: who published — "Generate & Publish" unless the Calendar's ↻ Regenerate says so: review R3, 2026-10-20, CH2)
       && count("label: `${pubMs.length} weeks, ${pubPeriod}, ${via || \"Generate & Publish\"}`,") === 1 && count("label: `${pubMs.length} weeks, ${pubPeriod}${origin === \"json\" ? \", loaded from JSON\" : \"\"}`,") === 1
       && count("weeks from ${MO[startMonth]} ${startYear}") === 0 && count("weeks from ${MO[sM]} ${sY}") === 0 && count("const pubMs = Object.keys(result).sort();") === 1 && count("const pubMs = Object.keys(weeks).sort();") === 1,
-    J({ fileName, n: pubLbl.length, now: pubLbl.length && lbl(sandbox), old: pubLbl.length && lbl(OLD_SB) }));
+    J({ n: pubLbl.length, now: pubLbl.length && lbl(sandbox), old: pubLbl.length && lbl(OLD_SB) }));
 }
 
 // ─── CJ. Stats' "This Period" is the MADE (published) period, whatever the Generate tab says (owner decision 2026-10-24) ───
@@ -1897,7 +1888,7 @@ console.log("\nBD. Generate: one period label, the period's seam, holidays with 
 //       2027-02-21); a range inside counts, one across each edge is clamped, one only in Feb 22 – May 30 counts 0
 //   CJ4 pins: the Counts and Vacation Days period branches read the made memos; buildCum, exportYearlySummary and the
 //       Fairness Check / Running Totals gates read no made memo (and, since CU, no `stats`); periodText still feeds the e-mail, the ↻ Regenerate
-//       banner, the Generate panel and the HTML export (the audit lines: their own Mondays); declaration order (TDZ);
+//       banner and the Generate panel (the audit lines: their own Mondays); declaration order (TDZ);
 //       BD7's "This Period — {periodText}" pin is replaced on purpose (BD7 cites this decision)
 console.log("\nCJ. Stats' \"This Period\" is the made (published) period, whatever the Generate tab says");
 {
@@ -2247,9 +2238,9 @@ ${chainSrc}
   const pers = []; for (let i = nsrc.indexOf("const period = periodText;"); i >= 0; i = nsrc.indexOf("const period = periodText;", i + 1)) pers.push(i);
   // (changed ON PURPOSE 2026-11-02, review of the quick wins: ↻ Regenerate's question now says its own words when an old
   // cached helpers.js ignores { regenerate } — about 900 characters more ahead of the banner's period, so 1500 → 2600)
-  check("CJ4 periodText (the Generate period) still feeds the e-mail (doGenerateAndNotify), the ↻ Regenerate banner, the Generate panel and the HTML export; the publish audit lines still say their own Mondays (pubPeriod) — and Stats says the made period (madePeriodText) instead",
+  check("CJ4 periodText (the Generate period) still feeds the e-mail (doGenerateAndNotify), the ↻ Regenerate banner and the Generate panel; the publish audit lines still say their own Mondays (pubPeriod) — and Stats says the made period (madePeriodText) instead",
     pers.length === 2 && pers[0] > iDgn && pers[0] < iRegen && pers[1] > iRegen && pers[1] - iRegen < 2600
-      && countN("<strong>This period:</strong> {periodText} · {weeksTxt(mondays.length)}") === 1 && countN("<title>DSG Call Schedule — ${periodText}</title>") === 1 && countN("<p>Call Schedule · ${periodText} · ${mondays.length} Weeks</p>") === 1
+      && countN("<strong>This period:</strong> {periodText} · {weeksTxt(mondays.length)}") === 1
       && countN('const pubPeriod = typeof periodLabel === "function" ? periodLabel(pubMs[0], pubMs[pubMs.length - 1])') === 2
       && countN("const periodText = mondays.length === 0 ? \"\" : typeof periodLabel === \"function\" ? periodLabel(mondays[0], mondays[mondays.length - 1]) : `${fmt(mondays[0])} – ${fmt(addD(mondays[mondays.length - 1], 6))}`;") === 1
       && countN("<>This Period — {periodText}</>") === 0 && countN("<>This Period{madePeriodText ? <> — {madePeriodText}</> : null}</>") === 1,
@@ -7317,7 +7308,7 @@ await (async () => {
   const EFFECT = "  useEffect(() => { settleFlips(); }, [schedSync]);";
   const iC = onceAt("  const countsOfWeeks = (weeks, pick) => {"), kUn = onceAt("  const uncountWeeks = useCallback((weeks, from) => {"), eUn = endAt("\n  }, [surgeons]);", kUn);
   const kFx = onceAt(EFFECT), eC = kFx > eUn && eUn > 0 ? kFx + EFFECT.length : eUn;
-  const iM = onceAt("  const setWeekFlag = (monday, flagKey, val) => {"), eM = iM < 0 ? -1 : nsrcX.indexOf("\n\n  // Generate shareable read-only HTML", iM);
+  const iM = onceAt("  const setWeekFlag = (monday, flagKey, val) => {"), eM = iM < 0 ? -1 : nsrcX.indexOf("\n\n  // Stats\n  // ONE tally", iM);
   const iU = onceAt("  const pushUndo = useCallback((counts) => {"), eU = iU < 0 ? -1 : nsrcX.indexOf("\n  // ─── What-If Preview ───", iU);
   const iS = onceAt("  const updateSchedule = useCallback((fn) => {"), eS = endAt("\n  }, [commitSchedule]);", iS);
   const iG = onceAt("  const schedEditable = (job, own) => {"), eG = endAt("\n  };\n", iG);
@@ -9208,10 +9199,10 @@ console.log("\nBC. Generate & Publish asks once; Billing opens on the newest mon
 
   const isrc = fs.readFileSync(path.join(ROOT, "helpers.js"), "utf8");
   // (2026-10-02: every site also passes nameOf, so a "covered by" line names the surgeon by code — section X)
-  check("T4 personal exports (Download My Calendar, exported page, Settings) call the builder without the code",
-    count("buildICSEvents(schedule, s.id, s.name, { nameOf });") === 3);
-  check("T4 both full exports name the surgeon and add APP shifts through the shared builder",
-    count("buildICSEvents(schedule, s.id, s.name, { withCode: true, nameOf })") === 2 && count("buildAppICSEvents(appShifts, aMap)") === 2);
+  check("T4 personal exports (Download My Calendar, Settings) call the builder without the code",
+    count("buildICSEvents(schedule, s.id, s.name, { nameOf });") === 2);
+  check("T4 the full export names the surgeon and adds APP shifts through the shared builder",
+    count("buildICSEvents(schedule, s.id, s.name, { withCode: true, nameOf })") === 1 && count("buildAppICSEvents(appShifts, aMap)") === 1);
   check("T4 Download My Calendar writes vacations as all-day events",
     count('allDay: true, start: icsDay(parse(vs)), end: icsDay(addD(parse(ve), 1)),') === 1 && count('summary: "DSG Vacation",') === 1);
   check("T5 transparency is set only inside helpers.js: index-source.html (the vacation events) never sets it",
@@ -25704,7 +25695,7 @@ await (async () => {
   const SAVE1 = "Couldn't save 1 week yet — retrying every minute while the app is open.";
 
   // ── (1) the backup / fierce marks: the edit gate before the set changes ──
-  const flSrc = after("  const setWeekFlag = (monday, flagKey, val) => {", "\n\n  // Generate shareable read-only HTML");
+  const flSrc = after("  const setWeekFlag = (monday, flagKey, val) => {", "\n\n  // Stats\n  // ONE tally");
   // (Changed ON PURPOSE 2026-11-01: the handlers mark through markWeek, which also watches a Backup flip's counts and
   // keeps the mark in earlier Undo steps — stubbed here, executed in CX. The setup-read gate, setupEditable, and the
   // marking paths' second gate, marksEditable, are in this slice and run for real: the setup here has been read, no job
@@ -27887,7 +27878,7 @@ await (async () => {
 })().catch(ex => check("UD harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
 // ─── UE. UI review U8 / M13 (2026-12-05): files saved on an iPhone too ───
-// The CSV exports, the .ics files and the shareable page were plain <a download> clicks — on an iPhone's home-screen app
+// The CSV exports and the .ics files were plain <a download> clicks — on an iPhone's home-screen app
 // they did nothing at all, silently, and three CSVs clicked a detached link and revoked it at once (iOS Safari can drop
 // that). helpers.js's saveFile is the one way now: the share sheet with the file on an iPhone or iPad (Save to Files;
 // Calendar takes an .ics), the link elsewhere; index-source's saveAppFile tells the person when nothing can save it.
@@ -27964,16 +27955,14 @@ await (async () => {
     ['saveAppFile(csv, "call-schedule-prior-totals.csv", "text/csv", showToast);', 1],
     ['saveAppFile(csv, `call-schedule-running-totals-${fmt(new Date())}.csv`, "text/csv", showToast);', 1],
     ['saveAppFile(csv, `monthly-call-summary-${startYear}.csv`, "text/csv", showToast);', 1],
-    ['saveAppFile(html, mondays.length ? `dsg-call-schedule-${fmt(mondays[0])}-to-${fmt(addD(mondays[mondays.length - 1], 6))}.html` : "dsg-call-schedule.html", "text/html", showToast);', 1],
     ['saveAppFile(ics, `my-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);', 1],
     ['saveAppFile(ics, `call-schedule-${s.name.toLowerCase()}.ics`, "text/calendar;charset=utf-8", showToast);', 1],
     ['saveAppFile(ics, "call-schedule-full.ics", "text/calendar;charset=utf-8", showToast);', 1],
   ];
   const off = SITES.filter(([n, k]) => cnt(n) !== k).map(([n]) => n.slice(0, 60));
   const app0 = IS.indexOf('<script type="text/babel">'), appSrc = app0 < 0 ? "" : IS.slice(app0);
-  const shareA = appSrc.indexOf("const generateShareHTML = () => {"), dlCalAt = appSrc.indexOf("function dlCal(k){");
-  check("UE4 every file the app makes is saved through saveAppFile, with its type and the toast: the three CSV exports (prior totals, running totals, Stats → Monthly), the shareable page, and the three .ics files (Download My Calendar, each surgeon's, the full schedule); no createObjectURL and no a.download left in the app but saveAppFile's own fallback (the shareable page's dlCal runs in the downloaded file, outside the app)",
-    off.length === 0 && cnt("saveAppFile(") === 8 && cnt("downloadICS(ics") === 0 && (appSrc.split("createObjectURL").length - 1) === 1 + (dlCalAt > shareA ? 1 : 0) && (appSrc.split("a.download = ").length - 1) === 1,
+  check("UE4 all three CSV and all three calendar files use saveAppFile with correct names and types. One link fallback.",
+    off.length === 0 && cnt("saveAppFile(") === 7 && cnt("downloadICS(ics") === 0 && (appSrc.split("createObjectURL").length - 1) === 1 && (appSrc.split("a.download = ").length - 1) === 1,
     J({ off, calls: cnt("saveAppFile("), urls: appSrc.split("createObjectURL").length - 1, downloads: appSrc.split("a.download = ").length - 1 }));
 })().catch(ex => check("UE harness ran without crashing", false, String(ex && ex.stack || ex).split("\n").slice(0, 3).join(" | ")));
 
